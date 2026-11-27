@@ -79,6 +79,9 @@ export class UsersController {
     if (id === actor.id && (dto.status === 'DISABLED' || (dto.role && dto.role !== before.role))) {
       throw new ForbiddenException({ message: 'You cannot disable yourself or change your own role', code: 'SELF_LOCKOUT' });
     }
+    if ((dto.role ?? before.role) === Role.UNIVERSITY_REP && !(dto.universityId ?? before.universityId)) {
+      throw new BadRequestException({ message: 'University reps must be linked to a university', code: 'UNIVERSITY_REQUIRED' });
+    }
     const user = await this.prisma.user.update({ where: { id }, data: dto });
     if (dto.status === 'DISABLED' || (dto.role && dto.role !== before.role)) {
       await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');

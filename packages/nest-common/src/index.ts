@@ -6,6 +6,7 @@ export * from './auth/decorators';
 export * from './auth/jwt-verifier';
 export * from './auth/auth.guard';
 export * from './http/internal-http.client';
+export * from './http/university-scope';
 export * from './messaging/rabbitmq.service';
 export * from './messaging/outbox.service';
 export * from './messaging/event-consumer.service';

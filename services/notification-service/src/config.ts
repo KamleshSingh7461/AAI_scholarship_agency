@@ -2,7 +2,7 @@ import { assertNotMockInProduction, loadConfig, zBool } from '@aci/nest-common';
 import { z } from 'zod';
 
 const cfg = loadConfig('notification', {
-  SMS_PROVIDER: z.enum(['console', 'msg91', 'twilio']).default('console'),
+  SMS_PROVIDER: z.enum(['console', 'msg91', 'twilio', 'stpl']).default('console'),
   WHATSAPP_PROVIDER: z.enum(['console', 'meta', 'twilio']).default('console'),
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
 
@@ -10,6 +10,23 @@ const cfg = loadConfig('notification', {
   MSG91_SENDER_ID: z.string().optional(),
   MSG91_OTP_TEMPLATE_ID: z.string().optional(),
   MSG91_DEFAULT_FLOW_ID: z.string().optional(),
+
+  // STPL / Smartping — see src/providers/stpl.ts for the placeholders these templates accept.
+  STPL_API_URL: z.string().optional(),
+  STPL_HTTP_METHOD: z.enum(['GET', 'POST']).default('GET'),
+  STPL_BODY_FORMAT: z.enum(['form', 'json']).default('form'),
+  STPL_PARAMS: z.string().optional(),
+  STPL_HEADERS: z.string().optional(),
+  STPL_API_KEY: z.string().optional(),
+  STPL_USERNAME: z.string().optional(),
+  STPL_PASSWORD: z.string().optional(),
+  STPL_SENDER_ID: z.string().optional(),
+  STPL_ENTITY_ID: z.string().optional(),
+  STPL_OTP_TEMPLATE_ID: z.string().optional(),
+  STPL_OTP_MESSAGE: z.string().optional(),
+  STPL_MOBILE_FORMAT: z.enum(['91', '10', '+91']).default('91'),
+  STPL_SUCCESS_REGEX: z.string().optional(),
+  STPL_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
-import { API, CurrentUser, Internal, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { AthleteService, ageOn, type FullProfile } from './athlete.service';
 import { PrismaService } from './prisma.service';
 import {
@@ -99,11 +99,20 @@ export class AthleteAdminController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly svc: AthleteService,
+    private readonly http: InternalHttpClient,
   ) {}
 
+  /** University reps only see athletes whose application reached their university; staff see everyone. */
+  private async scope(u: AuthUser): Promise<Prisma.AthleteProfileWhereInput> {
+    if (!isUniversityRep(u)) return {};
+    const s = await fetchUniversityScope(this.http, u);
+    return { userId: { in: s.athleteUserIds } };
+  }
+
   @Get()
-  async list(@Query() q: AthleteQuery) {
+  async list(@Query() q: AthleteQuery, @CurrentUser() u: AuthUser) {
     const where: Prisma.AthleteProfileWhereInput = {
+      ...(await this.scope(u)),
       ...(q.status ? { status: q.status } : { status: { not: 'DRAFT' } }),
       ...(q.sport ? { sports: { primarySport: { equals: q.sport, mode: 'insensitive' } } } : {}),
       ...(q.q
@@ -126,10 +135,11 @@ export class AthleteAdminController {
   }
 
   @Get('stats')
-  async stats() {
+  async stats(@CurrentUser() u: AuthUser) {
+    const scope = await this.scope(u);
     const [byStatus, bySport] = await Promise.all([
-      this.prisma.athleteProfile.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.sportsProfile.groupBy({ by: ['primarySport'], _count: { _all: true }, orderBy: { _count: { primarySport: 'desc' } }, take: 20 }),
+      this.prisma.athleteProfile.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
+      this.prisma.sportsProfile.groupBy({ by: ['primarySport'], where: { profile: scope }, _count: { _all: true }, orderBy: { _count: { primarySport: 'desc' } }, take: 20 }),
     ]);
     return {
       byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])),
@@ -138,9 +148,9 @@ export class AthleteAdminController {
   }
 
   @Get(':id')
-  async get(@Param('id', ParseUUIDPipe) id: string) {
-    const p = await this.prisma.athleteProfile.findUnique({
-      where: { id },
+  async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    const p = await this.prisma.athleteProfile.findFirst({
+      where: { id, ...(await this.scope(u)) },
       include: { academics: true, sports: true, documents: true, references: true },
     });
     if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });

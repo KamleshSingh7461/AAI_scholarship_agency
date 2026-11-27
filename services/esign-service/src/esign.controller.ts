@@ -4,7 +4,7 @@ import { Cron } from '@nestjs/schedule';
 import type { Request } from 'express';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
 import { AgreementType, EnvelopeStatus, Role } from '@aci/contracts';
-import { API, AuditService, ClientIp, CurrentUser, Internal, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { EsignService, type CreateEnvelopeInput } from './esign.service';
 import { PrismaService } from './prisma.service';
 import type { Prisma } from './generated/prisma';
@@ -107,11 +107,26 @@ export class StaffEnvelopeController {
     private readonly svc: EsignService,
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly http: InternalHttpClient,
   ) {}
 
+  /** University reps only see envelopes for their university's awards and award years; staff see everything. */
+  private async scope(u: AuthUser): Promise<Prisma.EnvelopeWhereInput> {
+    if (!isUniversityRep(u)) return {};
+    const s = await fetchUniversityScope(this.http, u);
+    return {
+      OR: [
+        { referenceType: 'AWARD', referenceId: { in: s.awardIds } },
+        { referenceType: 'AWARD_YEAR', referenceId: { in: s.awardYearIds } },
+      ],
+    };
+  }
+
   @Get('envelopes')
-  async list(@Query() q: EnvelopeQuery) {
+  async list(@Query() q: EnvelopeQuery, @CurrentUser() u: AuthUser) {
+    const scope = await this.scope(u);
     const where: Prisma.EnvelopeWhereInput = {
+      AND: [scope],
       ...(q.status ? { status: q.status } : {}),
       ...(q.agreementType ? { agreementType: q.agreementType } : {}),
       ...(q.signerUserId ? { signerUserId: q.signerUserId } : {}),
@@ -121,14 +136,14 @@ export class StaffEnvelopeController {
     const [items, total, counts] = await Promise.all([
       this.prisma.envelope.findMany({ where, orderBy: { createdAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.envelope.count({ where }),
-      this.prisma.envelope.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.envelope.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
     ]);
     return { ...toPage(items.map(view), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
   @Get('envelopes/:id')
-  async get(@Param('id', ParseUUIDPipe) id: string) {
-    const e = await this.prisma.envelope.findUnique({ where: { id }, include: { events: { orderBy: { createdAt: 'asc' } } } });
+  async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    const e = await this.prisma.envelope.findFirst({ where: { id, AND: [await this.scope(u)] }, include: { events: { orderBy: { createdAt: 'asc' } } } });
     if (!e) throw new NotFoundException({ message: 'Envelope not found', code: 'NOT_FOUND' });
     return { ...view(e), content: await this.svc.content(e) };
   }

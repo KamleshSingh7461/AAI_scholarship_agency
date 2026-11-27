@@ -48,6 +48,10 @@ export class AuthGuard implements CanActivate {
     }
     if (!bearer) throw new UnauthorizedException({ message: 'Authentication required', code: 'AUTH_REQUIRED' });
     req.user = await this.verifier.verify(bearer);
+    // A rep's data is filtered by universityId everywhere; without one those filters would match everything.
+    if (req.user.role === Role.UNIVERSITY_REP && !req.user.universityId) {
+      throw new ForbiddenException({ message: 'Your account is not linked to a university', code: 'NO_UNIVERSITY' });
+    }
 
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, targets);
     if (roles?.length && req.user.role !== Role.SUPER_ADMIN && !roles.includes(req.user.role)) {

@@ -9,7 +9,7 @@ import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
 import { LifecycleService } from './lifecycle.service';
 import { ApplicationEventHandlers } from './event.handlers';
-import { MyApplicationsController, StaffApplicationsController } from './applications.controller';
+import { InternalUniversityScopeController, MyApplicationsController, StaffApplicationsController } from './applications.controller';
 import { InternalAwardsController, MyAwardsController, RenewalsController, StaffAwardsController } from './awards.controller';
 
 @Module({
@@ -22,6 +22,7 @@ import { InternalAwardsController, MyAwardsController, RenewalsController, Staff
     RenewalsController,
     StaffAwardsController,
     InternalAwardsController,
+    InternalUniversityScopeController,
   ],
   providers: [Clients, ApplicationStateMachine, ApplicationService, AwardService, LifecycleService, ApplicationEventHandlers],
 })

@@ -36,6 +36,14 @@ Athletes sign inside the portal (embedded signing). If Connect is delayed, the p
 - **WhatsApp (Meta Cloud API)** — `WHATSAPP_PROVIDER=meta`, `META_WA_PHONE_NUMBER_ID`, `META_WA_ACCESS_TOKEN` (system-user
   token). Create and get approved: an *Authentication* template `aci_login_otp` (with copy-code button) and a *Utility*
   template `aci_notification` with one body parameter `{{1}}`. Per-message templates can be set in Settings.
+- **SMS (STPL / Smartping)** — `SMS_PROVIDER=stpl`. DLT is registered on STPL (PE id `1701176310194642521`, header
+  `ACONCT`, OTP template "Scholarship Login OTP", Service Implicit). The adapter's request is configured entirely by env
+  (`STPL_API_URL`, `STPL_HTTP_METHOD`, `STPL_BODY_FORMAT`, `STPL_PARAMS`, `STPL_HEADERS`) so it can be matched to STPL's
+  HTTP API document without code changes; see the placeholders in `services/notification-service/src/providers/stpl.ts`.
+  `STPL_OTP_MESSAGE` must equal the DLT template text with `{{otp}}` in place of `{#num#}`. Before go-live: link the OTP
+  template to the header (*Template → Link/D-Link Headers*), declare the PE-TM chain, whitelist the server IP if STPL
+  requires it, and set `STPL_SUCCESS_REGEX` once you've seen a successful response. Other SMS templates need their DLT
+  template id in *Settings → Notifications*, and their text must match DLT exactly.
 - **SMS (MSG91)** — `SMS_PROVIDER=msg91`. India requires **TRAI DLT** registration: register the entity, the sender ID
   (header) and every SMS template; put the OTP template id in `MSG91_OTP_TEMPLATE_ID` and flow ids per template in Settings.
 - **Twilio** — alternative for both channels (`twilio`), useful for international numbers.

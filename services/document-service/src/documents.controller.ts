@@ -18,7 +18,7 @@ import { IsArray, IsBase64, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, M
 import { Type } from 'class-transformer';
 import { randomUUID, createHash } from 'node:crypto';
 import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, AuditService, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import type { DocumentConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { ALLOWED_TYPES, StorageService, SYSTEM_TYPES } from './storage.service';
@@ -108,13 +108,11 @@ export function view(d: Document) {
   };
 }
 
-function canRead(u: AuthUser, d: Document): boolean {
-  if (d.ownerUserId && d.ownerUserId === u.id) return true;
-  if (STAFF_ROLES.includes(u.role)) return true;
-  // University reps review candidates' documents and signed agreements.
-  if (u.role === Role.UNIVERSITY_REP) return ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'RENEWAL_DOCUMENT'].includes(d.category);
-  return false;
-}
+/** Document categories a university rep may open, and only for athletes who reached their university. */
+const REP_READABLE = ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'RENEWAL_DOCUMENT'];
+
+/** Only the owner or an admin may delete; reviewers, finance and reps may not remove an athlete's evidence. */
+const CAN_DELETE_OTHERS: Role[] = [Role.SUPER_ADMIN, Role.ADMIN];
 
 @ApiTags('documents')
 @Controller(`${API}/documents`)
@@ -124,12 +122,24 @@ export class DocumentsController {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly audit: AuditService,
+    private readonly http: InternalHttpClient,
   ) {}
+
+  private async canRead(u: AuthUser, d: Document): Promise<boolean> {
+    if (d.ownerUserId && d.ownerUserId === u.id) return true;
+    if (STAFF_ROLES.includes(u.role)) return true;
+    if (isUniversityRep(u)) {
+      if (!d.ownerUserId || !REP_READABLE.includes(d.category)) return false;
+      const scope = await fetchUniversityScope(this.http, u);
+      return scope.athleteUserIds.includes(d.ownerUserId);
+    }
+    return false;
+  }
 
   private async getReadable(id: string, u: AuthUser): Promise<Document> {
     const d = await this.prisma.document.findUnique({ where: { id } });
     if (!d || d.status === 'DELETED') throw new NotFoundException({ message: 'Document not found', code: 'NOT_FOUND' });
-    if (!canRead(u, d)) throw new ForbiddenException({ message: 'You cannot access this document', code: 'FORBIDDEN' });
+    if (!(await this.canRead(u, d))) throw new ForbiddenException({ message: 'You cannot access this document', code: 'FORBIDDEN' });
     return d;
   }
 
@@ -221,6 +231,9 @@ export class DocumentsController {
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const d = await this.getReadable(id, u);
+    if (d.ownerUserId !== u.id && !CAN_DELETE_OTHERS.includes(u.role)) {
+      throw new ForbiddenException({ message: 'You cannot delete this document', code: 'FORBIDDEN' });
+    }
     // Signed agreements and MoUs are legal records: never deletable through the API.
     if (['AGREEMENT_SIGNED', 'MOU', 'UNIVERSITY_LETTER', 'RECEIPT'].includes(d.category)) {
       throw new ForbiddenException({ message: 'This document is a legal record and cannot be deleted', code: 'IMMUTABLE' });

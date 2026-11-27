@@ -16,6 +16,7 @@ import {
   TwilioSms,
   TwilioWhatsApp,
 } from './providers/providers';
+import { StplSms } from './providers/stpl';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService })],
@@ -29,9 +30,11 @@ import {
       useFactory: (c: NotificationConfig) =>
         c.env.SMS_PROVIDER === 'msg91'
           ? new Msg91Sms(c.env)
-          : c.env.SMS_PROVIDER === 'twilio'
-            ? new TwilioSms(c.env, c.env.COMPANY_BRAND_NAME)
-            : new ConsoleSms(),
+          : c.env.SMS_PROVIDER === 'stpl'
+            ? new StplSms(c.env)
+            : c.env.SMS_PROVIDER === 'twilio'
+              ? new TwilioSms(c.env, c.env.COMPANY_BRAND_NAME)
+              : new ConsoleSms(),
     },
     {
       provide: WHATSAPP_PROVIDER,

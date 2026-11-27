@@ -230,7 +230,7 @@ function NotificationsTab() {
             {edit.channel === 'EMAIL' && <Field label="Subject"><Input value={edit.subject ?? ''} onChange={(e) => setEdit({ ...edit, subject: e.target.value })} /></Field>}
             <Field label="Message"><Textarea className="min-h-40 font-mono text-xs" value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} /></Field>
             {edit.channel === 'WHATSAPP' && <Field label="Meta template name" hint="Approved template with one {{1}} body parameter; the rendered message fills it"><Input value={edit.providerTemplate ?? ''} onChange={(e) => setEdit({ ...edit, providerTemplate: e.target.value })} /></Field>}
-            {edit.channel === 'SMS' && <Field label="DLT template id / MSG91 flow id"><Input value={edit.dltTemplateId ?? ''} onChange={(e) => setEdit({ ...edit, dltTemplateId: e.target.value })} /></Field>}
+            {edit.channel === 'SMS' && <Field label="DLT template id (STPL) / MSG91 flow id"><Input value={edit.dltTemplateId ?? ''} onChange={(e) => setEdit({ ...edit, dltTemplateId: e.target.value })} /></Field>}
             <Checkbox checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} label="Active" />
           </div>
         )}
