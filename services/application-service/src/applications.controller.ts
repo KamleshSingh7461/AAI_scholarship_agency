@@ -1,11 +1,12 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
-import { API, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
+import { API, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { ApplicationService } from './application.service';
 import {
   ApplicationQuery,
+  ConsentQuery,
   CreateApplicationDto,
   NoteDto,
   RejectDto,
@@ -43,6 +44,12 @@ export class MyApplicationsController {
     return toPage(items.map(athleteView), total, q);
   }
 
+  /** Agency-fee terms to show (and accept) before applying to a program. Declared before ':id'. */
+  @Get('consent')
+  consent(@CurrentUser() u: AuthUser, @Query() q: ConsentQuery) {
+    return this.svc.consentFor(u, q.programId);
+  }
+
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const a = await this.prisma.application.findUnique({
@@ -54,8 +61,8 @@ export class MyApplicationsController {
   }
 
   @Post()
-  create(@CurrentUser() u: AuthUser, @Body() dto: CreateApplicationDto) {
-    return this.svc.create(u, dto);
+  create(@CurrentUser() u: AuthUser, @Body() dto: CreateApplicationDto, @ClientIp() ip: string, @Headers('user-agent') userAgent?: string) {
+    return this.svc.create(u, dto, { ip, userAgent });
   }
 
   @Post(':id/pay')

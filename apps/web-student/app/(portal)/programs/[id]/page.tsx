@@ -12,6 +12,17 @@ import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
 const who = (b: string) => (b === 'UNIVERSITY' ? 'University' : b === 'COMPANY' ? 'Alumni Connect India' : 'You');
 
+interface ConsentTerms {
+  version: string;
+  feeBps: number;
+  currency: string;
+  totalValue: number;
+  estimatedFee: number;
+  requiresGuardian: boolean;
+  guardianName: string | null;
+  text: string;
+}
+
 export default function ProgramDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -21,26 +32,41 @@ export default function ProgramDetailPage() {
   const [statement, setStatement] = useState('');
   const [course, setCourse] = useState('');
   const [agree, setAgree] = useState(false);
+  const [feeAgree, setFeeAgree] = useState(false);
+  const [guardianName, setGuardianName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const profileReady = !!me && ['SUBMITTED', 'VERIFIED'].includes(me.profile.status);
+  const { data: terms, error: termsError, mutate: reloadTerms } = useApi<ConsentTerms>(profileReady && p?.isOpen ? '/applications/mine/consent' : null, { programId: id });
 
   if (error) return <ErrorState error={error} />;
   if (!p || !me || !mine) return <PageLoader />;
   const existing = mine.items.find((a) => a.programId === p.id && !['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'].includes(a.status));
-  const profileReady = ['SUBMITTED', 'VERIFIED'].includes(me.profile.status);
   const [prefix, number] = bibNumber(p.code);
+  const guardian = guardianName ?? terms?.guardianName ?? '';
+  const consentReady = !!terms && feeAgree && (!terms.requiresGuardian || guardian.trim().length >= 2);
 
   const apply = async () => {
+    if (!terms) return;
     setBusy(true);
     setErr(null);
     try {
-      const app = await apiPost<Application>('/applications/mine', { programId: p.id, statement: statement || undefined, preferredCourse: course || undefined });
+      const app = await apiPost<Application>('/applications/mine', {
+        programId: p.id,
+        statement: statement || undefined,
+        preferredCourse: course || undefined,
+        consent: { version: terms.version, accepted: true, guardianName: terms.requiresGuardian ? guardian.trim() : undefined },
+      });
       if (app.status === 'PAYMENT_PENDING') {
         const order = await apiPost<PaymentOrderResponse>(`/applications/mine/${app.id}/pay`);
         await startCheckout(order, (u) => router.push(u));
       } else router.push(`/applications/${app.id}`);
     } catch (e) {
       const ae = e as ApiError;
+      if (ae.body?.code === 'CONSENT_OUTDATED') {
+        setFeeAgree(false);
+        void reloadTerms();
+      }
       setErr(ae.body?.problems?.join(' · ') ?? ae.message);
     } finally {
       setBusy(false);
@@ -161,13 +187,46 @@ export default function ProgramDetailPage() {
                     <div className="mt-2 flex justify-between gap-4 border-t border-dashed border-ink/30 pt-2 font-semibold"><span>Application fee</span><span>{p.fee.totalInr ? money(p.fee.totalInr, 'INR') : 'Free'}</span></div>
                     <p className="mt-2 text-slate-600">{p.feeRefundableOnRejection ? 'Refunded if your application is not approved.' : 'Non-refundable once paid.'}</p>
                   </div>
+                  <div className="rounded-[4px] border border-ink/25 p-4">
+                    <p className="eyebrow text-[0.62rem] text-brand-600">Agency fee consent</p>
+                    {termsError ? (
+                      <p className="mt-2 text-sm text-red-700">Could not load the agency fee terms. Please refresh the page.</p>
+                    ) : !terms ? (
+                      <p className="mt-2 text-sm text-slate-500">Loading terms…</p>
+                    ) : (
+                      <>
+                        <p className="mt-2 text-sm text-ink">
+                          If you are awarded a scholarship, you pay <strong>{pct(terms.feeBps)}</strong> of its total value. For this scholarship that is about{' '}
+                          <strong>{money(terms.estimatedFee, terms.currency)}</strong>. No scholarship, no fee. Selection is not guaranteed.
+                        </p>
+                        <div className="mt-3 max-h-48 overflow-y-auto whitespace-pre-line rounded-[3px] bg-ink/[0.04] p-3 text-[0.75rem] leading-relaxed text-slate-700" tabIndex={0} aria-label="Agency fee consent terms">
+                          {terms.text}
+                        </div>
+                        {terms.requiresGuardian && (
+                          <Field className="mt-3" label="Parent / guardian full name" hint="You are under 18, so your parent or guardian must give this consent." required>
+                            <Input value={guardian} onChange={(e) => setGuardianName(e.target.value)} maxLength={120} autoComplete="off" />
+                          </Field>
+                        )}
+                        <Checkbox
+                          className="mt-3"
+                          checked={feeAgree}
+                          onChange={(e) => setFeeAgree(e.target.checked)}
+                          label={
+                            terms.requiresGuardian
+                              ? `As the parent/guardian, I have read and agree to the agency fee terms above, including the ${pct(terms.feeBps)} fee on any scholarship awarded.`
+                              : `I have read and agree to the agency fee terms above, including the ${pct(terms.feeBps)} fee on any scholarship awarded.`
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
                   <Checkbox
                     checked={agree}
                     onChange={(e) => setAgree(e.target.checked)}
                     label="I confirm my profile information is true, and I understand the university takes the final decision and the scholarship must be renewed every year."
                   />
                   {err && <Alert tone="error">{err}</Alert>}
-                  <Button block size="lg" disabled={!agree} loading={busy} onClick={apply}>
+                  <Button block size="lg" disabled={!agree || !consentReady} loading={busy} onClick={apply}>
                     {p.fee.totalInr ? `Apply & pay ${money(p.fee.totalInr, 'INR')}` : 'Submit application'} <span className="arrow">→</span>
                   </Button>
                 </div>

@@ -178,6 +178,7 @@ export default function ApplicationReviewPage() {
             {a.preferredCourse && <p className="mt-4 text-sm"><span className="text-slate-500">Preferred course:</span> {a.preferredCourse}</p>}
             {a.statement && <blockquote className="mt-4 rounded-xl bg-slate-50 p-4 text-sm italic text-slate-700">“{a.statement}”</blockquote>}
           </Card>
+          {staff && <ConsentCard a={a} />}
           {role !== 'UNIVERSITY_REP' || a.status !== 'PAYMENT_PENDING' ? <AthleteDossier profileId={a.athleteProfileId} canReview={staff} /> : null}
         </div>
 
@@ -272,5 +273,36 @@ export default function ApplicationReviewPage() {
         )}
       </Modal>
     </div>
+  );
+}
+
+function ConsentCard({ a }: { a: Application }) {
+  const [open, setOpen] = useState(false);
+  const c = a.agencyConsent;
+  if (!c) {
+    return (
+      <Card title="Agency fee consent">
+        <Alert tone="warning" title="No consent on record">
+          {a.createdByStaffId
+            ? 'This application was created by staff, so the athlete has not accepted the agency fee terms online. Get written consent before forwarding it to the university.'
+            : 'This application was submitted before the consent step existed. Get the athlete’s written consent before forwarding it to the university.'}
+        </Alert>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Agency fee consent" subtitle={`Terms ${c.version} · SHA-256 ${c.textSha256.slice(0, 12)}…`}>
+      <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+        <div><dt className="text-xs text-slate-500">Fee</dt><dd className="font-semibold">{(c.feeBps / 100).toLocaleString('en-IN')}% of total value</dd></div>
+        <div><dt className="text-xs text-slate-500">Estimate at apply time</dt><dd className="font-semibold">{money(c.estimatedFee, c.currency)}</dd></div>
+        <div><dt className="text-xs text-slate-500">Accepted by</dt><dd className="font-semibold">{c.acceptedBy === 'GUARDIAN' ? `${c.acceptedByName} (guardian)` : `${c.acceptedByName} (athlete)`}</dd></div>
+        <div><dt className="text-xs text-slate-500">Accepted at</dt><dd className="font-semibold">{dateTime(c.acceptedAt)}</dd></div>
+      </dl>
+      <p className="mt-3 text-xs text-slate-500">IP {c.ip ?? '—'} · {c.userAgent ?? 'unknown device'}</p>
+      <Button className="mt-3" size="sm" variant="secondary" onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide' : 'Show'} the exact text accepted
+      </Button>
+      {open && <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">{c.text}</pre>}
+    </Card>
   );
 }

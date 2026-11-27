@@ -1,13 +1,28 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import { Equals, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateNested } from 'class-validator';
 import { ApplicationStatus, AwardStatus, AwardYearStatus } from '@aci/contracts';
 import { PageQuery } from '@aci/nest-common';
+
+export class AgencyConsentDto {
+  @ApiProperty({ description: 'Version of the consent text the athlete was shown' }) @IsString() @MaxLength(40) version: string;
+  @ApiProperty({ description: 'Must be true' }) @Equals(true, { message: 'You must accept the agency fee terms to apply' }) accepted: boolean;
+  @ApiPropertyOptional({ description: 'Required when the athlete is under 18: the parent/guardian giving consent' })
+  @IsOptional()
+  @IsString()
+  @Length(2, 120)
+  guardianName?: string;
+}
 
 export class CreateApplicationDto {
   @ApiProperty() @IsUUID() programId: string;
   @ApiPropertyOptional({ description: 'Why you deserve this scholarship' }) @IsOptional() @IsString() @MaxLength(4000) statement?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) preferredCourse?: string;
+  @ApiProperty({ type: AgencyConsentDto }) @ValidateNested() @Type(() => AgencyConsentDto) consent: AgencyConsentDto;
+}
+
+export class ConsentQuery {
+  @ApiProperty() @IsUUID() programId: string;
 }
 
 export class StaffCreateApplicationDto {

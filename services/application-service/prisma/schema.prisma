@@ -42,6 +42,11 @@ model Application {
   statement                    String?
   preferredCourse              String?
 
+  /// Agency-fee consent accepted before applying: exact text + sha256, rate, estimate, who accepted, IP, user agent.
+  /// Null for applications created by staff or before the consent step existed.
+  agencyConsent                Json?
+  agencyConsentAt              DateTime?
+
   status                       String                     @default("DRAFT")
   feeBaseInr                   BigInt                     @default(0)
   feeTaxInr                    BigInt                     @default(0)

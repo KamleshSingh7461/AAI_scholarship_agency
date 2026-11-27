@@ -65,9 +65,29 @@ export interface AwardYear {
   award?: Pick<Award, 'id' | 'awardNo' | 'athleteName' | 'athleteCode' | 'whatsappNumber' | 'universityName' | 'sport' | 'status' | 'athleteUserId'>;
 }
 
+/** Agency-fee consent the athlete (or guardian) accepted before applying. */
+export interface AgencyConsent {
+  version: string;
+  feeBps: number;
+  currency: string;
+  totalValue: number;
+  estimatedFee: number;
+  guardianName: string | null;
+  text: string;
+  textSha256: string;
+  acceptedBy: 'ATHLETE' | 'GUARDIAN';
+  acceptedByName: string;
+  acceptedAt: string;
+  ip: string | null;
+  userAgent: string | null;
+}
+
 export interface Application {
   id: string;
   applicationNo: string;
+  agencyConsent?: AgencyConsent | null;
+  agencyConsentAt?: string | null;
+  createdByStaffId?: string | null;
   athleteUserId: string;
   athleteProfileId: string;
   athleteCode: string;

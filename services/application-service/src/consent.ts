@@ -1,0 +1,108 @@
+import { createHash } from 'node:crypto';
+import type { AthleteSummary, ProgramView } from './clients';
+
+// ---------------------------------------------------------------------------
+// Agency-fee consent the athlete (or, for a minor, the parent/guardian) accepts before applying.
+// The rendered text, its hash, the rate and who accepted are stored on the application as evidence.
+// Changing the wording? Bump CONSENT_VERSION so older acceptances stay distinguishable.
+// DRAFT: have counsel review the wording before go-live.
+// ---------------------------------------------------------------------------
+
+export const CONSENT_VERSION = '2026-11-27.v1';
+
+export interface ConsentTerms {
+  version: string;
+  feeBps: number;
+  currency: string;
+  totalValue: number;
+  estimatedFee: number;
+  requiresGuardian: boolean;
+  guardianName: string | null;
+  text: string;
+}
+
+export interface ConsentRecord extends Omit<ConsentTerms, 'requiresGuardian'> {
+  textSha256: string;
+  acceptedBy: 'ATHLETE' | 'GUARDIAN';
+  acceptedByName: string;
+  acceptedAt: string;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export function formatMoney(minor: number, currency: string): string {
+  const v = minor / 100;
+  return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: v % 1 === 0 ? 0 : 2,
+  }).format(v);
+}
+
+export const formatPct = (bps: number) => `${(bps / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
+
+/** Fee in the programme's currency (minor units), rounded to the nearest unit. */
+export const agencyFee = (totalValue: number, feeBps: number) => Math.round((totalValue * feeBps) / 10000);
+
+export function consentTerms(
+  opts: { companyName: string; feeBps: number },
+  athlete: Pick<AthleteSummary, 'fullName' | 'isMinor' | 'guardian'>,
+  program: Pick<ProgramView, 'name' | 'durationYears' | 'university' | 'value'>,
+  guardianName?: string | null,
+): ConsentTerms {
+  const { currency, totalValue } = program.value;
+  const estimatedFee = agencyFee(totalValue, opts.feeBps);
+  const pct = formatPct(opts.feeBps);
+  const university = program.university?.name ?? 'the university';
+  const athleteName = athlete.fullName?.trim() || 'the athlete';
+  const guardian = athlete.isMinor ? (guardianName?.trim() || athlete.guardian?.name?.trim() || null) : null;
+
+  const who = athlete.isMinor
+    ? `I, ${guardian ?? '[parent/guardian name]'}, am the parent/legal guardian of ${athleteName}, who is under 18. I give this consent on their behalf and agree to these terms.`
+    : `I, ${athleteName}, give this consent and agree to these terms.`;
+
+  const text = [
+    'AGENCY FEE CONSENT',
+    '',
+    `Applicant: ${athleteName}`,
+    `Scholarship: "${program.name}" at ${university} (${program.durationYears}-year award)`,
+    `Agency: ${opts.companyName} ("the Agency")`,
+    '',
+    `1. The Agency will present (pitch) my profile to ${university} and other universities where I am eligible, and represent me in my scholarship applications.`,
+    '2. The Agency does not guarantee that I will be selected, approved or awarded any scholarship. The decision rests solely with the university.',
+    `3. If a scholarship is approved or allotted to me through the Agency, in this programme or any other programme at any university, I agree to pay the Agency a fee of ${pct} of the total value of the scholarship awarded (its value over the full term of the award).`,
+    `4. For this scholarship, at its currently listed total value of ${formatMoney(totalValue, currency)}, the fee would be about ${formatMoney(estimatedFee, currency)}. The final fee is calculated on the value actually awarded.`,
+    '5. No fee is payable under this consent if no scholarship is awarded to me.',
+    '6. The detailed terms and payment schedule will be set out in the Athlete Agency Agreement, which I will sign when a scholarship is awarded.',
+    '',
+    who,
+  ].join('\n');
+
+  return {
+    version: CONSENT_VERSION,
+    feeBps: opts.feeBps,
+    currency,
+    totalValue,
+    estimatedFee,
+    requiresGuardian: athlete.isMinor,
+    guardianName: guardian,
+    text,
+  };
+}
+
+export function consentRecord(
+  terms: ConsentTerms,
+  athleteName: string,
+  meta: { ip?: string | null; userAgent?: string | null; at?: Date },
+): ConsentRecord {
+  const { requiresGuardian, ...rest } = terms;
+  return {
+    ...rest,
+    textSha256: createHash('sha256').update(terms.text, 'utf8').digest('hex'),
+    acceptedBy: requiresGuardian ? 'GUARDIAN' : 'ATHLETE',
+    acceptedByName: requiresGuardian ? terms.guardianName! : athleteName,
+    acceptedAt: (meta.at ?? new Date()).toISOString(),
+    ip: meta.ip ?? null,
+    userAgent: meta.userAgent?.slice(0, 300) ?? null,
+  };
+}

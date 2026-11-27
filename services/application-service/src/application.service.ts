@@ -6,6 +6,7 @@ import { PrismaService } from './prisma.service';
 import { Clients, type AthleteSummary, type ProgramView } from './clients';
 import { AwardService } from './award.service';
 import { ApplicationStateMachine } from './state-machine';
+import { CONSENT_VERSION, consentRecord, consentTerms, formatPct } from './consent';
 import type { CreateApplicationDto, StaffCreateApplicationDto, UniversityDecisionDto } from './dto';
 import type { Application, Prisma } from './generated/prisma';
 
@@ -77,11 +78,33 @@ export class ApplicationService {
     };
   }
 
+  private feeTerms() {
+    return { companyName: this.config.env.COMPANY_LEGAL_NAME, feeBps: this.config.env.AGENCY_FEE_BPS };
+  }
+
+  /** The agency-fee consent text the athlete must accept before applying to this program. */
+  async consentFor(user: AuthUser, programId: string) {
+    const [athlete, program] = await Promise.all([this.clients.athleteByUser(user.id), this.clients.program(programId)]);
+    return consentTerms(this.feeTerms(), athlete, program);
+  }
+
   /** Athlete applies. If the program charges a fee the application waits in PAYMENT_PENDING. */
-  async create(user: AuthUser, dto: CreateApplicationDto) {
+  async create(user: AuthUser, dto: CreateApplicationDto, meta: { ip?: string; userAgent?: string } = {}) {
     const [athlete, program] = await Promise.all([this.clients.athleteByUser(user.id), this.clients.program(dto.programId)]);
     if (!program.isOpen) throw new ConflictException({ message: 'This scholarship is not accepting applications', code: 'PROGRAM_CLOSED' });
     this.checkEligibility(athlete, program);
+
+    // Consent is rebuilt here from server-side data; the client only says which version it showed and that it was accepted.
+    if (!dto.consent?.accepted) throw new BadRequestException({ message: 'You must accept the agency fee terms to apply', code: 'CONSENT_REQUIRED' });
+    if (dto.consent.version !== CONSENT_VERSION) {
+      throw new ConflictException({ message: 'The agency fee terms have been updated. Please reload the page and review them again.', code: 'CONSENT_OUTDATED' });
+    }
+    if (athlete.isMinor && !dto.consent.guardianName?.trim()) {
+      throw new BadRequestException({ message: 'You are under 18: a parent or guardian must give this consent and enter their name', code: 'GUARDIAN_CONSENT_REQUIRED' });
+    }
+    const terms = consentTerms(this.feeTerms(), athlete, program, dto.consent.guardianName);
+    const consent = consentRecord(terms, athlete.fullName ?? 'Athlete', meta);
+
     await this.assertNoDuplicate(user.id, program.id);
 
     const needsPayment = program.fee.totalInr > 0;
@@ -92,6 +115,8 @@ export class ApplicationService {
           applicationNo: refNo('APP'),
           statement: dto.statement,
           preferredCourse: dto.preferredCourse,
+          agencyConsent: consent as unknown as Prisma.InputJsonValue,
+          agencyConsentAt: new Date(consent.acceptedAt),
           feeBaseInr: BigInt(program.fee.baseInr),
           feeTaxInr: BigInt(program.fee.taxInr),
           feeTotalInr: BigInt(program.fee.totalInr),
@@ -99,7 +124,15 @@ export class ApplicationService {
           paymentStatus: needsPayment ? 'PENDING' : 'NOT_REQUIRED',
         },
       });
-      await tx.applicationStatusHistory.create({ data: { applicationId: app.id, toStatus: 'DRAFT', actorId: user.id, actorRole: user.role } });
+      await tx.applicationStatusHistory.create({
+        data: {
+          applicationId: app.id,
+          toStatus: 'DRAFT',
+          actorId: user.id,
+          actorRole: user.role,
+          note: `Agency fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
+        },
+      });
       if (needsPayment) return this.sm.transition(tx, app, 'PAYMENT_PENDING', user, `Application fee ₹${(program.fee.totalInr / 100).toLocaleString('en-IN')}`);
       const submitted = await this.sm.transition(tx, app, 'SUBMITTED', user, 'No application fee', { submittedAt: new Date() });
       await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: user.id });
