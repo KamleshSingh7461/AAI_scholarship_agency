@@ -17,6 +17,8 @@ export interface WaTemplateDef {
   params: string[];
   /** Button opening a portal page: base URL + path (the dynamic suffix) */
   button?: { text: string; portal: 'student' | 'admin'; path: string };
+  /** Optional second button to a fixed page of the public website (no parameter at send time) */
+  siteButton?: { text: string; path: string };
   /** Example values for Meta's review, by variable name */
   samples: Record<string, string>;
 }
@@ -26,11 +28,18 @@ export const WA_FOOTER = 'Alumni Connect India Private Limited';
 export const WA_TEMPLATES: WaTemplateDef[] = [
   {
     key: 'welcome',
-    name: 'aci_account_created',
-    header: { text: 'Welcome to Alumni Connect India' },
-    body: 'Your athlete account with *Alumni Connect India* has been created.\n\nPlease complete your athlete profile and upload your documents. Once your profile is verified, you can apply for sports scholarships at our partner universities.',
+    name: 'aci_welcome_athlete',
+    header: { text: 'Your athlete account is ready' },
+    body:
+      'Welcome to *Alumni Connect India*! 👋\n\n' +
+      'Your athlete account has been created. Here is how to get started:\n\n' +
+      '1️⃣ Complete your athlete profile\n' +
+      '2️⃣ Upload your documents (photo, ID, date-of-birth and address proof)\n' +
+      '3️⃣ Submit your profile for review\n\n' +
+      'Once your profile is approved, you can apply for sports scholarships at our partner universities. If you need any help, write to us at support@alumniindia.com.',
     params: [],
-    button: { text: 'Complete profile', portal: 'student', path: 'onboarding' },
+    button: { text: 'Complete my profile', portal: 'student', path: 'onboarding' },
+    siteButton: { text: 'Contact support', path: 'contact' },
     samples: {},
   },
   {
@@ -227,6 +236,14 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
 ];
 
 export const WA_BY_KEY = new Map(WA_TEMPLATES.map((t) => [t.key, t]));
+
+/**
+ * Login code (Meta "Authentication" category). Meta writes the body itself ("<code> is your verification code. For
+ * your security, do not share this code."); we choose the expiry line and the copy-code button. Keep
+ * `expiryMinutes` equal to the auth service's AUTH_OTP_TTL_SECONDS / 60. Switch to it with META_WA_OTP_TEMPLATE
+ * only once Meta has approved it.
+ */
+export const WA_OTP_TEMPLATE = { name: 'aci_login_code', expiryMinutes: 5, buttonText: 'Copy code' };
 
 /** Meta rejects parameters with new lines, tabs, more than 4 spaces in a row, or empty text. */
 export function waParam(v: unknown): string {

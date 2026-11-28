@@ -5,7 +5,7 @@
  *   node dist/wa-templates.cli.js sync     # create the ones missing on Meta, then list
  * Needs META_WA_ACCESS_TOKEN, META_WA_WABA_ID, STUDENT_WEB_URL, ADMIN_WEB_URL (META_APP_ID optional).
  */
-import { WA_FOOTER, WA_TEMPLATES, type WaTemplateDef } from './wa-templates';
+import { WA_FOOTER, WA_OTP_TEMPLATE, WA_TEMPLATES, type WaTemplateDef } from './wa-templates';
 
 const env = process.env;
 const V = env.META_WA_API_VERSION || 'v21.0';
@@ -13,6 +13,7 @@ const TOKEN = env.META_WA_ACCESS_TOKEN ?? '';
 const WABA = env.META_WA_WABA_ID ?? '';
 const LANG = env.META_WA_TEMPLATE_LANG || 'en';
 const BASE = { student: (env.STUDENT_WEB_URL ?? '').replace(/\/$/, ''), admin: (env.ADMIN_WEB_URL ?? '').replace(/\/$/, '') };
+const SITE = (env.PUBLIC_WEB_URL ?? '').replace(/\/$/, '');
 const G = `https://graph.facebook.com/${V}`;
 
 async function graph(method: 'GET' | 'POST', path: string, body?: unknown) {
@@ -74,10 +75,16 @@ async function components(t: WaTemplateDef) {
   if (t.header && 'document' in t.header) c.push({ type: 'HEADER', format: 'DOCUMENT', example: { header_handle: [await documentHandle()] } });
   c.push({ type: 'BODY', text: t.body, ...(t.params.length ? { example: { body_text: [t.params.map((p) => t.samples[p] ?? 'Sample')] } } : {}) });
   c.push({ type: 'FOOTER', text: WA_FOOTER });
+  const buttons: any[] = [];
   if (t.button) {
     const base = BASE[t.button.portal];
-    c.push({ type: 'BUTTONS', buttons: [{ type: 'URL', text: t.button.text, url: `${base}/{{1}}`, example: [`${base}/${t.button.path}`] }] });
+    buttons.push({ type: 'URL', text: t.button.text, url: `${base}/{{1}}`, example: [`${base}/${t.button.path}`] });
   }
+  if (t.siteButton) {
+    if (!SITE) throw new Error('PUBLIC_WEB_URL must be set');
+    buttons.push({ type: 'URL', text: t.siteButton.text, url: `${SITE}/${t.siteButton.path}` });
+  }
+  if (buttons.length) c.push({ type: 'BUTTONS', buttons });
   return c;
 }
 
@@ -107,6 +114,23 @@ async function main() {
         console.log(`FAILED     ${t.name.padEnd(30)} ${(err as Error).message}`);
       }
     }
+    if (!have.has(WA_OTP_TEMPLATE.name)) {
+      try {
+        const r = await graph('POST', `${WABA}/message_templates`, {
+          name: WA_OTP_TEMPLATE.name,
+          language: LANG,
+          category: 'AUTHENTICATION',
+          components: [
+            { type: 'BODY', add_security_recommendation: true },
+            { type: 'FOOTER', code_expiration_minutes: WA_OTP_TEMPLATE.expiryMinutes },
+            { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: WA_OTP_TEMPLATE.buttonText }] },
+          ],
+        });
+        console.log(`submitted  ${WA_OTP_TEMPLATE.name.padEnd(30)} ${r.status ?? ''} ${r.category ?? ''}`);
+      } catch (err) {
+        console.log(`FAILED     ${WA_OTP_TEMPLATE.name.padEnd(30)} ${(err as Error).message}`);
+      }
+    }
     have = await existing();
   }
   console.log('\nTemplate                         Status       Category');
@@ -114,6 +138,9 @@ async function main() {
     const h = have.get(t.name);
     console.log(`${t.name.padEnd(32)} ${(h?.status ?? 'NOT SUBMITTED').padEnd(12)} ${h?.category ?? ''}${h?.reason && h.reason !== 'NONE' ? `  (${h.reason})` : ''}`);
   }
+  const o = have.get(WA_OTP_TEMPLATE.name);
+  const inUse = env.META_WA_OTP_TEMPLATE === WA_OTP_TEMPLATE.name ? 'in use' : `not in use (META_WA_OTP_TEMPLATE=${env.META_WA_OTP_TEMPLATE ?? ''})`;
+  console.log(`${WA_OTP_TEMPLATE.name.padEnd(32)} ${(o?.status ?? 'NOT SUBMITTED').padEnd(12)} ${o?.category ?? ''}  login code, ${inUse}`);
 }
 
 main().catch((err) => {
