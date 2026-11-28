@@ -237,7 +237,7 @@ export class SmtpEmail implements EmailProvider {
     });
   }
   async send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[]): Promise<SendResult> {
-    const info = await this.transport.sendMail({ from: this.cfg.EMAIL_FROM, to, subject, text, html, attachments });
+    const info = await this.transport.sendMail({ from: this.cfg.EMAIL_FROM, replyTo: this.cfg.COMPANY_EMAIL, to, subject, text, html, attachments });
     return { provider: this.name, messageId: info.messageId };
   }
 }

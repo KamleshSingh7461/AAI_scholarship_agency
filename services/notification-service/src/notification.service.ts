@@ -5,6 +5,10 @@ import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { DEFAULT_TEMPLATES, render } from './templates';
 import { WA_BY_KEY, waParam } from './wa-templates';
+import { LOGO_CID, renderEmailHtml } from './email-layout';
+import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
+
+const LOGO = Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64');
 import {
   EMAIL_PROVIDER,
   SMS_PROVIDER,
@@ -197,7 +201,26 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
             return { filename: a.fileName, content: Buffer.from(d.contentBase64, 'base64'), contentType: d.mimeType ?? 'application/pdf' };
           }),
         );
-        res = await this.email.send(log.recipient, log.subject ?? this.config.env.COMPANY_BRAND_NAME, log.body, undefined, attachments);
+        const subject = log.subject ?? this.config.env.COMPANY_BRAND_NAME;
+        const e = this.config.env;
+        const html = renderEmailHtml({
+          key: log.templateKey,
+          subject,
+          text: log.body,
+          vars: meta.vars ?? {},
+          company: {
+            legalName: e.COMPANY_LEGAL_NAME,
+            address: e.COMPANY_ADDRESS,
+            cin: e.COMPANY_CIN,
+            gstin: e.COMPANY_GSTIN,
+            supportEmail: e.COMPANY_EMAIL,
+            studentPortalUrl: this.config.studentWebUrl.replace(/\/$/, ''),
+          },
+        });
+        res = await this.email.send(log.recipient, subject, log.body, html, [
+          { filename: 'logo.png', content: LOGO, contentType: 'image/png', cid: LOGO_CID },
+          ...attachments,
+        ]);
       }
       else if (log.channel === 'WHATSAPP') res = await this.sendWhatsApp(log.templateKey, log.recipient, log.body, meta);
       else res = await this.sms.send(log.recipient, log.body, { dltTemplateId: meta.dltTemplateId, variables: meta.vars });

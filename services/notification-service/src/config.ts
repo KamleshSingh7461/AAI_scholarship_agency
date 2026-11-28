@@ -54,6 +54,13 @@ const cfg = loadConfig('notification', {
   SMTP_REQUIRE_TLS: zBool.default(false),
   EMAIL_FROM: z.string().default('Alumni Connect India <no-reply@alumniconnectindia.com>'),
   COMPANY_BRAND_NAME: z.string().default('Alumni Connect India'),
+  // Email footer particulars (shared with the e-sign and invoice settings)
+  COMPANY_LEGAL_NAME: z.string().default('Alumni Connect India Private Limited'),
+  COMPANY_ADDRESS: z.string().optional(),
+  COMPANY_CIN: z.string().optional(),
+  COMPANY_GSTIN: z.string().optional(),
+  /** Support address: shown in emails and used as Reply-To */
+  COMPANY_EMAIL: z.string().default('support@alumniindia.com'),
 });
 
 assertNotMockInProduction(cfg, 'SMS_PROVIDER', cfg.env.SMS_PROVIDER);

@@ -32,6 +32,8 @@ export interface EmailAttachment {
   filename: string;
   content: Buffer;
   contentType: string;
+  /** Inline image referenced from the HTML as cid:<value> */
+  cid?: string;
 }
 
 export interface EmailProvider {
