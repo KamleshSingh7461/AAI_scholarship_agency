@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Alert, Button, Card, PageHeader, PageLoader, StatusBadge } from '@aci/web-shared/ui';
+import { Alert, Button, Card, PageHeader, PageLoader, ProfilePhoto, StatusBadge } from '@aci/web-shared/ui';
 import { AthleteBib, Ledger } from '@/components/race';
 import type { MeResponse } from '@/lib/types';
 
@@ -52,7 +52,12 @@ export default function ProfilePage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <div className="space-y-4 lg:sticky lg:top-8 lg:self-start">
-          <AthleteBib code={p.athleteCode} name={name || p.phone} sub={s?.primarySport} />
+          <AthleteBib code={p.athleteCode} name={name || p.phone} sub={s?.primarySport} photo={<ProfilePhoto documentId={p.profilePhotoDocumentId} name={name} size={72} />} />
+          {!p.profilePhotoDocumentId && editable && (
+            <p className="text-xs text-slate-500">
+              No profile photo yet. <Link href="/onboarding" className="font-semibold text-ink underline">Add one</Link>
+            </p>
+          )}
           {s && (
             <div className="scoreboard px-5 py-4">
               <p className="eyebrow text-[0.62rem] text-paper/50">Medal inventory</p>

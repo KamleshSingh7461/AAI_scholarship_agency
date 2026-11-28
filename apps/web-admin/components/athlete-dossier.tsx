@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { apiPatch, apiPost, date, DOC_LABEL, openDocument, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Alert, Button, Card, Field, Modal, PageLoader, Select, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
+import { Alert, Button, Card, Field, Modal, PageLoader, ProfilePhoto, Select, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
 
 interface Dossier {
   profile: {
@@ -98,8 +98,11 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
     <div className="space-y-6">
       <Card
         title={
-          <span className="flex items-center gap-2">
-            Athlete profile · {p.athleteCode} <StatusBadge status={p.status} />
+          <span className="flex items-center gap-3">
+            <ProfilePhoto documentId={p.profilePhotoDocumentId} name={`${p.firstName} ${p.lastName}`} size={48} />
+            <span className="flex flex-wrap items-center gap-2">
+              Athlete profile · {p.athleteCode} <StatusBadge status={p.status} />
+            </span>
           </span>
         }
         actions={

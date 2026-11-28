@@ -57,7 +57,7 @@ export function Pins({ bottom = true }: { bottom?: boolean }) {
 }
 
 /** The athlete's own race bib: their Athlete ID as the number. */
-export function AthleteBib({ code, name, sub, notch }: { code: string | null | undefined; name?: string | null; sub?: ReactNode; notch?: string }) {
+export function AthleteBib({ code, name, sub, notch, photo }: { code: string | null | undefined; name?: string | null; sub?: ReactNode; notch?: string; photo?: ReactNode }) {
   const [prefix, number] = bibNumber(code);
   return (
     <div className="bib text-ink" style={notch ? ({ '--notch': notch } as CSSProperties) : undefined}>
@@ -66,10 +66,13 @@ export function AthleteBib({ code, name, sub, notch }: { code: string | null | u
         <span className="eyebrow text-[0.62rem] text-white/85">Athlete</span>
         <span className="eyebrow text-[0.62rem] text-white/85">{prefix || 'ID'}</span>
       </div>
-      <div className="px-5 pb-4 pt-2">
-        <p className="display text-[3.6rem] leading-[0.85] tracking-tight">{number}</p>
-        {name && <p className="mt-1 truncate text-sm font-semibold">{name}</p>}
-        {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
+      <div className="flex items-end gap-3 px-5 pb-4 pt-2">
+        <div className="min-w-0 flex-1">
+          <p className="display text-[3.6rem] leading-[0.85] tracking-tight">{number}</p>
+          {name && <p className="mt-1 truncate text-sm font-semibold">{name}</p>}
+          {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
+        </div>
+        {photo}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
+import { ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
 
 const NAV = [
@@ -23,7 +24,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const { data: me } = useApi<{ profile: { firstName: string | null; lastName: string | null; athleteCode: string | null } }>('/athletes/me');
+  const { data: me } = useApi<{ profile: { firstName: string | null; lastName: string | null; athleteCode: string | null; profilePhotoDocumentId: string | null } }>('/athletes/me');
   const { data: envelopes } = useApi<{ status: string }[]>('/esign/envelopes/mine');
   const pendingSign = envelopes?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED').length ?? 0;
   const name = [me?.profile.firstName, me?.profile.lastName].filter(Boolean).join(' ') || user?.phone;
@@ -48,7 +49,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
         <p className="eyebrow mt-3 px-1 text-[0.62rem] text-paper/45">Athlete portal</p>
 
         <div className="mt-6">
-          <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" />
+          <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" photo={<ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={52} />} />
         </div>
 
         <nav className="mt-7 flex-1" aria-label="Portal">
@@ -88,6 +89,10 @@ export function PortalShell({ children }: { children: ReactNode }) {
         <Link href="/" aria-label="Athlete portal home">
           <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-8 w-auto" />
         </Link>
+        <span className="flex items-center gap-2.5">
+        <Link href="/profile" aria-label="My profile">
+          <ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={36} ring={false} />
+        </Link>
         <button
           onClick={() => setOpen(true)}
           className="eyebrow flex h-10 items-center gap-2 rounded-[4px] border border-ink px-3.5 font-semibold"
@@ -97,6 +102,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
           Menu
           {pendingSign > 0 && <span className="size-2 rounded-full bg-brand-600" aria-label={`${pendingSign} to sign`} />}
         </button>
+        </span>
       </header>
       {open && (
         <div id="portal-menu" className="fixed inset-0 z-50 overflow-y-auto bg-ink px-5 pb-10 pt-4 text-paper lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
@@ -107,7 +113,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
             </button>
           </div>
           <div className="mt-6 max-w-xs">
-            <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" />
+            <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" photo={<ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={52} />} />
           </div>
           <nav className="mt-6" aria-label="Portal">
             {NAV.map((n, i) => (

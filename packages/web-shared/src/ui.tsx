@@ -420,3 +420,5 @@ export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>
   );
   return [run, loading] as const;
 }
+
+export { ProfilePhoto } from './profile-photo';
