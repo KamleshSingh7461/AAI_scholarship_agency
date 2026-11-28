@@ -9,6 +9,8 @@ import { BackLink, Ledger } from '@/components/race';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 import type { Application } from '@/lib/types';
 
+const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
+
 const FLOW = ['SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'UNIVERSITY_APPROVED', 'AGREEMENTS_PENDING', 'AWARDED'];
 const FLOW_LABEL: Record<string, string> = {
   SUBMITTED: 'Submitted',
@@ -113,6 +115,12 @@ export default function ApplicationDetailPage() {
                     <Button size="sm" loading={paying} onClick={payAgencyFee}>
                       Pay {money(a.award.agencyFeeTotalInr, 'INR')} <span className="arrow">→</span>
                     </Button>
+                    <p className="w-full text-xs text-slate-500">
+                      Secure online payment by UPI, card, net banking or wallet. By paying you agree to our{' '}
+                      <a href={`${PUBLIC_SITE}/terms`} target="_blank" rel="noopener noreferrer" className="underline">Terms</a> and{' '}
+                      <a href={`${PUBLIC_SITE}/refund-policy`} target="_blank" rel="noopener noreferrer" className="underline">Refund policy</a>. A GST tax invoice
+                      is sent to you right after payment.
+                    </p>
                   </div>
                 ) : (
                   <span>

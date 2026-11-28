@@ -15,7 +15,7 @@ const cfg = loadConfig('esign', {
   DOCUSIGN_OAUTH_HOST: z.string().default('account-d.docusign.com'),
   DOCUSIGN_BASE_PATH: z.string().default('https://demo.docusign.net/restapi'),
   DOCUSIGN_CONNECT_HMAC_KEY: z.string().optional(),
-  COMPANY_LEGAL_NAME: z.string().default('EUSAI Team Private Limited'),
+  COMPANY_LEGAL_NAME: z.string().default('Alumni Connect India Private Limited'),
   COMPANY_BRAND_NAME: z.string().default('Alumni Connect India'),
   COMPANY_SIGNATORY_NAME: z.string().default('Authorised Signatory'),
   /** e.g. Director — printed under the signatory's name and in the party description */

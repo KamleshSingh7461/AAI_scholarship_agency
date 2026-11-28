@@ -55,6 +55,10 @@ export default function ContactPage() {
         </li>
       </ul>
 
+      <p className="mt-8 text-ink/70">
+        <strong className="text-ink">Support hours:</strong> {COMPANY.hours}. We reply to emails within one working day.
+      </p>
+
       <dl className="mt-10 grid grid-cols-1 gap-6 text-sm sm:grid-cols-3">
         <div>
           <dt className="eyebrow text-ink/50">Company</dt>

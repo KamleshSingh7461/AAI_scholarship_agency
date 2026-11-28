@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { money } from '@aci/web-shared';
 import { Button, Checkbox, Field, Input, Modal } from '@aci/web-shared/ui';
 
+const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
+
 export interface ConsentTerms {
   version: string;
   feeBps: number;
@@ -142,6 +144,11 @@ export function AgencyConsentSection({
           <li>No scholarship, no fee.</li>
           <li>We pitch your profile to universities, but selection is never guaranteed.</li>
           <li>Your scholarship activates once the fee is paid and the agreements are signed.</li>
+          <li>
+            Full refund if the scholarship does not start (for example, if the university withdraws it). See our{' '}
+            <a href={`${PUBLIC_SITE}/refund-policy`} target="_blank" rel="noopener noreferrer" className="underline">Refund policy</a> and{' '}
+            <a href={`${PUBLIC_SITE}/terms`} target="_blank" rel="noopener noreferrer" className="underline">Terms</a>.
+          </li>
         </ul>
         <button type="button" onClick={() => setOpen(true)} className="link-underline mt-3 text-sm font-semibold text-ink">
           Read the full consent terms

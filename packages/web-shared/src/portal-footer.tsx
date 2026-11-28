@@ -7,8 +7,9 @@ export function PortalFooter({ siteUrl, className }: { siteUrl?: string; classNa
   const links = site
     ? [
         { href: `${site}/contact`, label: 'Contact' },
-        { href: `${site}/privacy`, label: 'Privacy policy' },
         { href: `${site}/terms`, label: 'Terms' },
+        { href: `${site}/privacy`, label: 'Privacy policy' },
+        { href: `${site}/refund-policy`, label: 'Refund policy' },
       ]
     : [];
   return (

@@ -9,6 +9,7 @@ export const NAV = [
   { href: '/scholarships', label: 'Scholarships' },
   { href: '/universities', label: 'Universities' },
   { href: '/#how-it-works', label: 'How it works' },
+  { href: '/pricing', label: 'Pricing' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
 ];
@@ -112,14 +113,17 @@ export function Footer() {
       links: [
         { href: '/about', label: 'About us' },
         { href: '/#how-it-works', label: 'How it works' },
+        { href: '/pricing', label: 'Pricing' },
         { href: '/contact', label: 'Contact us' },
       ],
     },
     {
       title: 'Legal',
       links: [
-        { href: '/privacy', label: 'Privacy policy' },
         { href: '/terms', label: 'Terms and conditions' },
+        { href: '/privacy', label: 'Privacy policy' },
+        { href: '/refund-policy', label: 'Refund and cancellation' },
+        { href: '/shipping-policy', label: 'Shipping and delivery' },
       ],
     },
   ];

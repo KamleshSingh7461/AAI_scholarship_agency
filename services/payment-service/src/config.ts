@@ -15,7 +15,7 @@ const cfg = loadConfig('payment', {
   PAYU_MERCHANT_SALT: z.string().optional(),
   PAYU_ENV: z.enum(['test', 'production']).default('test'),
   COMPANY_BRAND_NAME: z.string().default('Alumni Connect India'),
-  COMPANY_LEGAL_NAME: z.string().default('EUSAI Team Private Limited'),
+  COMPANY_LEGAL_NAME: z.string().default('Alumni Connect India Private Limited'),
   COMPANY_GSTIN: z.string().optional(),
   COMPANY_ADDRESS: z.string().optional(),
 });
