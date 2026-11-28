@@ -45,6 +45,11 @@ export default async function UniversityProfilePage({ params }: { params: Promis
           <div className="track h-full w-full" aria-hidden />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/10 to-transparent" aria-hidden />
+        <div className="absolute left-0 right-0 top-0 mx-auto max-w-7xl px-4 pt-5 sm:px-6">
+          <Link href="/universities" className="eyebrow inline-block rounded-[3px] bg-paper/90 px-3 py-1.5 text-[0.66rem] text-ink hover:bg-paper">
+            ← All universities
+          </Link>
+        </div>
       </section>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
@@ -52,10 +57,7 @@ export default async function UniversityProfilePage({ params }: { params: Promis
         <div className="relative -mt-16 flex flex-col gap-6 sm:-mt-20 sm:flex-row sm:items-end">
           <UniversityLogo u={u} className="size-32 shadow-xl sm:size-40" light />
           <div className="min-w-0 pb-1">
-            <Link href="/universities" className="eyebrow link-grow text-ink/60">
-              ← All universities
-            </Link>
-            <h1 className="display mt-3 text-[clamp(2.5rem,6vw,4.75rem)]">{u.name}</h1>
+            <h1 className="display text-[clamp(2.5rem,6vw,4.75rem)]">{u.name}</h1>
             {u.tagline && <p className="mt-2 text-lg text-ink/70">{u.tagline}</p>}
             <p className="eyebrow mt-3 text-[0.7rem] text-ink/55">
               {[place || u.country, u.establishedYear ? `Est. ${u.establishedYear}` : null].filter(Boolean).join(' · ')}
