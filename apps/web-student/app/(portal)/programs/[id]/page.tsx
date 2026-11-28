@@ -4,24 +4,14 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, apiPost, money, pct } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Alert, Button, Checkbox, ErrorState, Field, Input, PageLoader, Select, Textarea } from '@aci/web-shared/ui';
+import { Alert, Button, ErrorState, Field, Input, PageLoader, Select, Textarea } from '@aci/web-shared/ui';
+import { AgencyConsentSection, type ConsentTerms } from '@/components/agency-consent';
 import { BackLink, bibNumber, Pins, SeatsMeter } from '@/components/race';
 import type { CatalogProgram } from '@/lib/catalog';
 import type { Application, MeResponse } from '@/lib/types';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
 const who = (b: string) => (b === 'UNIVERSITY' ? 'University' : b === 'COMPANY' ? 'Alumni Connect India' : 'You');
-
-interface ConsentTerms {
-  version: string;
-  feeBps: number;
-  currency: string;
-  totalValue: number;
-  estimatedFee: number;
-  requiresGuardian: boolean;
-  guardianName: string | null;
-  text: string;
-}
 
 export default function ProgramDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -181,48 +171,27 @@ export default function ProgramDetailPage() {
                       <Input value={course} onChange={(e) => setCourse(e.target.value)} />
                     </Field>
                   )}
-                  <div className="rounded-[4px] border border-ink/25 p-4">
-                    <p className="eyebrow text-[0.62rem] text-brand-600">Agency fee consent</p>
-                    {termsError ? (
-                      <p className="mt-2 text-sm text-red-700">Could not load the agency fee terms. Please refresh the page.</p>
-                    ) : !terms ? (
-                      <p className="mt-2 text-sm text-slate-500">Loading terms…</p>
-                    ) : (
-                      <>
-                        <p className="mt-2 text-sm text-ink">
-                          No application fee. Only if the university approves your scholarship, you pay <strong>{pct(terms.feeBps)}</strong> of its total value:
-                          about <strong>{money(terms.estimatedFee, terms.currency)}</strong> for this one. No scholarship, no fee. Selection is not guaranteed.
-                        </p>
-                        <div className="mt-3 max-h-48 overflow-y-auto whitespace-pre-line rounded-[3px] bg-ink/[0.04] p-3 text-[0.75rem] leading-relaxed text-slate-700" tabIndex={0} aria-label="Agency fee consent terms">
-                          {terms.text}
-                        </div>
-                        {terms.requiresGuardian && (
-                          <Field className="mt-3" label="Parent / guardian full name" hint="You are under 18, so your parent or guardian must give this consent." required>
-                            <Input value={guardian} onChange={(e) => setGuardianName(e.target.value)} maxLength={120} autoComplete="off" />
-                          </Field>
-                        )}
-                        <Checkbox
-                          className="mt-3"
-                          checked={feeAgree}
-                          onChange={(e) => setFeeAgree(e.target.checked)}
-                          label={
-                            terms.requiresGuardian
-                              ? `As the parent/guardian, I have read and agree to the agency fee terms above, including the ${pct(terms.feeBps)} fee on any scholarship awarded.`
-                              : `I have read and agree to the agency fee terms above, including the ${pct(terms.feeBps)} fee on any scholarship awarded.`
-                          }
-                        />
-                      </>
-                    )}
-                  </div>
-                  <Checkbox
-                    checked={agree}
-                    onChange={(e) => setAgree(e.target.checked)}
-                    label="I confirm my profile information is true, and I understand the university takes the final decision and the scholarship must be renewed every year."
+                  <AgencyConsentSection
+                    terms={terms}
+                    loadError={!!termsError}
+                    feeAgree={feeAgree}
+                    onFeeAgree={setFeeAgree}
+                    guardian={guardian}
+                    onGuardian={setGuardianName}
+                    infoAgree={agree}
+                    onInfoAgree={setAgree}
                   />
                   {err && <Alert tone="error">{err}</Alert>}
-                  <Button block size="lg" disabled={!agree || !consentReady} loading={busy} onClick={apply}>
-                    Submit application <span className="arrow">→</span>
-                  </Button>
+                  <div>
+                    <Button block size="lg" disabled={!agree || !consentReady} loading={busy} onClick={apply}>
+                      Submit application <span className="arrow">→</span>
+                    </Button>
+                    {terms && !(agree && consentReady) && (
+                      <p className="mt-2 text-center text-xs text-slate-500">
+                        {terms.requiresGuardian && guardian.trim().length < 2 ? 'Enter the parent/guardian name and tick both declarations to submit.' : 'Tick both declarations to submit.'}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
