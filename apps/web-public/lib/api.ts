@@ -2,6 +2,12 @@
 const API = process.env.API_GATEWAY_URL ?? 'http://localhost:8080';
 export const STUDENT_APP_URL = process.env.NEXT_PUBLIC_STUDENT_APP_URL ?? 'http://localhost:3001';
 
+/** True when the athlete portal has marked this browser as signed in (cookie shared on the parent domain). */
+export async function athleteSignedIn(): Promise<boolean> {
+  const { cookies } = await import('next/headers');
+  return (await cookies()).get('aci_signed_in')?.value === 'athlete';
+}
+
 export async function publicApi<T>(path: string, revalidate = 60): Promise<T | null> {
   try {
     const res = await fetch(`${API}/api/v1${path}`, { next: { revalidate } });

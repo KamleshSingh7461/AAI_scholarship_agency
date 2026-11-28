@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-export function MobileNav({ nav, loginUrl, signupUrl }: { nav: { href: string; label: string }[]; loginUrl: string; signupUrl: string }) {
+export function MobileNav({ nav, loginUrl, signupUrl, dashboardUrl }: { nav: { href: string; label: string }[]; loginUrl: string; signupUrl: string; dashboardUrl?: string }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -37,10 +37,14 @@ export function MobileNav({ nav, loginUrl, signupUrl }: { nav: { href: string; l
               </Link>
             ))}
           </nav>
-          <div className="mt-6 grid grid-cols-2 gap-3">
-            <a href={loginUrl} className="btn btn-sm border border-ink">Log in</a>
-            <a href={signupUrl} className="btn btn-sm btn-ink">Create profile</a>
-          </div>
+          {dashboardUrl ? (
+            <a href={dashboardUrl} className="btn btn-sm btn-ink mt-6 w-full">My dashboard →</a>
+          ) : (
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <a href={loginUrl} className="btn btn-sm border border-ink">Log in</a>
+              <a href={signupUrl} className="btn btn-sm btn-ink">Create profile</a>
+            </div>
+          )}
         </div>
       )}
     </div>

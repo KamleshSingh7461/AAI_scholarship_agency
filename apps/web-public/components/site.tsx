@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { inr, publicApi, STUDENT_APP_URL, type CatalogProgram, type CatalogStats } from '@/lib/api';
+import { athleteSignedIn, inr, publicApi, STUDENT_APP_URL, type CatalogProgram, type CatalogStats } from '@/lib/api';
 import { MobileNav } from './mobile-nav';
 
 export const NAV = [
@@ -14,6 +14,7 @@ export const NAV = [
 
 export const SIGNUP_URL = `${STUDENT_APP_URL}/login?signup=1`;
 export const LOGIN_URL = `${STUDENT_APP_URL}/login`;
+export const DASHBOARD_URL = `${STUDENT_APP_URL}/`;
 
 export function Logo({ light = false, className = 'h-10' }: { light?: boolean; className?: string }) {
   return (
@@ -31,7 +32,7 @@ export function Logo({ light = false, className = 'h-10' }: { light?: boolean; c
 }
 
 export async function Header() {
-  const stats = await publicApi<CatalogStats>('/catalog/stats');
+  const [stats, signedIn] = await Promise.all([publicApi<CatalogStats>('/catalog/stats'), athleteSignedIn()]);
   const ticker = [
     'Intake 2026–27 open',
     ...(stats
@@ -74,12 +75,20 @@ export async function Header() {
             ))}
           </nav>
           <div className="hidden items-center gap-5 sm:flex">
-            <a href={LOGIN_URL} className="link-grow font-semibold">Log in</a>
-            <a href={SIGNUP_URL} className="btn btn-ink btn-sm">
-              Create profile <span className="arrow">→</span>
-            </a>
+            {signedIn ? (
+              <a href={DASHBOARD_URL} className="btn btn-ink btn-sm">
+                My dashboard <span className="arrow">→</span>
+              </a>
+            ) : (
+              <>
+                <a href={LOGIN_URL} className="link-grow font-semibold">Log in</a>
+                <a href={SIGNUP_URL} className="btn btn-ink btn-sm">
+                  Create profile <span className="arrow">→</span>
+                </a>
+              </>
+            )}
           </div>
-          <MobileNav nav={NAV} loginUrl={LOGIN_URL} signupUrl={SIGNUP_URL} />
+          <MobileNav nav={NAV} loginUrl={LOGIN_URL} signupUrl={SIGNUP_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} />
         </div>
       </header>
     </>

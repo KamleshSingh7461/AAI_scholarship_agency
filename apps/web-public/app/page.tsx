@@ -3,9 +3,9 @@ import type { CSSProperties } from 'react';
 import { KitList } from '@/components/kit-list';
 import { Odometer } from '@/components/odometer';
 import { Receipt } from '@/components/receipt';
-import { ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
+import { DASHBOARD_URL, ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
-import { inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
+import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
@@ -59,10 +59,11 @@ const FAQS = [
 ];
 
 export default async function HomePage() {
-  const [stats, programs, universities] = await Promise.all([
+  const [stats, programs, universities, signedIn] = await Promise.all([
     publicApi<CatalogStats>('/catalog/stats'),
     publicApi<{ items: CatalogProgram[] }>('/catalog/programs?pageSize=6'),
     publicApi<CatalogUniversity[]>('/catalog/universities'),
+    athleteSignedIn(),
   ]);
   const featured = programs?.items ?? [];
   const sample = featured[0];
@@ -105,8 +106,8 @@ export default async function HomePage() {
               every year until you graduate.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4">
-              <a href={SIGNUP_URL} className="btn btn-ink">
-                Create athlete profile <span className="arrow">→</span>
+              <a href={signedIn ? DASHBOARD_URL : SIGNUP_URL} className="btn btn-ink">
+                {signedIn ? 'Go to my dashboard' : 'Create athlete profile'} <span className="arrow">→</span>
               </a>
               <Link href="/scholarships" className="link-underline font-semibold">
                 Browse scholarships
