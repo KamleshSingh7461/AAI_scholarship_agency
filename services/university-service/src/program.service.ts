@@ -99,7 +99,7 @@ export class ProgramService {
       },
       fee,
       /** Service fee the athlete pays only if awarded: a share of the total scholarship value (INR estimate). */
-      agencyFee: { bps: this.config.env.AGENCY_FEE_BPS, estimateInr: Math.round((toInr(v.totalValue) * this.config.env.AGENCY_FEE_BPS) / 10000) },
+      agencyFee: { bps: this.config.env.AGENCY_FEE_BPS, taxBps: this.config.env.AGENCY_FEE_TAX_BPS, estimateInr: Math.round((toInr(v.totalValue) * this.config.env.AGENCY_FEE_BPS) / 10000) },
       seatsLeft: Math.max(0, p.seatsTotal - p.seatsReserved - p.seatsAwarded),
       isOpen: isOpen(p),
     };

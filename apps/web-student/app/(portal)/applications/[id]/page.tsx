@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { apiPost, dateTime, money, statusLabel } from '@aci/web-shared';
+import { apiPost, dateTime, money, openDocument, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, Modal, PageHeader, PageLoader, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
 import { BackLink, Ledger } from '@/components/race';
@@ -115,7 +115,17 @@ export default function ApplicationDetailPage() {
                     </Button>
                   </div>
                 ) : (
-                  <span>Service fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓</span>
+                  <span>
+                    Service fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓
+                    {a.award.agencyFeeInvoiceDocumentId && (
+                      <>
+                        {' · '}
+                        <button className="font-semibold underline" onClick={() => openDocument(a.award!.agencyFeeInvoiceDocumentId!)}>
+                          Tax invoice {a.award.agencyFeeInvoiceNo}
+                        </button>
+                      </>
+                    )}
+                  </span>
                 )}
               </li>
             )}

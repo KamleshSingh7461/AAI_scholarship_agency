@@ -16,7 +16,8 @@ export class ApplicationEventHandlers {
   @OnEvent(Events.PaymentSucceeded)
   async onPaymentSucceeded(e: PaymentEvent, { tx }: EventContext) {
     if (e.purpose === 'AGENCY_FEE' && e.referenceType === 'AWARD') {
-      await this.awards.onAgencyFeePaid(tx, e.referenceId, e.orderId, new Date(e.occurredAt));
+      const ref = [e.providerPaymentId && `${e.provider} ${e.providerPaymentId}`, `Order ${e.orderNo}`].filter(Boolean).join(', ');
+      await this.awards.onAgencyFeePaid(tx, e.referenceId, e.orderId, new Date(e.occurredAt), ref);
       return;
     }
     if (e.purpose !== 'APPLICATION_FEE' || e.referenceType !== 'APPLICATION') return;

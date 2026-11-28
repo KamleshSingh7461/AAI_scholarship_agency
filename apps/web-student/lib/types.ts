@@ -144,6 +144,8 @@ export interface Award {
   agencyFeeTotalInr: number;
   agencyFeeStatus: string;
   agencyFeePaidAt: string | null;
+  agencyFeeInvoiceNo?: string | null;
+  agencyFeeInvoiceDocumentId?: string | null;
   years: AwardYear[];
   progress?: {
     yearsCompleted: number;

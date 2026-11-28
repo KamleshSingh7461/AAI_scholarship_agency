@@ -9,6 +9,8 @@ export interface Award {
   agencyFeeStatus?: string;
   agencyFeePaidAt?: string | null;
   agencyFeeNote?: string | null;
+  agencyFeeInvoiceNo?: string | null;
+  agencyFeeInvoiceDocumentId?: string | null;
   applicationId: string;
   athleteUserId: string;
   athleteCode: string;
@@ -173,7 +175,7 @@ export interface University {
 
 export interface Program {
   /** Service fee athletes pay if awarded (bps of total value) — from the server's AGENCY_FEE_BPS. */
-  agencyFee?: { bps: number; estimateInr: number };
+  agencyFee?: { bps: number; taxBps?: number; estimateInr: number };
   id: string;
   code: string;
   slug: string;

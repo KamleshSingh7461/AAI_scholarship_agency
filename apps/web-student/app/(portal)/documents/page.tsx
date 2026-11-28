@@ -2,7 +2,7 @@
 import { DOC_LABEL, dateTime, openDocument, AGREEMENT_LABEL } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, EmptyState, PageHeader, PageLoader, StatusBadge } from '@aci/web-shared/ui';
-import type { Envelope, MeResponse } from '@/lib/types';
+import type { Application, Envelope, MeResponse } from '@/lib/types';
 
 function OpenButton({ id }: { id: string }) {
   return (
@@ -15,8 +15,10 @@ function OpenButton({ id }: { id: string }) {
 export default function DocumentsPage() {
   const { data: me } = useApi<MeResponse>('/athletes/me');
   const { data: envelopes } = useApi<Envelope[]>('/esign/envelopes/mine');
+  const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
   if (!me || !envelopes) return <PageLoader />;
   const signed = envelopes.filter((e) => e.signedDocumentId);
+  const invoices = (apps?.items ?? []).filter((a) => a.award?.agencyFeeInvoiceDocumentId);
 
   return (
     <div className="space-y-8">
@@ -41,6 +43,22 @@ export default function DocumentsPage() {
           </ul>
         )}
       </Card>
+      {invoices.length > 0 && (
+        <Card title={`Tax invoices · ${invoices.length}`} padded={false}>
+          <ul className="divide-y divide-dashed divide-ink/15">
+            {invoices.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-4">
+                <span className="h-9 w-1 shrink-0 bg-accent-600" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">GST tax invoice {a.award!.agencyFeeInvoiceNo}</p>
+                  <p className="eyebrow mt-1 text-[0.62rem] text-slate-500">Service fee · {a.award!.awardNo}</p>
+                </div>
+                <OpenButton id={a.award!.agencyFeeInvoiceDocumentId!} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card title={`Profile documents · ${me.profile.documents.length}`} padded={false}>
         {me.profile.documents.length === 0 ? (
           <div className="p-5">

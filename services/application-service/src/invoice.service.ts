@@ -1,0 +1,217 @@
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
+import { CronJob } from 'cron';
+import { createHash } from 'node:crypto';
+import { APP_CONFIG, RedisService } from '@aci/nest-common';
+import type { ApplicationConfig } from './config';
+import { PrismaService } from './prisma.service';
+import { Clients, type AthleteSummary } from './clients';
+import type { Award, TaxInvoice } from './generated/prisma';
+import { financialYear, GST_STATES, invoiceNumber, placeOfSupply, splitTax } from './invoice/gst';
+import { renderInvoicePdf } from './invoice/invoice-pdf';
+
+const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
+const istDate = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+/**
+ * GST tax invoices for the service fee. One invoice per award, issued once the fee is PAID (online or recorded
+ * offline; never for a waiver). Numbering is consecutive per financial year and allocated in the same transaction
+ * that records the invoice, so a failed issue never burns a number. A sweep every minute issues any that are missing
+ * (e.g. the PDF store was briefly down), so callers can fire and forget.
+ */
+@Injectable()
+export class InvoiceService implements OnModuleInit {
+  private readonly logger = new Logger(InvoiceService.name);
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: ApplicationConfig,
+    private readonly prisma: PrismaService,
+    private readonly clients: Clients,
+    private readonly redis: RedisService,
+    private readonly scheduler: SchedulerRegistry,
+  ) {}
+
+  onModuleInit(): void {
+    const job = new CronJob('0 * * * * *', () => void this.sweep(), null, false, 'UTC');
+    this.scheduler.addCronJob('tax-invoice-sweep', job as any);
+    job.start();
+  }
+
+  /** Issues invoices for paid service fees that do not have one yet. */
+  async sweep(): Promise<number> {
+    const r = await this.redis.withLock('tax-invoice-sweep', 5 * 60_000, async () => {
+      const due = await this.prisma.award.findMany({
+        where: { agencyFeeStatus: 'PAID', agencyFeeTotalInr: { gt: 0 }, agencyFeeInvoiceDocumentId: null },
+        select: { id: true },
+        take: 50,
+      });
+      let issued = 0;
+      for (const a of due) {
+        try {
+          if (await this.issueForAward(a.id)) issued++;
+        } catch (err) {
+          this.logger.warn(`Tax invoice for award ${a.id} not issued yet: ${(err as Error).message}`);
+        }
+      }
+      return issued;
+    });
+    return r ?? 0;
+  }
+
+  private supplier() {
+    const e = this.config.env;
+    const code = (e.COMPANY_GSTIN?.trim().slice(0, 2) || e.COMPANY_STATE_CODE).padStart(2, '0');
+    return {
+      legalName: e.COMPANY_LEGAL_NAME,
+      address: e.COMPANY_ADDRESS?.trim() || null,
+      gstin: e.COMPANY_GSTIN?.trim() || null,
+      pan: e.COMPANY_PAN?.trim() || null,
+      cin: e.COMPANY_CIN?.trim() || null,
+      email: e.COMPANY_EMAIL?.trim() || null,
+      stateCode: code,
+      stateName: GST_STATES[code] ?? code,
+    };
+  }
+
+  private recipient(a: Award, p: AthleteSummary | null) {
+    const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - ')].map((x) => x?.trim()).filter(Boolean).join(', ');
+    return { name: a.athleteName, address: address || null, state: p?.state ?? null, phone: p?.phone ?? a.whatsappNumber, email: p?.email ?? a.athleteEmail, gstin: null as string | null };
+  }
+
+  /** Idempotent: returns the existing invoice, creates the record (numbered) if missing, then renders and stores the PDF. */
+  async issueForAward(awardId: string): Promise<TaxInvoice | null> {
+    const a = await this.prisma.award.findUnique({ where: { id: awardId } });
+    if (!a || a.agencyFeeStatus !== 'PAID' || n(a.agencyFeeTotalInr) <= 0) return null;
+    const env = this.config.env;
+    if (!env.COMPANY_GSTIN?.trim()) throw new Error('COMPANY_GSTIN is not configured');
+
+    let inv = await this.prisma.taxInvoice.findUnique({ where: { awardId } });
+    if (!inv) {
+      const profile = await this.clients.athleteByUser(a.athleteUserId).catch(() => null);
+      const supplier = this.supplier();
+      const r = this.recipient(a, profile);
+      const pos = placeOfSupply(supplier.stateCode, r.state);
+      const taxable = n(a.agencyFeeBaseInr);
+      const tax = n(a.agencyFeeTaxInr);
+      const rateBps = taxable > 0 ? Math.round((tax * 10000) / taxable / 50) * 50 : 0;
+      const split = splitTax(tax, rateBps, pos.intra);
+      const invoiceDate = new Date();
+      const fy = financialYear(invoiceDate);
+      const description =
+        `Athlete representation services for scholarship ${a.awardNo}: ${a.programName}, ${a.universityName}. ` +
+        `Service fee at ${(a.agencyFeeBps / 100).toFixed(2).replace(/\.?0+$/, '')}% of the total scholarship value.`;
+      try {
+        inv = await this.prisma.$transaction(async (tx) => {
+          const c = await tx.invoiceCounter.upsert({ where: { financialYear: fy }, create: { financialYear: fy, lastSeq: 1 }, update: { lastSeq: { increment: 1 } } });
+          const created = await tx.taxInvoice.create({
+            data: {
+              invoiceNo: invoiceNumber(env.INVOICE_PREFIX, fy, c.lastSeq),
+              financialYear: fy,
+              seq: c.lastSeq,
+              invoiceDate,
+              awardId: a.id,
+              applicationId: a.applicationId,
+              athleteUserId: a.athleteUserId,
+              supplier,
+              recipient: { name: r.name, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, stateName: pos.name, stateCode: pos.code },
+              placeOfSupply: pos.name,
+              placeOfSupplyCode: pos.code,
+              sac: env.GST_SAC_CODE,
+              description,
+              taxableInr: BigInt(taxable),
+              supplyType: pos.intra ? 'INTRA' : 'INTER',
+              ...split,
+              cgstInr: BigInt(split.cgstInr),
+              sgstInr: BigInt(split.sgstInr),
+              igstInr: BigInt(split.igstInr),
+              totalInr: BigInt(taxable + tax),
+              paymentRef: a.agencyFeePaymentRef ?? a.agencyFeeNote ?? null,
+              paidAt: a.agencyFeePaidAt,
+            },
+          });
+          await tx.award.update({ where: { id: a.id }, data: { agencyFeeInvoiceId: created.id, agencyFeeInvoiceNo: created.invoiceNo } });
+          return created;
+        });
+        this.logger.log(`Tax invoice ${inv.invoiceNo} recorded for ${a.awardNo}`);
+      } catch (err) {
+        // Another worker issued it first (unique awardId): use theirs.
+        inv = await this.prisma.taxInvoice.findUnique({ where: { awardId } });
+        if (!inv) throw err;
+      }
+    }
+    if (inv.documentId) return inv;
+
+    const bytes = await renderInvoicePdf({
+      invoiceNo: inv.invoiceNo,
+      invoiceDate: istDate(inv.invoiceDate),
+      supplier: inv.supplier as any,
+      recipient: inv.recipient as any,
+      placeOfSupply: inv.placeOfSupply,
+      placeOfSupplyCode: inv.placeOfSupplyCode,
+      sac: inv.sac,
+      description: inv.description,
+      taxableInr: n(inv.taxableInr),
+      supplyType: inv.supplyType as 'INTRA' | 'INTER',
+      cgstBps: inv.cgstBps,
+      sgstBps: inv.sgstBps,
+      igstBps: inv.igstBps,
+      cgstInr: n(inv.cgstInr),
+      sgstInr: n(inv.sgstInr),
+      igstInr: n(inv.igstInr),
+      totalInr: n(inv.totalInr),
+      paidOn: inv.paidAt ? istDate(inv.paidAt) : null,
+      paymentRef: inv.paymentRef,
+      signatory: this.signatory(),
+    });
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const doc = await this.clients.storeDocument({
+      category: 'RECEIPT',
+      subType: 'TAX_INVOICE',
+      ownerUserId: inv.athleteUserId,
+      fileName: `Tax Invoice ${inv.invoiceNo.replace(/\//g, '-')}.pdf`,
+      mimeType: 'application/pdf',
+      contentBase64: Buffer.from(bytes).toString('base64'),
+      sourceService: 'application',
+    });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const u = await tx.taxInvoice.update({ where: { id: inv!.id }, data: { documentId: doc.id, sha256 } });
+      await tx.award.update({ where: { id: inv!.awardId }, data: { agencyFeeInvoiceDocumentId: doc.id } });
+      return u;
+    });
+    this.logger.log(`Tax invoice ${updated.invoiceNo} PDF stored (${doc.id})`);
+    return updated;
+  }
+
+  private signatory() {
+    const e = this.config.env;
+    const raw = e.COMPANY_SIGNATORY_NAME?.trim() ?? '';
+    const generic = !raw || /^authori[sz]ed signatory$/i.test(raw);
+    return { name: generic ? 'Authorised Signatory' : raw, title: e.COMPANY_SIGNATORY_TITLE?.trim() || 'Authorised Signatory' };
+  }
+
+  /** Invoice register for GST returns (GSTR-1), newest first. */
+  async register(q: { from?: string; to?: string }) {
+    const where = {
+      ...(q.from || q.to ? { invoiceDate: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lt: new Date(new Date(q.to).getTime() + 86400_000) } : {}) } } : {}),
+    };
+    const items = await this.prisma.taxInvoice.findMany({ where, orderBy: [{ financialYear: 'desc' }, { seq: 'desc' }], take: 1000 });
+    return items.map((i) => ({
+      id: i.id,
+      invoiceNo: i.invoiceNo,
+      invoiceDate: i.invoiceDate,
+      awardId: i.awardId,
+      applicationId: i.applicationId,
+      recipientName: (i.recipient as { name?: string }).name ?? '',
+      placeOfSupply: `${i.placeOfSupply} (${i.placeOfSupplyCode})`,
+      supplyType: i.supplyType,
+      sac: i.sac,
+      taxableInr: n(i.taxableInr),
+      cgstInr: n(i.cgstInr),
+      sgstInr: n(i.sgstInr),
+      igstInr: n(i.igstInr),
+      totalInr: n(i.totalInr),
+      status: i.status,
+      documentId: i.documentId,
+    }));
+  }
+}

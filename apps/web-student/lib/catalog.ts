@@ -20,7 +20,7 @@ export interface CatalogProgram {
   fee: { baseInr: number; taxInr: number; totalInr: number; explanation: string };
   feeRefundableOnRejection: boolean;
   /** Service fee payable only if awarded: bps of the total value, and an INR estimate. */
-  agencyFee: { bps: number; estimateInr: number };
+  agencyFee: { bps: number; taxBps?: number; estimateInr: number };
   seatsLeft: number;
   seatsTotal: number;
   isOpen: boolean;

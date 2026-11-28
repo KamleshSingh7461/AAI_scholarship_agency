@@ -15,5 +15,19 @@ export const config = loadConfig('application', {
   /** GST added on top of the service fee, in basis points (1800 = 18%). 0 = no tax line. */
   AGENCY_FEE_TAX_BPS: z.coerce.number().int().min(0).max(5000).default(0),
   COMPANY_LEGAL_NAME: z.string().min(1).default('Alumni Connect India Private Limited'),
+  // Tax invoice particulars (Rule 46, CGST Rules). The supplier's state comes from the GSTIN's first two digits.
+  COMPANY_ADDRESS: z.string().optional(),
+  COMPANY_GSTIN: z.string().optional(),
+  COMPANY_PAN: z.string().optional(),
+  COMPANY_CIN: z.string().optional(),
+  COMPANY_EMAIL: z.string().default('support@alumniindia.com'),
+  COMPANY_SIGNATORY_NAME: z.string().default('Authorised Signatory'),
+  COMPANY_SIGNATORY_TITLE: z.string().default('Authorised Signatory'),
+  /** Used only when COMPANY_GSTIN is not set */
+  COMPANY_STATE_CODE: z.string().regex(/^\d{2}$/).default('27'),
+  /** SAC for the service fee on tax invoices (confirm with your CA) */
+  GST_SAC_CODE: z.string().regex(/^\d{4,8}$/).default('999299'),
+  /** Invoice numbers are PREFIX/YY-YY/NNNNN (max 16 characters) */
+  INVOICE_PREFIX: z.string().regex(/^[A-Z0-9]{1,5}$/).default('ACI'),
 });
 export type ApplicationConfig = typeof config;

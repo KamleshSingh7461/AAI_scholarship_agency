@@ -218,7 +218,7 @@ export function ProgramCard({ p }: { p: CatalogProgram }) {
           </div>
           <div>
             <dt className="eyebrow text-[0.62rem] text-ink/50">Fee if awarded</dt>
-            <dd className="mt-1 font-bold tabular-nums">{p.agencyFee.bps / 100}%</dd>
+            <dd className="mt-1 font-bold tabular-nums">{p.agencyFee.bps / 100}%{p.agencyFee.taxBps ? ' + GST' : ''}</dd>
           </div>
         </dl>
         <div className="mt-5">

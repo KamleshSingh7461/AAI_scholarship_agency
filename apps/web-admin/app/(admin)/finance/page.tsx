@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, PageHeader, PageLoader, Select, Stat, Table, Td, Th } from '@aci/web-shared/ui';
 import { MoneyPair, useDisplayCurrency } from '@/components/money';
+import { TaxInvoiceRegister } from '@/components/tax-invoice-register';
 
 type M = { inr: number; usd: number };
 interface Summary {
@@ -171,6 +172,7 @@ export default function FinancePage() {
         Each scholarship keeps the USD/INR rate from the day it was granted, so historical totals never change when the rate is updated. The revenue-recognition policy (book in
         full at grant vs. year by year) is configurable and should be confirmed with the statutory auditor.
       </p>
+      <TaxInvoiceRegister />
     </div>
   );
 }

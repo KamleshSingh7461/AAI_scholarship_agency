@@ -120,6 +120,10 @@ export class Clients {
     return this.http.post('payment', `/internal/orders/${orderId}/refund`, { reason }, { retry: true });
   }
 
+  storeDocument(body: { category: string; subType: string; ownerUserId: string; fileName: string; mimeType: string; contentBase64: string; sourceService: string }) {
+    return this.http.post<{ id: string }>('document', '/internal/documents', body, { timeoutMs: 30_000, retry: true });
+  }
+
   createEnvelope(req: EnvelopeRequest) {
     return this.http.post<{ id: string; status: string }>('esign', '/internal/envelopes', req, { timeoutMs: 30_000 });
   }

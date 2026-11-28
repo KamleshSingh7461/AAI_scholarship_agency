@@ -180,6 +180,12 @@ model Award {
   /// How it was settled when not paid online: offline reference or waiver reason, and by whom
   agencyFeeNote                    String?
   agencyFeeSettledById             String?     @db.Uuid
+  /// How the fee was received (gateway payment id / order no.), printed on the tax invoice
+  agencyFeePaymentRef              String?
+  /// GST tax invoice issued for the service fee once it is paid
+  agencyFeeInvoiceId               String?     @db.Uuid
+  agencyFeeInvoiceNo               String?
+  agencyFeeInvoiceDocumentId       String?     @db.Uuid
 
   /// University's own confirmation of the booked value (audit trail for the auditors)
   universityConfirmationStatus     String      @default("PENDING")
@@ -293,4 +299,56 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+/// GST tax invoice (Rule 46, CGST Rules 2017) for the service fee. Immutable once issued; the PDF is stored in
+/// document-service. Numbers run consecutively within each financial year (April-March).
+model TaxInvoice {
+  id                String    @id @default(uuid()) @db.Uuid
+  /// e.g. ACI/26-27/00001 (max 16 characters)
+  invoiceNo         String    @unique
+  /// e.g. 2026-27
+  financialYear     String
+  seq               Int
+  invoiceDate       DateTime
+  awardId           String    @unique @db.Uuid
+  applicationId     String    @db.Uuid
+  athleteUserId     String    @db.Uuid
+  /// Snapshots at issue: { legalName, address, gstin, pan, cin, stateName, stateCode, email }
+  supplier          Json
+  /// { name, address, stateName, stateCode, phone, email, gstin }
+  recipient         Json
+  placeOfSupply     String
+  placeOfSupplyCode String
+  sac               String
+  description       String
+  taxableInr        BigInt
+  /// INTRA (CGST + SGST) | INTER (IGST)
+  supplyType        String
+  cgstBps           Int       @default(0)
+  sgstBps           Int       @default(0)
+  igstBps           Int       @default(0)
+  cgstInr           BigInt    @default(0)
+  sgstInr           BigInt    @default(0)
+  igstInr           BigInt    @default(0)
+  totalInr          BigInt
+  paymentRef        String?
+  paidAt            DateTime?
+  documentId        String?   @db.Uuid
+  sha256            String?
+  /// ISSUED | CANCELLED
+  status            String    @default("ISSUED")
+  createdAt         DateTime  @default(now())
+
+  @@unique([financialYear, seq])
+  @@index([invoiceDate])
+  @@map("tax_invoices")
+}
+
+/// Next invoice serial per financial year.
+model InvoiceCounter {
+  financialYear String @id
+  lastSeq       Int    @default(0)
+
+  @@map("invoice_counters")
 }

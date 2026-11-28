@@ -7,10 +7,11 @@ import { Clients } from './clients';
 import { ApplicationStateMachine } from './state-machine';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
+import { InvoiceService } from './invoice.service';
 import { LifecycleService } from './lifecycle.service';
 import { ApplicationEventHandlers } from './event.handlers';
 import { InternalUniversityScopeController, MyApplicationsController, StaffApplicationsController } from './applications.controller';
-import { InternalAwardsController, MyAwardsController, RenewalsController, StaffAwardsController } from './awards.controller';
+import { InternalAwardsController, MyAwardsController, RenewalsController, StaffAwardsController, TaxInvoicesController } from './awards.controller';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService }), ScheduleModule.forRoot()],
@@ -20,10 +21,11 @@ import { InternalAwardsController, MyAwardsController, RenewalsController, Staff
     StaffApplicationsController,
     MyAwardsController,
     RenewalsController,
+    TaxInvoicesController,
     StaffAwardsController,
     InternalAwardsController,
     InternalUniversityScopeController,
   ],
-  providers: [Clients, ApplicationStateMachine, ApplicationService, AwardService, LifecycleService, ApplicationEventHandlers],
+  providers: [Clients, ApplicationStateMachine, ApplicationService, AwardService, InvoiceService, LifecycleService, ApplicationEventHandlers],
 })
 export class AppModule {}

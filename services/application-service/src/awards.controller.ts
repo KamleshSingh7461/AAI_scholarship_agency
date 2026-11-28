@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { convert, Role, type Currency } from '@aci/contracts';
 import { API, APP_CONFIG, CurrentUser, Internal, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
@@ -6,6 +6,7 @@ import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { AwardService } from './award.service';
 import { LifecycleService } from './lifecycle.service';
+import { InvoiceService } from './invoice.service';
 import { AwardActionDto, AwardQuery, ConfirmationDto, DashboardQuery, RegistrationDto, RenewalQuery, SettleAgencyFeeDto } from './dto';
 import type { Prisma } from './generated/prisma';
 
@@ -328,5 +329,29 @@ export class InternalAwardsController {
   @Get('by-user/:userId')
   byUser(@Param('userId', ParseUUIDPipe) userId: string) {
     return this.prisma.award.findMany({ where: { athleteUserId: userId }, include: { years: true } });
+  }
+}
+
+@ApiTags('tax invoices (staff)')
+@Controller(`${API}/awards/tax-invoices`)
+@Roles(Role.ADMIN, Role.FINANCE)
+export class TaxInvoicesController {
+  constructor(private readonly invoices: InvoiceService) {}
+
+  /** Invoice register (for GSTR-1), optionally between two dates (YYYY-MM-DD, inclusive). */
+  @Get()
+  register(@Query('from') from?: string, @Query('to') to?: string) {
+    const ok = (d?: string) => !d || /^\d{4}-\d{2}-\d{2}$/.test(d);
+    if (!ok(from) || !ok(to)) throw new BadRequestException({ message: 'Dates must be YYYY-MM-DD', code: 'BAD_DATE' });
+    return this.invoices.register({ from, to });
+  }
+
+  /** Issue (or finish issuing) the tax invoice for a paid service fee now instead of waiting for the sweep. */
+  @Post('issue/:awardId')
+  @HttpCode(200)
+  async issue(@Param('awardId', ParseUUIDPipe) awardId: string) {
+    const inv = await this.invoices.issueForAward(awardId);
+    if (!inv) throw new NotFoundException({ message: 'No paid service fee on this scholarship', code: 'NO_INVOICE' });
+    return { invoiceNo: inv.invoiceNo, documentId: inv.documentId };
   }
 }

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { apiPost, dateTime, money, statusLabel } from '@aci/web-shared';
+import { apiPost, dateTime, money, openDocument, statusLabel } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, Field, Modal, PageHeader, PageLoader, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
@@ -342,6 +342,18 @@ function AgencyFeePanel({ award, canSettle, onDone }: { award: NonNullable<Appli
         <p>
           {award.agencyFeePaidAt ? `Paid ${dateTime(award.agencyFeePaidAt)}. ` : ''}
           {award.agencyFeeNote ?? ''}
+          {status === 'PAID' &&
+            (award.agencyFeeInvoiceDocumentId ? (
+              <>
+                {' '}Tax invoice{' '}
+                <button className="font-semibold underline" onClick={() => openDocument(award.agencyFeeInvoiceDocumentId!)}>
+                  {award.agencyFeeInvoiceNo}
+                </button>
+                .
+              </>
+            ) : (
+              ' Tax invoice is being generated (within a minute).'
+            ))}
         </p>
       )}
       {status === 'PENDING' && canSettle && (

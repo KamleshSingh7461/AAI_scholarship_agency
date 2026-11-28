@@ -124,11 +124,11 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink/60">Service fee if awarded</dt>
-                  <dd className="font-semibold">{p.agencyFee.bps / 100}% ≈ {inr(p.agencyFee.estimateInr)}</dd>
+                  <dd className="font-semibold">{p.agencyFee.bps / 100}% ≈ {inr(p.agencyFee.estimateInr)}{p.agencyFee.taxBps ? ' + GST' : ''}</dd>
                 </div>
               </dl>
               <p className="mt-3 text-xs leading-relaxed text-ink/60">
-                Payable only if the university approves your scholarship ({p.agencyFee.bps / 100}% of its total value). No scholarship, no fee. Selection is not guaranteed.
+                Payable only if the university approves your scholarship ({p.agencyFee.bps / 100}% of its total value{p.agencyFee.taxBps ? `, plus GST at ${p.agencyFee.taxBps / 100}%` : ''}). A GST tax invoice is issued on payment. No scholarship, no fee. Selection is not guaranteed.
               </p>
               {p.isOpen ? (
                 <a href={`${STUDENT_APP_URL}/programs/${p.id}`} className="btn btn-red mt-6 w-full">

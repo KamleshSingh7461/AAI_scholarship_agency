@@ -33,7 +33,7 @@ const FAQS = [
   },
   {
     q: 'Is there a fee to apply?',
-    a: 'No. Applying is free. You pay our service fee only if a university approves your scholarship: a percentage of the total scholarship value, shown on every scholarship page and agreed when you apply. No scholarship, no fee. We pitch your profile to universities but cannot guarantee selection.',
+    a: 'No. Applying is free. You pay our service fee only if a university approves your scholarship: a percentage of the total scholarship value, shown on every scholarship page and agreed when you apply, plus GST. No scholarship, no fee. We pitch your profile to universities but cannot guarantee selection.',
   },
   {
     q: 'What exactly does a scholarship cover?',

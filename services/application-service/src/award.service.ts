@@ -22,6 +22,7 @@ import {
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { Clients, type AthleteSummary, type ProgramView } from './clients';
+import { InvoiceService } from './invoice.service';
 import { ApplicationStateMachine } from './state-machine';
 import { AGENCY_FEE_SETTLED, agencyFeeInr, formatPct, type ConsentRecord } from './consent';
 import type { ConfirmationDto, RegistrationDto } from './dto';
@@ -43,6 +44,7 @@ export class AwardService {
     private readonly outbox: OutboxService,
     private readonly audit: AuditService,
     private readonly sm: ApplicationStateMachine,
+    private readonly invoices: InvoiceService,
   ) {}
 
   snapshot(a: Award): AwardSnapshot {
@@ -122,17 +124,17 @@ export class AwardService {
   }
 
   /** payment.succeeded for an AGENCY_FEE order. Idempotent; activates the award if the agreements are already signed. */
-  async onAgencyFeePaid(tx: Prisma.TransactionClient, awardId: string, orderId: string, paidAt: Date): Promise<void> {
+  async onAgencyFeePaid(tx: Prisma.TransactionClient, awardId: string, orderId: string, paidAt: Date, paymentRef?: string): Promise<void> {
     await this.lockAward(tx, awardId);
     const a = await tx.award.findUnique({ where: { id: awardId } });
     if (!a || a.agencyFeeStatus === 'PAID') return;
-    const updated = await tx.award.update({ where: { id: a.id }, data: { agencyFeeStatus: 'PAID', agencyFeePaidAt: paidAt, agencyFeeOrderId: orderId } });
+    const updated = await tx.award.update({ where: { id: a.id }, data: { agencyFeeStatus: 'PAID', agencyFeePaidAt: paidAt, agencyFeeOrderId: orderId, agencyFeePaymentRef: paymentRef ?? null } });
     if (this.readyToActivate(updated)) await this.activate(tx, updated);
   }
 
   /** Staff settle the service fee without an online payment: record an offline payment (bank transfer, cheque) or waive it. */
   async settleAgencyFee(awardId: string, actor: AuthUser, dto: { action: 'RECORD_OFFLINE' | 'WAIVE'; note: string }) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await this.lockAward(tx, awardId);
       const a = await tx.award.findUnique({ where: { id: awardId } });
       if (!a) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });
@@ -143,6 +145,7 @@ export class AwardService {
           agencyFeeStatus: dto.action === 'WAIVE' ? 'WAIVED' : 'PAID',
           agencyFeePaidAt: dto.action === 'WAIVE' ? null : new Date(),
           agencyFeeNote: dto.note,
+          agencyFeePaymentRef: dto.action === 'WAIVE' ? null : `Offline: ${dto.note}`.slice(0, 120),
           agencyFeeSettledById: actor.id,
         },
       });
@@ -150,6 +153,9 @@ export class AwardService {
       if (this.readyToActivate(updated)) await this.activate(tx, updated);
       return tx.award.findUniqueOrThrow({ where: { id: a.id } });
     });
+    // Tax invoice for an offline payment (the minute sweep retries if this fails).
+    if (result.agencyFeeStatus === 'PAID') void this.invoices.issueForAward(result.id).catch((err) => this.logger.warn(`Tax invoice for ${result.awardNo} deferred: ${(err as Error).message}`));
+    return result;
   }
 
   /** Creates the award in PENDING_SIGNATURE with the program's terms frozen in. */
