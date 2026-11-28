@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // End-to-end smoke test of the complete scholarship flow against a running local stack
 // (mock payment + mock e-sign providers, AUTH_DEV_ECHO_OTP=true). Run `npm run seed:demo` first.
+// Flow: free application with agency-fee consent → approval → agency fee paid + agreements signed → ACTIVE.
 // Usage: npm run e2e
 import { API, env, Session, TINY_PDF, TINY_PNG, waitFor } from './api-client.mjs';
 
@@ -93,35 +94,22 @@ for (const d of prof.profile.documents) {
 await admin.post(`/api/v1/athletes/${prof.profile.id}/review`, { decision: 'VERIFIED', remarks: 'Documents verified' });
 ok('staff verified every document and the profile');
 
-// ---------------------------------------------------------------- apply + pay
+// ---------------------------------------------------------------- apply (free) with agency-fee consent
 const catalog = await athlete.get('/api/v1/catalog/programs?sport=Athletics');
-const program = catalog.items.find((p) => p.fee.totalInr > 0 && p.isOpen && p.benefitsInr.totalValue > 0);
-assert(program, 'an open paid program exists (run npm run seed:demo)');
-ok(`catalog: ${catalog.total} program(s); applying to "${program.name}" — fee ₹${program.fee.totalInr / 100}`);
+const program = catalog.items.find((p) => p.isOpen && p.benefitsInr.totalValue > 0);
+assert(program, 'an open program exists (run npm run seed:demo)');
+assert(program.fee.totalInr === 0, 'no application fee');
+ok(`catalog: ${catalog.total} program(s); applying to "${program.name}" — free, agency fee ${program.agencyFee.bps / 100}% if awarded`);
 
-const app = await athlete.post('/api/v1/applications/mine', { programId: program.id, statement: 'State-level 400m runner.' });
-assert(app.status === 'PAYMENT_PENDING', `expected PAYMENT_PENDING, got ${app.status}`);
-const dup = await athlete.req('POST', '/api/v1/applications/mine', { programId: program.id }, { expect: [409] });
+const terms = await athlete.get(`/api/v1/applications/mine/consent?programId=${program.id}`);
+const noConsent = await athlete.req('POST', '/api/v1/applications/mine', { programId: program.id }, { expect: [400] });
+assert(noConsent.statusCode === 400, 'apply without consent rejected');
+const consent = { version: terms.version, accepted: true };
+const app = await athlete.post('/api/v1/applications/mine', { programId: program.id, statement: 'State-level 400m runner.', consent });
+assert(app.status === 'SUBMITTED', `expected SUBMITTED, got ${app.status}`);
+const dup = await athlete.req('POST', '/api/v1/applications/mine', { programId: program.id, consent }, { expect: [409] });
 assert(dup.code === 'DUPLICATE_APPLICATION', 'duplicate blocked');
-ok(`application ${app.applicationNo} created (duplicate application correctly rejected)`);
-
-const order = await athlete.post(`/api/v1/applications/mine/${app.id}/pay`);
-assert(order.checkout?.type === 'mock', 'mock checkout');
-const again = await athlete.post(`/api/v1/applications/mine/${app.id}/pay`);
-assert(again.orderId === order.orderId, 'payment order reused (idempotent)');
-const done = await fetch(`${API}/api/v1/payments/mock/${order.orderId}/complete`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: 'outcome=success',
-  redirect: 'manual',
-});
-assert(done.status === 303, 'mock checkout redirect');
-const paid = await waitFor('application submitted after payment event', async () => {
-  const a = await athlete.get(`/api/v1/applications/mine/${app.id}`);
-  return a.status === 'SUBMITTED' ? a : null;
-});
-assert(paid.paymentStatus === 'PAID', 'payment status PAID');
-ok(`paid ${order.orderNo} → payment.succeeded event → application SUBMITTED`);
+ok(`application ${app.applicationNo} submitted with consent ${terms.version} (duplicate correctly rejected)`);
 
 // ---------------------------------------------------------------- review → university approval → agreements
 await admin.post(`/api/v1/applications/${app.id}/review`, { note: 'Strong state-level record' });
@@ -140,6 +128,20 @@ for (const e of envelopes.filter((x) => x.status === 'SENT')) {
   assert(signed.status === 'SIGNED' && signed.signedDocumentId, 'envelope signed');
 }
 ok('athlete signed Scholarship Award Agreement + Agency Agreement (signed PDFs stored)');
+
+// ---------------------------------------------------------------- agency fee after approval
+const pending = await athlete.get(`/api/v1/applications/mine/${app.id}`);
+assert(pending.award.status === 'PENDING_SIGNATURE' && pending.award.agencyFeeStatus === 'PENDING', 'award waits for the agency fee');
+const order = await athlete.post(`/api/v1/applications/mine/${app.id}/agency-fee/pay`);
+assert(order.checkout?.type === 'mock', 'mock checkout');
+const done = await fetch(`${API}/api/v1/payments/mock/${order.orderId}/complete`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  body: 'outcome=success',
+  redirect: 'manual',
+});
+assert(done.status === 303, 'mock checkout redirect');
+ok(`agency fee ₹${pending.award.agencyFeeTotalInr / 100} paid (${order.orderNo})`);
 
 const award = await waitFor('award ACTIVE', async () => {
   const a = await athlete.get('/api/v1/awards/mine');

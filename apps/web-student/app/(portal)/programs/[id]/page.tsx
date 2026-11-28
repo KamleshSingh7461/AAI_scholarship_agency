@@ -181,12 +181,6 @@ export default function ProgramDetailPage() {
                       <Input value={course} onChange={(e) => setCourse(e.target.value)} />
                     </Field>
                   )}
-                  <div className="receipt rounded-[4px] border border-dashed border-ink/25 p-4 text-[0.8rem]">
-                    <div className="flex justify-between gap-4"><span className="text-slate-600">{p.fee.explanation}</span><span>{money(p.fee.baseInr, 'INR')}</span></div>
-                    <div className="flex justify-between gap-4"><span className="text-slate-600">GST</span><span>{money(p.fee.taxInr, 'INR')}</span></div>
-                    <div className="mt-2 flex justify-between gap-4 border-t border-dashed border-ink/30 pt-2 font-semibold"><span>Application fee</span><span>{p.fee.totalInr ? money(p.fee.totalInr, 'INR') : 'Free'}</span></div>
-                    <p className="mt-2 text-slate-600">{p.feeRefundableOnRejection ? 'Refunded if your application is not approved.' : 'Non-refundable once paid.'}</p>
-                  </div>
                   <div className="rounded-[4px] border border-ink/25 p-4">
                     <p className="eyebrow text-[0.62rem] text-brand-600">Agency fee consent</p>
                     {termsError ? (
@@ -196,8 +190,8 @@ export default function ProgramDetailPage() {
                     ) : (
                       <>
                         <p className="mt-2 text-sm text-ink">
-                          If you are awarded a scholarship, you pay <strong>{pct(terms.feeBps)}</strong> of its total value. For this scholarship that is about{' '}
-                          <strong>{money(terms.estimatedFee, terms.currency)}</strong>. No scholarship, no fee. Selection is not guaranteed.
+                          No application fee. Only if the university approves your scholarship, you pay <strong>{pct(terms.feeBps)}</strong> of its total value:
+                          about <strong>{money(terms.estimatedFee, terms.currency)}</strong> for this one. No scholarship, no fee. Selection is not guaranteed.
                         </p>
                         <div className="mt-3 max-h-48 overflow-y-auto whitespace-pre-line rounded-[3px] bg-ink/[0.04] p-3 text-[0.75rem] leading-relaxed text-slate-700" tabIndex={0} aria-label="Agency fee consent terms">
                           {terms.text}
@@ -227,7 +221,7 @@ export default function ProgramDetailPage() {
                   />
                   {err && <Alert tone="error">{err}</Alert>}
                   <Button block size="lg" disabled={!agree || !consentReady} loading={busy} onClick={apply}>
-                    {p.fee.totalInr ? `Apply & pay ${money(p.fee.totalInr, 'INR')}` : 'Submit application'} <span className="arrow">→</span>
+                    Submit application <span className="arrow">→</span>
                   </Button>
                 </div>
               )}

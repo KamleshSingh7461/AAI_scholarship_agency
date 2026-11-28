@@ -23,7 +23,7 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
   const [q, setQ] = useState('');
   const [athlete, setAthlete] = useState<AthleteSummary | null>(null);
   const [programId, setProgramId] = useState('');
-  const [waiveFee, setWaiveFee] = useState(true);
+  const waiveFee = true; // no application fees any more
   const [approved, setApproved] = useState(true);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,10 +100,9 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
         </Field>
         {program && (
           <p className="text-sm text-slate-600">
-            Value {money(program.value.totalValue, program.value.currency)} over {program.durationYears} years · fee {money(program.fee.totalInr, 'INR')}
+            Value {money(program.value.totalValue, program.value.currency)} over {program.durationYears} years
           </p>
         )}
-        <Checkbox checked={waiveFee} onChange={(e) => setWaiveFee(e.target.checked)} label="Waive the application fee" />
         <Checkbox checked={approved} onChange={(e) => setApproved(e.target.checked)} label="The university has already approved this athlete — reserve the seat and send both agreements now" />
         {approved && <Alert tone="info">The athlete will get a WhatsApp message to sign the Scholarship Award Agreement and the Agency Agreement in the portal.</Alert>}
         <Field label="Note (kept in the audit trail)">

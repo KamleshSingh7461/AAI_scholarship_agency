@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Creates demo data through the real API (stack must be running): IES University Bhopal with its
-// MoU, 2025-26 transfer letter + valuation letter, and published programs demonstrating flat and % fees.
+// MoU, 2025-26 transfer letter + valuation letter, and published programs (no application fee; agency fee only once awarded).
 // Usage: npm run seed:demo
 import { env, Session } from './api-client.mjs';
 
@@ -96,10 +96,7 @@ if (!detail.programs.length) {
     description: '50% tuition waiver for the full 4-year undergraduate programme at IES University, Bhopal.',
     durationYears: 4,
     seatsTotal: 30,
-    feeType: 'FLAT',
-    feeFlatInr: 99_900, // Rs 999
-    taxBps: 1800,
-    feeRefundableOnRejection: true,
+    feeType: 'NONE', // no application fee: the agency fee is charged only once awarded
   });
   const p3 = await admin.post('/api/v1/programs', {
     ...base,
@@ -107,16 +104,11 @@ if (!detail.programs.length) {
     description: '50% tuition waiver for 3-year degree programmes.',
     durationYears: 3,
     seatsTotal: 20,
-    feeType: 'PERCENTAGE',
-    feePercentBps: 100, // 1% of total scholarship value
-    feePercentBase: 'TOTAL_VALUE',
-    feeMinInr: 50_000,
-    feeMaxInr: 500_000,
-    taxBps: 1800,
+    feeType: 'NONE',
   });
   await admin.post(`/api/v1/programs/${p4.id}/publish`);
   await admin.post(`/api/v1/programs/${p3.id}/publish`);
-  console.log(`✔ programs published: ${p4.code} (flat fee) and ${p3.code} (1% fee)`);
+  console.log(`✔ programs published: ${p4.code} and ${p3.code}`);
 }
 
 const demoUni = (await admin.get('/api/v1/universities?q=Demo')).items[0] ??
@@ -141,9 +133,7 @@ if (!demoPrograms.items.length) {
     roomBorneBy: 'COMPANY',
     eligibleSports: [],
     seatsTotal: 10,
-    feeType: 'FLAT',
-    feeFlatInr: 199_900,
-    taxBps: 1800,
+    feeType: 'NONE',
   });
   await admin.post(`/api/v1/programs/${p.id}/publish`);
   console.log(`✔ USD demo program published: ${p.code}`);

@@ -8,7 +8,7 @@ import type { AthleteSummary, ProgramView } from './clients';
 // DRAFT: have counsel review the wording before go-live.
 // ---------------------------------------------------------------------------
 
-export const CONSENT_VERSION = '2026-11-27.v1';
+export const CONSENT_VERSION = '2026-11-28.v2';
 
 export interface ConsentTerms {
   version: string;
@@ -44,8 +44,19 @@ export const formatPct = (bps: number) => `${(bps / 100).toLocaleString('en-IN',
 /** Fee in the programme's currency (minor units), rounded to the nearest unit. */
 export const agencyFee = (totalValue: number, feeBps: number) => Math.round((totalValue * feeBps) / 10000);
 
+/** The fee charged at award time, always in INR paise (USD scholarships converted at the award's snapshotted rate). */
+export function agencyFeeInr(totalValue: number, currency: string, usdInrRate4: number, feeBps: number, taxBps: number) {
+  const totalInr = currency === 'INR' ? totalValue : Math.round((totalValue * usdInrRate4) / 10000);
+  const base = agencyFee(totalInr, feeBps);
+  const tax = Math.round((base * taxBps) / 10000);
+  return { base, tax, total: base + tax };
+}
+
+/** Agency fee states that let the award activate. */
+export const AGENCY_FEE_SETTLED = ['NOT_REQUIRED', 'PAID', 'WAIVED'];
+
 export function consentTerms(
-  opts: { companyName: string; feeBps: number },
+  opts: { companyName: string; feeBps: number; taxBps?: number },
   athlete: Pick<AthleteSummary, 'fullName' | 'isMinor' | 'guardian'>,
   program: Pick<ProgramView, 'name' | 'durationYears' | 'university' | 'value'>,
   guardianName?: string | null,
@@ -53,6 +64,7 @@ export function consentTerms(
   const { currency, totalValue } = program.value;
   const estimatedFee = agencyFee(totalValue, opts.feeBps);
   const pct = formatPct(opts.feeBps);
+  const tax = opts.taxBps ? `, plus GST at ${formatPct(opts.taxBps)}` : '';
   const university = program.university?.name ?? 'the university';
   const athleteName = athlete.fullName?.trim() || 'the athlete';
   const guardian = athlete.isMinor ? (guardianName?.trim() || athlete.guardian?.name?.trim() || null) : null;
@@ -70,10 +82,11 @@ export function consentTerms(
     '',
     `1. The Agency will present (pitch) my profile to ${university} and other universities where I am eligible, and represent me in my scholarship applications.`,
     '2. The Agency does not guarantee that I will be selected, approved or awarded any scholarship. The decision rests solely with the university.',
-    `3. If a scholarship is approved or allotted to me through the Agency, in this programme or any other programme at any university, I agree to pay the Agency a fee of ${pct} of the total value of the scholarship awarded (its value over the full term of the award).`,
-    `4. For this scholarship, at its currently listed total value of ${formatMoney(totalValue, currency)}, the fee would be about ${formatMoney(estimatedFee, currency)}. The final fee is calculated on the value actually awarded.`,
-    '5. No fee is payable under this consent if no scholarship is awarded to me.',
-    '6. The detailed terms and payment schedule will be set out in the Athlete Agency Agreement, which I will sign when a scholarship is awarded.',
+    `3. If a scholarship is approved or allotted to me through the Agency, in this programme or any other programme at any university, I agree to pay the Agency a fee of ${pct} of the total value of the scholarship awarded (its value over the full term of the award)${tax}.`,
+    '4. The fee is payable once the university approves the scholarship. The scholarship is activated only after the fee is paid and the agreements are signed.',
+    `5. For this scholarship, at its currently listed total value of ${formatMoney(totalValue, currency)}, the fee would be about ${formatMoney(estimatedFee, currency)}${tax}. The final fee is calculated on the value actually awarded.`,
+    '6. There is no application fee, and no fee is payable under this consent if no scholarship is awarded to me.',
+    '7. The detailed terms will be set out in the Athlete Agency Agreement, which I will sign when a scholarship is awarded.',
     '',
     who,
   ].join('\n');

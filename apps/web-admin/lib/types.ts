@@ -1,6 +1,14 @@
 export interface Award {
   id: string;
   awardNo: string;
+  /** Agency fee due once the university approves (INR paise). NOT_REQUIRED | PENDING | PAID | WAIVED */
+  agencyFeeBps?: number;
+  agencyFeeBaseInr?: number;
+  agencyFeeTaxInr?: number;
+  agencyFeeTotalInr?: number;
+  agencyFeeStatus?: string;
+  agencyFeePaidAt?: string | null;
+  agencyFeeNote?: string | null;
   applicationId: string;
   athleteUserId: string;
   athleteCode: string;
@@ -150,6 +158,8 @@ export interface University {
 }
 
 export interface Program {
+  /** Agency fee athletes pay if awarded (bps of total value) — from the server's AGENCY_FEE_BPS. */
+  agencyFee?: { bps: number; estimateInr: number };
   id: string;
   code: string;
   slug: string;

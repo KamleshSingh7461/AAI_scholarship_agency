@@ -99,3 +99,8 @@ export class ConfirmationDto {
 export class DashboardQuery {
   @IsOptional() @IsIn(['month', 'quarter', 'year', 'all']) period?: 'month' | 'quarter' | 'year' | 'all';
 }
+
+export class SettleAgencyFeeDto {
+  @ApiProperty({ enum: ['RECORD_OFFLINE', 'WAIVE'] }) @IsIn(['RECORD_OFFLINE', 'WAIVE']) action: 'RECORD_OFFLINE' | 'WAIVE';
+  @ApiProperty({ description: 'Bank/UTR reference for an offline payment, or the reason for a waiver' }) @IsString() @Length(3, 500) note: string;
+}

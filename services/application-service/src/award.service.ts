@@ -23,6 +23,7 @@ import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { Clients, type ProgramView } from './clients';
 import { ApplicationStateMachine } from './state-machine';
+import { AGENCY_FEE_SETTLED, agencyFeeInr, formatPct, type ConsentRecord } from './consent';
 import type { ConfirmationDto, RegistrationDto } from './dto';
 import type { Application, Award, AwardYear, Prisma } from './generated/prisma';
 
@@ -78,6 +79,79 @@ export class AwardService {
     };
   }
 
+  /**
+   * Agency fee due once the university approves: the rate the athlete consented to (or the current rate for
+   * applications without a consent record) on the total value awarded, in INR, plus GST if configured.
+   */
+  private agencyFeeTerms(app: Application, v: ProgramView['value']) {
+    const consent = app.agencyConsent as unknown as ConsentRecord | null;
+    const bps = consent?.feeBps ?? this.config.env.AGENCY_FEE_BPS;
+    const fee = agencyFeeInr(v.totalValue, v.currency, v.usdInrRate4, bps, this.config.env.AGENCY_FEE_TAX_BPS);
+    return {
+      agencyFeeBps: bps,
+      agencyFeeBaseInr: BigInt(fee.base),
+      agencyFeeTaxInr: BigInt(fee.tax),
+      agencyFeeTotalInr: BigInt(fee.total),
+      agencyFeeStatus: fee.total > 0 ? 'PENDING' : 'NOT_REQUIRED',
+    };
+  }
+
+  private readyToActivate(a: Award): boolean {
+    return a.status === 'PENDING_SIGNATURE' && !!a.scholarshipSignedAt && !!a.agencySignedAt && AGENCY_FEE_SETTLED.includes(a.agencyFeeStatus);
+  }
+
+  /** Online payment of the agency fee (athlete). Returns gateway checkout data. */
+  async initiateAgencyFeePayment(applicationId: string, user: AuthUser) {
+    const a = await this.prisma.award.findUnique({ where: { applicationId } });
+    if (!a || a.athleteUserId !== user.id) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });
+    if (a.status !== 'PENDING_SIGNATURE' || a.agencyFeeStatus !== 'PENDING') {
+      throw new ConflictException({ message: 'No agency fee is due on this scholarship', code: 'NO_PAYMENT_DUE' });
+    }
+    const order = await this.clients.createPaymentOrder({
+      purpose: 'AGENCY_FEE',
+      referenceType: 'AWARD',
+      referenceId: a.id,
+      userId: a.athleteUserId,
+      amount: n(a.agencyFeeTotalInr),
+      taxAmount: n(a.agencyFeeTaxInr),
+      description: `Agency fee ${formatPct(a.agencyFeeBps)} — scholarship ${a.awardNo} (${a.programName})`,
+      customer: { name: a.athleteName, phone: a.whatsappNumber, email: a.athleteEmail },
+    });
+    await this.prisma.award.update({ where: { id: a.id }, data: { agencyFeeOrderId: order.orderId } });
+    return order;
+  }
+
+  /** payment.succeeded for an AGENCY_FEE order. Idempotent; activates the award if the agreements are already signed. */
+  async onAgencyFeePaid(tx: Prisma.TransactionClient, awardId: string, orderId: string, paidAt: Date): Promise<void> {
+    await this.lockAward(tx, awardId);
+    const a = await tx.award.findUnique({ where: { id: awardId } });
+    if (!a || a.agencyFeeStatus === 'PAID') return;
+    const updated = await tx.award.update({ where: { id: a.id }, data: { agencyFeeStatus: 'PAID', agencyFeePaidAt: paidAt, agencyFeeOrderId: orderId } });
+    if (this.readyToActivate(updated)) await this.activate(tx, updated);
+  }
+
+  /** Staff settle the agency fee without an online payment: record an offline payment (bank transfer, cheque) or waive it. */
+  async settleAgencyFee(awardId: string, actor: AuthUser, dto: { action: 'RECORD_OFFLINE' | 'WAIVE'; note: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockAward(tx, awardId);
+      const a = await tx.award.findUnique({ where: { id: awardId } });
+      if (!a) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });
+      if (a.agencyFeeStatus !== 'PENDING') throw new ConflictException({ message: `The agency fee is already ${a.agencyFeeStatus.toLowerCase().replace('_', ' ')}`, code: 'INVALID_STATE' });
+      const updated = await tx.award.update({
+        where: { id: a.id },
+        data: {
+          agencyFeeStatus: dto.action === 'WAIVE' ? 'WAIVED' : 'PAID',
+          agencyFeePaidAt: dto.action === 'WAIVE' ? null : new Date(),
+          agencyFeeNote: dto.note,
+          agencyFeeSettledById: actor.id,
+        },
+      });
+      await this.audit.log(actor, { action: dto.action === 'WAIVE' ? 'award.agency_fee.waive' : 'award.agency_fee.record_offline', entityType: 'Award', entityId: a.id, before: { agencyFeeStatus: a.agencyFeeStatus }, after: { agencyFeeStatus: updated.agencyFeeStatus, note: dto.note } }, tx);
+      if (this.readyToActivate(updated)) await this.activate(tx, updated);
+      return tx.award.findUniqueOrThrow({ where: { id: a.id } });
+    });
+  }
+
   /** Creates the award in PENDING_SIGNATURE with the program's terms frozen in. */
   async createOffer(tx: Prisma.TransactionClient, app: Application, program: ProgramView): Promise<Award> {
     const v = program.value;
@@ -113,9 +187,19 @@ export class AwardService {
         commissionBps: program.commissionBps,
         universityCommissionShareBps: program.universityCommissionShareBps,
         agreementsDeadline: addDays(new Date(), deadlineDays),
+        ...this.agencyFeeTerms(app, v),
       },
     });
     await this.outbox.add(tx, Events.AwardOffered, { ...this.snapshot(award), deadlineDays });
+    if (award.agencyFeeStatus === 'PENDING') {
+      await this.outbox.add(tx, Events.NotificationRequested, {
+        templateKey: 'agency_fee_due',
+        userId: award.athleteUserId,
+        to: { whatsapp: award.whatsappNumber },
+        channels: ['WHATSAPP'],
+        data: { amount: fmt(award.agencyFeeTotalInr, 'INR'), awardNo: award.awardNo, universityName: award.universityName },
+      });
+    }
     return award;
   }
 
@@ -198,9 +282,8 @@ export class AwardService {
           ? { scholarshipSignedAt: a.scholarshipSignedAt ?? at, scholarshipSignedDocumentId: e.signedDocumentId, scholarshipEnvelopeId: e.envelopeId }
           : { agencySignedAt: a.agencySignedAt ?? at, agencySignedDocumentId: e.signedDocumentId, agencyEnvelopeId: e.envelopeId };
       const updated = await tx.award.update({ where: { id: a.id }, data });
-      if (updated.status === 'PENDING_SIGNATURE' && updated.scholarshipSignedAt && updated.agencySignedAt) {
-        await this.activate(tx, updated);
-      }
+      // Both agreements signed AND the agency fee settled: the scholarship is granted.
+      if (this.readyToActivate(updated)) await this.activate(tx, updated);
       return;
     }
     await this.lockYear(tx, e.referenceId);
@@ -498,13 +581,24 @@ export class AwardService {
     await this.prisma.$transaction(async (tx) => {
       if (a.status === 'PENDING_SIGNATURE') {
         const missing = [!a.scholarshipSignedAt && 'Scholarship Award Agreement', !a.agencySignedAt && 'Agency Agreement'].filter(Boolean).join(' and ');
-        await this.outbox.add(tx, Events.NotificationRequested, {
-          templateKey: 'agreement_reminder',
-          userId: a.athleteUserId,
-          to: { whatsapp: a.whatsappNumber },
-          channels: ['WHATSAPP'],
-          data: { agreementName: missing },
-        });
+        if (missing) {
+          await this.outbox.add(tx, Events.NotificationRequested, {
+            templateKey: 'agreement_reminder',
+            userId: a.athleteUserId,
+            to: { whatsapp: a.whatsappNumber },
+            channels: ['WHATSAPP'],
+            data: { agreementName: missing },
+          });
+        }
+        if (a.agencyFeeStatus === 'PENDING') {
+          await this.outbox.add(tx, Events.NotificationRequested, {
+            templateKey: 'agency_fee_due',
+            userId: a.athleteUserId,
+            to: { whatsapp: a.whatsappNumber },
+            channels: ['WHATSAPP'],
+            data: { amount: fmt(a.agencyFeeTotalInr, 'INR'), awardNo: a.awardNo, universityName: a.universityName },
+          });
+        }
       } else if (pendingYear) {
         await this.outbox.add(tx, Events.AwardRenewalDue, this.yearEvent(a, pendingYear));
       } else {

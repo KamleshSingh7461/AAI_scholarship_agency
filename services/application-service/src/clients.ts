@@ -96,7 +96,7 @@ export class Clients {
   }
 
   createPaymentOrder(body: {
-    purpose: 'APPLICATION_FEE' | 'RENEWAL_FEE';
+    purpose: 'APPLICATION_FEE' | 'RENEWAL_FEE' | 'AGENCY_FEE';
     referenceType: string;
     referenceId: string;
     userId: string;

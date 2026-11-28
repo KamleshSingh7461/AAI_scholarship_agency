@@ -165,6 +165,9 @@ export default function ApplicationReviewPage() {
           <Link href={`/students/${a.award.id}`} className="font-semibold underline">Open scholarship record →</Link>
         </Alert>
       )}
+      {a.award && a.award.agencyFeeStatus && a.award.agencyFeeStatus !== 'NOT_REQUIRED' && (
+        <AgencyFeePanel award={a.award} canSettle={['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role)} onDone={() => void mutate()} />
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-6">
@@ -304,5 +307,58 @@ function ConsentCard({ a }: { a: Application }) {
       </Button>
       {open && <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">{c.text}</pre>}
     </Card>
+  );
+}
+
+function AgencyFeePanel({ award, canSettle, onDone }: { award: NonNullable<Application['award']>; canSettle: boolean; onDone: () => void }) {
+  const toast = useToast();
+  const [action, setAction] = useState<'RECORD_OFFLINE' | 'WAIVE' | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const status = award.agencyFeeStatus!;
+  const settle = async () => {
+    setBusy(true);
+    try {
+      await apiPost(`/awards/${award.id}/agency-fee`, { action, note });
+      toast.success(action === 'WAIVE' ? 'Agency fee waived' : 'Offline payment recorded');
+      setAction(null);
+      setNote('');
+      onDone();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Alert
+      tone={status === 'PENDING' ? 'warning' : 'success'}
+      className="mb-6"
+      title={`Agency fee ${money(award.agencyFeeTotalInr ?? 0, 'INR')} (${(award.agencyFeeBps ?? 0) / 100}% of total value): ${status === 'PENDING' ? 'not paid yet' : status === 'WAIVED' ? 'waived' : 'paid'}`}
+    >
+      {status === 'PENDING' ? (
+        <p>The scholarship activates only after the athlete pays this (online from their portal) and signs both agreements.</p>
+      ) : (
+        <p>
+          {award.agencyFeePaidAt ? `Paid ${dateTime(award.agencyFeePaidAt)}. ` : ''}
+          {award.agencyFeeNote ?? ''}
+        </p>
+      )}
+      {status === 'PENDING' && canSettle && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setAction('RECORD_OFFLINE')}>Record offline payment</Button>
+          <Button size="sm" variant="ghost" onClick={() => setAction('WAIVE')}>Waive fee</Button>
+        </div>
+      )}
+      <Modal open={!!action} onClose={() => setAction(null)} title={action === 'WAIVE' ? 'Waive the agency fee' : 'Record an offline payment'}>
+        <Field label={action === 'WAIVE' ? 'Reason for the waiver' : 'Payment reference (UTR / cheque no. / bank, date)'} required>
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+        </Field>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setAction(null)}>Cancel</Button>
+          <Button loading={busy} disabled={note.trim().length < 3} onClick={settle}>{action === 'WAIVE' ? 'Waive fee' : 'Record payment'}</Button>
+        </div>
+      </Modal>
+    </Alert>
   );
 }

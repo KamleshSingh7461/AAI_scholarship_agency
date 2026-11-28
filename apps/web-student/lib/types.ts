@@ -137,6 +137,13 @@ export interface Award {
   agreementsDeadline: string;
   scholarshipSignedAt: string | null;
   agencySignedAt: string | null;
+  /** Agency fee due once the university approves (INR paise). NOT_REQUIRED | PENDING | PAID | WAIVED */
+  agencyFeeBps: number;
+  agencyFeeBaseInr: number;
+  agencyFeeTaxInr: number;
+  agencyFeeTotalInr: number;
+  agencyFeeStatus: string;
+  agencyFeePaidAt: string | null;
   years: AwardYear[];
   progress?: {
     yearsCompleted: number;

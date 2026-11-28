@@ -37,8 +37,8 @@ function ProgramBib({ p }: { p: CatalogProgram }) {
             <dd className="mt-1 font-bold tabular-nums text-accent-700">{money(p.benefitsInr.totalValue, 'INR')}</dd>
           </div>
           <div>
-            <dt className="eyebrow text-[0.6rem] text-slate-500">Fee</dt>
-            <dd className="mt-1 font-bold tabular-nums">{p.fee.totalInr ? money(p.fee.totalInr, 'INR') : 'Free'}</dd>
+            <dt className="eyebrow text-[0.6rem] text-slate-500">Fee if awarded</dt>
+            <dd className="mt-1 font-bold tabular-nums">{p.agencyFee.bps / 100}%</dd>
           </div>
         </dl>
         <div className="mt-4">

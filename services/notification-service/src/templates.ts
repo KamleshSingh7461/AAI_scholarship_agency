@@ -26,6 +26,7 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   { key: 'agreements_ready', channel: 'WHATSAPP', body: 'Congratulations {{name}}! 🎉 You have been awarded a scholarship at {{universityName}}. To accept it, sign your Scholarship Award Agreement and Agency Agreement within {{deadlineDays}} days: {{studentPortalUrl}}/agreements' },
   { key: 'agreements_ready', channel: 'EMAIL', subject: 'Action required: sign your scholarship agreements', body: 'Congratulations {{name}}!\n\nYou have been awarded a {{durationYears}}-year scholarship at {{universityName}} ({{programName}}).\n\nPlease sign both the Scholarship Award Agreement and the Agency Agreement within {{deadlineDays}} days: {{studentPortalUrl}}/agreements\n\n— {{brand}}' },
   { key: 'agreement_reminder', channel: 'WHATSAPP', body: 'Reminder: your {{agreementName}} is waiting for your signature. Sign here: {{studentPortalUrl}}/agreements' },
+  { key: 'agency_fee_due', channel: 'WHATSAPP', body: 'Your scholarship {{awardNo}} at {{universityName}} is approved. Pay the agency fee of {{amount}} to activate it: {{studentPortalUrl}}/applications' },
   { key: 'award_activated', channel: 'WHATSAPP', body: 'Your scholarship {{awardNo}} at {{universityName}} is now ACTIVE. Remember: you must renew and re-sign every year to keep receiving it.' },
 
   { key: 'renewal_reminder', channel: 'WHATSAPP', body: 'Hi {{name}}, your Year {{yearNumber}} scholarship renewal is due on {{dueDate}}. No signature, no scholarship that year — renew here: {{studentPortalUrl}}/renewals' },

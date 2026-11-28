@@ -55,16 +55,9 @@ export function Receipt({ p }: { p: CatalogProgram }) {
             <span className="text-lg font-semibold tabular-nums">{inr(p.benefitsInr.totalValue)}</span>
           </div>
           <hr />
-          {p.fee.totalInr > 0 ? (
-            <>
-              <Line label="Application fee" value={inr(p.fee.baseInr)} />
-              <Line label="GST" value={inr(p.fee.taxInr)} />
-              <Line label="Pay once" value={inr(p.fee.totalInr)} strong />
-              <p className="mt-1 text-ink/60">{p.feeRefundableOnRejection ? 'Refunded if not approved.' : 'Non-refundable.'}</p>
-            </>
-          ) : (
-            <Line label="Application fee" value="Free" strong />
-          )}
+          <Line label="Application fee" value="Free" strong />
+          <Line label={`Agency fee if awarded (${p.agencyFee.bps / 100}%)`} value={inr(p.agencyFee.estimateInr)} />
+          <p className="mt-1 text-ink/60">Only if the university approves. No scholarship, no fee.</p>
           <hr />
           <p className="text-center text-ink/60">The university has the final say.</p>
           <div className="barcode mt-4" aria-hidden />

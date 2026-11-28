@@ -12,6 +12,8 @@ export const config = loadConfig('application', {
   AGREEMENT_REMINDER_INTERVAL_DAYS: z.coerce.number().int().min(1).max(30).default(3),
   /** Agency fee the athlete agrees to before applying, in basis points of the total scholarship value (600 = 6%). */
   AGENCY_FEE_BPS: z.coerce.number().int().min(0).max(5000).default(600),
+  /** GST added on top of the agency fee, in basis points (1800 = 18%). 0 = no tax line. */
+  AGENCY_FEE_TAX_BPS: z.coerce.number().int().min(0).max(5000).default(0),
   COMPANY_LEGAL_NAME: z.string().min(1).default('Alumni Connect India Private Limited'),
 });
 export type ApplicationConfig = typeof config;

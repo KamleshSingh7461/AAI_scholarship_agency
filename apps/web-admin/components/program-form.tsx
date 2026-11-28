@@ -45,7 +45,7 @@ function initial(p?: Program, universityId?: string) {
     maxAge: p?.maxAge ? String(p.maxAge) : '',
     genderEligibility: p?.genderEligibility ?? 'ANY',
     eligibilityCriteria: p?.eligibilityCriteria ?? '',
-    feeType: p?.feeType ?? 'FLAT',
+    feeType: 'NONE',
     feeFlat: p ? String(fromMinorUnits(p.feeFlatInr)) : '999',
     feePercent: p ? String(p.feePercentBps / 100) : '1',
     feePercentBase: p?.feePercentBase ?? 'TOTAL_VALUE',
@@ -68,6 +68,7 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
   const { data: unis } = useApi<Paged<University>>('/universities', { pageSize: 100 });
   const { data: allocations } = useApi<{ id: string; academicYear: string; capacity: number; assignedToPrograms: number; status: string }[]>(f.universityId ? `/universities/${f.universityId}/allocations` : null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const agencyPct = (program?.agencyFee?.bps ?? 600) / 100;
 
   const preview = useMemo(() => {
     const cur = f.currency as Currency;
@@ -233,34 +234,12 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
           </div>
         </Card>
 
-        <Card title="Application fee" subtitle="Charged once, in INR, when the athlete applies. Flat or a percentage of the scholarship value.">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Fee type">
-              <Select value={f.feeType} onChange={set('feeType')}>
-                <option value="NONE">No fee</option>
-                <option value="FLAT">Flat amount</option>
-                <option value="PERCENTAGE">Percentage of value</option>
-              </Select>
-            </Field>
-            {f.feeType === 'FLAT' && <Field label="Flat fee (₹)"><Input type="number" min={1} value={f.feeFlat} onChange={set('feeFlat')} /></Field>}
-            {f.feeType === 'PERCENTAGE' && (
-              <>
-                <Field label="Percentage %"><Input type="number" min={0} step="0.01" value={f.feePercent} onChange={set('feePercent')} /></Field>
-                <Field label="Of">
-                  <Select value={f.feePercentBase} onChange={set('feePercentBase')}>
-                    <option value="TOTAL_VALUE">Total value (all years)</option>
-                    <option value="ANNUAL_VALUE">Annual value</option>
-                  </Select>
-                </Field>
-                <Field label="Minimum (₹, 0 = none)"><Input type="number" min={0} value={f.feeMin} onChange={set('feeMin')} /></Field>
-                <Field label="Maximum (₹, 0 = none)"><Input type="number" min={0} value={f.feeMax} onChange={set('feeMax')} /></Field>
-              </>
-            )}
-            {f.feeType !== 'NONE' && <Field label="GST %"><Input type="number" min={0} step="0.01" value={f.taxPct} onChange={set('taxPct')} /></Field>}
-          </div>
-          {f.feeType !== 'NONE' && (
-            <Checkbox className="mt-4" checked={f.feeRefundableOnRejection} onChange={(e) => setF({ ...f, feeRefundableOnRejection: e.target.checked })} label="Refund the fee automatically if the application is rejected" />
-          )}
+        <Card title="Athlete fees">
+          <p className="text-sm text-slate-600">
+            There is no application fee. Athletes accept the agency fee when they apply and pay it only if the university approves the scholarship:{' '}
+            <strong>{agencyPct}% of the total scholarship value</strong>. The scholarship activates once it is paid and both agreements are signed. The rate is set
+            on the server (AGENCY_FEE_BPS).
+          </p>
         </Card>
 
         <Card title="Agency commission">
@@ -280,8 +259,11 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
             <div className="flex justify-between"><dt className="text-slate-500">Booked on signing, for {f.seatsTotal} seats</dt><dd className="font-semibold">{money(preview.total * Number(f.seatsTotal || 0), preview.cur, { compact: true })}</dd></div>
             <div className="border-t border-slate-100 pt-3">
               <dt className="text-slate-500">Athlete pays when applying</dt>
-              <dd className="text-lg font-bold">{preview.fee.totalInr ? money(preview.fee.totalInr, 'INR') : 'Free'}</dd>
-              {preview.fee.totalInr > 0 && <dd className="text-xs text-slate-500">{preview.fee.explanation}: {money(preview.fee.baseInr, 'INR')} + GST {money(preview.fee.taxInr, 'INR')}</dd>}
+              <dd className="text-lg font-bold">Nothing</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-500">Agency fee if awarded ({agencyPct}%)</dt>
+              <dd className="font-semibold">{money(Math.round((preview.total * agencyPct) / 100), preview.cur)}</dd>
             </div>
           </dl>
         </Card>

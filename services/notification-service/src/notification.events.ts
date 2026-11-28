@@ -123,7 +123,7 @@ export class NotificationEvents {
         templateKey: 'payment_receipt',
         channels: ['WHATSAPP'],
         userId: e.userId,
-        data: { amount: toMajor(e.amount).toLocaleString('en-IN'), purpose: e.purpose === 'APPLICATION_FEE' ? 'scholarship application fee' : 'renewal fee', orderNo: e.orderNo },
+        data: { amount: toMajor(e.amount).toLocaleString('en-IN'), purpose: e.purpose === 'APPLICATION_FEE' ? 'scholarship application fee' : e.purpose === 'AGENCY_FEE' ? 'scholarship agency fee' : 'renewal fee', orderNo: e.orderNo },
         sourceEventId: event.id,
       },
       tx,

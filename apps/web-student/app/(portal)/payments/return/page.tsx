@@ -11,6 +11,7 @@ interface Order {
   orderNo: string;
   status: string;
   amount: number;
+  referenceType: string;
   referenceId: string;
   failureReason: string | null;
 }
@@ -58,8 +59,8 @@ function ReturnInner() {
         actions={
           <>
             {order && (
-              <Link href={`/applications/${order.referenceId}`} className={paid ? primary : secondary}>
-                View application <span className="arrow">→</span>
+              <Link href={order.referenceType === 'AWARD' ? '/applications' : `/applications/${order.referenceId}`} className={paid ? primary : secondary}>
+                {order.referenceType === 'AWARD' ? 'My applications' : 'View application'} <span className="arrow">→</span>
               </Link>
             )}
             {paid && (

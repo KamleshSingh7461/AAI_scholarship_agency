@@ -215,8 +215,8 @@ export function ProgramCard({ p }: { p: CatalogProgram }) {
             <dd className="mt-1 font-bold tabular-nums text-accent-700">{inr(p.benefitsInr.totalValue)}</dd>
           </div>
           <div>
-            <dt className="eyebrow text-[0.62rem] text-ink/50">Fee</dt>
-            <dd className="mt-1 font-bold tabular-nums">{p.fee.totalInr > 0 ? inr(p.fee.totalInr) : 'Free'}</dd>
+            <dt className="eyebrow text-[0.62rem] text-ink/50">Fee if awarded</dt>
+            <dd className="mt-1 font-bold tabular-nums">{p.agencyFee.bps / 100}%</dd>
           </div>
         </dl>
         <div className="mt-5">

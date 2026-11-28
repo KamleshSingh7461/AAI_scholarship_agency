@@ -167,6 +167,20 @@ model Award {
   agencySignedDocumentId           String?     @db.Uuid
   lastReminderAt                   DateTime?
 
+  /// Agency fee the athlete agreed to before applying (consent), due once the university approves.
+  /// The award only activates when both agreements are signed AND this is PAID / WAIVED / NOT_REQUIRED.
+  agencyFeeBps                     Int         @default(0)
+  agencyFeeBaseInr                 BigInt      @default(0)
+  agencyFeeTaxInr                  BigInt      @default(0)
+  agencyFeeTotalInr                BigInt      @default(0)
+  /// NOT_REQUIRED | PENDING | PAID | WAIVED
+  agencyFeeStatus                  String      @default("NOT_REQUIRED")
+  agencyFeeOrderId                 String?     @db.Uuid
+  agencyFeePaidAt                  DateTime?
+  /// How it was settled when not paid online: offline reference or waiver reason, and by whom
+  agencyFeeNote                    String?
+  agencyFeeSettledById             String?     @db.Uuid
+
   /// University's own confirmation of the booked value (audit trail for the auditors)
   universityConfirmationStatus     String      @default("PENDING")
   universityConfirmedAt            DateTime?

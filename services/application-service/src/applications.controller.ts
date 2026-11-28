@@ -4,6 +4,7 @@ import { Role } from '@aci/contracts';
 import { API, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { ApplicationService } from './application.service';
+import { AwardService } from './award.service';
 import {
   ApplicationQuery,
   ConsentQuery,
@@ -32,6 +33,7 @@ export class MyApplicationsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly svc: ApplicationService,
+    private readonly awards: AwardService,
   ) {}
 
   @Get()
@@ -69,6 +71,13 @@ export class MyApplicationsController {
   @HttpCode(200)
   pay(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.svc.initiatePayment(id, u);
+  }
+
+  /** Pay the agency fee (e.g. 6% of the total value) once the university has approved the scholarship. */
+  @Post(':id/agency-fee/pay')
+  @HttpCode(200)
+  payAgencyFee(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.awards.initiateAgencyFeePayment(id, u);
   }
 
   @Post(':id/withdraw')

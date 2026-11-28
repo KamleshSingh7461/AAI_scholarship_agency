@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import {
   convert,
@@ -7,7 +7,8 @@ import {
   type Currency,
   type FeeConfig,
 } from '@aci/contracts';
-import { AuditService, OutboxService, type AuthUser } from '@aci/nest-common';
+import { APP_CONFIG, AuditService, OutboxService, type AuthUser } from '@aci/nest-common';
+import type { UniversityConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { FxClient } from './fx.client';
 import type { CreateProgramDto, UpdateProgramDto } from './dto';
@@ -74,6 +75,7 @@ export function isOpen(p: ScholarshipProgram, now = new Date()): boolean {
 @Injectable()
 export class ProgramService {
   constructor(
+    @Inject(APP_CONFIG) private readonly config: UniversityConfig,
     private readonly prisma: PrismaService,
     private readonly fx: FxClient,
     private readonly audit: AuditService,
@@ -96,6 +98,8 @@ export class ProgramService {
         usdInrRate4: r,
       },
       fee,
+      /** Agency fee the athlete pays only if awarded: a share of the total scholarship value (INR estimate). */
+      agencyFee: { bps: this.config.env.AGENCY_FEE_BPS, estimateInr: Math.round((toInr(v.totalValue) * this.config.env.AGENCY_FEE_BPS) / 10000) },
       seatsLeft: Math.max(0, p.seatsTotal - p.seatsReserved - p.seatsAwarded),
       isOpen: isOpen(p),
     };
@@ -127,7 +131,6 @@ export class ProgramService {
       const alloc = await this.assertAllocationCapacity(dto.allocationId, dto.seatsTotal);
       if (alloc.universityId !== dto.universityId) throw new BadRequestException({ message: 'Allocation belongs to another university' });
     }
-    this.validateFee(dto);
     const code = `${(uni.shortName ?? uni.name).replace(/[^A-Za-z]/g, '').slice(0, 5).toUpperCase()}-${dto.durationYears}Y-${dto.academicYear.slice(2, 4)}${dto.academicYear.slice(5, 7)}-${randomInt(100, 999)}`;
     const slug = `${slugify(uni.shortName ?? uni.name)}-${slugify(dto.name)}-${code.slice(-3)}`;
     const p = await this.prisma.scholarshipProgram.create({
@@ -166,7 +169,6 @@ export class ProgramService {
       await this.assertAllocationCapacity(allocationId, dto.seatsTotal ?? before.seatsTotal, id);
     }
     const merged = { ...before, ...dto } as any;
-    this.validateFee(merged);
     const p = await this.prisma.scholarshipProgram.update({
       where: { id },
       data: {
@@ -181,15 +183,6 @@ export class ProgramService {
     });
     await this.audit.log(actor, { action: 'program.update', entityType: 'ScholarshipProgram', entityId: id, before, after: p });
     return this.present(p);
-  }
-
-  private validateFee(dto: { feeType: string; feeFlatInr?: number | bigint; feePercentBps?: number }) {
-    if (dto.feeType === 'FLAT' && !(Number(dto.feeFlatInr ?? 0) > 0)) {
-      throw new BadRequestException({ message: 'Flat fee amount is required', code: 'FEE_INVALID' });
-    }
-    if (dto.feeType === 'PERCENTAGE' && !((dto.feePercentBps ?? 0) > 0)) {
-      throw new BadRequestException({ message: 'Fee percentage is required', code: 'FEE_INVALID' });
-    }
   }
 
   private mapDto(d: Partial<CreateProgramDto> & Record<string, any>): Prisma.ScholarshipProgramUncheckedUpdateInput {
@@ -219,14 +212,14 @@ export class ProgramService {
       roomBorneBy: d.roomBorneBy,
       foodBorneBy: d.foodBorneBy,
       otherBorneBy: d.otherBorneBy,
-      feeType: d.feeType,
-      feeFlatInr: big(d.feeFlatInr),
-      feePercentBps: d.feePercentBps,
-      feePercentBase: d.feePercentBase,
-      feeMinInr: big(d.feeMinInr),
-      feeMaxInr: big(d.feeMaxInr),
-      taxBps: d.taxBps,
-      feeRefundableOnRejection: d.feeRefundableOnRejection,
+      // No application fee any more: athletes pay only the agency fee (AGENCY_FEE_BPS of the total value) once awarded.
+      // Fee fields sent by older clients are ignored and stored as "no fee".
+      feeType: 'NONE',
+      feeFlatInr: 0n,
+      feePercentBps: 0,
+      feeMinInr: 0n,
+      feeMaxInr: 0n,
+      feeRefundableOnRejection: false,
       commissionBps: d.commissionBps,
       universityCommissionShareBps: d.universityCommissionShareBps,
     };

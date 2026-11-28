@@ -6,7 +6,7 @@ import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { AwardService } from './award.service';
 import { LifecycleService } from './lifecycle.service';
-import { AwardActionDto, AwardQuery, ConfirmationDto, DashboardQuery, RegistrationDto, RenewalQuery } from './dto';
+import { AwardActionDto, AwardQuery, ConfirmationDto, DashboardQuery, RegistrationDto, RenewalQuery, SettleAgencyFeeDto } from './dto';
 import type { Prisma } from './generated/prisma';
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
@@ -251,6 +251,14 @@ export class StaffAwardsController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.awards.getForStaff(id, u);
+  }
+
+  /** Settle the agency fee without an online payment: record an offline payment or waive it. */
+  @Roles(Role.ADMIN, Role.FINANCE)
+  @Post(':id/agency-fee')
+  @HttpCode(200)
+  settleAgencyFee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleAgencyFeeDto, @CurrentUser() u: AuthUser) {
+    return this.awards.settleAgencyFee(id, u, dto);
   }
 
   @Roles(Role.ADMIN)

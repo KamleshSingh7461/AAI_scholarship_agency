@@ -165,7 +165,7 @@ export type EnvelopeStatus = (typeof EnvelopeStatus)[keyof typeof EnvelopeStatus
 export const PaymentProvider = { RAZORPAY: 'RAZORPAY', CASHFREE: 'CASHFREE', PAYU: 'PAYU', MOCK: 'MOCK' } as const;
 export type PaymentProvider = (typeof PaymentProvider)[keyof typeof PaymentProvider];
 
-export const PaymentPurpose = { APPLICATION_FEE: 'APPLICATION_FEE', RENEWAL_FEE: 'RENEWAL_FEE' } as const;
+export const PaymentPurpose = { APPLICATION_FEE: 'APPLICATION_FEE', RENEWAL_FEE: 'RENEWAL_FEE', AGENCY_FEE: 'AGENCY_FEE' } as const;
 export type PaymentPurpose = (typeof PaymentPurpose)[keyof typeof PaymentPurpose];
 
 export const PaymentStatus = {

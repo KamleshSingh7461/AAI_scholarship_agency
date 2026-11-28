@@ -116,6 +116,7 @@ export class CatalogController {
       bearers: { tuition: p.tuitionBorneBy, room: p.roomBorneBy, food: p.foodBorneBy, other: p.otherBorneBy },
       fee: p.fee,
       feeRefundableOnRejection: p.feeRefundableOnRejection,
+      agencyFee: p.agencyFee,
       seatsLeft: p.seatsLeft,
       seatsTotal: p.seatsTotal,
       isOpen: p.isOpen,

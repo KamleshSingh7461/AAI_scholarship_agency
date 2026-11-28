@@ -16,8 +16,9 @@ export default function TermsPage() {
       </ul>
       <h2>Applications and fees</h2>
       <ul>
-        <li>Each scholarship page shows its application fee (flat or a percentage of the scholarship value) and GST before you pay.</li>
-        <li>Fees are collected once, at the time of application, through our payment gateway. Refund eligibility is shown on each scholarship page.</li>
+        <li>Applying is free. There is no application fee.</li>
+        <li>Before applying, you accept our agency fee: a percentage of the total value of any scholarship awarded to you through us, shown on each scholarship page. It is payable once the university approves the scholarship, and the scholarship is activated only after it is paid and the agreements are signed. If no scholarship is awarded, no fee is payable.</li>
+        <li>We present your profile to partner universities but do not guarantee selection or any scholarship.</li>
         <li>Submitting an application does not guarantee a scholarship. The partner university has the final right to accept or reject any candidate.</li>
       </ul>
       <h2>Scholarships</h2>

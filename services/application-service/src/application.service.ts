@@ -79,7 +79,7 @@ export class ApplicationService {
   }
 
   private feeTerms() {
-    return { companyName: this.config.env.COMPANY_LEGAL_NAME, feeBps: this.config.env.AGENCY_FEE_BPS };
+    return { companyName: this.config.env.COMPANY_LEGAL_NAME, feeBps: this.config.env.AGENCY_FEE_BPS, taxBps: this.config.env.AGENCY_FEE_TAX_BPS };
   }
 
   /** The agency-fee consent text the athlete must accept before applying to this program. */

@@ -19,6 +19,8 @@ export interface CatalogProgram {
   bearers: { tuition: string; room: string; food: string; other: string };
   fee: { baseInr: number; taxInr: number; totalInr: number; explanation: string };
   feeRefundableOnRejection: boolean;
+  /** Agency fee payable only if awarded: bps of the total value, and an INR estimate. */
+  agencyFee: { bps: number; estimateInr: number };
   seatsLeft: number;
   seatsTotal: number;
   isOpen: boolean;

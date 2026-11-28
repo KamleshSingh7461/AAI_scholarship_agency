@@ -44,6 +44,18 @@ export default function ApplicationDetailPage() {
     }
   };
 
+  const payAgencyFee = async () => {
+    setPaying(true);
+    try {
+      const order = await apiPost<PaymentOrderResponse>(`/applications/mine/${a.id}/agency-fee/pay`);
+      await startCheckout(order, (u) => router.push(u));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPaying(false);
+    }
+  };
+
   const withdraw = async () => {
     try {
       await apiPost(`/applications/mine/${a.id}/withdraw`, { note: reason || undefined });
@@ -88,10 +100,38 @@ export default function ApplicationDetailPage() {
       )}
       {a.status === 'AGREEMENTS_PENDING' && (
         <Alert tone="success" className="mb-8" title="Congratulations — the university approved you!">
-          Sign your Scholarship Award Agreement and Agency Agreement to activate your scholarship.{' '}
-          <Link href="/agreements" className="font-semibold underline">
-            Sign now →
-          </Link>
+          <p>To activate your scholarship:</p>
+          <ol className="mt-2 list-decimal space-y-2 pl-5">
+            {a.award && ['PENDING', 'PAID', 'WAIVED'].includes(a.award.agencyFeeStatus) && (
+              <li>
+                {a.award.agencyFeeStatus === 'PENDING' ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span>
+                      Pay the agency fee of <strong>{money(a.award.agencyFeeTotalInr, 'INR')}</strong> ({a.award.agencyFeeBps / 100}% of the total scholarship value
+                      {a.award.agencyFeeTaxInr > 0 ? ` + GST ${money(a.award.agencyFeeTaxInr, 'INR')}` : ''}), as agreed when you applied.
+                    </span>
+                    <Button size="sm" loading={paying} onClick={payAgencyFee}>
+                      Pay {money(a.award.agencyFeeTotalInr, 'INR')} <span className="arrow">→</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <span>Agency fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓</span>
+                )}
+              </li>
+            )}
+            <li>
+              {a.award?.scholarshipSignedAt && a.award?.agencySignedAt ? (
+                'Agreements signed ✓'
+              ) : (
+                <>
+                  Sign your Scholarship Award Agreement and Agency Agreement.{' '}
+                  <Link href="/agreements" className="font-semibold underline">
+                    Sign now →
+                  </Link>
+                </>
+              )}
+            </li>
+          </ol>
         </Alert>
       )}
       {terminalBad && a.rejectionReason && (
