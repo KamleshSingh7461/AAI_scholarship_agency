@@ -9,6 +9,32 @@ import { useApi } from '@aci/web-shared/hooks';
 import { ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
 
+const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+/** The public website, for athletes who want to browse universities or scholarships while logged in. */
+const SITE_LINKS = [
+  { href: `${PUBLIC_SITE}/`, label: 'Home' },
+  { href: `${PUBLIC_SITE}/universities`, label: 'Universities' },
+  { href: `${PUBLIC_SITE}/scholarships`, label: 'All scholarships' },
+  { href: `${PUBLIC_SITE}/contact`, label: 'Contact' },
+];
+
+function SiteLinks({ className }: { className?: string }) {
+  return (
+    <div className={className}>
+      <p className="eyebrow px-1 text-[0.6rem] text-paper/40">Website</p>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 px-1">
+        {SITE_LINKS.map((l) => (
+          <li key={l.href}>
+            <a href={l.href} className="text-[13px] font-semibold text-paper/65 underline-offset-4 hover:text-paper hover:underline">
+              {l.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const NAV = [
   { href: '/', label: 'Dashboard' },
   { href: '/programs', label: 'Scholarships' },
@@ -79,6 +105,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
           </ul>
         </nav>
 
+        <SiteLinks className="mt-6" />
         <button onClick={() => logout()} className="eyebrow mt-6 self-start px-1 text-[0.68rem] text-paper/55 hover:text-paper">
           Log out →
         </button>
@@ -131,6 +158,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
+          <SiteLinks className="mt-8" />
           <button onClick={() => logout()} className="eyebrow mt-8 text-paper/60">
             Log out →
           </button>

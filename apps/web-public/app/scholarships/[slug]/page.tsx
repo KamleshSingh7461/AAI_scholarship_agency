@@ -4,7 +4,8 @@ import { notFound } from 'next/navigation';
 import { bibNumber, SeatsMeter, shortDate } from '@/components/site';
 import { inr, publicApi, STUDENT_APP_URL, type CatalogProgram } from '@/lib/api';
 
-export const revalidate = 60;
+// Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = await publicApi<CatalogProgram>(`/catalog/programs/${(await params).slug}`);

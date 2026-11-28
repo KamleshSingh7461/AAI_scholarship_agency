@@ -4,7 +4,8 @@ import { UniversityCard } from '@/components/university-card';
 import { publicApi, type CatalogUniversity } from '@/lib/api';
 
 export const metadata: Metadata = { title: 'Partner universities' };
-export const revalidate = 60;
+// Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
+export const dynamic = 'force-dynamic';
 
 const field = 'h-12 w-full rounded-[4px] border border-ink/25 bg-chalk px-4 text-[15px] outline-none transition-colors focus:border-ink';
 

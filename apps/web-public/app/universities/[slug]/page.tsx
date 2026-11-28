@@ -5,7 +5,8 @@ import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { UniversityLogo } from '@/components/university-card';
 import { publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
 
-export const revalidate = 60;
+// Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
+export const dynamic = 'force-dynamic';
 
 const getUniversity = (slug: string) => publicApi<UniversityProfile>(`/catalog/universities/${encodeURIComponent(slug)}`);
 

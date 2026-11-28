@@ -7,7 +7,8 @@ import { ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
-export const revalidate = 60;
+// Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
+export const dynamic = 'force-dynamic';
 
 const LANES = [
   { title: 'Build your profile', text: 'Sign up with your mobile number using a WhatsApp or SMS code. Add your personal, academic and sports details and upload your documents.' },
