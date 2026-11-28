@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@aci/web-shared/auth';
-import { Avatar } from '@aci/web-shared/ui';
+import { Avatar, PortalFooter } from '@aci/web-shared/ui';
 import { statusLabel } from '@aci/web-shared';
 import { CurrencyToggle } from './money';
+
+const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
 
 type Role = 'SUPER_ADMIN' | 'ADMIN' | 'FINANCE' | 'REVIEWER' | 'UNIVERSITY_REP';
 const ALL: Role[] = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'UNIVERSITY_REP'];
@@ -119,7 +121,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">{children}</main>
+      <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        {children}
+        <PortalFooter siteUrl={PUBLIC_SITE} />
+      </main>
     </div>
   );
 }

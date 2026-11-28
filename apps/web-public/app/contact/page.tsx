@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
+import { COMPANY, companyAddress } from '@aci/web-shared';
 
 export const metadata: Metadata = { title: 'Contact us' };
 
-const EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@alumniindia.com';
-const PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE ?? '';
+const EMAIL = COMPANY.email;
+const PHONE = COMPANY.phone;
 const WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? '';
 
 export default function ContactPage() {
@@ -12,6 +13,7 @@ export default function ContactPage() {
     WHATSAPP && { label: 'WhatsApp', value: WHATSAPP, href: `https://wa.me/${WHATSAPP.replace(/\D/g, '')}` },
     PHONE && { label: 'Phone', value: PHONE, href: `tel:${PHONE}` },
   ].filter(Boolean) as { label: string; value: string; href: string }[];
+  const office = { label: 'Office', value: companyAddress(', '), href: COMPANY.mapsUrl };
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-28 pt-12 sm:px-6">
@@ -38,7 +40,35 @@ export default function ContactPage() {
             </a>
           </li>
         ))}
+        <li className="border-b border-ink/15">
+          <a href={office.href} target="_blank" rel="noopener noreferrer" className="group grid grid-cols-1 items-baseline gap-x-8 gap-y-2 py-8 transition-[padding] duration-300 hover:pl-3 md:grid-cols-[10rem_minmax(0,1fr)_auto]">
+            <span className="eyebrow text-ink/55">{office.label}</span>
+            <address className="not-italic text-[clamp(1.25rem,2.6vw,2rem)] font-semibold leading-snug transition-colors group-hover:text-brand-600">
+              {COMPANY.addressLines.map((l) => (
+                <span key={l} className="block">{l}</span>
+              ))}
+            </address>
+            <span className="eyebrow hidden md:inline">
+              Map <span className="arrow">→</span>
+            </span>
+          </a>
+        </li>
       </ul>
+
+      <dl className="mt-10 grid grid-cols-1 gap-6 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="eyebrow text-ink/50">Company</dt>
+          <dd className="mt-1 font-semibold">{COMPANY.legalName}</dd>
+        </div>
+        <div>
+          <dt className="eyebrow text-ink/50">CIN</dt>
+          <dd className="mt-1 font-semibold tabular-nums">{COMPANY.cin}</dd>
+        </div>
+        <div>
+          <dt className="eyebrow text-ink/50">GSTIN</dt>
+          <dd className="mt-1 font-semibold tabular-nums">{COMPANY.gstin}</dd>
+        </div>
+      </dl>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { COMPANY } from '@aci/web-shared';
 import { athleteSignedIn, inr, publicApi, STUDENT_APP_URL, type CatalogProgram, type CatalogStats } from '@/lib/api';
 import { MobileNav } from './mobile-nav';
 
@@ -110,6 +111,7 @@ export function Footer() {
       title: 'Company',
       links: [
         { href: '/about', label: 'About us' },
+        { href: '/#how-it-works', label: 'How it works' },
         { href: '/contact', label: 'Contact us' },
       ],
     },
@@ -122,14 +124,33 @@ export function Footer() {
     },
   ];
   return (
-    <footer className="bg-paper">
-      <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-4 py-16 sm:px-6 md:grid-cols-12">
+    <footer className="border-t border-ink/15 bg-paper">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-12 px-4 py-16 sm:px-6 md:grid-cols-12">
         <div className="md:col-span-5">
           <Logo className="h-12" />
           <p className="mt-6 max-w-sm text-ink/65">
             We work with partner universities to place talented student-athletes on athletic scholarships — with transparent terms, secure paperwork and
             support through every year of study.
           </p>
+          <address className="mt-8 not-italic">
+            <p className="eyebrow text-ink/50">Registered office</p>
+            <a href={COMPANY.mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-3 block max-w-sm leading-relaxed text-ink/80 hover:text-ink">
+              <span className="font-semibold text-ink">{COMPANY.legalName}</span>
+              {COMPANY.addressLines.map((l) => (
+                <span key={l} className="block">{l}</span>
+              ))}
+            </a>
+            <ul className="mt-4 space-y-1.5 font-medium">
+              <li>
+                <a href={`mailto:${COMPANY.email}`} className="link-grow">{COMPANY.email}</a>
+              </li>
+              {COMPANY.phone && (
+                <li>
+                  <a href={`tel:${COMPANY.phone.replace(/\s/g, '')}`} className="link-grow">{COMPANY.phone}</a>
+                </li>
+              )}
+            </ul>
+          </address>
         </div>
         <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 md:col-span-7">
           {cols.map((c) => (
@@ -151,9 +172,13 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-ink/15">
-        <div className="eyebrow mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-4 py-6 text-[0.7rem] text-ink/55 sm:px-6">
-          <p>© {new Date().getFullYear()} Alumni Connect India Private Limited</p>
-          <p>Made for India’s student-athletes</p>
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-ink/55 sm:px-6 md:flex-row md:items-center md:justify-between">
+          <p>
+            © {new Date().getFullYear()} {COMPANY.legalName}. All rights reserved.
+          </p>
+          <p className="tabular-nums">
+            CIN {COMPANY.cin} <span className="px-1.5 text-ink/30">|</span> GSTIN {COMPANY.gstin}
+          </p>
         </div>
       </div>
     </footer>

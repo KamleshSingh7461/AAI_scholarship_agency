@@ -422,3 +422,4 @@ export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>
 }
 
 export { ProfilePhoto } from './profile-photo';
+export { PortalFooter } from './portal-footer';
