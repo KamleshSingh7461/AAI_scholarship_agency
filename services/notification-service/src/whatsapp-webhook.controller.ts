@@ -1,0 +1,84 @@
+import { Controller, ForbiddenException, Get, HttpCode, Inject, Logger, Post, Query, Req, Res, ServiceUnavailableException, type RawBodyRequest } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { API, APP_CONFIG, Public } from '@aci/nest-common';
+import type { NotificationConfig } from './config';
+import { PrismaService } from './prisma.service';
+
+interface MetaStatus {
+  id: string;
+  status: 'sent' | 'delivered' | 'read' | 'failed' | string;
+  timestamp?: string;
+  recipient_id?: string;
+  errors?: { code: number; title?: string; message?: string; error_data?: { details?: string } }[];
+}
+
+const RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
+
+/**
+ * Meta WhatsApp Cloud API webhook: records delivery receipts (sent / delivered / read / failed, with Meta's error
+ * code) against the notification log, so undelivered messages are visible instead of silently "SENT".
+ * GET is Meta's one-time subscription check; every POST is verified with the app secret (X-Hub-Signature-256).
+ */
+@ApiExcludeController()
+@Controller(`${API}/notifications/whatsapp/webhook`)
+@Public()
+export class WhatsAppWebhookController {
+  private readonly logger = new Logger(WhatsAppWebhookController.name);
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: NotificationConfig,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get()
+  verify(@Query('hub.mode') mode: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') challenge: string, @Res() res: Response) {
+    const expected = this.config.env.META_WA_WEBHOOK_VERIFY_TOKEN;
+    if (!expected || mode !== 'subscribe' || !token || !safeEqual(token, expected)) throw new ForbiddenException('Verification failed');
+    res.type('text/plain').send(String(challenge ?? ''));
+  }
+
+  @Post()
+  @HttpCode(200)
+  async receive(@Req() req: RawBodyRequest<Request>) {
+    const secret = this.config.env.META_APP_SECRET;
+    if (!secret) throw new ServiceUnavailableException('Webhook not configured');
+    const raw = req.rawBody ?? Buffer.from('');
+    const sig = String(req.headers['x-hub-signature-256'] ?? '');
+    const expected = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+    if (!sig || !safeEqual(sig, expected)) throw new ForbiddenException('Bad signature');
+
+    const body = JSON.parse(raw.toString('utf8') || '{}');
+    const statuses: MetaStatus[] = [];
+    for (const entry of body.entry ?? []) for (const change of entry.changes ?? []) statuses.push(...(change.value?.statuses ?? []));
+    for (const s of statuses) await this.apply(s);
+    return { ok: true };
+  }
+
+  private async apply(s: MetaStatus) {
+    const log = await this.prisma.notificationLog.findFirst({ where: { providerMessageId: s.id } });
+    if (!log) return;
+    // Receipts can arrive out of order: never move backwards (e.g. "delivered" after "read").
+    if ((RANK[log.deliveryStatus ?? ''] ?? 0) > (RANK[s.status] ?? 0) && s.status !== 'failed') return;
+    const at = s.timestamp ? new Date(Number(s.timestamp) * 1000) : new Date();
+    const err = s.errors?.[0];
+    const deliveryError = err ? `${err.code} ${err.title ?? err.message ?? ''}${err.error_data?.details ? ` — ${err.error_data.details}` : ''}`.slice(0, 500) : null;
+    await this.prisma.notificationLog.update({
+      where: { id: log.id },
+      data: {
+        deliveryStatus: s.status,
+        ...(s.status === 'delivered' ? { deliveredAt: at } : {}),
+        ...(s.status === 'read' ? { readAt: at, deliveredAt: log.deliveredAt ?? at } : {}),
+        ...(s.status === 'failed' ? { deliveryError } : {}),
+      },
+    });
+    if (s.status === 'failed') this.logger.warn(`WhatsApp ${log.templateKey} to …${log.recipient.slice(-4)} failed: ${deliveryError}`);
+  }
+}
+
+function safeEqual(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}

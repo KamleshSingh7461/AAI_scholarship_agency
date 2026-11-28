@@ -51,9 +51,16 @@ model NotificationLog {
   meta              Json?
   sourceEventId     String?   @db.Uuid
   sentAt            DateTime?
+  /// WhatsApp delivery receipts from Meta's webhook: sent | delivered | read | failed
+  deliveryStatus    String?
+  /// Meta error when delivery failed, e.g. "131049 This message was not delivered to maintain healthy ecosystem engagement"
+  deliveryError     String?
+  deliveredAt       DateTime?
+  readAt            DateTime?
   createdAt         DateTime  @default(now())
 
   @@index([userId, createdAt])
+  @@index([providerMessageId])
   @@index([status, nextAttemptAt])
   @@index([templateKey])
   @@map("notification_logs")

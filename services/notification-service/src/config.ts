@@ -39,6 +39,9 @@ const cfg = loadConfig('notification', {
   META_WA_OTP_TEMPLATE: z.string().default('aci_login_otp'),
   META_WA_NOTIFY_TEMPLATE: z.string().default('aci_notification'),
   META_WA_TEMPLATE_LANG: z.string().default('en'),
+  /** Webhook (delivery receipts): the verify token entered in the Meta app, and the app secret that signs each call */
+  META_WA_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
+  META_APP_SECRET: z.string().optional(),
 
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().default(1025),

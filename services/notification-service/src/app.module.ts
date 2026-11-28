@@ -5,6 +5,7 @@ import { PrismaService } from './prisma.service';
 import { NotificationService } from './notification.service';
 import { NotificationEvents } from './notification.events';
 import { InternalNotificationController, NotificationController } from './notification.controller';
+import { WhatsAppWebhookController } from './whatsapp-webhook.controller';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
 import {
   ConsoleEmail,
@@ -20,7 +21,7 @@ import { StplSms } from './providers/stpl';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService })],
-  controllers: [NotificationController, InternalNotificationController],
+  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController],
   providers: [
     NotificationService,
     NotificationEvents,
