@@ -35,9 +35,9 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
   },
   {
     key: 'profile_submitted',
-    name: 'aci_profile_under_verification',
-    header: { text: 'Profile under verification' },
-    body: 'Dear {{1}},\n\nWe have received your athlete profile and it is now under verification.\n\n*Athlete ID:* {{2}}\n*Status:* Documents under review\n\nWe will notify you as soon as the verification of your documents is complete.',
+    name: 'aci_profile_received',
+    header: { text: 'Athlete profile received' },
+    body: 'Dear {{1}},\n\nWe have received your athlete profile.\n\n*Athlete ID:* {{2}}\n*Status:* Under review\n\nOur team is reviewing your documents and will update you once the review is complete.',
     params: ['name', 'athleteCode'],
     button: { text: 'View profile', portal: 'student', path: 'profile' },
     samples: { name: 'Kamlesh Singh', athleteCode: 'AC-00003' },
