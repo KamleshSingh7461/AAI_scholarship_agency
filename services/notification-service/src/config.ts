@@ -45,6 +45,10 @@ const cfg = loadConfig('notification', {
   SMTP_SECURE: zBool.default(false),
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
+  /** Name sent in the SMTP EHLO greeting. Google's SMTP relay rejects container hostnames; use the server's FQDN. */
+  SMTP_HELO_NAME: z.string().optional(),
+  /** Refuse to send unless the server upgrades the connection with STARTTLS (ports 587/25). */
+  SMTP_REQUIRE_TLS: zBool.default(false),
   EMAIL_FROM: z.string().default('Alumni Connect India <no-reply@alumniconnectindia.com>'),
   COMPANY_BRAND_NAME: z.string().default('Alumni Connect India'),
 });

@@ -195,6 +195,8 @@ export class SmtpEmail implements EmailProvider {
       host: cfg.SMTP_HOST,
       port: cfg.SMTP_PORT,
       secure: cfg.SMTP_SECURE,
+      requireTLS: cfg.SMTP_REQUIRE_TLS,
+      ...(cfg.SMTP_HELO_NAME ? { name: cfg.SMTP_HELO_NAME } : {}),
       auth: cfg.SMTP_USER ? { user: cfg.SMTP_USER, pass: cfg.SMTP_PASSWORD } : undefined,
     });
   }
