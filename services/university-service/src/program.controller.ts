@@ -121,7 +121,7 @@ export class CatalogController {
       seatsTotal: p.seatsTotal,
       isOpen: p.isOpen,
       university: p.university
-        ? { id: p.university.id, name: p.university.name, shortName: p.university.shortName, city: p.university.city, state: p.university.state, logoUrl: p.university.logoUrl, website: p.university.website }
+        ? { id: p.university.id, slug: p.university.slug, name: p.university.name, shortName: p.university.shortName, city: p.university.city, state: p.university.state, logoUrl: p.university.logoUrl, website: p.university.website }
         : null,
     };
   }
@@ -158,10 +158,31 @@ export class CatalogController {
   async universities() {
     const rows = await this.prisma.university.findMany({
       where: { status: 'ACTIVE' },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, shortName: true, slug: true, city: true, state: true, logoUrl: true, website: true, _count: { select: { programs: { where: { status: 'PUBLISHED' } } } } },
+      orderBy: [{ featured: 'desc' }, { name: 'asc' }],
+      select: {
+        id: true, name: true, shortName: true, slug: true, city: true, state: true, logoUrl: true, coverImageUrl: true, tagline: true,
+        website: true, featured: true, sportsOffered: true, establishedYear: true,
+        _count: { select: { programs: { where: { status: 'PUBLISHED' } } } },
+      },
     });
     return rows.map(({ _count, ...u }) => ({ ...u, openPrograms: _count.programs }));
+  }
+
+  /** Public university profile (no internal contacts, agreements or money terms). */
+  @Get('universities/:slug')
+  async university(@Param('slug') slug: string) {
+    const u = await this.prisma.university.findFirst({
+      where: { status: 'ACTIVE', OR: [{ slug }, ...(/^[0-9a-f-]{36}$/.test(slug) ? [{ id: slug }] : [])] },
+      select: {
+        id: true, name: true, shortName: true, slug: true, city: true, state: true, country: true, website: true, description: true,
+        logoUrl: true, coverImageUrl: true, tagline: true, establishedYear: true, accreditations: true, address: true,
+        publicEmail: true, publicPhone: true, highlights: true, facilities: true, sportsOffered: true, galleryUrls: true, socialLinks: true, featured: true,
+        _count: { select: { programs: { where: { status: 'PUBLISHED' } } } },
+      },
+    });
+    if (!u) throw new NotFoundException({ message: 'University not found', code: 'NOT_FOUND' });
+    const { _count, ...rest } = u;
+    return { ...rest, openPrograms: _count.programs };
   }
 
   /** Headline numbers for the landing page. */

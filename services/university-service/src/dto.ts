@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -16,6 +17,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { CostBearer, CoverageType, Currency, FeePercentBase, FeeType, RolloverPolicy, ScholarshipType } from '@aci/contracts';
 import { PageQuery } from '@aci/nest-common';
@@ -23,15 +25,43 @@ import { PageQuery } from '@aci/nest-common';
 const ACADEMIC_YEAR = /^\d{4}-\d{2}$/;
 const bearers = Object.values(CostBearer);
 
-export class CreateUniversityDto {
-  @ApiProperty() @IsString() @Length(2, 200) name: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) shortName?: string;
+/** Images are either an https URL or one of our uploaded public media files. */
+const IMAGE_URL = /^(https:\/\/[^\s]+|\/api\/v1\/media\/[0-9a-f-]{36})$/;
+const imageMsg = { message: 'Must be an https:// image URL or an uploaded image' };
+
+export class SocialLinksDto {
+  @ApiPropertyOptional() @IsOptional() @IsUrl() instagram?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUrl() facebook?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUrl() youtube?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUrl() linkedin?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUrl() x?: string;
+}
+
+/** Public-facing profile fields. The university's own login may edit these (and only these). */
+export class UniversityProfileDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) city?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) state?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) country?: string;
   @ApiPropertyOptional() @IsOptional() @IsUrl() website?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(4000) description?: string;
-  @ApiPropertyOptional() @IsOptional() @IsUrl() logoUrl?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(IMAGE_URL, imageMsg) logoUrl?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) tagline?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(IMAGE_URL, imageMsg) coverImageUrl?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1800) @Max(2100) establishedYear?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) accreditations?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) address?: string;
+  @ApiPropertyOptional() @IsOptional() @IsEmail() publicEmail?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) publicPhone?: string;
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(160, { each: true }) highlights?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(80, { each: true }) facilities?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(60, { each: true }) sportsOffered?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(12) @Matches(IMAGE_URL, { each: true, ...imageMsg }) galleryUrls?: string[];
+  @ApiPropertyOptional({ type: SocialLinksDto }) @IsOptional() @ValidateNested() @Type(() => SocialLinksDto) socialLinks?: SocialLinksDto;
+}
+
+export class CreateUniversityDto extends UniversityProfileDto {
+  @ApiProperty() @IsString() @Length(2, 200) name: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) shortName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) country?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) contactName?: string;
   @ApiPropertyOptional() @IsOptional() @IsEmail() contactEmail?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) contactPhone?: string;
@@ -39,6 +69,7 @@ export class CreateUniversityDto {
 
 export class UpdateUniversityDto extends PartialType(CreateUniversityDto) {
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
+  @ApiPropertyOptional({ description: 'Show on the public homepage' }) @IsOptional() @IsBoolean() featured?: boolean;
 }
 
 export class CreateAgreementDto {

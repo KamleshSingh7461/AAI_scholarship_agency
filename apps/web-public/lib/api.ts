@@ -41,7 +41,7 @@ export interface CatalogProgram {
   seatsLeft: number;
   seatsTotal: number;
   isOpen: boolean;
-  university: { id: string; name: string; shortName: string | null; city: string | null; state: string | null; logoUrl: string | null; website: string | null } | null;
+  university: { id: string; slug?: string; name: string; shortName: string | null; city: string | null; state: string | null; logoUrl: string | null; website: string | null } | null;
 }
 
 export interface CatalogStats {
@@ -54,3 +54,35 @@ export interface CatalogStats {
 
 export const inr = (minor: number, compact = false) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: compact ? 1 : 0, notation: compact ? 'compact' : 'standard' }).format(minor / 100);
+
+/** University as listed in the public directory. */
+export interface CatalogUniversity {
+  id: string;
+  name: string;
+  shortName: string | null;
+  slug: string;
+  city: string | null;
+  state: string | null;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
+  tagline: string | null;
+  website: string | null;
+  featured: boolean;
+  sportsOffered: string[];
+  establishedYear: number | null;
+  openPrograms: number;
+}
+
+/** Public university profile page. */
+export interface UniversityProfile extends CatalogUniversity {
+  country: string;
+  description: string | null;
+  accreditations: string | null;
+  address: string | null;
+  publicEmail: string | null;
+  publicPhone: string | null;
+  highlights: string[];
+  facilities: string[];
+  galleryUrls: string[];
+  socialLinks: Partial<Record<'instagram' | 'facebook' | 'youtube' | 'linkedin' | 'x', string>> | null;
+}

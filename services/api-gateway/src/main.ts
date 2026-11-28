@@ -41,6 +41,7 @@ const ROUTES: [string, string][] = [
   ['/api/v1/payments', svc('payment', 4005)],
   ['/api/v1/esign', svc('esign', 4006)],
   ['/api/v1/documents', svc('document', 4007)],
+  ['/api/v1/media', svc('document', 4007)],
   ['/api/v1/notifications', svc('notification', 4008)],
   ['/api/v1/finance', svc('finance', 4009)],
   ['/api/v1/reports', svc('finance', 4009)],

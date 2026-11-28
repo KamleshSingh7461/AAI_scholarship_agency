@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { normalizePhone, Role } from '@aci/contracts';
 import { API, AuditService, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { CreateStaffDto, EnsureAthleteDto, UpdateUserDto } from './dto';
@@ -13,6 +13,11 @@ class UserQuery extends PageQuery {
   @IsOptional()
   @IsIn(Object.values(Role))
   role?: Role;
+
+  /** University logins for one university */
+  @IsOptional()
+  @IsUUID()
+  universityId?: string;
 }
 
 /** Roles each staff role may create/assign. SUPER_ADMIN may assign anything (enforced by the guard bypass). */
@@ -41,6 +46,7 @@ export class UsersController {
   async list(@Query() q: UserQuery) {
     const where: Prisma.UserWhereInput = {
       ...(q.role ? { role: q.role } : {}),
+      ...(q.universityId ? { universityId: q.universityId } : {}),
       ...(q.q
         ? { OR: [{ phone: { contains: q.q } }, { fullName: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }] }
         : {}),

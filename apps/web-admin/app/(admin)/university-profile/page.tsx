@@ -1,0 +1,22 @@
+'use client';
+import { useAuth } from '@aci/web-shared/auth';
+import { useApi } from '@aci/web-shared/hooks';
+import { Alert, PageHeader, PageLoader } from '@aci/web-shared/ui';
+import { UniversityProfileEditor } from '@/components/university-profile-editor';
+import type { University } from '@/lib/types';
+
+/** The university's own login: edit the public profile (logo, cover, gallery, details). */
+export default function UniversityProfilePage() {
+  const { user } = useAuth();
+  const universityId = user?.universityId ?? null;
+  const { data: u, mutate } = useApi<University>(universityId ? `/universities/${universityId}` : null);
+
+  if (!universityId) return <Alert tone="warning">Your account is not linked to a university. Please contact Alumni Connect India.</Alert>;
+  if (!u) return <PageLoader />;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="University profile" subtitle={`How ${u.name} appears to athletes and parents on the public website.`} />
+      <UniversityProfileEditor key={u.id} university={u} isAdmin={false} onSaved={() => void mutate()} />
+    </div>
+  );
+}

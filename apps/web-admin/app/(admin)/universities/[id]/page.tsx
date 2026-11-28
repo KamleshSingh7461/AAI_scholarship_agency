@@ -7,6 +7,8 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { FileButton } from '@/components/file-button';
+import { UniversityLogins } from '@/components/university-logins';
+import { UniversityProfileEditor } from '@/components/university-profile-editor';
 import type { Program, University } from '@/lib/types';
 
 interface Agreement {
@@ -59,7 +61,7 @@ export default function UniversityPage() {
   const toast = useToast();
   const { user } = useAuth();
   const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
-  const [tab, setTab] = useState<'agreements' | 'allocations' | 'programs' | 'details'>('allocations');
+  const [tab, setTab] = useState<'agreements' | 'allocations' | 'programs' | 'details' | 'profile' | 'logins'>('allocations');
   const { data: u, mutate } = useApi<Detail>(`/universities/${id}`);
   const { data: allocations, mutate: reloadAlloc } = useApi<Allocation[]>(`/universities/${id}/allocations`);
   const [agr, setAgr] = useState<null | Record<string, any>>(null);
@@ -154,6 +156,8 @@ export default function UniversityPage() {
           { value: 'agreements' as const, label: 'MoUs & letters', count: u.agreements.length },
           { value: 'programs' as const, label: 'Programs', count: u.programs.length },
           { value: 'details' as const, label: 'Details' },
+          { value: 'profile' as const, label: 'Public profile' },
+          ...(isAdmin ? [{ value: 'logins' as const, label: 'Portal logins' }] : []),
         ]}
         value={tab}
         onChange={setTab}
@@ -267,6 +271,9 @@ export default function UniversityPage() {
           </Table>
         </Card>
       )}
+
+      {tab === 'profile' && <UniversityProfileEditor key={u.id} university={u} isAdmin={isAdmin} onSaved={() => void mutate()} />}
+      {tab === 'logins' && isAdmin && <UniversityLogins universityId={u.id} universityName={u.name} canManage={isAdmin} />}
 
       {tab === 'details' && (
         <Card title="Details" actions={isAdmin && !edit && <Button size="sm" variant="secondary" onClick={() => setEdit(u)}>Edit</Button>}>

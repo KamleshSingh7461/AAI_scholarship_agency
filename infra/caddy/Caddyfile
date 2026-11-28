@@ -37,6 +37,14 @@
 	reverse_proxy web-admin:3002
 }
 
+# University portal: the same staff app, signed in with a university login (role UNIVERSITY_REP).
+# No office-IP restriction — universities sign in from their own campus.
+{$UNIVERSITY_DOMAIN} {
+	import security_headers
+	header X-Frame-Options "DENY"
+	reverse_proxy web-admin:3002
+}
+
 # API (payment/e-sign webhooks, mock checkout, direct API clients)
 {$API_DOMAIN} {
 	import security_headers

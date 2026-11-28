@@ -25,6 +25,22 @@ model University {
   contactName  String?
   contactEmail String?
   contactPhone String?
+  // ---- Public profile (editable by admins and the university's own login) ----
+  tagline         String?
+  coverImageUrl   String?
+  establishedYear Int?
+  accreditations  String?
+  address         String?
+  publicEmail     String?
+  publicPhone     String?
+  highlights      String[]                @default([])
+  facilities      String[]                @default([])
+  sportsOffered   String[]                @default([])
+  galleryUrls     String[]                @default([])
+  /// { instagram, facebook, youtube, linkedin, x } URLs
+  socialLinks     Json?
+  /// Shown on the public homepage (admin-controlled)
+  featured        Boolean                 @default(false)
   /// ACTIVE | INACTIVE
   status       String                  @default("ACTIVE")
   createdAt    DateTime                @default(now())

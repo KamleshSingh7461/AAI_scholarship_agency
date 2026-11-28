@@ -40,7 +40,11 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
       <div className="mt-8 grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div>
           <p className="eyebrow text-ink/60">
-            <span className="text-ink">{p.university?.name}</span>
+            {p.university?.slug ? (
+              <Link href={`/universities/${p.university.slug}`} className="link-grow text-ink">{p.university.name}</Link>
+            ) : (
+              <span className="text-ink">{p.university?.name}</span>
+            )}
             {' · '}
             {[p.university?.city, p.university?.state].filter(Boolean).join(', ')}
           </p>

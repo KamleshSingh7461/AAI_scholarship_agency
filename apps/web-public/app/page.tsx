@@ -4,11 +4,10 @@ import { KitList } from '@/components/kit-list';
 import { Odometer } from '@/components/odometer';
 import { Receipt } from '@/components/receipt';
 import { ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
-import { inr, publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
+import { UniversityCard } from '@/components/university-card';
+import { inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 export const revalidate = 60;
-
-type University = { id: string; name: string; city: string | null; state: string | null; openPrograms: number };
 
 const LANES = [
   { title: 'Build your profile', text: 'Sign up with your mobile number using a WhatsApp or SMS code. Add your personal, academic and sports details and upload your documents.' },
@@ -62,7 +61,7 @@ export default async function HomePage() {
   const [stats, programs, universities] = await Promise.all([
     publicApi<CatalogStats>('/catalog/stats'),
     publicApi<{ items: CatalogProgram[] }>('/catalog/programs?pageSize=6'),
-    publicApi<University[]>('/catalog/universities'),
+    publicApi<CatalogUniversity[]>('/catalog/universities'),
   ]);
   const featured = programs?.items ?? [];
   const sample = featured[0];
@@ -271,20 +270,16 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- Partner universities */}
       {!!universities?.length && (
         <section className="mx-auto max-w-7xl px-4 pt-24 sm:px-6 lg:pt-28">
-          <SectionHeading eyebrow="Partner universities" title="Where you could play next." />
-          <ul className="mt-14 border-t-2 border-ink">
-            {universities.map((u) => (
-              <li key={u.id} className="border-b border-ink/15">
-                <Link
-                  href={`/scholarships?q=${encodeURIComponent(u.name)}`}
-                  className="group grid grid-cols-1 items-baseline gap-x-8 gap-y-1 py-6 transition-[padding] duration-300 hover:pl-3 md:grid-cols-[minmax(0,1fr)_16rem_9rem]"
-                >
-                  <span className="display text-[clamp(2rem,4.5vw,3.5rem)] transition-colors group-hover:text-brand-600">{u.name}</span>
-                  <span className="eyebrow text-ink/60">{[u.city, u.state].filter(Boolean).join(', ')}</span>
-                  <span className="eyebrow md:text-right">
-                    {u.openPrograms} open <span className="arrow">→</span>
-                  </span>
-                </Link>
+          <SectionHeading eyebrow="Partner universities" title="Where you could play next.">
+            <Link href="/universities" className="link-underline font-semibold">
+              All universities <span className="arrow">→</span>
+            </Link>
+          </SectionHeading>
+          {/* Featured partners first (the API sorts them to the top), up to six. */}
+          <ul className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {universities.slice(0, 6).map((u) => (
+              <li key={u.id} className="flex">
+                <UniversityCard u={u} />
               </li>
             ))}
           </ul>

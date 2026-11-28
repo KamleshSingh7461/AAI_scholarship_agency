@@ -153,6 +153,20 @@ export interface University {
   contactName: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  logoUrl?: string | null;
+  tagline?: string | null;
+  coverImageUrl?: string | null;
+  establishedYear?: number | null;
+  accreditations?: string | null;
+  address?: string | null;
+  publicEmail?: string | null;
+  publicPhone?: string | null;
+  highlights?: string[];
+  facilities?: string[];
+  sportsOffered?: string[];
+  galleryUrls?: string[];
+  socialLinks?: Record<string, string> | null;
+  featured?: boolean;
   status: string;
   _count?: { programs: number; agreements: number };
 }

@@ -12,19 +12,23 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { IsArray, IsBase64, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { randomUUID, createHash } from 'node:crypto';
 import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, AuditService, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import type { DocumentConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { ALLOWED_TYPES, StorageService, SYSTEM_TYPES } from './storage.service';
 import type { Document } from './generated/prisma';
 
-export const CATEGORIES = ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'MOU', 'UNIVERSITY_LETTER', 'REPORT', 'RECEIPT', 'RENEWAL_DOCUMENT', 'OTHER'] as const;
+export const CATEGORIES = ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'MOU', 'UNIVERSITY_LETTER', 'REPORT', 'RECEIPT', 'RENEWAL_DOCUMENT', 'UNIVERSITY_MEDIA', 'OTHER'] as const;
+/** Logos, cover photos and gallery images shown on public university pages (served by /api/v1/media/:id). */
+export const PUBLIC_MEDIA = 'UNIVERSITY_MEDIA';
 /** Categories an athlete may upload themselves. Everything else is staff/system only. */
 const ATHLETE_UPLOADABLE = new Set(['ATHLETE_DOCUMENT', 'RENEWAL_DOCUMENT']);
 
@@ -147,9 +151,14 @@ export class DocumentsController {
   @Post('uploads')
   async createUpload(@Body() dto: CreateUploadDto, @CurrentUser() u: AuthUser) {
     const isStaff = STAFF_ROLES.includes(u.role);
-    if (!isStaff && !ATHLETE_UPLOADABLE.has(dto.category)) {
+    const repMedia = u.role === Role.UNIVERSITY_REP && dto.category === PUBLIC_MEDIA;
+    if (!isStaff && !repMedia && !ATHLETE_UPLOADABLE.has(dto.category)) {
       throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
     }
+    if (dto.category === PUBLIC_MEDIA && !dto.mimeType.startsWith('image/')) {
+      throw new BadRequestException({ message: 'Only JPG, PNG or WebP images can be used here', code: 'IMAGE_REQUIRED' });
+    }
+    if (repMedia) dto.ownerUserId = undefined;
     if (dto.ownerUserId && !isStaff && dto.ownerUserId !== u.id) {
       throw new ForbiddenException({ message: 'You can only upload your own documents', code: 'FORBIDDEN' });
     }
@@ -157,7 +166,7 @@ export class DocumentsController {
     if (dto.sizeBytes > maxBytes) {
       throw new BadRequestException({ message: `Files must be under ${this.config.env.DOCUMENT_MAX_UPLOAD_MB} MB`, code: 'FILE_TOO_LARGE' });
     }
-    const owner = dto.ownerUserId ?? (isStaff ? null : u.id);
+    const owner = dto.ownerUserId ?? (isStaff || repMedia ? null : u.id);
     const id = randomUUID();
     const ext = ALLOWED_TYPES[dto.mimeType].ext;
     const key = `${dto.category.toLowerCase()}/${owner ?? 'system'}/${new Date().getUTCFullYear()}/${id}.${ext}`;
@@ -240,6 +249,28 @@ export class DocumentsController {
     }
     await this.prisma.document.update({ where: { id }, data: { status: 'DELETED', deletedAt: new Date() } });
     await this.audit.log(u, { action: 'document.delete', entityType: 'Document', entityId: id, before: view(d) });
+  }
+}
+
+/**
+ * Public images for university pages (logos, covers, galleries). Only UNIVERSITY_MEDIA documents are served;
+ * the browser is redirected to a short-lived signed storage URL.
+ */
+@Controller(`${API}/media`)
+@Public()
+export class PublicMediaController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
+
+  @Get(':id')
+  async media(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const d = await this.prisma.document.findUnique({ where: { id } });
+    if (!d || d.category !== PUBLIC_MEDIA || d.status !== 'AVAILABLE') throw new NotFoundException({ message: 'Image not found', code: 'NOT_FOUND' });
+    const url = await this.storage.presignDownload(d.storageKey, d.fileName, true, 3600);
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    res.redirect(302, url);
   }
 }
 

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: 'Contact us' };
 
-const EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@alumniconnectindia.com';
+const EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? 'support@alumniindia.com';
 const PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE ?? '';
 const WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? '';
 

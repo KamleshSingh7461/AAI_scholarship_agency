@@ -22,6 +22,7 @@ import {
   CreateAgreementDto,
   CreateAllocationDto,
   CreateUniversityDto,
+  UniversityProfileDto,
   UpdateAgreementDto,
   UpdateAllocationDto,
   UpdateUniversityDto,
@@ -126,7 +127,8 @@ export class UniversityController {
   async create(@Body() dto: CreateUniversityDto, @CurrentUser() u: AuthUser) {
     let slug = slugify(dto.shortName ? `${dto.shortName}-${dto.city ?? ''}` : dto.name);
     if (await this.prisma.university.findUnique({ where: { slug } })) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
-    const uni = await this.prisma.university.create({ data: { ...dto, slug } });
+    const { socialLinks, ...rest } = dto;
+    const uni = await this.prisma.university.create({ data: { ...rest, ...(socialLinks ? { socialLinks: { ...socialLinks } } : {}), slug } });
     await this.audit.log(u, { action: 'university.create', entityType: 'University', entityId: uni.id, after: uni });
     return uni;
   }
@@ -135,8 +137,24 @@ export class UniversityController {
   @Patch(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUniversityDto, @CurrentUser() u: AuthUser) {
     const before = await this.prisma.university.findUniqueOrThrow({ where: { id } });
-    const uni = await this.prisma.university.update({ where: { id }, data: dto });
+    const { socialLinks, ...rest } = dto;
+    const uni = await this.prisma.university.update({ where: { id }, data: { ...rest, ...(socialLinks !== undefined ? { socialLinks: { ...socialLinks } } : {}) } });
     await this.audit.log(u, { action: 'university.update', entityType: 'University', entityId: id, before, after: uni });
+    return uni;
+  }
+
+  /** Public profile (logo, cover, gallery, details). Editable by admins and by the university's own login. */
+  @Roles(Role.ADMIN, Role.UNIVERSITY_REP)
+  @Patch(':id/profile')
+  async updateProfile(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UniversityProfileDto, @CurrentUser() u: AuthUser) {
+    assertUniversityScope(u, id);
+    const before = await this.prisma.university.findUniqueOrThrow({ where: { id } });
+    const { socialLinks, ...rest } = dto;
+    const uni = await this.prisma.university.update({
+      where: { id },
+      data: { ...rest, ...(socialLinks !== undefined ? { socialLinks: { ...socialLinks } } : {}) },
+    });
+    await this.audit.log(u, { action: 'university.profile.update', entityType: 'University', entityId: id, before, after: uni });
     return uni;
   }
 

@@ -1,0 +1,246 @@
+'use client';
+import { useRef, useState, type ReactNode } from 'react';
+import { apiPatch, uploadFile } from '@aci/web-shared';
+import { Button, Card, Checkbox, Field, Input, Textarea, useToast } from '@aci/web-shared/ui';
+import type { University } from '@/lib/types';
+
+const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
+const SOCIAL = ['instagram', 'facebook', 'youtube', 'linkedin', 'x'] as const;
+const IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
+
+/** Uploads an image as public university media and returns the URL to store. */
+async function uploadImage(file: File): Promise<string> {
+  if (!IMAGE_TYPES.split(',').includes(file.type)) throw new Error('Use a JPG, PNG or WebP image');
+  const doc = await uploadFile(file, { category: 'UNIVERSITY_MEDIA', subType: 'IMAGE' });
+  return `/api/v1/media/${doc.id}`;
+}
+
+const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
+
+function ImagePicker({ label, hint, value, onChange, aspect }: { label: string; hint: string; value: string | null; onChange: (url: string | null) => void; aspect: string }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      onChange(await uploadImage(f));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+  return (
+    <div>
+      <p className="text-sm font-medium text-slate-700">{label}</p>
+      <div className={`mt-2 flex items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 ${aspect}`}>
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt={label} className="h-full w-full object-contain" />
+        ) : (
+          <span className="px-4 text-center text-xs text-slate-400">{hint}</span>
+        )}
+      </div>
+      <div className="mt-2 flex gap-2">
+        <input ref={input} type="file" accept={IMAGE_TYPES} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+        <Button size="sm" variant="secondary" loading={busy} onClick={() => input.current?.click()}>
+          {value ? 'Replace' : 'Upload'}
+        </Button>
+        {value && (
+          <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
+            Remove
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+  return (
+    <Card title={title} subtitle={subtitle}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
+    </Card>
+  );
+}
+
+/**
+ * Public profile editor: logo, cover, gallery and details shown on the public university page.
+ * Used by admins (any university) and by the university's own login (its own university only).
+ */
+export function UniversityProfileEditor({ university, isAdmin, onSaved }: { university: University; isAdmin: boolean; onSaved: () => void }) {
+  const toast = useToast();
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [f, setF] = useState(() => ({
+    tagline: university.tagline ?? '',
+    description: university.description ?? '',
+    city: university.city ?? '',
+    state: university.state ?? '',
+    address: university.address ?? '',
+    website: university.website ?? '',
+    establishedYear: university.establishedYear ? String(university.establishedYear) : '',
+    accreditations: university.accreditations ?? '',
+    publicEmail: university.publicEmail ?? '',
+    publicPhone: university.publicPhone ?? '',
+    highlights: (university.highlights ?? []).join('\n'),
+    facilities: (university.facilities ?? []).join('\n'),
+    sportsOffered: (university.sportsOffered ?? []).join('\n'),
+    logoUrl: university.logoUrl ?? null,
+    coverImageUrl: university.coverImageUrl ?? null,
+    galleryUrls: university.galleryUrls ?? [],
+    socialLinks: { ...(university.socialLinks ?? {}) } as Record<string, string>,
+    featured: university.featured ?? false,
+  }));
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  const addGallery = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setUploadingGallery(true);
+    try {
+      const room = 12 - f.galleryUrls.length;
+      const urls: string[] = [];
+      for (const file of Array.from(files).slice(0, room)) urls.push(await uploadImage(file));
+      setF((cur) => ({ ...cur, galleryUrls: [...cur.galleryUrls, ...urls] }));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setUploadingGallery(false);
+      if (galleryInput.current) galleryInput.current.value = '';
+    }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const opt = (v: string) => (v.trim() ? v.trim() : undefined);
+      const social = Object.fromEntries(Object.entries(f.socialLinks).filter(([, v]) => v?.trim()).map(([k, v]) => [k, v.trim()]));
+      await apiPatch(`/universities/${university.id}/profile`, {
+        tagline: opt(f.tagline),
+        description: opt(f.description),
+        city: opt(f.city),
+        state: opt(f.state),
+        address: opt(f.address),
+        website: opt(f.website),
+        establishedYear: f.establishedYear ? Number(f.establishedYear) : undefined,
+        accreditations: opt(f.accreditations),
+        publicEmail: opt(f.publicEmail),
+        publicPhone: opt(f.publicPhone),
+        highlights: lines(f.highlights),
+        facilities: lines(f.facilities),
+        sportsOffered: lines(f.sportsOffered),
+        logoUrl: f.logoUrl ?? undefined,
+        coverImageUrl: f.coverImageUrl ?? undefined,
+        galleryUrls: f.galleryUrls,
+        socialLinks: social,
+      });
+      if (isAdmin && f.featured !== (university.featured ?? false)) await apiPatch(`/universities/${university.id}`, { featured: f.featured });
+      toast.success('Profile saved. It is now live on the public university page.');
+      onSaved();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card
+        title="Branding"
+        subtitle="Shown on the public university page and in the university directory."
+        actions={
+          PUBLIC_SITE && university.slug ? (
+            <a className="text-sm font-semibold text-brand-700 hover:underline" href={`${PUBLIC_SITE}/universities/${university.slug}`} target="_blank" rel="noreferrer">
+              View public page ↗
+            </a>
+          ) : null
+        }
+      >
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+          <ImagePicker label="Logo" hint="Square, at least 400×400" value={f.logoUrl} onChange={(v) => setF({ ...f, logoUrl: v })} aspect="aspect-square" />
+          <ImagePicker label="Cover photo" hint="Wide campus photo, at least 1600×600" value={f.coverImageUrl} onChange={(v) => setF({ ...f, coverImageUrl: v })} aspect="aspect-[8/3]" />
+        </div>
+        <Field label="Tagline" hint="One line under the name, e.g. “Where champions study”" className="mt-6">
+          <Input value={f.tagline} onChange={set('tagline')} maxLength={160} />
+        </Field>
+      </Card>
+
+      <Section title="About" subtitle="What athletes and parents see first.">
+        <Field label="Description" className="sm:col-span-2">
+          <Textarea rows={6} value={f.description} onChange={set('description')} maxLength={4000} />
+        </Field>
+        <Field label="Established (year)">
+          <Input type="number" min={1800} max={2100} value={f.establishedYear} onChange={set('establishedYear')} />
+        </Field>
+        <Field label="Accreditations / approvals" hint="e.g. UGC, NAAC A+, AICTE">
+          <Input value={f.accreditations} onChange={set('accreditations')} maxLength={300} />
+        </Field>
+        <Field label="Key highlights" hint="One per line (up to 10)" className="sm:col-span-2">
+          <Textarea rows={4} value={f.highlights} onChange={set('highlights')} />
+        </Field>
+        <Field label="Sports offered" hint="One per line">
+          <Textarea rows={5} value={f.sportsOffered} onChange={set('sportsOffered')} />
+        </Field>
+        <Field label="Sports facilities" hint="One per line, e.g. 400 m synthetic track">
+          <Textarea rows={5} value={f.facilities} onChange={set('facilities')} />
+        </Field>
+      </Section>
+
+      <Card title="Gallery" subtitle="Up to 12 campus and sports photos.">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {f.galleryUrls.map((url, i) => (
+            <div key={url} className="group relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={`Gallery ${i + 1}`} className="h-full w-full object-cover" />
+              <button
+                type="button"
+                className="absolute right-1.5 top-1.5 rounded bg-white/90 px-2 py-0.5 text-xs font-semibold text-slate-700 shadow hover:bg-white"
+                onClick={() => setF({ ...f, galleryUrls: f.galleryUrls.filter((_, j) => j !== i) })}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+        <input ref={galleryInput} type="file" accept={IMAGE_TYPES} multiple className="hidden" onChange={(e) => addGallery(e.target.files)} />
+        <Button className="mt-4" size="sm" variant="secondary" loading={uploadingGallery} disabled={f.galleryUrls.length >= 12} onClick={() => galleryInput.current?.click()}>
+          Add photos
+        </Button>
+      </Card>
+
+      <Section title="Location & contact" subtitle="Public contact details (not your internal contact person).">
+        <Field label="City"><Input value={f.city} onChange={set('city')} /></Field>
+        <Field label="State"><Input value={f.state} onChange={set('state')} /></Field>
+        <Field label="Campus address" className="sm:col-span-2"><Input value={f.address} onChange={set('address')} maxLength={300} /></Field>
+        <Field label="Website"><Input value={f.website} onChange={set('website')} placeholder="https://" /></Field>
+        <Field label="Admissions email"><Input type="email" value={f.publicEmail} onChange={set('publicEmail')} /></Field>
+        <Field label="Admissions phone"><Input value={f.publicPhone} onChange={set('publicPhone')} maxLength={20} /></Field>
+      </Section>
+
+      <Section title="Social links">
+        {SOCIAL.map((k) => (
+          <Field key={k} label={k === 'x' ? 'X (Twitter)' : k[0].toUpperCase() + k.slice(1)}>
+            <Input value={f.socialLinks[k] ?? ''} onChange={(e) => setF({ ...f, socialLinks: { ...f.socialLinks, [k]: e.target.value } })} placeholder="https://" />
+          </Field>
+        ))}
+      </Section>
+
+      {isAdmin && (
+        <Card title="Homepage">
+          <Checkbox checked={f.featured} onChange={(e) => setF({ ...f, featured: e.target.checked })} label="Feature this university on the public homepage" />
+        </Card>
+      )}
+
+      <div className="sticky bottom-4 flex justify-end">
+        <Button size="lg" loading={busy} onClick={save}>
+          Save profile
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { MobileNav } from './mobile-nav';
 
 export const NAV = [
   { href: '/scholarships', label: 'Scholarships' },
+  { href: '/universities', label: 'Universities' },
   { href: '/#how-it-works', label: 'How it works' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
@@ -91,6 +92,7 @@ export function Footer() {
       title: 'Athletes',
       links: [
         { href: '/scholarships', label: 'Browse scholarships' },
+        { href: '/universities', label: 'Partner universities' },
         { href: SIGNUP_URL, label: 'Create your profile', external: true },
         { href: LOGIN_URL, label: 'Athlete log-in', external: true },
       ],
