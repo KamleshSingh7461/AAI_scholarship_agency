@@ -104,7 +104,7 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
           </p>
         )}
         <Checkbox checked={approved} onChange={(e) => setApproved(e.target.checked)} label="The university has already approved this athlete — reserve the seat and send both agreements now" />
-        {approved && <Alert tone="info">The athlete will get a WhatsApp message to sign the Scholarship Award Agreement and the Agency Agreement in the portal.</Alert>}
+        {approved && <Alert tone="info">The athlete will get a WhatsApp message to sign the Scholarship Award Agreement and the Representation Agreement in the portal.</Alert>}
         <Field label="Note (kept in the audit trail)">
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Approved by IES Board of Members on 12 Aug" />
         </Field>

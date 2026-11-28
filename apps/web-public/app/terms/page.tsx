@@ -17,13 +17,13 @@ export default function TermsPage() {
       <h2>Applications and fees</h2>
       <ul>
         <li>Applying is free. There is no application fee.</li>
-        <li>Before applying, you accept our agency fee: a percentage of the total value of any scholarship awarded to you through us, shown on each scholarship page. It is payable once the university approves the scholarship, and the scholarship is activated only after it is paid and the agreements are signed. If no scholarship is awarded, no fee is payable.</li>
+        <li>Before applying, you accept our service fee: a percentage of the total value of any scholarship awarded to you through us, shown on each scholarship page. It is payable once the university approves the scholarship, and the scholarship is activated only after it is paid and the agreements are signed. If no scholarship is awarded, no fee is payable.</li>
         <li>We present your profile to partner universities but do not guarantee selection or any scholarship.</li>
         <li>Submitting an application does not guarantee a scholarship. The partner university has the final right to accept or reject any candidate.</li>
       </ul>
       <h2>Scholarships</h2>
       <ul>
-        <li>A scholarship becomes active only after you sign both the Scholarship Award Agreement and the Agency Agreement.</li>
+        <li>A scholarship becomes active only after you sign both the Scholarship Award Agreement and the Representation Agreement.</li>
         <li>Scholarships are renewed one academic year at a time and require your annual registration and signature on the portal.</li>
         <li>Scholarships are personal and non-transferable, and follow the partner university’s policies.</li>
       </ul>

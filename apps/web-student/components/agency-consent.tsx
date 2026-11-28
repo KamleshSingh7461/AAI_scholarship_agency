@@ -39,7 +39,7 @@ function parseTerms(text: string) {
 export function ConsentDocument({ text, version }: { text: string; version: string }) {
   const t = parseTerms(text);
   return (
-    <article className="text-[0.92rem] leading-relaxed text-slate-700" aria-label={t.title || 'Agency fee consent'}>
+    <article className="text-[0.92rem] leading-relaxed text-slate-700" aria-label={t.title || 'Service fee consent'}>
       <p className="text-sm text-slate-500">Please read these terms before you apply. A copy is saved with your application.</p>
       {t.parties.length > 0 && (
         <dl className="mt-4 divide-y divide-dashed divide-ink/15 border-y border-ink/15">
@@ -170,7 +170,7 @@ export function AgencyConsentSection({
                 }}
                 className="font-semibold text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
               >
-                agency fee consent terms
+                service fee consent terms
               </a>
               , including the {pct} fee on any scholarship awarded.
             </>
@@ -186,7 +186,7 @@ export function AgencyConsentSection({
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Agency fee consent"
+        title="Service fee consent"
         size="lg"
         footer={
           <div className="flex w-full flex-wrap items-center justify-end gap-2">

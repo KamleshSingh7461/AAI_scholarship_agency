@@ -29,7 +29,7 @@ export default function StudentsPage() {
       <PageHeader
         title="Students"
         breadcrumb="Home / Students"
-        subtitle="Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed agency agreement."
+        subtitle="Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed representation agreement."
         actions={
           ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '') && (
             <Button onClick={() => setAwardOpen(true)}>
@@ -118,7 +118,7 @@ export default function StudentsPage() {
                         <Td />
                         <Td colSpan={9} className="text-xs text-slate-600">
                           Tuition {money(a.tuitionPerYear, a.currency)}/yr · Food {money(a.foodPerYear, a.currency)}/yr · Room {money(a.roomPerYear, a.currency)}/yr
-                          {a.otherPerYear > 0 && ` · Other ${money(a.otherPerYear, a.currency)}/yr`} · Signed Agency Agreement:{' '}
+                          {a.otherPerYear > 0 && ` · Other ${money(a.otherPerYear, a.currency)}/yr`} · Signed Representation Agreement:{' '}
                           <strong className={a.agencySignedAt ? 'text-emerald-700' : 'text-amber-700'}>{a.agencySignedAt ? 'Uploaded & signed' : 'Not yet signed'}</strong> · University
                           confirmation: <strong>{a.universityConfirmationStatus.toLowerCase()}</strong> · <Link href={`/students/${a.id}`} className="font-semibold text-brand-700">Open →</Link>
                         </Td>

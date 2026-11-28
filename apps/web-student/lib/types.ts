@@ -137,7 +137,7 @@ export interface Award {
   agreementsDeadline: string;
   scholarshipSignedAt: string | null;
   agencySignedAt: string | null;
-  /** Agency fee due once the university approves (INR paise). NOT_REQUIRED | PENDING | PAID | WAIVED */
+  /** Service fee due once the university approves (INR paise). NOT_REQUIRED | PENDING | PAID | WAIVED */
   agencyFeeBps: number;
   agencyFeeBaseInr: number;
   agencyFeeTaxInr: number;

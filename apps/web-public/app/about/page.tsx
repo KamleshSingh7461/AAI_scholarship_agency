@@ -15,7 +15,7 @@ export default function AboutPage() {
         <li>Partner universities transfer a set number of athletic scholarships to us each academic year.</li>
         <li>Student-athletes create one profile with us and apply to the programs they are eligible for.</li>
         <li>We verify every profile and recommend candidates; the university makes the final decision.</li>
-        <li>Selected athletes sign their Scholarship Award Agreement and Agency Agreement online, and renew every year while they study.</li>
+        <li>Selected athletes sign their Scholarship Award Agreement and Representation Agreement online, and renew every year while they study.</li>
       </ul>
       <h2>Why athletes trust the process</h2>
       <ul>

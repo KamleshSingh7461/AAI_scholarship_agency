@@ -104,7 +104,7 @@ export default function RenewalsPage() {
                     <ol className="mt-4 divide-y divide-dashed divide-ink/15 border-y border-dashed border-ink/15">
                       <Step done={!!y.registrationSubmittedAt}>Annual registration (enrolment + policy confirmation)</Step>
                       <Step done={!!y.scholarshipSignedAt}>Sign the Scholarship Agreement renewal</Step>
-                      <Step done={!!y.agencySignedAt}>Sign the Agency Agreement renewal</Step>
+                      <Step done={!!y.agencySignedAt}>Sign the Representation Agreement renewal</Step>
                     </ol>
                     <div className="mt-5 flex flex-wrap gap-3">
                       {!y.registrationSubmittedAt && (

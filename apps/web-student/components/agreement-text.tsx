@@ -54,7 +54,8 @@ export function AgreementText({ body, companyName, letterhead = [] }: { body: st
     <div className="font-serif text-[15.5px] leading-[1.7] text-slate-800 [&>*+*]:mt-3">
       {companyName && (
         <header className="mb-8 border-b-[3px] border-double border-ink pb-4 text-center">
-          <p className="text-base font-bold uppercase tracking-[0.12em] text-ink">{companyName}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/company-logo.png" alt={companyName} className="mx-auto mb-2 h-auto w-56 max-w-[70%]" />
           {letterhead.map((l) => (
             <p key={l} className="text-xs text-slate-500">{l}</p>
           ))}

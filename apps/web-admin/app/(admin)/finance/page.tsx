@@ -117,13 +117,13 @@ export default function FinancePage() {
       </Card>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card title="Our agency commission" subtitle="Every signed Agency Agreement makes us the athlete's representative, earning a commission on the scholarship value, split with the university per its partnership agreement">
+        <Card title="Our commission" subtitle="Every signed Representation Agreement makes us the athlete's representative, earning a commission on the scholarship value, split with the university per its partnership agreement">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div><p className="text-xs font-semibold uppercase text-slate-500">Total commission</p><p className="text-lg font-bold"><MoneyPair value={data.commission.gross} compact /></p></div>
             <div><p className="text-xs font-semibold uppercase text-slate-500">Our share</p><p className="text-lg font-bold text-accent-700"><MoneyPair value={data.commission.companyNet} compact /></p></div>
             <div><p className="text-xs font-semibold uppercase text-slate-500">University share</p><p className="text-lg font-bold"><MoneyPair value={data.commission.universityShare} compact /></p></div>
           </div>
-          <p className="mt-4 text-xs text-slate-500">Agency agreements signed: {totalAgreements}</p>
+          <p className="mt-4 text-xs text-slate-500">Representation agreements signed: {totalAgreements}</p>
         </Card>
         <Card title="Audit — value confirmed by university" subtitle="Every amount we book should be backed by the university's own confirmation, not just our paperwork">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

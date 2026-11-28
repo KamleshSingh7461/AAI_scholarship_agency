@@ -6,7 +6,7 @@ import { PageQuery } from '@aci/nest-common';
 
 export class AgencyConsentDto {
   @ApiProperty({ description: 'Version of the consent text the athlete was shown' }) @IsString() @MaxLength(40) version: string;
-  @ApiProperty({ description: 'Must be true' }) @Equals(true, { message: 'You must accept the agency fee terms to apply' }) accepted: boolean;
+  @ApiProperty({ description: 'Must be true' }) @Equals(true, { message: 'You must accept the service fee terms to apply' }) accepted: boolean;
   @ApiPropertyOptional({ description: 'Required when the athlete is under 18: the parent/guardian giving consent' })
   @IsOptional()
   @IsString()

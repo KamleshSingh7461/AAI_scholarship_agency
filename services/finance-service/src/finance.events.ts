@@ -112,7 +112,7 @@ export class FinanceEvents {
       });
     }
 
-    // Agency commission on the full scholarship value, split with the university.
+    // Commission on the full scholarship value, split with the university.
     const gross = applyBps(a.totalValue, a.commissionBps);
     const uniShare = applyBps(gross, a.universityCommissionShareBps);
     await this.ledger.post(tx, {
@@ -120,7 +120,7 @@ export class FinanceEvents {
       type: 'COMMISSION',
       idempotencyKey: `commission:${a.awardId}`,
       date: grant,
-      memo: `${a.awardNo} agency commission ${(a.commissionBps / 100).toFixed(2)}% (university share ${(a.universityCommissionShareBps / 100).toFixed(2)}%)`,
+      memo: `${a.awardNo} commission ${(a.commissionBps / 100).toFixed(2)}% (university share ${(a.universityCommissionShareBps / 100).toFixed(2)}%)`,
       lines: [
         { account: Account.COMMISSION_RECEIVABLE, debit: gross },
         { account: Account.COMMISSION_INCOME, credit: gross - uniShare },

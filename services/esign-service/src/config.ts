@@ -18,11 +18,14 @@ const cfg = loadConfig('esign', {
   COMPANY_LEGAL_NAME: z.string().default('EUSAI Team Private Limited'),
   COMPANY_BRAND_NAME: z.string().default('Alumni Connect India'),
   COMPANY_SIGNATORY_NAME: z.string().default('Authorised Signatory'),
+  /** e.g. Director — printed under the signatory's name and in the party description */
+  COMPANY_SIGNATORY_TITLE: z.string().default('Authorised Signatory'),
   COMPANY_SIGNATORY_EMAIL: z.string().optional(),
   /** Shown in the agreement letterhead and party description when set. */
   COMPANY_CIN: z.string().optional(),
   COMPANY_ADDRESS: z.string().optional(),
   COMPANY_GSTIN: z.string().optional(),
+  COMPANY_PAN: z.string().optional(),
   COMPANY_EMAIL: z.string().default('support@alumniindia.com'),
   COMPANY_PHONE: z.string().optional(),
 });

@@ -284,17 +284,17 @@ function ConsentCard({ a }: { a: Application }) {
   const c = a.agencyConsent;
   if (!c) {
     return (
-      <Card title="Agency fee consent">
+      <Card title="Service fee consent">
         <Alert tone="warning" title="No consent on record">
           {a.createdByStaffId
-            ? 'This application was created by staff, so the athlete has not accepted the agency fee terms online. Get written consent before forwarding it to the university.'
+            ? 'This application was created by staff, so the athlete has not accepted the service fee terms online. Get written consent before forwarding it to the university.'
             : 'This application was submitted before the consent step existed. Get the athlete’s written consent before forwarding it to the university.'}
         </Alert>
       </Card>
     );
   }
   return (
-    <Card title="Agency fee consent" subtitle={`Terms ${c.version} · SHA-256 ${c.textSha256.slice(0, 12)}…`}>
+    <Card title="Service fee consent" subtitle={`Terms ${c.version} · SHA-256 ${c.textSha256.slice(0, 12)}…`}>
       <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
         <div><dt className="text-xs text-slate-500">Fee</dt><dd className="font-semibold">{(c.feeBps / 100).toLocaleString('en-IN')}% of total value</dd></div>
         <div><dt className="text-xs text-slate-500">Estimate at apply time</dt><dd className="font-semibold">{money(c.estimatedFee, c.currency)}</dd></div>
@@ -320,7 +320,7 @@ function AgencyFeePanel({ award, canSettle, onDone }: { award: NonNullable<Appli
     setBusy(true);
     try {
       await apiPost(`/awards/${award.id}/agency-fee`, { action, note });
-      toast.success(action === 'WAIVE' ? 'Agency fee waived' : 'Offline payment recorded');
+      toast.success(action === 'WAIVE' ? 'Service fee waived' : 'Offline payment recorded');
       setAction(null);
       setNote('');
       onDone();
@@ -334,7 +334,7 @@ function AgencyFeePanel({ award, canSettle, onDone }: { award: NonNullable<Appli
     <Alert
       tone={status === 'PENDING' ? 'warning' : 'success'}
       className="mb-6"
-      title={`Agency fee ${money(award.agencyFeeTotalInr ?? 0, 'INR')} (${(award.agencyFeeBps ?? 0) / 100}% of total value): ${status === 'PENDING' ? 'not paid yet' : status === 'WAIVED' ? 'waived' : 'paid'}`}
+      title={`Service fee ${money(award.agencyFeeTotalInr ?? 0, 'INR')} (${(award.agencyFeeBps ?? 0) / 100}% of total value): ${status === 'PENDING' ? 'not paid yet' : status === 'WAIVED' ? 'waived' : 'paid'}`}
     >
       {status === 'PENDING' ? (
         <p>The scholarship activates only after the athlete pays this (online from their portal) and signs both agreements.</p>
@@ -350,7 +350,7 @@ function AgencyFeePanel({ award, canSettle, onDone }: { award: NonNullable<Appli
           <Button size="sm" variant="ghost" onClick={() => setAction('WAIVE')}>Waive fee</Button>
         </div>
       )}
-      <Modal open={!!action} onClose={() => setAction(null)} title={action === 'WAIVE' ? 'Waive the agency fee' : 'Record an offline payment'}>
+      <Modal open={!!action} onClose={() => setAction(null)} title={action === 'WAIVE' ? 'Waive the service fee' : 'Record an offline payment'}>
         <Field label={action === 'WAIVE' ? 'Reason for the waiver' : 'Payment reference (UTR / cheque no. / bank, date)'} required>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
         </Field>

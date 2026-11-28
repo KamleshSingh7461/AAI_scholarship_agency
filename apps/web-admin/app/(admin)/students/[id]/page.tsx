@@ -102,15 +102,15 @@ export default function AwardDetailPage() {
             ))}
           </dl>
           <p className="mt-4 text-xs text-slate-500">
-            FX snapshot 1 USD = ₹{(a.usdInrRate4 / 10000).toFixed(2)} · Agency commission {(a.commissionBps / 100).toFixed(2)}% · {a.programName} ({a.academicYear})
+            FX snapshot 1 USD = ₹{(a.usdInrRate4 / 10000).toFixed(2)} · Commission {(a.commissionBps / 100).toFixed(2)}% · {a.programName} ({a.academicYear})
           </p>
         </Card>
-        <Card title="Signed agency paperwork">
+        <Card title="Signed agreements">
           <ul className="space-y-3 text-sm">
             {(
               [
                 ['Scholarship Award Agreement', a.scholarshipSignedAt, a.scholarshipSignedDocumentId],
-                ['Agency Agreement', a.agencySignedAt, a.agencySignedDocumentId],
+                ['Representation Agreement', a.agencySignedAt, a.agencySignedDocumentId],
               ] as const
             ).map(([label, at, doc]) => (
               <li key={label} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
@@ -157,7 +157,7 @@ export default function AwardDetailPage() {
                       <button className="ml-2 text-brand-700 underline" onClick={() => openDocument(y.registrationDocumentId!)}>doc</button>
                     )}
                   </Td>
-                  <Td className="text-xs">{[y.scholarshipSignedAt && 'Scholarship ✓', y.agencySignedAt && 'Agency ✓'].filter(Boolean).join(' · ') || '—'}</Td>
+                  <Td className="text-xs">{[y.scholarshipSignedAt && 'Scholarship ✓', y.agencySignedAt && 'Representation ✓'].filter(Boolean).join(' · ') || '—'}</Td>
                   <Td className="text-right">{money(y.amount, a.currency)}</Td>
                   <Td><StatusBadge status={y.status} /></Td>
                 </tr>

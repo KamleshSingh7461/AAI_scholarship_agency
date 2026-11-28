@@ -34,7 +34,7 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
           <h1 className="display mt-3 text-[clamp(3.25rem,9vw,7.5rem)]">Athletic scholarships</h1>
         </div>
         <p className="text-ink/70 lg:col-span-4">
-          All values are in Indian Rupees. Each scholarship lists exactly what it covers every year. Applying is free; our agency fee is payable only if you are awarded.
+          All values are in Indian Rupees. Each scholarship lists exactly what it covers every year. Applying is free; our service fee is payable only if you are awarded.
         </p>
       </div>
 

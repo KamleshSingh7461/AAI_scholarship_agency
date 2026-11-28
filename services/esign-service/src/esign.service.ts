@@ -9,6 +9,7 @@ import {
   NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
+import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { Events, type AgreementType, type EnvelopeEvent } from '@aci/contracts';
 import { addDays, APP_CONFIG, AuditService, InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-common';
@@ -57,8 +58,8 @@ export class EsignService implements OnApplicationBootstrap {
 
   /** "a company incorporated under the Companies Act, 2013, CIN …, having its registered office at …" */
   private companyDescription(): string {
-    const { COMPANY_CIN, COMPANY_ADDRESS, COMPANY_GSTIN, COMPANY_EMAIL, COMPANY_PHONE, COMPANY_SIGNATORY_NAME } = this.config.env;
-    const signatory = COMPANY_SIGNATORY_NAME?.trim();
+    const { COMPANY_CIN, COMPANY_ADDRESS, COMPANY_GSTIN, COMPANY_EMAIL, COMPANY_PHONE } = this.config.env;
+    const { name, title } = this.signatory();
     return [
       'a company incorporated under the Companies Act, 2013',
       COMPANY_CIN?.trim() ? `bearing Corporate Identity Number (CIN) ${COMPANY_CIN.trim()}` : null,
@@ -66,10 +67,16 @@ export class EsignService implements OnApplicationBootstrap {
       COMPANY_GSTIN?.trim() ? `GSTIN ${COMPANY_GSTIN.trim()}` : null,
       COMPANY_EMAIL?.trim() ? `email ${COMPANY_EMAIL.trim()}` : null,
       COMPANY_PHONE?.trim() ? `telephone ${COMPANY_PHONE.trim()}` : null,
-      signatory && !/^authori[sz]ed signatory$/i.test(signatory) ? `represented by its Authorised Signatory, ${signatory}` : 'represented by its Authorised Signatory',
+      name ? `represented by its ${title}, ${name}, duly authorised in this behalf` : `acting through its ${title}`,
     ]
       .filter(Boolean)
       .join(', ');
+  }
+
+  /** Name (empty when only a generic "Authorised Signatory" is configured) and designation of the company signatory. */
+  private signatory(): { name: string; title: string } {
+    const raw = this.config.env.COMPANY_SIGNATORY_NAME?.trim() ?? '';
+    return { name: /^authori[sz]ed signatory$/i.test(raw) ? '' : raw, title: this.config.env.COMPANY_SIGNATORY_TITLE?.trim() || 'Authorised Signatory' };
   }
 
   private fields(input: CreateEnvelopeInput) {
@@ -86,10 +93,13 @@ export class EsignService implements OnApplicationBootstrap {
 
   /** Letterhead lines under the company name. */
   private letterhead(): string[] {
-    const { COMPANY_CIN, COMPANY_ADDRESS, COMPANY_GSTIN } = this.config.env;
-    return [COMPANY_ADDRESS?.trim(), [COMPANY_CIN?.trim() && `CIN ${COMPANY_CIN.trim()}`, COMPANY_GSTIN?.trim() && `GSTIN ${COMPANY_GSTIN.trim()}`].filter(Boolean).join('  |  ')].filter(
-      (x): x is string => !!x,
-    );
+    const { COMPANY_CIN, COMPANY_ADDRESS, COMPANY_GSTIN, COMPANY_PAN, COMPANY_EMAIL, COMPANY_PHONE } = this.config.env;
+    const t = (v?: string) => v?.trim() || '';
+    return [
+      t(COMPANY_ADDRESS) && `Registered Office: ${t(COMPANY_ADDRESS)}`,
+      [t(COMPANY_CIN) && `CIN ${t(COMPANY_CIN)}`, t(COMPANY_GSTIN) && `GSTIN ${t(COMPANY_GSTIN)}`, t(COMPANY_PAN) && `PAN ${t(COMPANY_PAN)}`].filter(Boolean).join('  |  '),
+      [t(COMPANY_EMAIL), t(COMPANY_PHONE)].filter(Boolean).join('  |  '),
+    ].filter((x): x is string => !!x);
   }
 
   private async log(tx: Prisma.TransactionClient | PrismaService, envelopeId: string, event: string, detail?: object, ip?: string, userAgent?: string) {
@@ -144,13 +154,15 @@ export class EsignService implements OnApplicationBootstrap {
     const { bytes, anchors } = await renderAgreementPdf(
       title,
       body,
-      { reference: input.mergeFields.awardNo ? `Ref. ${input.mergeFields.awardNo}` : title, letterhead: this.letterhead() },
+      { reference: input.mergeFields.awardNo ? `Ref. ${input.mergeFields.awardNo}` : title, letterhead: this.letterhead(), logoPngBase64: COMPANY_LOGO_PNG_BASE64 },
       {
         signerName: input.signer.name,
         guardianName: input.guardian?.name,
         companyName: this.config.env.COMPANY_LEGAL_NAME,
         companySignatory: docusignCompany ? this.config.env.COMPANY_SIGNATORY_NAME : null,
-        companyIssued: docusignCompany ? null : { signatory: this.config.env.COMPANY_SIGNATORY_NAME, date: String(input.mergeFields.date ?? '') },
+        companyIssued: docusignCompany
+          ? null
+          : { signatory: this.signatory().name || this.signatory().title, designation: this.signatory().title, date: String(input.mergeFields.date ?? '') },
       },
     );
     const sha = createHash('sha256').update(bytes).digest('hex');

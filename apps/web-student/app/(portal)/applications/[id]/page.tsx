@@ -107,7 +107,7 @@ export default function ApplicationDetailPage() {
                 {a.award.agencyFeeStatus === 'PENDING' ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <span>
-                      Pay the agency fee of <strong>{money(a.award.agencyFeeTotalInr, 'INR')}</strong> ({a.award.agencyFeeBps / 100}% of the total scholarship value
+                      Pay the service fee of <strong>{money(a.award.agencyFeeTotalInr, 'INR')}</strong> ({a.award.agencyFeeBps / 100}% of the total scholarship value
                       {a.award.agencyFeeTaxInr > 0 ? ` + GST ${money(a.award.agencyFeeTaxInr, 'INR')}` : ''}), as agreed when you applied.
                     </span>
                     <Button size="sm" loading={paying} onClick={payAgencyFee}>
@@ -115,7 +115,7 @@ export default function ApplicationDetailPage() {
                     </Button>
                   </div>
                 ) : (
-                  <span>Agency fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓</span>
+                  <span>Service fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓</span>
                 )}
               </li>
             )}
@@ -124,7 +124,7 @@ export default function ApplicationDetailPage() {
                 'Agreements signed ✓'
               ) : (
                 <>
-                  Sign your Scholarship Award Agreement and Agency Agreement.{' '}
+                  Sign your Scholarship Award Agreement and Representation Agreement.{' '}
                   <Link href="/agreements" className="font-semibold underline">
                     Sign now →
                   </Link>

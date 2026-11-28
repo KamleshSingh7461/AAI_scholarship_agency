@@ -33,7 +33,7 @@ export default function AgreementsPage() {
     <div>
       <PageHeader
         title="Agreements"
-        subtitle="Every scholarship needs two signed agreements — the Scholarship Award Agreement and the Agency Agreement — before it starts, and again every year to renew."
+        subtitle="Every scholarship needs two signed agreements — the Scholarship Award Agreement and the Representation Agreement — before it starts, and again every year to renew."
       />
       {open.length > 0 && (
         <section className="mb-12">

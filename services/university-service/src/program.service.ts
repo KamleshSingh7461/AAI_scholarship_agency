@@ -98,7 +98,7 @@ export class ProgramService {
         usdInrRate4: r,
       },
       fee,
-      /** Agency fee the athlete pays only if awarded: a share of the total scholarship value (INR estimate). */
+      /** Service fee the athlete pays only if awarded: a share of the total scholarship value (INR estimate). */
       agencyFee: { bps: this.config.env.AGENCY_FEE_BPS, estimateInr: Math.round((toInr(v.totalValue) * this.config.env.AGENCY_FEE_BPS) / 10000) },
       seatsLeft: Math.max(0, p.seatsTotal - p.seatsReserved - p.seatsAwarded),
       isOpen: isOpen(p),
@@ -212,7 +212,7 @@ export class ProgramService {
       roomBorneBy: d.roomBorneBy,
       foodBorneBy: d.foodBorneBy,
       otherBorneBy: d.otherBorneBy,
-      // No application fee any more: athletes pay only the agency fee (AGENCY_FEE_BPS of the total value) once awarded.
+      // No application fee any more: athletes pay only the service fee (AGENCY_FEE_BPS of the total value) once awarded.
       // Fee fields sent by older clients are ignored and stored as "no fee".
       feeType: 'NONE',
       feeFlatInr: 0n,

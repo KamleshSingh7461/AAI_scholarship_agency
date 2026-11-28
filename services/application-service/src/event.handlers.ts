@@ -44,7 +44,7 @@ export class ApplicationEventHandlers {
         applicationId: award.applicationId,
         authorId: e.signerUserId,
         authorName: 'System',
-        body: `Athlete DECLINED the ${e.agreementType === 'AGENCY' ? 'Agency Agreement' : 'Scholarship Award Agreement'}. Contact them, then use "Resend agreements" or revoke the offer.`,
+        body: `Athlete DECLINED the ${e.agreementType === 'AGENCY' ? 'Representation Agreement' : 'Scholarship Award Agreement'}. Contact them, then use "Resend agreements" or revoke the offer.`,
       },
     });
     this.logger.warn(`Envelope declined for award ${award.awardNo}`);

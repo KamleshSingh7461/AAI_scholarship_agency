@@ -49,7 +49,7 @@ export default function PaperworkPage() {
       <PageHeader
         title="Signed Paperwork Tracking"
         breadcrumb="Home / Signed Paperwork"
-        subtitle="Every student must sign two forms online — the Scholarship Award Agreement and the Agency Agreement — before their award is active, and again every year to renew."
+        subtitle="Every student must sign two forms online — the Scholarship Award Agreement and the Representation Agreement — before their award is active, and again every year to renew."
       />
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Stat label="Pending" value={(c.SENT ?? 0) + (c.CREATED ?? 0)} tone="amber" />
@@ -67,9 +67,9 @@ export default function PaperworkPage() {
               tabs={[
                 { value: '', label: 'All documents' },
                 { value: 'SCHOLARSHIP_AWARD', label: 'Scholarship' },
-                { value: 'AGENCY', label: 'Agency' },
+                { value: 'AGENCY', label: 'Representation' },
                 { value: 'SCHOLARSHIP_RENEWAL', label: 'Scholarship renewal' },
-                { value: 'AGENCY_RENEWAL', label: 'Agency renewal' },
+                { value: 'AGENCY_RENEWAL', label: 'Representation renewal' },
               ]}
               value={type}
               onChange={(v) => (setType(v), setPage(1))}

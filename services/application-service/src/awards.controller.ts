@@ -253,7 +253,7 @@ export class StaffAwardsController {
     return this.awards.getForStaff(id, u);
   }
 
-  /** Settle the agency fee without an online payment: record an offline payment or waive it. */
+  /** Settle the service fee without an online payment: record an offline payment or waive it. */
   @Roles(Role.ADMIN, Role.FINANCE)
   @Post(':id/agency-fee')
   @HttpCode(200)

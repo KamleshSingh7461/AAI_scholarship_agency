@@ -80,7 +80,7 @@ export class AwardService {
   }
 
   /**
-   * Agency fee due once the university approves: the rate the athlete consented to (or the current rate for
+   * Service fee due once the university approves: the rate the athlete consented to (or the current rate for
    * applications without a consent record) on the total value awarded, in INR, plus GST if configured.
    */
   private agencyFeeTerms(app: Application, v: ProgramView['value']) {
@@ -100,12 +100,12 @@ export class AwardService {
     return a.status === 'PENDING_SIGNATURE' && !!a.scholarshipSignedAt && !!a.agencySignedAt && AGENCY_FEE_SETTLED.includes(a.agencyFeeStatus);
   }
 
-  /** Online payment of the agency fee (athlete). Returns gateway checkout data. */
+  /** Online payment of the service fee (athlete). Returns gateway checkout data. */
   async initiateAgencyFeePayment(applicationId: string, user: AuthUser) {
     const a = await this.prisma.award.findUnique({ where: { applicationId } });
     if (!a || a.athleteUserId !== user.id) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });
     if (a.status !== 'PENDING_SIGNATURE' || a.agencyFeeStatus !== 'PENDING') {
-      throw new ConflictException({ message: 'No agency fee is due on this scholarship', code: 'NO_PAYMENT_DUE' });
+      throw new ConflictException({ message: 'No service fee is due on this scholarship', code: 'NO_PAYMENT_DUE' });
     }
     const order = await this.clients.createPaymentOrder({
       purpose: 'AGENCY_FEE',
@@ -114,7 +114,7 @@ export class AwardService {
       userId: a.athleteUserId,
       amount: n(a.agencyFeeTotalInr),
       taxAmount: n(a.agencyFeeTaxInr),
-      description: `Agency fee ${formatPct(a.agencyFeeBps)} — scholarship ${a.awardNo} (${a.programName})`,
+      description: `Service fee ${formatPct(a.agencyFeeBps)} — scholarship ${a.awardNo} (${a.programName})`,
       customer: { name: a.athleteName, phone: a.whatsappNumber, email: a.athleteEmail },
     });
     await this.prisma.award.update({ where: { id: a.id }, data: { agencyFeeOrderId: order.orderId } });
@@ -130,13 +130,13 @@ export class AwardService {
     if (this.readyToActivate(updated)) await this.activate(tx, updated);
   }
 
-  /** Staff settle the agency fee without an online payment: record an offline payment (bank transfer, cheque) or waive it. */
+  /** Staff settle the service fee without an online payment: record an offline payment (bank transfer, cheque) or waive it. */
   async settleAgencyFee(awardId: string, actor: AuthUser, dto: { action: 'RECORD_OFFLINE' | 'WAIVE'; note: string }) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockAward(tx, awardId);
       const a = await tx.award.findUnique({ where: { id: awardId } });
       if (!a) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });
-      if (a.agencyFeeStatus !== 'PENDING') throw new ConflictException({ message: `The agency fee is already ${a.agencyFeeStatus.toLowerCase().replace('_', ' ')}`, code: 'INVALID_STATE' });
+      if (a.agencyFeeStatus !== 'PENDING') throw new ConflictException({ message: `The service fee is already ${a.agencyFeeStatus.toLowerCase().replace('_', ' ')}`, code: 'INVALID_STATE' });
       const updated = await tx.award.update({
         where: { id: a.id },
         data: {
@@ -320,7 +320,7 @@ export class AwardService {
           ? { scholarshipSignedAt: a.scholarshipSignedAt ?? at, scholarshipSignedDocumentId: e.signedDocumentId, scholarshipEnvelopeId: e.envelopeId }
           : { agencySignedAt: a.agencySignedAt ?? at, agencySignedDocumentId: e.signedDocumentId, agencyEnvelopeId: e.envelopeId };
       const updated = await tx.award.update({ where: { id: a.id }, data });
-      // Both agreements signed AND the agency fee settled: the scholarship is granted.
+      // Both agreements signed AND the service fee settled: the scholarship is granted.
       if (this.readyToActivate(updated)) await this.activate(tx, updated);
       return;
     }
@@ -619,7 +619,7 @@ export class AwardService {
     const pendingYear = a.years.find((y) => ['DUE', 'OVERDUE', 'SUSPENDED'].includes(y.status));
     await this.prisma.$transaction(async (tx) => {
       if (a.status === 'PENDING_SIGNATURE') {
-        const missing = [!a.scholarshipSignedAt && 'Scholarship Award Agreement', !a.agencySignedAt && 'Agency Agreement'].filter(Boolean).join(' and ');
+        const missing = [!a.scholarshipSignedAt && 'Scholarship Award Agreement', !a.agencySignedAt && 'Representation Agreement'].filter(Boolean).join(' and ');
         if (missing) {
           await this.outbox.add(tx, Events.NotificationRequested, {
             templateKey: 'agreement_reminder',

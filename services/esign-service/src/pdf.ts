@@ -97,7 +97,7 @@ export interface SignatureBlock {
   /** DocuSign: a company signatory signs on anchor 3. */
   companySignatory?: string | null;
   /** In-app: the company executes the agreement on issue (name printed, no live signature). */
-  companyIssued?: { signatory: string; date: string } | null;
+  companyIssued?: { signatory: string; designation?: string; date: string } | null;
 }
 
 export interface DocumentMeta {
@@ -105,6 +105,8 @@ export interface DocumentMeta {
   reference: string;
   /** Lines under the company name in the letterhead (address, CIN/GSTIN) */
   letterhead: string[];
+  /** Company logo (PNG, base64) drawn at the top of the first page in place of the typed company name */
+  logoPngBase64?: string;
 }
 
 /**
@@ -131,7 +133,15 @@ export async function renderAgreementPdf(
   const w = new Writer(doc, fonts);
 
   // ---- Letterhead
-  w.para(sig.companyName.toUpperCase(), { font: fonts.bold, size: 13, center: true, gap: 2 });
+  if (meta.logoPngBase64) {
+    const logo = await doc.embedPng(Buffer.from(meta.logoPngBase64, 'base64'));
+    const lw = 210;
+    const lh = (logo.height / logo.width) * lw;
+    w.page.drawImage(logo, { x: (A4.w - lw) / 2, y: w.y - lh, width: lw, height: lh });
+    w.y -= lh + 8;
+  } else {
+    w.para(sig.companyName.toUpperCase(), { font: fonts.bold, size: 13, center: true, gap: 2 });
+  }
   for (const l of meta.letterhead) w.para(l, { size: 8.5, center: true, gap: 0, color: GREY });
   w.y -= 8;
   w.rule(1.1, 2);
@@ -178,7 +188,7 @@ export async function renderAgreementPdf(
   w.y -= 14;
   const top = w.y;
 
-  const drawBlock = (x: number, yTop: number, heading: string[], name: string, anchor: 1 | 2 | 3 | null, issued?: { signatory: string; date: string } | null) => {
+  const drawBlock = (x: number, yTop: number, heading: string[], name: string, anchor: 1 | 2 | 3 | null, issued?: { signatory: string; designation?: string; date: string } | null) => {
     let y = yTop;
     for (const h of heading) {
       w.page.drawText(winAnsi(h), { x, y: y - 10.5, size: 10.5, font: fonts.bold, color: INK });
@@ -194,7 +204,7 @@ export async function renderAgreementPdf(
     }
     w.page.drawLine({ start: { x, y: lineY }, end: { x: x + colW, y: lineY }, thickness: 0.6, color: INK });
     w.page.drawText(winAnsi(`Name: ${name}`), { x, y: lineY - 14, size: 10, font: fonts.regular, color: INK });
-    w.page.drawText(winAnsi(issued ? 'Designation: Authorised Signatory' : 'Signature'), { x, y: lineY - 27, size: 9, font: fonts.italic, color: GREY });
+    w.page.drawText(winAnsi(issued ? `Designation: ${issued.designation ?? 'Authorised Signatory'}` : 'Signature'), { x, y: lineY - 27, size: 9, font: fonts.italic, color: GREY });
     w.page.drawText(winAnsi(`Date: ${issued ? issued.date : ''}`), { x, y: lineY - 41, size: 10, font: fonts.regular, color: INK });
     if (!issued) w.page.drawLine({ start: { x: x + 30, y: lineY - 43 }, end: { x: x + colW * 0.7, y: lineY - 43 }, thickness: 0.4, color: GREY });
     if (anchor) anchors.push({ anchor, pageIndex: w.pageIndex, sigX: x + 4, dateX: x + 34, lineY, dateY: lineY - 40 });

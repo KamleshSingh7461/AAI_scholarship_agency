@@ -56,7 +56,7 @@ export function Receipt({ p }: { p: CatalogProgram }) {
           </div>
           <hr />
           <Line label="Application fee" value="Free" strong />
-          <Line label={`Agency fee if awarded (${p.agencyFee.bps / 100}%)`} value={inr(p.agencyFee.estimateInr)} />
+          <Line label={`Service fee if awarded (${p.agencyFee.bps / 100}%)`} value={inr(p.agencyFee.estimateInr)} />
           <p className="mt-1 text-ink/60">Only if the university approves. No scholarship, no fee.</p>
           <hr />
           <p className="text-center text-ink/60">The university has the final say.</p>

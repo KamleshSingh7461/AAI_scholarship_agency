@@ -229,7 +229,7 @@ export default function UniversityPage() {
                   <p className="mt-1 text-xs text-slate-600">
                     {[
                       a.universityRevenueShareBps !== null && `Donations split ${pct(a.universityRevenueShareBps)} university / ${pct(a.companyRevenueShareBps ?? 0)} company`,
-                      a.agencyCommissionBps !== null && `Agency commission ${pct(a.agencyCommissionBps)} (university share ${pct(a.universityCommissionShareBps ?? 0)})`,
+                      a.agencyCommissionBps !== null && `Commission ${pct(a.agencyCommissionBps)} (university share ${pct(a.universityCommissionShareBps ?? 0)})`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -334,7 +334,7 @@ export default function UniversityPage() {
             <Checkbox className="sm:col-span-2" checked={!!agr.autoRenew} onChange={(e) => setAgr({ ...agr, autoRenew: e.target.checked })} label="Renews automatically" />
             <Field label="Donation share — university %"><Input type="number" value={agr.universityShare ?? ''} onChange={(e) => setAgr({ ...agr, universityShare: e.target.value })} placeholder="80" /></Field>
             <Field label="Donation share — company %"><Input type="number" value={agr.companyShare ?? ''} onChange={(e) => setAgr({ ...agr, companyShare: e.target.value })} placeholder="20" /></Field>
-            <Field label="Agency commission %"><Input type="number" value={agr.commission ?? ''} onChange={(e) => setAgr({ ...agr, commission: e.target.value })} placeholder="8" /></Field>
+            <Field label="Commission %"><Input type="number" value={agr.commission ?? ''} onChange={(e) => setAgr({ ...agr, commission: e.target.value })} placeholder="8" /></Field>
             <Field label="University's share of commission %"><Input type="number" value={agr.uniCommissionShare ?? ''} onChange={(e) => setAgr({ ...agr, uniCommissionShare: e.target.value })} /></Field>
             <Field label="Signed copy" className="sm:col-span-2">
               <FileButton label={agr.fileName ?? 'Upload signed PDF'} category="MOU" subType={agr.type} onUploaded={(documentId, fileName) => setAgr({ ...agr, documentId, fileName })} />

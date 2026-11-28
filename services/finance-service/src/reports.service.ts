@@ -82,7 +82,7 @@ export class ReportsService {
           { key: 'totalUsd', header: 'Total (USD)', money: true },
           { key: 'status', header: 'Status', width: 12 },
           { key: 'confirmation', header: 'Univ. Confirmation', width: 16 },
-          { key: 'agency', header: 'Agency Agreement', width: 16 },
+          { key: 'agency', header: 'Representation Agreement', width: 16 },
         ],
         rows: awards.map((a) => ({
           awardNo: a.awardNo,

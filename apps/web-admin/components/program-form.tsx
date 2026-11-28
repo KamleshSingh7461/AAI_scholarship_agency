@@ -236,13 +236,13 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
 
         <Card title="Athlete fees">
           <p className="text-sm text-slate-600">
-            There is no application fee. Athletes accept the agency fee when they apply and pay it only if the university approves the scholarship:{' '}
+            There is no application fee. Athletes accept the service fee when they apply and pay it only if the university approves the scholarship:{' '}
             <strong>{agencyPct}% of the total scholarship value</strong>. The scholarship activates once it is paid and both agreements are signed. The rate is set
             on the server (AGENCY_FEE_BPS).
           </p>
         </Card>
 
-        <Card title="Agency commission">
+        <Card title="Commission">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Commission % of scholarship value"><Input type="number" min={0} step="0.01" value={f.commissionPct} onChange={set('commissionPct')} /></Field>
             <Field label="University's share of the commission %"><Input type="number" min={0} step="0.01" value={f.universityCommissionSharePct} onChange={set('universityCommissionSharePct')} /></Field>
@@ -262,7 +262,7 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
               <dd className="text-lg font-bold">Nothing</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Agency fee if awarded ({agencyPct}%)</dt>
+              <dt className="text-slate-500">Service fee if awarded ({agencyPct}%)</dt>
               <dd className="font-semibold">{money(Math.round((preview.total * agencyPct) / 100), preview.cur)}</dd>
             </div>
           </dl>

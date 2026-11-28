@@ -100,7 +100,7 @@ export default function RenewalsPage() {
                       {y.status === 'RENEWED' ? '—' : (y.daysUntilDue ?? 0) >= 0 ? `${y.daysUntilDue} days` : `${-(y.daysUntilDue ?? 0)} days overdue`}
                     </Td>
                     <Td className="text-xs">
-                      {[y.registrationSubmittedAt && 'Registered', y.scholarshipSignedAt && 'Scholarship signed', y.agencySignedAt && 'Agency signed'].filter(Boolean).join(' · ') ||
+                      {[y.registrationSubmittedAt && 'Registered', y.scholarshipSignedAt && 'Scholarship signed', y.agencySignedAt && 'Representation signed'].filter(Boolean).join(' · ') ||
                         (y.renewedAt ? `Renewed ${date(y.renewedAt)}` : 'Not started')}
                     </Td>
                     <Td><StatusBadge status={y.status} /></Td>
