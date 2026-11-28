@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { NotificationChannel, OtpChannel, Role } from '@aci/contracts';
 import { API, AuditService, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { NotificationService } from './notification.service';
@@ -69,6 +70,22 @@ class LogQuery extends PageQuery {
   @IsOptional()
   @IsIn(Object.values(NotificationChannel))
   channel?: string;
+}
+
+class AttachmentDto {
+  @IsString()
+  documentId: string;
+  @IsString()
+  fileName: string;
+}
+
+/** Internal callers only (services) may attach stored documents to an email. */
+class InternalNotifyDto extends NotifyDto {
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AttachmentDto)
+  attachments?: AttachmentDto[];
 }
 
 @ApiTags('notifications')
@@ -152,7 +169,7 @@ export class InternalNotificationController {
 
   @Post('notify')
   @HttpCode(202)
-  async notifyNow(@Body() dto: NotifyDto) {
+  async notifyNow(@Body() dto: InternalNotifyDto) {
     return { queued: await this.notify.enqueue(dto) };
   }
 }

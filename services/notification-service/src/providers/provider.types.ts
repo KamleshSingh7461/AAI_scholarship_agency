@@ -19,9 +19,15 @@ export interface WhatsAppProvider {
   send(to: string, body: string, opts?: { template?: string; params?: string[] }): Promise<SendResult>;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
 export interface EmailProvider {
   readonly name: string;
-  send(to: string, subject: string, text: string, html?: string): Promise<SendResult>;
+  send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[]): Promise<SendResult>;
 }
 
 export const SMS_PROVIDER = Symbol('SMS_PROVIDER');

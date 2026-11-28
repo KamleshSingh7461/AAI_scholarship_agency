@@ -5,6 +5,7 @@ import {
   digitsOnly,
   postJson,
   ProviderError,
+  type EmailAttachment,
   type EmailProvider,
   type SendResult,
   type SmsProvider,
@@ -43,8 +44,8 @@ export class ConsoleWhatsApp implements WhatsAppProvider {
 export class ConsoleEmail implements EmailProvider {
   readonly name = 'console-email';
   private readonly log = new Logger('Email');
-  async send(to: string, subject: string, text: string): Promise<SendResult> {
-    this.log.log(`✉️  Email to ${to}: ${subject}\n${text}`);
+  async send(to: string, subject: string, text: string, _html?: string, attachments?: EmailAttachment[]): Promise<SendResult> {
+    this.log.log(`✉️  Email to ${to}: ${subject}\n${text}${attachments?.length ? `\n📎 ${attachments.map((a) => a.filename).join(', ')}` : ''}`);
     return { provider: this.name };
   }
 }
@@ -200,8 +201,8 @@ export class SmtpEmail implements EmailProvider {
       auth: cfg.SMTP_USER ? { user: cfg.SMTP_USER, pass: cfg.SMTP_PASSWORD } : undefined,
     });
   }
-  async send(to: string, subject: string, text: string, html?: string): Promise<SendResult> {
-    const info = await this.transport.sendMail({ from: this.cfg.EMAIL_FROM, to, subject, text, html });
+  async send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[]): Promise<SendResult> {
+    const info = await this.transport.sendMail({ from: this.cfg.EMAIL_FROM, to, subject, text, html, attachments });
     return { provider: this.name, messageId: info.messageId };
   }
 }

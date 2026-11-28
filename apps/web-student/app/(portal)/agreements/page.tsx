@@ -14,7 +14,8 @@ export default function AgreementsPage() {
 
   if (!data) return <PageLoader />;
   const open = data.filter((e) => ['SENT', 'VIEWED'].includes(e.status));
-  const done = data.filter((e) => !['SENT', 'VIEWED', 'CREATED'].includes(e.status));
+  // Voided / expired envelopes were replaced by a newer issue: only signed (or declined) agreements are kept here.
+  const done = data.filter((e) => ['SIGNED', 'COMPLETED', 'DECLINED'].includes(e.status));
 
   const sign = async (e: Envelope, as: 'signer' | 'guardian' = 'signer') => {
     setBusy(e.id);
@@ -70,7 +71,7 @@ export default function AgreementsPage() {
           </ul>
         </section>
       )}
-      {data.length === 0 ? (
+      {open.length === 0 && done.length === 0 ? (
         <EmptyState title="No agreements yet">When a university approves your application, your agreements appear here for signing.</EmptyState>
       ) : (
         done.length > 0 && (

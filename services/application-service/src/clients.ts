@@ -124,6 +124,16 @@ export class Clients {
     return this.http.post<{ id: string }>('document', '/internal/documents', body, { timeoutMs: 30_000, retry: true });
   }
 
+  notify(body: {
+    templateKey: string;
+    channels: ('EMAIL' | 'WHATSAPP' | 'SMS')[];
+    userId: string;
+    data: Record<string, string | number>;
+    attachments?: { documentId: string; fileName: string }[];
+  }) {
+    return this.http.post<{ queued: number }>('notification', '/internal/notify', body, { retry: true });
+  }
+
   createEnvelope(req: EnvelopeRequest) {
     return this.http.post<{ id: string; status: string }>('esign', '/internal/envelopes', req, { timeoutMs: 30_000 });
   }

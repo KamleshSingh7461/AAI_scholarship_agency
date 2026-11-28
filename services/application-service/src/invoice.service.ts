@@ -171,11 +171,12 @@ export class InvoiceService implements OnModuleInit {
       signatory: this.signatory(),
     });
     const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const fileName = `Tax Invoice ${inv.invoiceNo.replace(/\//g, '-')}.pdf`;
     const doc = await this.clients.storeDocument({
       category: 'RECEIPT',
       subType: 'TAX_INVOICE',
       ownerUserId: inv.athleteUserId,
-      fileName: `Tax Invoice ${inv.invoiceNo.replace(/\//g, '-')}.pdf`,
+      fileName,
       mimeType: 'application/pdf',
       contentBase64: Buffer.from(bytes).toString('base64'),
       sourceService: 'application',
@@ -186,7 +187,29 @@ export class InvoiceService implements OnModuleInit {
       return u;
     });
     this.logger.log(`Tax invoice ${updated.invoiceNo} PDF stored (${doc.id})`);
+    await this.sendToAthlete(updated, fileName).catch((err) => this.logger.warn(`Tax invoice ${updated.invoiceNo} not sent: ${(err as Error).message}`));
     return updated;
+  }
+
+  /** Emails the invoice PDF to the athlete and sends a WhatsApp note (once, when the PDF is first stored). */
+  private async sendToAthlete(inv: TaxInvoice, fileName: string) {
+    const a = await this.prisma.award.findUniqueOrThrow({ where: { id: inv.awardId } });
+    const rupees = (p: bigint) => (Number(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    await this.clients.notify({
+      templateKey: 'tax_invoice',
+      channels: ['EMAIL', 'WHATSAPP'],
+      userId: inv.athleteUserId,
+      data: {
+        invoiceNo: inv.invoiceNo,
+        awardNo: a.awardNo,
+        universityName: a.universityName,
+        taxable: rupees(inv.taxableInr),
+        tax: rupees(inv.cgstInr + inv.sgstInr + inv.igstInr),
+        total: rupees(inv.totalInr),
+        companyName: this.config.env.COMPANY_LEGAL_NAME,
+      },
+      attachments: inv.documentId ? [{ documentId: inv.documentId, fileName }] : [],
+    });
   }
 
   private signatory() {

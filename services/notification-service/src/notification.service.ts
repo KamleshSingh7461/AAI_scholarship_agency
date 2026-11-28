@@ -20,6 +20,8 @@ export interface EnqueueInput {
   to?: { phone?: string; whatsapp?: string; email?: string };
   data?: Record<string, string | number | undefined>;
   sourceEventId?: string;
+  /** Email only: stored documents attached to the message (e.g. a tax invoice PDF). */
+  attachments?: { documentId: string; fileName: string }[];
 }
 
 const MAX_ATTEMPTS = 5;
@@ -110,6 +112,12 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       } catch (err) {
         this.logger.warn(`Could not resolve contact for user ${input.userId}: ${(err as Error).message}`);
       }
+      // Athletes keep their email on the athlete profile, not on the login account.
+      if (!contact.email) {
+        const athlete = await this.http.get<{ email?: string | null; fullName?: string }>('athlete', `/internal/athletes/by-user/${input.userId}`).catch(() => null);
+        if (athlete?.email) contact = { ...contact, email: athlete.email };
+        if (athlete?.fullName && input.data?.name === 'there') input.data = { ...input.data, name: athlete.fullName };
+      }
     }
     const vars = { ...this.globals(), name: 'there', ...input.data };
     const templates = await db.notificationTemplate.findMany({
@@ -127,7 +135,12 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
           recipient,
           subject: t.subject ? render(t.subject, vars) : null,
           body: render(t.body, vars),
-          meta: { providerTemplate: t.providerTemplate, dltTemplateId: t.dltTemplateId, vars } as any,
+          meta: {
+            providerTemplate: t.providerTemplate,
+            dltTemplateId: t.dltTemplateId,
+            vars,
+            ...(t.channel === 'EMAIL' && input.attachments?.length ? { attachments: input.attachments } : {}),
+          } as any,
           sourceEventId: input.sourceEventId,
         },
       });
@@ -162,10 +175,23 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
 
   private async sendOne(id: string): Promise<void> {
     const log = await this.prisma.notificationLog.findUniqueOrThrow({ where: { id } });
-    const meta = (log.meta ?? {}) as { providerTemplate?: string; dltTemplateId?: string; vars?: Record<string, string> };
+    const meta = (log.meta ?? {}) as {
+      providerTemplate?: string;
+      dltTemplateId?: string;
+      vars?: Record<string, string>;
+      attachments?: { documentId: string; fileName: string }[];
+    };
     try {
       let res;
-      if (log.channel === 'EMAIL') res = await this.email.send(log.recipient, log.subject ?? this.config.env.COMPANY_BRAND_NAME, log.body);
+      if (log.channel === 'EMAIL') {
+        const attachments = await Promise.all(
+          (meta.attachments ?? []).map(async (a) => {
+            const d = await this.http.get<{ contentBase64: string; mimeType?: string }>('document', `/internal/documents/${a.documentId}/content`, { timeoutMs: 30_000 });
+            return { filename: a.fileName, content: Buffer.from(d.contentBase64, 'base64'), contentType: d.mimeType ?? 'application/pdf' };
+          }),
+        );
+        res = await this.email.send(log.recipient, log.subject ?? this.config.env.COMPANY_BRAND_NAME, log.body, undefined, attachments);
+      }
       else if (log.channel === 'WHATSAPP') res = await this.whatsapp.send(log.recipient, log.body, meta.providerTemplate ? { template: meta.providerTemplate } : undefined);
       else res = await this.sms.send(log.recipient, log.body, { dltTemplateId: meta.dltTemplateId, variables: meta.vars });
       await this.prisma.notificationLog.update({

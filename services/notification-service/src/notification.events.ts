@@ -121,7 +121,7 @@ export class NotificationEvents {
     await this.notify.enqueue(
       {
         templateKey: 'payment_receipt',
-        channels: ['WHATSAPP'],
+        channels: ['WHATSAPP', 'EMAIL'],
         userId: e.userId,
         data: { amount: toMajor(e.amount).toLocaleString('en-IN'), purpose: e.purpose === 'APPLICATION_FEE' ? 'scholarship application fee' : e.purpose === 'AGENCY_FEE' ? 'scholarship service fee' : 'renewal fee', orderNo: e.orderNo },
         sourceEventId: event.id,

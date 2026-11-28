@@ -1,8 +1,9 @@
 'use client';
 import { useParams } from 'next/navigation';
-import { dateTime, money } from '@aci/web-shared';
+import { dateTime, money, openDocument } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Button, PageLoader } from '@aci/web-shared/ui';
+import { Alert, Button, PageLoader } from '@aci/web-shared/ui';
+import type { Application } from '@/lib/types';
 import { BackLink } from '@/components/race';
 
 interface Receipt {
@@ -31,7 +32,10 @@ function Line({ label, value, strong = false }: { label: string; value: string; 
 export default function ReceiptPage() {
   const { id } = useParams<{ id: string }>();
   const { data: r } = useApi<Receipt>(`/payments/${id}/receipt`);
+  const { data: order } = useApi<{ referenceType: string; referenceId: string }>(`/payments/${id}`);
+  const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
   if (!r) return <PageLoader />;
+  const award = order?.referenceType === 'AWARD' ? apps?.items.find((a) => a.award?.id === order.referenceId)?.award : undefined;
   return (
     <div className="mx-auto max-w-xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -40,6 +44,14 @@ export default function ReceiptPage() {
           Print / save as PDF
         </Button>
       </div>
+      {award?.agencyFeeInvoiceDocumentId && (
+        <Alert tone="info" className="mb-6 print:hidden" title={`GST tax invoice ${award.agencyFeeInvoiceNo}`}>
+          <p>This payment is covered by a GST tax invoice. Keep the invoice for your records; this page is only an acknowledgement of payment.</p>
+          <Button className="mt-3" size="sm" onClick={() => openDocument(award.agencyFeeInvoiceDocumentId!)}>
+            Download tax invoice
+          </Button>
+        </Alert>
+      )}
       <article className="receipt rounded-[4px] px-7 pb-8 pt-8 text-ink shadow-[0_0_0_1px_rgb(18_17_16/0.08),0_24px_40px_-30px_rgb(18_17_16/0.5)] print:shadow-none sm:px-10">
         <p className="text-center text-base font-semibold tracking-[0.2em]">{r.seller.brand.toUpperCase()}</p>
         <p className="text-center text-slate-600">{r.seller.legalName}</p>
