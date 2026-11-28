@@ -1,0 +1,238 @@
+/**
+ * WhatsApp message templates (Meta "Utility" category), one per notification. This file is the single source for
+ * both submitting the templates to Meta (`node dist/wa-templates.cli.js sync`) and sending them.
+ *
+ * Rules Meta enforces: header text ≤ 60 chars, no emoji/variables in headers here; body ≤ 1024 chars and must not
+ * start or end with a variable; footer ≤ 60 chars; URL buttons have a fixed base and one variable suffix.
+ * Until Meta approves a template, sends fall back to the generic `aci_notification` template.
+ */
+export interface WaTemplateDef {
+  /** Notification template key (notification_templates.key) */
+  key: string;
+  /** Template name on Meta */
+  name: string;
+  header?: { text: string } | { document: true };
+  body: string;
+  /** Notification variables that fill {{1}}, {{2}}, ... in order */
+  params: string[];
+  /** Button opening a portal page: base URL + path (the dynamic suffix) */
+  button?: { text: string; portal: 'student' | 'admin'; path: string };
+  /** Example values for Meta's review, by variable name */
+  samples: Record<string, string>;
+}
+
+export const WA_FOOTER = 'Alumni Connect India Private Limited';
+
+export const WA_TEMPLATES: WaTemplateDef[] = [
+  {
+    key: 'welcome',
+    name: 'aci_account_created',
+    header: { text: 'Welcome to Alumni Connect India' },
+    body: 'Your athlete account with *Alumni Connect India* has been created.\n\nPlease complete your athlete profile and upload your documents. Once your profile is verified, you can apply for sports scholarships at our partner universities.',
+    params: [],
+    button: { text: 'Complete profile', portal: 'student', path: 'onboarding' },
+    samples: {},
+  },
+  {
+    key: 'profile_submitted',
+    name: 'aci_profile_submitted',
+    header: { text: 'Profile submitted' },
+    body: 'Dear {{1}},\n\nYour athlete profile has been submitted for verification.\n\n*Athlete ID:* {{2}}\n\nOur team will review your documents and update you shortly.',
+    params: ['name', 'athleteCode'],
+    button: { text: 'View profile', portal: 'student', path: 'profile' },
+    samples: { name: 'Kamlesh Singh', athleteCode: 'AC-00003' },
+  },
+  {
+    key: 'profile_reviewed',
+    name: 'aci_profile_reviewed',
+    header: { text: 'Profile review complete' },
+    body: 'Dear {{1}},\n\nThe review of your athlete profile is complete.\n\n*Result:* {{2}}\n*Remarks:* {{3}}\n\nPlease log in to your athlete portal for the details.',
+    params: ['name', 'status', 'remarks'],
+    button: { text: 'View profile', portal: 'student', path: 'profile' },
+    samples: { name: 'Kamlesh Singh', status: 'Verified', remarks: 'All documents are in order' },
+  },
+  {
+    key: 'application_submitted',
+    name: 'aci_application_received',
+    header: { text: 'Application received' },
+    body: 'Dear {{1}},\n\nWe have received your scholarship application.\n\n*Application No.:* {{2}}\n\nWe will keep you updated as it is reviewed.',
+    params: ['name', 'applicationNo'],
+    button: { text: 'Track application', portal: 'student', path: 'applications' },
+    samples: { name: 'Kamlesh Singh', applicationNo: 'APP-2026-J3G4V8' },
+  },
+  {
+    key: 'application_forwarded',
+    name: 'aci_application_shortlisted',
+    header: { text: 'Application shortlisted' },
+    body: 'Dear {{1}},\n\nYour application *{{2}}* has been shortlisted and forwarded to the university for its final decision.\n\nWe will inform you as soon as the university responds.',
+    params: ['name', 'applicationNo'],
+    button: { text: 'Track application', portal: 'student', path: 'applications' },
+    samples: { name: 'Kamlesh Singh', applicationNo: 'APP-2026-J3G4V8' },
+  },
+  {
+    key: 'application_rejected',
+    name: 'aci_application_not_approved',
+    header: { text: 'Application update' },
+    body: 'Dear {{1}},\n\nYour application *{{2}}* was not approved this time.\n\n*Note:* {{3}}\n\nYou can apply to other open scholarship programmes from your athlete portal.',
+    params: ['name', 'applicationNo', 'note'],
+    button: { text: 'View programmes', portal: 'student', path: 'programs' },
+    samples: { name: 'Kamlesh Singh', applicationNo: 'APP-2026-J3G4V8', note: 'Seats for this programme are full' },
+  },
+  {
+    key: 'application_expired',
+    name: 'aci_application_expired',
+    header: { text: 'Application expired' },
+    body: 'Dear {{1}},\n\nYour application *{{2}}* has expired because the agreements were not signed within the deadline.\n\nIf you believe this is a mistake, please write to us at support@alumniindia.com.',
+    params: ['name', 'applicationNo'],
+    samples: { name: 'Kamlesh Singh', applicationNo: 'APP-2026-J3G4V8' },
+  },
+  {
+    key: 'agreements_ready',
+    name: 'aci_scholarship_awarded',
+    header: { text: 'Scholarship awarded' },
+    body: 'Dear {{1}},\n\nCongratulations! {{2}} has approved your athletic scholarship.\n\n*Award No.:* {{3}}\n*Programme:* {{4}}\n*Total value:* {{5}}\n\nPlease sign your Scholarship Award Agreement and Athlete Representation Agreement by *{{6}}* to accept the award.',
+    params: ['name', 'universityName', 'awardNo', 'programName', 'totalValue', 'deadline'],
+    button: { text: 'Sign agreements', portal: 'student', path: 'agreements' },
+    samples: {
+      name: 'Kamlesh Singh',
+      universityName: 'Lovely Professional University',
+      awardNo: 'AWD-2026-QZPZYG',
+      programName: 'LPU Sports Scholarship (4-Year)',
+      totalValue: '₹4,00,000',
+      deadline: '12 Dec 2026',
+    },
+  },
+  {
+    key: 'agreement_reminder',
+    name: 'aci_signature_reminder',
+    header: { text: 'Signature pending' },
+    body: 'Dear {{1}},\n\nThis is a reminder that your *{{2}}* is awaiting your signature.\n\nPlease sign it in your athlete portal to avoid any delay to your scholarship.',
+    params: ['name', 'agreementName'],
+    button: { text: 'Sign now', portal: 'student', path: 'agreements' },
+    samples: { name: 'Kamlesh Singh', agreementName: 'Athlete Representation Agreement' },
+  },
+  {
+    key: 'agency_fee_due',
+    name: 'aci_service_fee_due',
+    header: { text: 'Service fee due' },
+    body: 'Dear {{1}},\n\nYour scholarship *{{2}}* at {{3}} has been approved. Please pay the service fee to activate it.\n\n*Service fee ({{4}}%):* ₹{{5}}\n*GST ({{6}}%):* ₹{{7}}\n*Total payable:* ₹{{8}}\n\nA GST tax invoice will be issued as soon as the payment is received.',
+    params: ['name', 'awardNo', 'universityName', 'feePct', 'base', 'gstPct', 'tax', 'total'],
+    button: { text: 'Pay now', portal: 'student', path: 'applications' },
+    samples: {
+      name: 'Kamlesh Singh',
+      awardNo: 'AWD-2026-QZPZYG',
+      universityName: 'Lovely Professional University',
+      feePct: '6',
+      base: '24,000.00',
+      gstPct: '18',
+      tax: '4,320.00',
+      total: '28,320.00',
+    },
+  },
+  {
+    key: 'award_activated',
+    name: 'aci_scholarship_active',
+    header: { text: 'Scholarship active' },
+    body: 'Dear {{1}},\n\nYour scholarship *{{2}}* at {{3}} is now active.\n\nPlease remember that the scholarship must be renewed every academic year by completing the annual registration and signing the renewal agreements.',
+    params: ['name', 'awardNo', 'universityName'],
+    button: { text: 'View scholarship', portal: 'student', path: 'applications' },
+    samples: { name: 'Kamlesh Singh', awardNo: 'AWD-2026-QZPZYG', universityName: 'Lovely Professional University' },
+  },
+  {
+    key: 'renewal_reminder',
+    name: 'aci_renewal_due',
+    header: { text: 'Scholarship renewal due' },
+    body: 'Dear {{1}},\n\nYour scholarship renewal for *Year {{2}}* is due on *{{3}}*.\n\nPlease complete the annual registration and sign the renewal agreements before the due date to continue receiving your scholarship.',
+    params: ['name', 'yearNumber', 'dueDate'],
+    button: { text: 'Renew now', portal: 'student', path: 'renewals' },
+    samples: { name: 'Kamlesh Singh', yearNumber: '2', dueDate: '1 Jul 2027' },
+  },
+  {
+    key: 'renewal_open',
+    name: 'aci_renewal_forms_ready',
+    header: { text: 'Renewal forms ready' },
+    body: 'Dear {{1}},\n\nYour renewal forms for *Year {{2}}* are now available.\n\nPlease complete the registration and sign the renewal agreements by *{{3}}*.',
+    params: ['name', 'yearNumber', 'deadline'],
+    button: { text: 'Renew now', portal: 'student', path: 'renewals' },
+    samples: { name: 'Kamlesh Singh', yearNumber: '2', deadline: '15 Jul 2027' },
+  },
+  {
+    key: 'renewal_done',
+    name: 'aci_renewal_complete',
+    header: { text: 'Renewal complete' },
+    body: 'Dear {{1}},\n\nYour scholarship has been renewed for *Year {{2}}* (academic year {{3}}).\n\nThank you for completing your renewal on time.',
+    params: ['name', 'yearNumber', 'academicYear'],
+    samples: { name: 'Kamlesh Singh', yearNumber: '2', academicYear: '2027-28' },
+  },
+  {
+    key: 'award_suspended',
+    name: 'aci_scholarship_suspended',
+    header: { text: 'Scholarship suspended' },
+    body: 'Dear {{1}},\n\nYour scholarship *{{2}}* has been suspended.\n\n*Reason:* {{3}}\n\nPlease complete your pending renewal or write to us at support@alumniindia.com to restore it.',
+    params: ['name', 'awardNo', 'reason'],
+    button: { text: 'View renewals', portal: 'student', path: 'renewals' },
+    samples: { name: 'Kamlesh Singh', awardNo: 'AWD-2026-QZPZYG', reason: 'Renewal not completed' },
+  },
+  {
+    key: 'payment_receipt',
+    name: 'aci_payment_received',
+    header: { text: 'Payment received' },
+    body: 'Dear {{1}},\n\nWe have received your payment. Thank you.\n\n*Amount:* ₹{{2}}\n*Towards:* {{3}}\n*Reference:* {{4}}\n\nYou can view all your payments in your athlete portal.',
+    params: ['name', 'amount', 'purposeLabel', 'orderNo'],
+    button: { text: 'View payments', portal: 'student', path: 'payments' },
+    samples: { name: 'Kamlesh Singh', amount: '28,320.00', purposeLabel: 'Scholarship service fee', orderNo: 'PAY-2026-CYCHXJ' },
+  },
+  {
+    key: 'payment_failed',
+    name: 'aci_payment_failed',
+    header: { text: 'Payment not completed' },
+    body: 'Dear {{1}},\n\nYour payment towards the {{2}} could not be completed.\n\nYou can try again from your athlete portal.',
+    params: ['name', 'purpose'],
+    button: { text: 'Try again', portal: 'student', path: 'applications' },
+    samples: { name: 'Kamlesh Singh', purpose: 'scholarship service fee' },
+  },
+  {
+    key: 'tax_invoice',
+    name: 'aci_tax_invoice',
+    header: { document: true },
+    body: 'Dear {{1}},\n\nThank you for your payment. Please find attached GST tax invoice *{{2}}* dated {{3}}.\n\n*Scholarship:* {{4}}\n*Taxable value:* ₹{{5}}\n*GST:* ₹{{6}}\n*Invoice total:* ₹{{7}}\n\nPlease keep this invoice for your records.',
+    params: ['name', 'invoiceNo', 'invoiceDate', 'awardNo', 'taxable', 'tax', 'total'],
+    samples: {
+      name: 'Kamlesh Singh',
+      invoiceNo: 'ACI/26-27/00001',
+      invoiceDate: '28 Nov 2026',
+      awardNo: 'AWD-2026-QZPZYG',
+      taxable: '24,000.00',
+      tax: '4,320.00',
+      total: '28,320.00',
+    },
+  },
+  {
+    key: 'agreement_signed',
+    name: 'aci_agreement_signed',
+    header: { document: true },
+    body: 'Dear {{1}},\n\nYour *{{2}}* was signed on {{3}}. The signed copy is attached for your records.\n\nThank you.',
+    params: ['name', 'agreementName', 'signedOn'],
+    samples: { name: 'Kamlesh Singh', agreementName: 'Athlete Representation Agreement', signedOn: '28 Nov 2026' },
+  },
+  {
+    key: 'staff_invite',
+    name: 'aci_staff_access',
+    header: { text: 'Staff portal access' },
+    body: 'Hello,\n\nYou have been given access to the *Alumni Connect India* staff portal with the role *{{1}}*.\n\nSign in with this mobile number to get started.',
+    params: ['role'],
+    button: { text: 'Open staff portal', portal: 'admin', path: 'login' },
+    samples: { role: 'Reviewer' },
+  },
+];
+
+export const WA_BY_KEY = new Map(WA_TEMPLATES.map((t) => [t.key, t]));
+
+/** Meta rejects parameters with new lines, tabs, more than 4 spaces in a row, or empty text. */
+export function waParam(v: unknown): string {
+  const s = String(v ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/ {4,}/g, '   ')
+    .trim();
+  return (s || '-').slice(0, 900);
+}

@@ -4,6 +4,7 @@ import { APP_CONFIG, InternalHttpClient } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { DEFAULT_TEMPLATES, render } from './templates';
+import { WA_BY_KEY, waParam } from './wa-templates';
 import {
   EMAIL_PROVIDER,
   SMS_PROVIDER,
@@ -11,7 +12,13 @@ import {
   type EmailProvider,
   type SmsProvider,
   type WhatsAppProvider,
+  isTemplateUnavailable,
 } from './providers/provider.types';
+
+const hasDocumentHeader = (key: string) => {
+  const h = WA_BY_KEY.get(key)?.header;
+  return !!h && 'document' in h;
+};
 
 export interface EnqueueInput {
   templateKey: string;
@@ -139,7 +146,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
             providerTemplate: t.providerTemplate,
             dltTemplateId: t.dltTemplateId,
             vars,
-            ...(t.channel === 'EMAIL' && input.attachments?.length ? { attachments: input.attachments } : {}),
+            ...(input.attachments?.length && (t.channel === 'EMAIL' || (t.channel === 'WHATSAPP' && hasDocumentHeader(t.key))) ? { attachments: input.attachments } : {}),
           } as any,
           sourceEventId: input.sourceEventId,
         },
@@ -192,7 +199,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
         );
         res = await this.email.send(log.recipient, log.subject ?? this.config.env.COMPANY_BRAND_NAME, log.body, undefined, attachments);
       }
-      else if (log.channel === 'WHATSAPP') res = await this.whatsapp.send(log.recipient, log.body, meta.providerTemplate ? { template: meta.providerTemplate } : undefined);
+      else if (log.channel === 'WHATSAPP') res = await this.sendWhatsApp(log.templateKey, log.recipient, log.body, meta);
       else res = await this.sms.send(log.recipient, log.body, { dltTemplateId: meta.dltTemplateId, variables: meta.vars });
       await this.prisma.notificationLog.update({
         where: { id },
@@ -212,5 +219,53 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       });
       this.logger.warn(`Send ${log.channel} to ${maskPhone(log.recipient)} failed (attempt ${attempts}): ${(err as Error).message}`);
     }
+  }
+
+  private async documentContent(documentId: string) {
+    const d = await this.http.get<{ contentBase64: string; mimeType?: string }>('document', `/internal/documents/${documentId}/content`, { timeoutMs: 30_000 });
+    return { bytes: Buffer.from(d.contentBase64, 'base64'), mimeType: d.mimeType ?? 'application/pdf' };
+  }
+
+  /**
+   * WhatsApp: the dedicated template for this notification (with its PDF attached when the template has a document
+   * header); while Meta has not approved it yet, or if it does not apply, the generic notification template.
+   */
+  private async sendWhatsApp(
+    key: string,
+    to: string,
+    body: string,
+    meta: { providerTemplate?: string; vars?: Record<string, string>; attachments?: { documentId: string; fileName: string }[] },
+  ) {
+    const def = WA_BY_KEY.get(key);
+    if (def && !meta.providerTemplate && this.whatsapp.sendTemplate) {
+      const vars = meta.vars ?? {};
+      const components: unknown[] = [];
+      let usable = true;
+      if (def.header && 'document' in def.header) {
+        const file = meta.attachments?.[0];
+        if (!file || !this.whatsapp.uploadMedia) usable = false;
+        else {
+          const { bytes, mimeType } = await this.documentContent(file.documentId);
+          const id = await this.whatsapp.uploadMedia(bytes, mimeType, file.fileName);
+          components.push({ type: 'header', parameters: [{ type: 'document', document: { id, filename: file.fileName } }] });
+        }
+      }
+      if (usable) {
+        if (def.params.length) {
+          components.push({
+            type: 'body',
+            parameters: def.params.map((p) => ({ type: 'text', text: waParam(p === 'name' && (!vars.name || vars.name === 'there') ? 'Athlete' : vars[p]) })),
+          });
+        }
+        if (def.button) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: def.button.path }] });
+        try {
+          return await this.whatsapp.sendTemplate(to, def.name, components);
+        } catch (err) {
+          if (!isTemplateUnavailable(err)) throw err;
+          this.logger.warn(`WhatsApp template ${def.name} not approved yet; sent with the generic template`);
+        }
+      }
+    }
+    return this.whatsapp.send(to, body, meta.providerTemplate ? { template: meta.providerTemplate } : undefined);
   }
 }

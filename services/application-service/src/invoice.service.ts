@@ -201,6 +201,7 @@ export class InvoiceService implements OnModuleInit {
       userId: inv.athleteUserId,
       data: {
         invoiceNo: inv.invoiceNo,
+        invoiceDate: istDate(inv.invoiceDate),
         awardNo: a.awardNo,
         universityName: a.universityName,
         taxable: rupees(inv.taxableInr),

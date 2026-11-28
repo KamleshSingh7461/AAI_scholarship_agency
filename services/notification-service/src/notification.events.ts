@@ -6,6 +6,7 @@ import {
   type AwardSnapshot,
   type AwardStatusEvent,
   type AwardYearEvent,
+  type EnvelopeEvent,
   type NotificationRequestedEvent,
   type PaymentEvent,
   type ProfileReviewedEvent,
@@ -15,7 +16,16 @@ import {
 import { OnEvent, type EventContext } from '@aci/nest-common';
 import { NotificationService } from './notification.service';
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const money = (minor: number, currency: string) =>
+  `${currency === 'INR' ? '₹' : currency === 'USD' ? '$' : `${currency} `}${toMajor(minor).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', { maximumFractionDigits: 0 })}`;
+const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'scholarship application fee', AGENCY_FEE: 'scholarship service fee', RENEWAL_FEE: 'scholarship renewal fee' };
+const AGREEMENT_NAME: Record<string, string> = {
+  SCHOLARSHIP_AWARD: 'Scholarship Award Agreement',
+  AGENCY: 'Athlete Representation Agreement',
+  SCHOLARSHIP_RENEWAL: 'Scholarship Renewal',
+  AGENCY_RENEWAL: 'Representation Agreement Renewal',
+};
 
 /** Translates domain events into athlete-facing messages. */
 @Injectable()
@@ -38,9 +48,9 @@ export class NotificationEvents {
 
   @OnEvent(Events.ProfileReviewed)
   async onProfileReviewed(e: ProfileReviewedEvent, { tx, event }: EventContext) {
-    const status = { VERIFIED: 'Verified ✅', CHANGES_REQUESTED: 'Changes requested', REJECTED: 'Not approved' }[e.status];
+    const status = { VERIFIED: 'Verified', CHANGES_REQUESTED: 'Changes requested', REJECTED: 'Not approved' }[e.status];
     await this.notify.enqueue(
-      { templateKey: 'profile_reviewed', channels: ['WHATSAPP'], userId: e.userId, data: { status, remarks: e.remarks ?? '' }, sourceEventId: event.id },
+      { templateKey: 'profile_reviewed', channels: ['WHATSAPP'], userId: e.userId, data: { status, remarks: e.remarks?.trim() || 'None' }, sourceEventId: event.id },
       tx,
     );
   }
@@ -56,7 +66,7 @@ export class NotificationEvents {
     };
     if (!key[e.to]) return;
     await this.notify.enqueue(
-      { templateKey: key[e.to], channels: ['WHATSAPP'], userId: e.athleteUserId, data: { applicationNo: e.applicationNo, note: e.note ?? '' }, sourceEventId: event.id },
+      { templateKey: key[e.to], channels: ['WHATSAPP'], userId: e.athleteUserId, data: { applicationNo: e.applicationNo, note: e.note?.trim() || 'None' }, sourceEventId: event.id },
       tx,
     );
   }
@@ -69,7 +79,16 @@ export class NotificationEvents {
         channels: ['WHATSAPP', 'EMAIL'],
         userId: e.athleteUserId,
         to: { whatsapp: e.whatsappNumber },
-        data: { name: e.athleteName, universityName: e.universityName, programName: e.programName, durationYears: e.durationYears, deadlineDays: e.deadlineDays },
+        data: {
+          name: e.athleteName,
+          universityName: e.universityName,
+          programName: e.programName,
+          durationYears: e.durationYears,
+          deadlineDays: e.deadlineDays,
+          awardNo: e.awardNo,
+          totalValue: money(e.totalValue, e.currency),
+          deadline: fmtDate(new Date(Date.now() + e.deadlineDays * 86400_000).toISOString()),
+        },
         sourceEventId: event.id,
       },
       tx,
@@ -79,7 +98,7 @@ export class NotificationEvents {
   @OnEvent(Events.AwardActivated)
   async onAwardActivated(e: AwardSnapshot, { tx, event }: EventContext) {
     await this.notify.enqueue(
-      { templateKey: 'award_activated', channels: ['WHATSAPP'], userId: e.athleteUserId, to: { whatsapp: e.whatsappNumber }, data: { awardNo: e.awardNo, universityName: e.universityName }, sourceEventId: event.id },
+      { templateKey: 'award_activated', channels: ['WHATSAPP'], userId: e.athleteUserId, to: { whatsapp: e.whatsappNumber }, data: { name: e.athleteName, awardNo: e.awardNo, universityName: e.universityName }, sourceEventId: event.id },
       tx,
     );
   }
@@ -123,7 +142,12 @@ export class NotificationEvents {
         templateKey: 'payment_receipt',
         channels: ['WHATSAPP', 'EMAIL'],
         userId: e.userId,
-        data: { amount: toMajor(e.amount).toLocaleString('en-IN'), purpose: e.purpose === 'APPLICATION_FEE' ? 'scholarship application fee' : e.purpose === 'AGENCY_FEE' ? 'scholarship service fee' : 'renewal fee', orderNo: e.orderNo },
+        data: {
+          amount: toMajor(e.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          purpose: PURPOSE[e.purpose] ?? 'scholarship fee',
+          purposeLabel: (PURPOSE[e.purpose] ?? 'scholarship fee').replace(/^./, (c) => c.toUpperCase()),
+          orderNo: e.orderNo,
+        },
         sourceEventId: event.id,
       },
       tx,
@@ -133,7 +157,25 @@ export class NotificationEvents {
   @OnEvent(Events.PaymentFailed)
   async onPaymentFailed(e: PaymentEvent, { tx, event }: EventContext) {
     await this.notify.enqueue(
-      { templateKey: 'payment_failed', channels: ['WHATSAPP'], userId: e.userId, data: { purpose: 'your scholarship application' }, sourceEventId: event.id },
+      { templateKey: 'payment_failed', channels: ['WHATSAPP'], userId: e.userId, data: { purpose: PURPOSE[e.purpose] ?? 'scholarship fee' }, sourceEventId: event.id },
+      tx,
+    );
+  }
+
+  /** Signed copy of each agreement, on WhatsApp (as a PDF) and by email (attached). */
+  @OnEvent(Events.EnvelopeSigned)
+  async onEnvelopeSigned(e: EnvelopeEvent, { tx, event }: EventContext) {
+    if (!e.signedDocumentId) return;
+    const agreementName = AGREEMENT_NAME[e.agreementType] ?? 'agreement';
+    await this.notify.enqueue(
+      {
+        templateKey: 'agreement_signed',
+        channels: ['WHATSAPP', 'EMAIL'],
+        userId: e.signerUserId,
+        data: { agreementName, signedOn: fmtDate(e.occurredAt) },
+        attachments: [{ documentId: e.signedDocumentId, fileName: `${agreementName} (signed).pdf` }],
+        sourceEventId: event.id,
+      },
       tx,
     );
   }

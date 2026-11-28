@@ -17,6 +17,15 @@ export interface WhatsAppProvider {
    * text (used by providers that allow free-form within the 24h window, and for the log).
    */
   send(to: string, body: string, opts?: { template?: string; params?: string[] }): Promise<SendResult>;
+  /** Sends a named, approved template with fully built components (header / body / button parameters). */
+  sendTemplate?(to: string, name: string, components: unknown[]): Promise<SendResult>;
+  /** Uploads a file (e.g. a PDF) for use in a template's DOCUMENT header; returns the media id. */
+  uploadMedia?(bytes: Buffer, mimeType: string, fileName: string): Promise<string>;
+}
+
+/** True when Meta refused a template send because the template is not (yet) approved / does not match. */
+export function isTemplateUnavailable(err: unknown): boolean {
+  return /"code":\s*(132000|132001|132005|132007|132012|132015|132016)\b/.test((err as Error)?.message ?? '');
 }
 
 export interface EmailAttachment {

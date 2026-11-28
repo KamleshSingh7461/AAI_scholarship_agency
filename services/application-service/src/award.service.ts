@@ -98,6 +98,21 @@ export class AwardService {
     };
   }
 
+  /** Service fee breakdown for notifications (amounts without the currency symbol, 2 decimals). */
+  private feeVars(a: Award) {
+    const r = (p: bigint) => (Number(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const base = Number(a.agencyFeeBaseInr);
+    const pct = (bps: number) => (bps / 100).toFixed(2).replace(/\.?0+$/, '');
+    return {
+      amount: fmt(a.agencyFeeTotalInr, 'INR'),
+      feePct: pct(a.agencyFeeBps),
+      gstPct: base > 0 ? pct(Math.round((Number(a.agencyFeeTaxInr) * 10000) / base / 50) * 50) : '0',
+      base: r(a.agencyFeeBaseInr),
+      tax: r(a.agencyFeeTaxInr),
+      total: r(a.agencyFeeTotalInr),
+    };
+  }
+
   private readyToActivate(a: Award): boolean {
     return a.status === 'PENDING_SIGNATURE' && !!a.scholarshipSignedAt && !!a.agencySignedAt && AGENCY_FEE_SETTLED.includes(a.agencyFeeStatus);
   }
@@ -203,7 +218,7 @@ export class AwardService {
         userId: award.athleteUserId,
         to: { whatsapp: award.whatsappNumber },
         channels: ['WHATSAPP'],
-        data: { amount: fmt(award.agencyFeeTotalInr, 'INR'), awardNo: award.awardNo, universityName: award.universityName },
+        data: { ...this.feeVars(award), awardNo: award.awardNo, universityName: award.universityName },
       });
     }
     return award;
@@ -641,7 +656,7 @@ export class AwardService {
             userId: a.athleteUserId,
             to: { whatsapp: a.whatsappNumber },
             channels: ['WHATSAPP'],
-            data: { amount: fmt(a.agencyFeeTotalInr, 'INR'), awardNo: a.awardNo, universityName: a.universityName },
+            data: { ...this.feeVars(a), awardNo: a.awardNo, universityName: a.universityName },
           });
         }
       } else if (pendingYear) {

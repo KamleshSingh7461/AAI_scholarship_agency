@@ -183,6 +183,41 @@ export class MetaWhatsApp implements WhatsAppProvider {
     );
     return { provider: this.name, messageId: r.messages?.[0]?.id };
   }
+  async sendTemplate(to: string, name: string, components: unknown[]): Promise<SendResult> {
+    const r = await postJson(
+      this.url(),
+      {
+        messaging_product: 'whatsapp',
+        to: digitsOnly(to),
+        type: 'template',
+        template: { name, language: { code: this.cfg.META_WA_TEMPLATE_LANG }, components },
+      },
+      this.headers(),
+      this.name,
+    );
+    return { provider: this.name, messageId: r.messages?.[0]?.id };
+  }
+  async uploadMedia(bytes: Buffer, mimeType: string, fileName: string): Promise<string> {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mimeType);
+    form.append('file', new Blob([new Uint8Array(bytes)], { type: mimeType }), fileName);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 30_000);
+    try {
+      const res = await fetch(`https://graph.facebook.com/${this.cfg.META_WA_API_VERSION}/${this.cfg.META_WA_PHONE_NUMBER_ID}/media`, {
+        method: 'POST',
+        headers: this.headers(),
+        body: form,
+        signal: ctrl.signal,
+      });
+      const text = await res.text();
+      if (!res.ok) throw new ProviderError(this.name, `media upload HTTP ${res.status}: ${text.slice(0, 300)}`, res.status >= 500 || res.status === 429);
+      return JSON.parse(text).id as string;
+    } finally {
+      clearTimeout(t);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

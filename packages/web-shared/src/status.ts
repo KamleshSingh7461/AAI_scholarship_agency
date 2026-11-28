@@ -73,9 +73,9 @@ export function statusTone(s: string | null | undefined): Tone {
 
 export const AGREEMENT_LABEL: Record<string, string> = {
   SCHOLARSHIP_AWARD: 'Scholarship Award Agreement',
-  AGENCY: 'Agency Agreement',
+  AGENCY: 'Representation Agreement',
   SCHOLARSHIP_RENEWAL: 'Scholarship Agreement (Renewal)',
-  AGENCY_RENEWAL: 'Agency Agreement (Renewal)',
+  AGENCY_RENEWAL: 'Representation Agreement (Renewal)',
 };
 
 export const DOC_LABEL: Record<string, string> = {
