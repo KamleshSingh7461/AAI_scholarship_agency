@@ -54,7 +54,14 @@ model Envelope {
   /// Signature line coordinates in the generated PDF (used by in-app signing)
   signatureAnchors   Json?
   signedDocumentId   String?             @db.Uuid
-  /// DOCUSIGN | MOCK
+  /// SHA-256 of the final signed PDF (tamper evidence: re-hash the stored file and compare)
+  signedDocumentSha256 String?
+  /// In-app signing: HMAC of the one-time code sent to the signer's phone, its expiry, failed attempts and send time
+  signOtpHash        String?
+  signOtpExpiresAt   DateTime?
+  signOtpAttempts    Int                 @default(0)
+  signOtpSentAt      DateTime?
+  /// DOCUSIGN | MOCK | INAPP
   provider           String
   providerEnvelopeId String?
   /// CREATED | SENT | VIEWED | SIGNED | DECLINED | VOIDED | EXPIRED

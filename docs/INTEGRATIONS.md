@@ -16,6 +16,16 @@ Use whichever gateway approves the account first; switching later only changes e
 
 Razorpay: enable auto-capture. All: amounts are verified server-side; a 5-minute reconciliation job catches missed webhooks.
 
+## E-signature — in-app (`ESIGN_PROVIDER=inapp`, default for production)
+
+Athletes sign on our own portal page: they read the agreement, type their full name (and the guardian's name for
+minors), consent to electronic signature, and confirm with a one-time code sent to their verified phone (WhatsApp, SMS
+fallback; `ESIGN_OTP_TTL_SECONDS`, 5 wrong tries lock the code). The signed PDF gets the typed signatures on the
+signature lines plus a certificate page (who, when, IP, device, event trail including the code verification, and the
+SHA-256 of the exact agreement). The SHA-256 of the final signed PDF is stored on the envelope (`signedDocumentSha256`)
+for tamper checks. This is a simple electronic signature with an audit trail (valid for contracts under the IT Act
+s.10A); for certified signatures use DocuSign or an Aadhaar eSign provider. Have counsel confirm, including stamp duty.
+
 ## E-signature — DocuSign (`ESIGN_PROVIDER=docusign`)
 
 1. Create an Integration Key (Apps & Keys), add an RSA keypair → `DOCUSIGN_INTEGRATION_KEY`, `DOCUSIGN_PRIVATE_KEY(_FILE)`.

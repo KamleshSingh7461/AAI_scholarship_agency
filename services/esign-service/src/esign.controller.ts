@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Injectable, NotFoundException, Param, 
 import { ApiTags } from '@nestjs/swagger';
 import { Cron } from '@nestjs/schedule';
 import type { Request } from 'express';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 import { AgreementType, EnvelopeStatus, Role } from '@aci/contracts';
 import { API, AuditService, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { EsignService, type CreateEnvelopeInput } from './esign.service';
@@ -13,10 +13,12 @@ class SessionDto {
   @IsOptional() @IsIn(['signer', 'guardian']) as?: 'signer' | 'guardian';
 }
 
-class MockSignDto {
+class InAppSignDto {
   @IsString() @Length(2, 120) typedName: string;
   @IsOptional() @IsString() @MaxLength(120) guardianTypedName?: string;
   @IsBoolean() agree: boolean;
+  /** One-time code sent to the signer's phone (required when ESIGN_PROVIDER=inapp). */
+  @IsOptional() @Matches(/^\d{6}$/, { message: 'Code must be 6 digits' }) otp?: string;
 }
 
 class DeclineDto {
@@ -39,7 +41,7 @@ class TemplateDto {
 }
 
 function view(e: any) {
-  const { mergeFields, signatureAnchors, ...rest } = e;
+  const { mergeFields, signatureAnchors, signOtpHash, signOtpExpiresAt, signOtpAttempts, ...rest } = e;
   return rest;
 }
 
@@ -73,13 +75,22 @@ export class AthleteEnvelopeController {
     return this.svc.signingSession(e, dto.as ?? 'signer', { ip, ua: req.headers['user-agent'] });
   }
 
-  /** In-app signing (local/mock provider). With DocuSign the athlete signs inside DocuSign's embedded view. */
+  /** In-app signing, step 1: send a one-time code to the signer's phone. */
+  @Roles(Role.ATHLETE)
+  @Post('mine/:id/otp')
+  @HttpCode(200)
+  async otp(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @ClientIp() ip: string, @Req() req: Request) {
+    const e = await this.svc.getOwned(id, u);
+    return this.svc.requestSignOtp(e, { ip, ua: req.headers['user-agent'] });
+  }
+
+  /** In-app signing, step 2 (INAPP / local MOCK). With DocuSign the athlete signs inside DocuSign's embedded view. */
   @Roles(Role.ATHLETE)
   @Post('mine/:id/sign')
   @HttpCode(200)
-  async sign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MockSignDto, @CurrentUser() u: AuthUser, @ClientIp() ip: string, @Req() req: Request) {
+  async sign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: InAppSignDto, @CurrentUser() u: AuthUser, @ClientIp() ip: string, @Req() req: Request) {
     const e = await this.svc.getOwned(id, u);
-    return view(await this.svc.mockSign(e, dto, { ip, ua: req.headers['user-agent'] }));
+    return view(await this.svc.inAppSign(e, dto, { ip, ua: req.headers['user-agent'] }));
   }
 
   /** Called when DocuSign redirects back to the portal: re-checks status with DocuSign. */

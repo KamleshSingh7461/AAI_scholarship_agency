@@ -4,7 +4,7 @@ import { APP_CONFIG, CoreModule } from '@aci/nest-common';
 import { config, type EsignConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { EsignService } from './esign.service';
-import { DocusignProvider, ESIGN_PROVIDER, MockEsignProvider } from './providers';
+import { DocusignProvider, ESIGN_PROVIDER, InAppEsignProvider, MockEsignProvider } from './providers';
 import {
   AthleteEnvelopeController,
   EnvelopeExpiryJob,
@@ -22,7 +22,8 @@ import {
     {
       provide: ESIGN_PROVIDER,
       inject: [APP_CONFIG],
-      useFactory: (c: EsignConfig) => (c.env.ESIGN_PROVIDER === 'docusign' ? new DocusignProvider(c) : new MockEsignProvider(c)),
+      useFactory: (c: EsignConfig) =>
+        c.env.ESIGN_PROVIDER === 'docusign' ? new DocusignProvider(c) : c.env.ESIGN_PROVIDER === 'inapp' ? new InAppEsignProvider(c) : new MockEsignProvider(c),
     },
   ],
 })

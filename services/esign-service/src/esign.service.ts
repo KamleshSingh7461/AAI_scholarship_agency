@@ -1,13 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { Events, type AgreementType, type EnvelopeEvent } from '@aci/contracts';
 import { addDays, APP_CONFIG, AuditService, InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-common';
 import type { EsignConfig } from './config';
@@ -190,9 +192,91 @@ export class EsignService implements OnApplicationBootstrap {
     return { url, provider: this.provider.name };
   }
 
-  /** In-app click-to-sign for local development (MOCK provider only). */
-  async mockSign(e: Envelope, input: { typedName: string; guardianTypedName?: string; agree: boolean }, meta: { ip?: string; ua?: string }) {
-    if (this.provider.name !== 'MOCK' || this.config.isProd) throw new ConflictException({ message: 'In-app signing is disabled', code: 'DISABLED' });
+  private get inApp(): boolean {
+    return this.provider.name === 'INAPP' || (this.provider.name === 'MOCK' && !this.config.isProd);
+  }
+
+  private otpHash(envelopeId: string, code: string): string {
+    return createHmac('sha256', this.config.internalApiToken).update(`esign:${envelopeId}:${code}`).digest('hex');
+  }
+
+  private maskPhone(phone: string | null): string {
+    return phone ? `${phone.slice(0, 3)} ••••• ${phone.slice(-4)}` : '';
+  }
+
+  /**
+   * In-app signing, step 1: send a one-time code to the signer's verified phone (WhatsApp, SMS fallback).
+   * Proves the account holder, not just someone at their keyboard, is signing.
+   */
+  async requestSignOtp(e: Envelope, meta: { ip?: string; ua?: string }) {
+    if (!this.inApp) throw new ConflictException({ message: 'In-app signing is disabled', code: 'DISABLED' });
+    if (!OPEN.includes(e.status)) throw new ConflictException({ message: `This agreement is ${e.status.toLowerCase()}`, code: 'ENVELOPE_CLOSED' });
+    if (!e.signerPhone) throw new ConflictException({ message: 'No phone number on file for this agreement. Please contact us.', code: 'NO_PHONE' });
+    const cooldown = 30_000 - (Date.now() - (e.signOtpSentAt?.getTime() ?? 0));
+    if (cooldown > 0) {
+      throw new HttpException(
+        { message: 'Please wait before requesting another code', code: 'OTP_COOLDOWN', retryAfterSeconds: Math.ceil(cooldown / 1000) },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const ttl = this.config.env.ESIGN_OTP_TTL_SECONDS;
+    await this.prisma.envelope.update({
+      where: { id: e.id },
+      data: { signOtpHash: this.otpHash(e.id, code), signOtpExpiresAt: new Date(Date.now() + ttl * 1000), signOtpAttempts: 0, signOtpSentAt: new Date() },
+    });
+    const r = await this.http
+      .post<{ delivered: boolean; channel: string; provider: string }>('notification', '/internal/otp', {
+        phone: e.signerPhone,
+        channel: 'WHATSAPP',
+        code,
+        ttlMinutes: Math.max(1, Math.round(ttl / 60)),
+        fallbackToSms: true,
+      })
+      .catch(() => ({ delivered: false, channel: 'WHATSAPP', provider: 'none' }));
+    const masked = this.maskPhone(e.signerPhone);
+    await this.log(this.prisma, e.id, 'signing_code_sent', { channel: r.channel, to: masked, delivered: r.delivered }, meta.ip, meta.ua);
+    if (!r.delivered) {
+      await this.prisma.envelope.update({ where: { id: e.id }, data: { signOtpSentAt: null } });
+      throw new HttpException(
+        { message: 'We could not send the code right now. Please try again in a minute.', code: 'OTP_DELIVERY_FAILED' },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    return { channel: r.channel, maskedPhone: masked, expiresInSeconds: ttl, resendAfterSeconds: 30 };
+  }
+
+  /** Checks (and consumes) the signing code. Five wrong tries invalidate it. */
+  private async verifySignOtp(e: Envelope, code: string | undefined, meta: { ip?: string; ua?: string }) {
+    if (!code || !/^\d{6}$/.test(code)) throw new BadRequestException({ message: 'Enter the 6-digit code we sent to your phone', code: 'OTP_REQUIRED' });
+    if (!e.signOtpHash || !e.signOtpExpiresAt) throw new BadRequestException({ message: 'Request a code first', code: 'OTP_REQUIRED' });
+    if (e.signOtpExpiresAt < new Date()) throw new BadRequestException({ message: 'This code has expired. Request a new one.', code: 'OTP_EXPIRED' });
+    if (e.signOtpAttempts >= 5) throw new BadRequestException({ message: 'Too many wrong attempts. Request a new code.', code: 'OTP_LOCKED' });
+    const ok = timingSafeEqual(Buffer.from(this.otpHash(e.id, code)), Buffer.from(e.signOtpHash));
+    if (!ok) {
+      await this.prisma.envelope.update({ where: { id: e.id }, data: { signOtpAttempts: { increment: 1 } } });
+      await this.log(this.prisma, e.id, 'signing_code_failed', undefined, meta.ip, meta.ua);
+      throw new BadRequestException({ message: 'That code is not correct', code: 'OTP_INVALID' });
+    }
+    // One-time: a code can only ever complete one signature.
+    const consumed = await this.prisma.envelope.updateMany({
+      where: { id: e.id, signOtpHash: e.signOtpHash },
+      data: { signOtpHash: null, signOtpExpiresAt: null },
+    });
+    if (consumed.count !== 1) throw new BadRequestException({ message: 'This code was already used. Request a new one.', code: 'OTP_USED' });
+    await this.log(this.prisma, e.id, 'signing_code_verified', { to: this.maskPhone(e.signerPhone) }, meta.ip, meta.ua);
+  }
+
+  /**
+   * In-app signing, step 2: typed name(s) + consent (+ the one-time code for INAPP). Stamps the signatures and a
+   * certificate page into the PDF and stores it. MOCK (local only) skips the code.
+   */
+  async inAppSign(
+    e: Envelope,
+    input: { typedName: string; guardianTypedName?: string; agree: boolean; otp?: string },
+    meta: { ip?: string; ua?: string },
+  ) {
+    if (!this.inApp) throw new ConflictException({ message: 'In-app signing is disabled', code: 'DISABLED' });
     if (!OPEN.includes(e.status)) throw new ConflictException({ message: `This agreement is ${e.status.toLowerCase()}`, code: 'ENVELOPE_CLOSED' });
     if (!input.agree) throw new BadRequestException({ message: 'You must agree to sign electronically', code: 'CONSENT_REQUIRED' });
     const typed = input.typedName.trim();
@@ -203,6 +287,7 @@ export class EsignService implements OnApplicationBootstrap {
     if (guardian?.name && input.guardianTypedName?.trim().toLowerCase() !== guardian.name.trim().toLowerCase()) {
       throw new BadRequestException({ message: `Your parent/guardian must type their name as "${guardian.name}"`, code: 'GUARDIAN_REQUIRED' });
     }
+    if (this.provider.name === 'INAPP') await this.verifySignOtp(e, input.otp, meta);
     const signedAt = new Date();
     await this.log(this.prisma, e.id, 'signed', { typedName: typed, guardian: input.guardianTypedName ?? null }, meta.ip, meta.ua);
     const unsigned = await this.http.get<{ contentBase64: string }>('document', `/internal/documents/${e.unsignedDocumentId}/content`, { timeoutMs: 30_000 });
@@ -238,7 +323,13 @@ export class EsignService implements OnApplicationBootstrap {
     return this.prisma.$transaction(async (tx) => {
       const res = await tx.envelope.updateMany({
         where: { id: e.id, status: { in: OPEN } },
-        data: { status: 'SIGNED', signedAt, signedDocumentId: doc.id, guardianSignedAt: guardianSigned ? signedAt : null },
+        data: {
+          status: 'SIGNED',
+          signedAt,
+          signedDocumentId: doc.id,
+          signedDocumentSha256: createHash('sha256').update(signedPdf).digest('hex'),
+          guardianSignedAt: guardianSigned ? signedAt : null,
+        },
       });
       const u = await tx.envelope.findUniqueOrThrow({ where: { id: e.id } });
       if (res.count === 1) {
@@ -274,7 +365,7 @@ export class EsignService implements OnApplicationBootstrap {
   }
 
   async sync(e: Envelope): Promise<Envelope> {
-    if (this.provider.name === 'MOCK') return e;
+    if (this.provider.name !== 'DOCUSIGN') return e;
     return this.applyProviderStatus(e, await this.provider.status(e));
   }
 

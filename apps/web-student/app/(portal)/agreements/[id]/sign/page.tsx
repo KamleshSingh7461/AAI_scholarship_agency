@@ -1,9 +1,9 @@
 'use client';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiPost, openDocument } from '@aci/web-shared';
 import { mutate, useApi } from '@aci/web-shared/hooks';
-import { Alert, Button, Checkbox, Modal, PageLoader, Textarea, useToast } from '@aci/web-shared/ui';
+import { Alert, Button, Checkbox, Input, Modal, PageLoader, Textarea, useToast } from '@aci/web-shared/ui';
 import { AgreementText } from '@/components/agreement-text';
 import { BackLink } from '@/components/race';
 import type { Envelope } from '@/lib/types';
@@ -26,7 +26,7 @@ function SignatureLine({ label, value, onChange, placeholder, hint }: { label: s
   );
 }
 
-/** In-app signing page (used with the local/mock e-sign provider; DocuSign uses its own embedded view). */
+/** In-app signing page (INAPP provider with a one-time code, or MOCK locally; DocuSign uses its own embedded view). */
 export default function SignPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -38,14 +38,40 @@ export default function SignPage() {
   const [busy, setBusy] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [otp, setOtp] = useState('');
+  const [sent, setSent] = useState<{ channel: string; maskedPhone: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((v) => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   if (!e) return <PageLoader />;
   const open = ['SENT', 'VIEWED'].includes(e.status);
+  const needsCode = e.provider === 'INAPP';
+  const namesReady = agree && !!typed && (!e.guardian || !!guardianTyped);
+
+  const sendCode = async () => {
+    setSending(true);
+    try {
+      const r = await apiPost<{ channel: string; maskedPhone: string; resendAfterSeconds: number }>(`/esign/envelopes/mine/${id}/otp`);
+      setSent({ channel: r.channel, maskedPhone: r.maskedPhone });
+      setResendIn(r.resendAfterSeconds ?? 30);
+      setOtp('');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
 
   const sign = async () => {
     setBusy(true);
     try {
-      await apiPost(`/esign/envelopes/mine/${id}/sign`, { typedName: typed, guardianTypedName: guardianTyped || undefined, agree });
+      await apiPost(`/esign/envelopes/mine/${id}/sign`, { typedName: typed, guardianTypedName: guardianTyped || undefined, agree, otp: needsCode ? otp : undefined });
       toast.success('Signed! A copy is saved in your Documents.');
       void mutate(() => true);
       router.push('/agreements');
@@ -108,11 +134,49 @@ export default function SignPage() {
               onChange={(ev) => setAgree(ev.target.checked)}
               label="I have read this agreement. I agree to sign it electronically and that my typed name is my legal signature."
             />
+            {needsCode && (
+              <div className="rounded-[4px] border border-ink/15 bg-paper/60 p-4">
+                <p className="eyebrow text-[0.62rem] text-slate-500">Confirm it's you</p>
+                {!sent ? (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm text-slate-600">We'll send a 6-digit code to your registered phone to confirm your signature.</p>
+                    <Button variant="secondary" loading={sending} disabled={!namesReady} onClick={sendCode}>
+                      Send code
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mt-2 space-y-3">
+                    <p className="text-sm text-slate-600">
+                      Code sent by {sent.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'} to <strong className="text-ink">{sent.maskedPhone}</strong>. It is valid for 10 minutes.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Input
+                        value={otp}
+                        onChange={(ev) => setOtp(ev.target.value.replace(/\D/g, '').slice(0, 6))}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="6-digit code"
+                        aria-label="Signing code"
+                        className="max-w-[10rem] text-center font-mono text-lg tracking-[0.3em]"
+                      />
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-slate-500 hover:text-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={resendIn > 0 || sending}
+                        onClick={sendCode}
+                      >
+                        {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend code'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-ink/20 pt-5">
               <button className="text-sm font-semibold text-slate-500 hover:text-brand-600" onClick={() => setDeclineOpen(true)}>
                 Decline to sign
               </button>
-              <Button size="lg" loading={busy} disabled={!agree || !typed || (!!e.guardian && !guardianTyped)} onClick={sign}>
+              <Button size="lg" loading={busy} disabled={!namesReady || (needsCode && otp.length !== 6)} onClick={sign}>
                 Sign agreement <span className="arrow">→</span>
               </Button>
             </div>

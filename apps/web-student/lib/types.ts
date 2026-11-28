@@ -196,5 +196,5 @@ export interface Envelope {
   signedDocumentId: string | null;
   unsignedDocumentId: string | null;
   templateVersion: number;
-  provider: 'DOCUSIGN' | 'MOCK';
+  provider: 'DOCUSIGN' | 'MOCK' | 'INAPP';
 }

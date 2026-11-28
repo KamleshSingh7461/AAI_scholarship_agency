@@ -2,7 +2,10 @@ import { assertNotMockInProduction, loadConfig, readPem } from '@aci/nest-common
 import { z } from 'zod';
 
 const cfg = loadConfig('esign', {
-  ESIGN_PROVIDER: z.enum(['mock', 'docusign']).default('mock'),
+  /** inapp = signing on our own portal page with a one-time code to the signer's phone (allowed in production). */
+  ESIGN_PROVIDER: z.enum(['mock', 'inapp', 'docusign']).default('mock'),
+  /** How long the signing code is valid. */
+  ESIGN_OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(600),
   ESIGN_ENVELOPE_EXPIRY_DAYS: z.coerce.number().int().min(1).max(120).default(14),
   DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
   DOCUSIGN_USER_ID: z.string().optional(),

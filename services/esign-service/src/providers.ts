@@ -7,7 +7,7 @@ import type { Envelope } from './generated/prisma';
 export type ProviderStatus = 'SENT' | 'VIEWED' | 'SIGNED' | 'DECLINED' | 'VOIDED';
 
 export interface EsignProvider {
-  readonly name: 'DOCUSIGN' | 'MOCK';
+  readonly name: 'DOCUSIGN' | 'MOCK' | 'INAPP';
   send(env: Envelope, pdf: Uint8Array): Promise<{ providerEnvelopeId: string }>;
   /** URL where the athlete (or guardian, in person) signs inside our portal. */
   signingUrl(env: Envelope, as: 'signer' | 'guardian', returnUrl: string): Promise<string>;
@@ -19,9 +19,13 @@ export interface EsignProvider {
 
 export const ESIGN_PROVIDER = Symbol('ESIGN_PROVIDER');
 
-/** Local development: signing happens on our own page (see EsignService.mockSign). */
+/**
+ * Signing on our own portal page (see EsignService.inAppSign): typed name + consent, and for INAPP a one-time code
+ * sent to the signer's verified phone. The signed PDF carries a certificate page with the audit trail.
+ * MOCK is the same flow without the code, for local development only.
+ */
 export class MockEsignProvider implements EsignProvider {
-  readonly name = 'MOCK' as const;
+  readonly name: 'MOCK' | 'INAPP' = 'MOCK';
   constructor(private readonly cfg: EsignConfig) {}
   async send() {
     return { providerEnvelopeId: `mock_${randomUUID()}` };
@@ -38,6 +42,13 @@ export class MockEsignProvider implements EsignProvider {
   async void() {}
   parseWebhook() {
     return null;
+  }
+}
+
+export class InAppEsignProvider extends MockEsignProvider {
+  override readonly name = 'INAPP' as const;
+  override async send() {
+    return { providerEnvelopeId: `inapp_${randomUUID()}` };
   }
 }
 
