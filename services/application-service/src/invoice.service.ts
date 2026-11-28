@@ -41,7 +41,8 @@ export class InvoiceService implements OnModuleInit {
   async sweep(): Promise<number> {
     const r = await this.redis.withLock('tax-invoice-sweep', 5 * 60_000, async () => {
       const due = await this.prisma.award.findMany({
-        where: { agencyFeeStatus: 'PAID', agencyFeeTotalInr: { gt: 0 }, agencyFeeInvoiceDocumentId: null },
+        // Fees charged without GST (before GST was enabled) never get an automatic invoice: see issueForAward.
+        where: { agencyFeeStatus: 'PAID', agencyFeeTotalInr: { gt: 0 }, agencyFeeTaxInr: { gt: 0 }, agencyFeeInvoiceDocumentId: null },
         select: { id: true },
         take: 50,
       });
@@ -82,6 +83,12 @@ export class InvoiceService implements OnModuleInit {
   async issueForAward(awardId: string): Promise<TaxInvoice | null> {
     const a = await this.prisma.award.findUnique({ where: { id: awardId } });
     if (!a || a.agencyFeeStatus !== 'PAID' || n(a.agencyFeeTotalInr) <= 0) return null;
+    // A registered supplier cannot issue a 0% tax invoice for this service. A fee collected without GST (charged before
+    // AGENCY_FEE_TAX_BPS was set) needs a manual decision with the accountant, so it is skipped here.
+    if (n(a.agencyFeeTaxInr) <= 0 && !(await this.prisma.taxInvoice.findUnique({ where: { awardId } }))) {
+      this.logger.warn(`No tax invoice for ${a.awardNo}: the service fee was collected without GST`);
+      return null;
+    }
     const env = this.config.env;
     if (!env.COMPANY_GSTIN?.trim()) throw new Error('COMPANY_GSTIN is not configured');
 
