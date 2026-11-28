@@ -51,16 +51,28 @@ export class WhatsAppWebhookController {
 
     const body = JSON.parse(raw.toString('utf8') || '{}');
     const statuses: MetaStatus[] = [];
-    for (const entry of body.entry ?? []) for (const change of entry.changes ?? []) statuses.push(...(change.value?.statuses ?? []));
-    for (const s of statuses) await this.apply(s);
+    const fields: string[] = [];
+    for (const entry of body.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        fields.push(`${change.field}${change.value?.messages ? '+inbound' : ''}${change.value?.errors ? '+errors' : ''}`);
+        statuses.push(...(change.value?.statuses ?? []));
+        // Account-level errors (no per-message status), e.g. a problem with the business account itself
+        for (const err of change.value?.errors ?? []) this.logger.warn(`WhatsApp webhook error ${err.code}: ${err.title ?? err.message ?? ''}`);
+      }
+    }
+    let matched = 0;
+    for (const s of statuses) if (await this.apply(s)) matched++;
+    this.logger.log(
+      `WhatsApp webhook: ${fields.join(', ') || body.object || 'empty'}; statuses ${statuses.map((s) => `${s.status}${s.errors?.length ? `(${s.errors[0].code})` : ''}`).join(',') || 'none'}; matched ${matched}/${statuses.length}`,
+    );
     return { ok: true };
   }
 
-  private async apply(s: MetaStatus) {
+  private async apply(s: MetaStatus): Promise<boolean> {
     const log = await this.prisma.notificationLog.findFirst({ where: { providerMessageId: s.id } });
-    if (!log) return;
+    if (!log) return false;
     // Receipts can arrive out of order: never move backwards (e.g. "delivered" after "read").
-    if ((RANK[log.deliveryStatus ?? ''] ?? 0) > (RANK[s.status] ?? 0) && s.status !== 'failed') return;
+    if ((RANK[log.deliveryStatus ?? ''] ?? 0) > (RANK[s.status] ?? 0) && s.status !== 'failed') return true;
     const at = s.timestamp ? new Date(Number(s.timestamp) * 1000) : new Date();
     const err = s.errors?.[0];
     const deliveryError = err ? `${err.code} ${err.title ?? err.message ?? ''}${err.error_data?.details ? ` — ${err.error_data.details}` : ''}`.slice(0, 500) : null;
@@ -74,6 +86,7 @@ export class WhatsAppWebhookController {
       },
     });
     if (s.status === 'failed') this.logger.warn(`WhatsApp ${log.templateKey} to …${log.recipient.slice(-4)} failed: ${deliveryError}`);
+    return true;
   }
 }
 
