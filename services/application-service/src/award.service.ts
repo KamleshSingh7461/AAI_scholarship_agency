@@ -204,8 +204,13 @@ export class AwardService {
   }
 
   private mergeFields(a: Award, year?: AwardYear): Record<string, string | number> {
-    const guardian = a.guardian as { name?: string } | null;
+    const guardian = a.guardian as { name?: string; relation?: string } | null;
+    const feeBps = a.agencyFeeBps || this.config.env.AGENCY_FEE_BPS;
     return {
+      agencyFeePct: (feeBps / 100).toFixed(2).replace(/\.?0+$/, ''),
+      agencyFeeAmount: fmt(a.agencyFeeBaseInr, 'INR'),
+      agencyFeeTaxClause: n(a.agencyFeeTaxInr) > 0 ? `, plus GST of ${fmt(a.agencyFeeTaxInr, 'INR')} (total ${fmt(a.agencyFeeTotalInr, 'INR')})` : '',
+      guardianClause: a.isMinor && guardian?.name ? `, a minor, acting through ${a.athleteName.split(' ')[0]}'s ${guardian.relation?.toLowerCase() || 'parent/guardian'} ${guardian.name} (the "Guardian")` : '',
       awardNo: a.awardNo,
       athleteName: a.athleteName,
       athleteCode: a.athleteCode,

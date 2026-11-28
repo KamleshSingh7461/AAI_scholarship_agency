@@ -81,7 +81,7 @@ export default function AgreementsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{e.title}</p>
                     <p className="eyebrow mt-1 text-[0.62rem] text-slate-500">
-                      {e.signedAt ? `Signed ${dateTime(e.signedAt)}` : `Sent ${date(e.sentAt)}`} · template v{e.templateVersion}
+                      {e.signedAt ? `Signed ${dateTime(e.signedAt)}` : `Sent ${date(e.sentAt)}`}
                     </p>
                   </div>
                   <StatusBadge status={e.status} />

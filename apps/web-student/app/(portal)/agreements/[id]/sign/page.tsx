@@ -8,7 +8,10 @@ import { AgreementText } from '@/components/agreement-text';
 import { BackLink } from '@/components/race';
 import type { Envelope } from '@/lib/types';
 
-type Detail = Envelope & { content: { title: string; body: string; templateVersion: number; sha256: string }; provider: string };
+type Detail = Envelope & {
+  content: { title: string; body: string; templateVersion: number; sha256: string; reference?: string | null; companyName?: string; letterhead?: string[] };
+  provider: string;
+};
 
 function SignatureLine({ label, value, onChange, placeholder, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder: string; hint?: string }) {
   return (
@@ -101,18 +104,19 @@ export default function SignPage() {
         </Alert>
       )}
 
-      <article className="rounded-[4px] bg-chalk px-6 pb-10 pt-6 shadow-[0_0_0_1px_rgb(18_17_16/0.08),0_24px_40px_-30px_rgb(18_17_16/0.5)] sm:px-12">
-        <div className="eyebrow mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-dashed border-ink/20 pb-4 text-[0.62rem] text-slate-500">
-          <span>
-            Template v{e.content.templateVersion} · fingerprint {e.content.sha256.slice(0, 16)}…
-          </span>
-          {e.unsignedDocumentId && (
-            <button className="link-grow text-ink" onClick={() => openDocument(e.unsignedDocumentId!)}>
-              Download PDF ↓
-            </button>
-          )}
-        </div>
-        <AgreementText body={e.content.body} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+        <span>{e.content.reference ? `Ref. ${e.content.reference}` : e.content.title}</span>
+        {e.unsignedDocumentId && (
+          <button className="link-grow font-semibold text-ink" onClick={() => openDocument(e.unsignedDocumentId!)}>
+            Download PDF ↓
+          </button>
+        )}
+      </div>
+      <article className="rounded-[2px] bg-white px-6 pb-12 pt-10 shadow-[0_0_0_1px_rgb(18_17_16/0.08),0_24px_40px_-30px_rgb(18_17_16/0.5)] sm:px-14">
+        <AgreementText body={e.content.body} companyName={e.content.companyName} letterhead={e.content.letterhead} />
+        <p className="mt-10 border-t border-slate-200 pt-3 text-[11px] leading-relaxed text-slate-400">
+          Document fingerprint (SHA-256): <span className="break-all font-mono">{e.content.sha256}</span>. It identifies this exact text and is recorded with your signature.
+        </p>
       </article>
 
       {open ? (

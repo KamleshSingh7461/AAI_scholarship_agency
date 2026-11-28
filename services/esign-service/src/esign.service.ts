@@ -55,12 +55,35 @@ export class EsignService implements OnApplicationBootstrap {
     }
   }
 
+  /** "a company incorporated under the Companies Act, 2013, CIN …, having its registered office at …" */
+  private companyDescription(): string {
+    const { COMPANY_CIN, COMPANY_ADDRESS } = this.config.env;
+    return [
+      'a company incorporated under the Companies Act, 2013',
+      COMPANY_CIN?.trim() ? `bearing CIN ${COMPANY_CIN.trim()}` : null,
+      COMPANY_ADDRESS?.trim() ? `having its registered office at ${COMPANY_ADDRESS.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+  }
+
   private fields(input: CreateEnvelopeInput) {
     return {
       companyName: this.config.env.COMPANY_LEGAL_NAME,
       brandName: this.config.env.COMPANY_BRAND_NAME,
+      companyDescription: this.companyDescription(),
+      guardianClause: '',
+      agencyFeeTaxClause: '',
       ...input.mergeFields,
     };
+  }
+
+  /** Letterhead lines under the company name. */
+  private letterhead(): string[] {
+    const { COMPANY_CIN, COMPANY_ADDRESS, COMPANY_GSTIN } = this.config.env;
+    return [COMPANY_ADDRESS?.trim(), [COMPANY_CIN?.trim() && `CIN ${COMPANY_CIN.trim()}`, COMPANY_GSTIN?.trim() && `GSTIN ${COMPANY_GSTIN.trim()}`].filter(Boolean).join('  |  ')].filter(
+      (x): x is string => !!x,
+    );
   }
 
   private async log(tx: Prisma.TransactionClient | PrismaService, envelopeId: string, event: string, detail?: object, ip?: string, userAgent?: string) {
@@ -111,15 +134,17 @@ export class EsignService implements OnApplicationBootstrap {
     const fields = this.fields(input);
     const title = renderText(template.title, fields);
     const body = renderText(template.body, fields);
+    const docusignCompany = this.provider.name === 'DOCUSIGN' && !!this.config.env.COMPANY_SIGNATORY_EMAIL;
     const { bytes, anchors } = await renderAgreementPdf(
       title,
       body,
-      `${this.config.env.COMPANY_BRAND_NAME} · ${title} · template v${template.version}`,
+      { reference: input.mergeFields.awardNo ? `Ref. ${input.mergeFields.awardNo}` : title, letterhead: this.letterhead() },
       {
         signerName: input.signer.name,
         guardianName: input.guardian?.name,
         companyName: this.config.env.COMPANY_LEGAL_NAME,
-        companySignatory: this.provider.name === 'DOCUSIGN' && this.config.env.COMPANY_SIGNATORY_EMAIL ? this.config.env.COMPANY_SIGNATORY_NAME : null,
+        companySignatory: docusignCompany ? this.config.env.COMPANY_SIGNATORY_NAME : null,
+        companyIssued: docusignCompany ? null : { signatory: this.config.env.COMPANY_SIGNATORY_NAME, date: String(input.mergeFields.date ?? '') },
       },
     );
     const sha = createHash('sha256').update(bytes).digest('hex');
@@ -174,7 +199,15 @@ export class EsignService implements OnApplicationBootstrap {
   async content(e: Envelope) {
     const t = await this.prisma.agreementTemplate.findUniqueOrThrow({ where: { id: e.templateId } });
     const fields = e.mergeFields as Record<string, string | number>;
-    return { title: e.title, body: renderText(t.body, fields), templateVersion: e.templateVersion, sha256: e.documentSha256 };
+    return {
+      title: e.title,
+      body: renderText(t.body, fields),
+      templateVersion: e.templateVersion,
+      sha256: e.documentSha256,
+      reference: fields.awardNo ? String(fields.awardNo) : null,
+      companyName: this.config.env.COMPANY_LEGAL_NAME,
+      letterhead: this.letterhead(),
+    };
   }
 
   async signingSession(e: Envelope, as: 'signer' | 'guardian', meta: { ip?: string; ua?: string }) {
