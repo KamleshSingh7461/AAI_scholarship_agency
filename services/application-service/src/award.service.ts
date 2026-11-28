@@ -217,7 +217,7 @@ export class AwardService {
       address ? `residing at ${address}` : null,
       phone ? `mobile ${phone}` : null,
       email ? `email ${email}` : null,
-      `holding Athlete ID ${a.athleteCode} on the Company's portal`,
+      `holding Athlete ID ${a.athleteCode}`,
     ]
       .filter(Boolean)
       .join(', ');
