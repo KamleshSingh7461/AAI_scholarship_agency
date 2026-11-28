@@ -15,8 +15,11 @@ export interface AthleteSummary {
   email: string | null;
   phone: string;
   whatsappNumber: string;
+  nationality?: string | null;
+  addressLine?: string | null;
   city: string | null;
   state: string | null;
+  zipCode?: string | null;
   primarySport: string | null;
   guardian: { name: string; relation?: string; phone?: string; email?: string } | null;
 }

@@ -21,7 +21,7 @@ BETWEEN
 
 AND
 
-{{athleteName}}, Athlete ID {{athleteCode}}, registered on the Company's athlete portal (the "Athlete"){{guardianClause}}, of the SECOND PART.
+{{athleteParty}} (the "Athlete"){{guardianClause}}, of the SECOND PART.
 
 The Company and the Athlete are each a "Party" and together the "Parties".
 
@@ -107,7 +107,7 @@ BETWEEN
 
 AND
 
-{{athleteName}}, Athlete ID {{athleteCode}}, registered on the Agency's athlete portal (the "Athlete"){{guardianClause}}, of the SECOND PART.
+{{athleteParty}} (the "Athlete"){{guardianClause}}, of the SECOND PART.
 
 ## Recitals
 (A) The Agency presents student-athletes to partner universities for athletic scholarships and administers those scholarships.
@@ -174,7 +174,7 @@ IN WITNESS WHEREOF, the Parties have executed this Agreement on the date first w
 
 ### Award No. {{awardNo}} · Academic year {{academicYear}} · Dated {{date}}
 
-This renewal is made under the Scholarship Award Agreement for Award No. {{awardNo}} between {{companyName}} (the "Company") and {{athleteName}}, Athlete ID {{athleteCode}} (the "Athlete"){{guardianClause}}.
+This renewal is made under the Scholarship Award Agreement for Award No. {{awardNo}} between {{companyName}}, {{companyDescription}} (the "Company"), and {{athleteParty}} (the "Athlete"){{guardianClause}}.
 
 ## 1. Confirmation by the Athlete
 The Athlete confirms that:
@@ -197,7 +197,7 @@ IN WITNESS WHEREOF, the Athlete has executed this renewal on the date written ab
 
 ### Reference {{awardNo}} · Academic year {{academicYear}} · Dated {{date}}
 
-This renewal is made under the Athlete Agency Agreement for Award No. {{awardNo}} between {{companyName}} (the "Agency") and {{athleteName}}, Athlete ID {{athleteCode}} (the "Athlete"){{guardianClause}}.
+This renewal is made under the Athlete Agency Agreement for Award No. {{awardNo}} between {{companyName}}, {{companyDescription}} (the "Agency"), and {{athleteParty}} (the "Athlete"){{guardianClause}}.
 
 The Athlete confirms the continuation of the Athlete Agency Agreement for Year {{yearNumber}} of the scholarship at {{universityName}}, on the same terms. No further agency fee is payable for this renewal.
 

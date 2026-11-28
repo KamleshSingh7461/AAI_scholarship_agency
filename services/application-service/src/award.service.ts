@@ -21,7 +21,7 @@ import {
 } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
-import { Clients, type ProgramView } from './clients';
+import { Clients, type AthleteSummary, type ProgramView } from './clients';
 import { ApplicationStateMachine } from './state-machine';
 import { AGENCY_FEE_SETTLED, agencyFeeInr, formatPct, type ConsentRecord } from './consent';
 import type { ConfirmationDto, RegistrationDto } from './dto';
@@ -203,14 +203,46 @@ export class AwardService {
     return award;
   }
 
-  private mergeFields(a: Award, year?: AwardYear): Record<string, string | number> {
-    const guardian = a.guardian as { name?: string; relation?: string } | null;
+  /** Full description of the athlete as a contracting party (from the current profile). */
+  private athleteParty(a: Award, p: AthleteSummary | null): string {
+    const dob = p?.dateOfBirth ? fmtDate(new Date(p.dateOfBirth)) : null;
+    const nationality = p?.nationality?.trim();
+    const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - ')].map((x) => x?.trim()).filter(Boolean).join(', ');
+    const phone = p?.phone ?? a.whatsappNumber;
+    const email = p?.email ?? a.athleteEmail;
+    return [
+      a.athleteName,
+      dob ? `born on ${dob}` : null,
+      nationality ? `${/^indian$/i.test(nationality) ? 'an Indian' : `a ${nationality}`} national` : null,
+      address ? `residing at ${address}` : null,
+      phone ? `mobile ${phone}` : null,
+      email ? `email ${email}` : null,
+      `holding Athlete ID ${a.athleteCode} on the Company's portal`,
+    ]
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  private async athleteProfile(a: Award): Promise<AthleteSummary | null> {
+    return this.clients.athleteByUser(a.athleteUserId).catch((err) => {
+      this.logger.warn(`Athlete profile unavailable for ${a.awardNo}: ${(err as Error).message}`);
+      return null;
+    });
+  }
+
+  private mergeFields(a: Award, year?: AwardYear, profile: AthleteSummary | null = null): Record<string, string | number> {
+    const guardian = (profile?.guardian ?? a.guardian) as { name?: string; relation?: string | null; phone?: string; email?: string } | null;
     const feeBps = a.agencyFeeBps || this.config.env.AGENCY_FEE_BPS;
+    const guardianContact = [guardian?.phone && `mobile ${guardian.phone}`, guardian?.email && `email ${guardian.email}`].filter(Boolean).join(', ');
     return {
+      athleteParty: this.athleteParty(a, profile),
       agencyFeePct: (feeBps / 100).toFixed(2).replace(/\.?0+$/, ''),
       agencyFeeAmount: fmt(a.agencyFeeBaseInr, 'INR'),
       agencyFeeTaxClause: n(a.agencyFeeTaxInr) > 0 ? `, plus GST of ${fmt(a.agencyFeeTaxInr, 'INR')} (total ${fmt(a.agencyFeeTotalInr, 'INR')})` : '',
-      guardianClause: a.isMinor && guardian?.name ? `, a minor, acting through ${a.athleteName.split(' ')[0]}'s ${guardian.relation?.toLowerCase() || 'parent/guardian'} ${guardian.name} (the "Guardian")` : '',
+      guardianClause:
+        a.isMinor && guardian?.name
+          ? `, a minor, acting through ${a.athleteName.split(' ')[0]}'s ${guardian.relation?.toLowerCase() || 'parent/guardian'} ${guardian.name}${guardianContact ? ` (${guardianContact})` : ''} (the "Guardian")`
+          : '',
       awardNo: a.awardNo,
       athleteName: a.athleteName,
       athleteCode: a.athleteCode,
@@ -249,13 +281,14 @@ export class AwardService {
     if (!a || a.status !== 'PENDING_SIGNATURE') return;
     const expiresInDays = Math.max(1, Math.ceil((a.agreementsDeadline.getTime() - Date.now()) / 86400_000));
     try {
+      const profile = await this.athleteProfile(a);
       const who = this.signer(a);
       if (!a.scholarshipEnvelopeId) {
-        const env = await this.clients.createEnvelope({ agreementType: AgreementType.SCHOLARSHIP_AWARD, referenceType: 'AWARD', referenceId: a.id, ...who, mergeFields: this.mergeFields(a), expiresInDays });
+        const env = await this.clients.createEnvelope({ agreementType: AgreementType.SCHOLARSHIP_AWARD, referenceType: 'AWARD', referenceId: a.id, ...who, mergeFields: this.mergeFields(a, undefined, profile), expiresInDays });
         await this.prisma.award.update({ where: { id: a.id }, data: { scholarshipEnvelopeId: env.id } });
       }
       if (!a.agencyEnvelopeId) {
-        const env = await this.clients.createEnvelope({ agreementType: AgreementType.AGENCY, referenceType: 'AWARD', referenceId: a.id, ...who, mergeFields: this.mergeFields(a), expiresInDays });
+        const env = await this.clients.createEnvelope({ agreementType: AgreementType.AGENCY, referenceType: 'AWARD', referenceId: a.id, ...who, mergeFields: this.mergeFields(a, undefined, profile), expiresInDays });
         await this.prisma.award.update({ where: { id: a.id }, data: { agencyEnvelopeId: env.id } });
       }
     } catch (err) {
@@ -427,14 +460,15 @@ export class AwardService {
     const deadline = addDays(year.dueDate, this.config.env.RENEWAL_GRACE_DAYS);
     const expiresInDays = Math.max(3, Math.ceil((deadline.getTime() - Date.now()) / 86400_000));
     try {
+      const profile = await this.athleteProfile(a);
       const who = this.signer(a);
       const firstOpen = !year.openedAt;
       if (!year.scholarshipEnvelopeId) {
-        const env = await this.clients.createEnvelope({ agreementType: AgreementType.SCHOLARSHIP_RENEWAL, referenceType: 'AWARD_YEAR', referenceId: year.id, ...who, mergeFields: this.mergeFields(a, year), expiresInDays });
+        const env = await this.clients.createEnvelope({ agreementType: AgreementType.SCHOLARSHIP_RENEWAL, referenceType: 'AWARD_YEAR', referenceId: year.id, ...who, mergeFields: this.mergeFields(a, year, profile), expiresInDays });
         await this.prisma.awardYear.update({ where: { id: year.id }, data: { scholarshipEnvelopeId: env.id } });
       }
       if (!year.agencyEnvelopeId) {
-        const env = await this.clients.createEnvelope({ agreementType: AgreementType.AGENCY_RENEWAL, referenceType: 'AWARD_YEAR', referenceId: year.id, ...who, mergeFields: this.mergeFields(a, year), expiresInDays });
+        const env = await this.clients.createEnvelope({ agreementType: AgreementType.AGENCY_RENEWAL, referenceType: 'AWARD_YEAR', referenceId: year.id, ...who, mergeFields: this.mergeFields(a, year, profile), expiresInDays });
         await this.prisma.awardYear.update({ where: { id: year.id }, data: { agencyEnvelopeId: env.id } });
       }
       if (firstOpen) {

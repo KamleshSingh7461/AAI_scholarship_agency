@@ -23,6 +23,8 @@ const cfg = loadConfig('esign', {
   COMPANY_CIN: z.string().optional(),
   COMPANY_ADDRESS: z.string().optional(),
   COMPANY_GSTIN: z.string().optional(),
+  COMPANY_EMAIL: z.string().default('support@alumniindia.com'),
+  COMPANY_PHONE: z.string().optional(),
 });
 
 assertNotMockInProduction(cfg, 'ESIGN_PROVIDER', cfg.env.ESIGN_PROVIDER);

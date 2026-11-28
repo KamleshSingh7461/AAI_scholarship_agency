@@ -57,11 +57,16 @@ export class EsignService implements OnApplicationBootstrap {
 
   /** "a company incorporated under the Companies Act, 2013, CIN …, having its registered office at …" */
   private companyDescription(): string {
-    const { COMPANY_CIN, COMPANY_ADDRESS } = this.config.env;
+    const { COMPANY_CIN, COMPANY_ADDRESS, COMPANY_GSTIN, COMPANY_EMAIL, COMPANY_PHONE, COMPANY_SIGNATORY_NAME } = this.config.env;
+    const signatory = COMPANY_SIGNATORY_NAME?.trim();
     return [
       'a company incorporated under the Companies Act, 2013',
-      COMPANY_CIN?.trim() ? `bearing CIN ${COMPANY_CIN.trim()}` : null,
+      COMPANY_CIN?.trim() ? `bearing Corporate Identity Number (CIN) ${COMPANY_CIN.trim()}` : null,
       COMPANY_ADDRESS?.trim() ? `having its registered office at ${COMPANY_ADDRESS.trim()}` : null,
+      COMPANY_GSTIN?.trim() ? `GSTIN ${COMPANY_GSTIN.trim()}` : null,
+      COMPANY_EMAIL?.trim() ? `email ${COMPANY_EMAIL.trim()}` : null,
+      COMPANY_PHONE?.trim() ? `telephone ${COMPANY_PHONE.trim()}` : null,
+      signatory && !/^authori[sz]ed signatory$/i.test(signatory) ? `represented by its Authorised Signatory, ${signatory}` : 'represented by its Authorised Signatory',
     ]
       .filter(Boolean)
       .join(', ');
@@ -72,6 +77,7 @@ export class EsignService implements OnApplicationBootstrap {
       companyName: this.config.env.COMPANY_LEGAL_NAME,
       brandName: this.config.env.COMPANY_BRAND_NAME,
       companyDescription: this.companyDescription(),
+      athleteParty: '',
       guardianClause: '',
       agencyFeeTaxClause: '',
       ...input.mergeFields,
