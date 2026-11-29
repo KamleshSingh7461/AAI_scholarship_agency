@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Display, Text } from '@/ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConsentSheet } from '@/apply/consent';
 import { useAuth } from '@/auth/auth-context';
@@ -12,6 +13,7 @@ import { useApi } from '@/lib/use-api';
 import { Button, Card, ErrorState, Loader, Notice, Row } from '@/ui/components';
 import { Checkbox, SelectField, TextField } from '@/ui/form';
 import { colors, space } from '@/ui/theme';
+import { haptic } from '@/ui/toast';
 
 const CLOSED = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 const pctOf = (bps: number) => `${(bps / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
@@ -82,7 +84,7 @@ function Summary({ p }: { p: CatalogProgram }) {
   return (
     <Card>
       <Text style={st.uni}>{p.university.name}</Text>
-      <Text style={st.name}>{p.name}</Text>
+      <Display size={28} style={{ marginTop: 6 }}>{p.name}</Display>
       <Text style={st.muted}>
         {p.durationYears}-year award · intake {p.academicYear} · {money(p.benefitsInr.totalValue)} in total
       </Text>
@@ -119,6 +121,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
           consent: { version: terms.version, accepted: true, guardianName: terms.requiresGuardian ? guardian.trim() : undefined },
         },
       });
+      haptic('success');
       router.replace({ pathname: '/application/[id]', params: { id: app.id, fresh: '1' } });
     } catch (e) {
       const ae = e as ApiError;
@@ -127,6 +130,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
         setFeeAgree(false);
         reloadTerms();
       }
+      haptic('error');
       setError(Array.isArray(ae.body?.problems) ? ae.body.problems.join(' · ') : ae.message);
     } finally {
       setBusy(false);

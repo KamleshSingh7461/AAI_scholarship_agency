@@ -1,16 +1,20 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Display, Eyebrow, Text } from '@/ui/text';
 import { api } from '@/lib/api';
 import type { MeResponse } from '@/lib/types';
 import { useMe } from '@/profile/use-me';
 import { Badge, Button, ErrorState, Loader, Notice } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
+import { useToast } from '@/ui/toast';
 
 /** The 4-step athlete sign-up, one screen per step. Progress is saved after each step. */
 export default function ProfileHub() {
   const router = useRouter();
   const me = useMe();
+  const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +47,7 @@ export default function ProfileHub() {
           try {
             await api<MeResponse>('/athletes/me/submit', { method: 'POST', body: {} });
             await me.refresh();
-            Alert.alert('Profile submitted', 'We will let you know on WhatsApp once it is reviewed. You can now apply for scholarships.');
+            toast('Profile submitted. You can now apply for scholarships.');
           } catch (e) {
             setError((e as Error).message);
           } finally {
@@ -57,9 +61,9 @@ export default function ProfileHub() {
     <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={me.refreshing} onRefresh={me.refresh} tintColor={colors.brand600} />}>
       <Stack.Screen options={{ title: 'Athlete profile' }} />
       <View>
-        <Text style={st.eyebrow}>{me.locked ? 'Profile' : `${doneCount} of ${steps.length} done · saved after each step`}</Text>
+        <Eyebrow color={colors.brand600}>{me.locked ? 'Profile' : `${doneCount} of ${steps.length} done · saved after each step`}</Eyebrow>
         <View style={st.statusRow}>
-          <Text style={st.title}>Your athlete profile</Text>
+          <Display size={34} style={{ flexShrink: 1 }}>Your athlete profile</Display>
           <Badge status={p.status} />
         </View>
       </View>
@@ -83,13 +87,13 @@ export default function ProfileHub() {
             accessibilityLabel={`${s.title}, ${s.done ? 'done' : 'to do'}`}
           >
             <View style={[st.num, s.done && st.numDone]}>
-              <Text style={[st.numText, s.done && { color: colors.white }]}>{s.done ? '✓' : s.n}</Text>
+              {s.done ? <Ionicons name="checkmark" size={18} color={colors.chalk} /> : <Text style={st.numText}>{s.n}</Text>}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={st.stepTitle}>{s.title}</Text>
               <Text style={st.stepSub}>{s.sub}</Text>
             </View>
-            <Text style={st.chev}>›</Text>
+            <Ionicons name="chevron-forward" size={20} color={colors.slate400} />
           </Pressable>
         ))}
       </View>
@@ -122,8 +126,8 @@ const st = StyleSheet.create({
   list: { backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.slate200, overflow: 'hidden' },
   step: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
   stepBorder: { borderTopWidth: 1, borderTopColor: colors.slate100 },
-  num: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: colors.slate300, alignItems: 'center', justifyContent: 'center' },
-  numDone: { backgroundColor: colors.accent600, borderColor: colors.accent600 },
+  num: { width: 34, height: 34, borderRadius: 4, borderWidth: 1.5, borderColor: colors.slate300, alignItems: 'center', justifyContent: 'center' },
+  numDone: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   numText: { fontSize: 13, fontWeight: '800', color: colors.slate600 },
   stepTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
   stepSub: { fontSize: 13, color: colors.slate500, marginTop: 2 },

@@ -43,7 +43,9 @@
           "cameraPermission": "Take photos of your documents to upload to your athlete profile.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font",
+      "expo-image"
     ],
     "extra": {
       "apiUrl": "https://api.interested.alumniindia.com",

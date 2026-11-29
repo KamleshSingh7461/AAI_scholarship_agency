@@ -75,6 +75,34 @@ Checks:
 npm run typecheck -w @aci/mobile
 ```
 
+## Design
+
+Same "race-day programme" look as the athlete portal and public site (`packages/web-shared/src/programme.css`):
+warm paper and ink, the brand red as the running track, green accent; Archivo for text, Archivo Narrow bold uppercase
+for headlines (`Display`), IBM Plex Mono small caps for labels (`Eyebrow`); 3 to 8 pt corners.
+
+- Tokens: `src/ui/theme.ts`. Text: always use `Text` / `TextInput` from `src/ui/text.tsx` (it maps `fontWeight` to the
+  right Archivo file; Android ignores fontWeight on custom fonts).
+- Building blocks: `src/ui/components.tsx` (Button, Card, Badge, Notice, Row, NavRow, Loader, EmptyState, Splits),
+  `src/ui/cards.tsx` (race-bib scholarship card, university card, seats meter), `src/ui/form.tsx`, `src/ui/toast.tsx`
+  (toasts and haptics).
+- Touch targets are at least 44 pt; headlines cap font scaling at 125% so large accessibility text does not break them.
+
+### Previewing in a desktop browser
+
+Useful for quick layout checks of the public screens (login needs a real phone for the code):
+
+```powershell
+node apps/mobile/scripts/web-dev-proxy.mjs
+```
+
+```powershell
+npx.cmd expo start apps/mobile --web --port 8082
+```
+
+with `EXPO_PUBLIC_WEB_API_URL=http://localhost:8788` in `apps/mobile/.env.local`. The proxy exists only because the
+live API does not allow browser calls from localhost; phones do not need it.
+
 ## How login sessions work
 
 - The access token (15 minutes) lives only in memory.

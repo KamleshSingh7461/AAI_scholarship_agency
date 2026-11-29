@@ -1,45 +1,72 @@
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { statusLabel, statusTone, type Tone } from '@/lib/format';
-import { colors, radius, space, tones } from './theme';
+import { Display, Eyebrow, Text } from './text';
+import { colors, fonts, radius, shadow, space, tones } from './theme';
+import { haptic } from './toast';
 
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/**
+ * Buttons as on the portals: brand red primary (ink while pressed), ink-outlined secondary, quiet ghost.
+ * 52pt tall so they are easy to hit with a thumb.
+ */
 export function Button({
   title,
   onPress,
   loading,
   disabled,
   variant = 'primary',
+  icon,
   style,
 }: {
   title: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'dark';
+  icon?: IconName;
   style?: StyleProp<ViewStyle>;
 }) {
   const off = disabled || loading;
+  const fg = variant === 'primary' || variant === 'dark' ? colors.chalk : variant === 'ghost' ? colors.brand700 : colors.ink;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
-      onPress={onPress}
+      onPress={() => {
+        if (variant === 'primary') haptic('tap');
+        onPress();
+      }}
       disabled={off}
-      style={({ pressed }) => [s.btn, s[`btn_${variant}`], off && s.btnOff, pressed && !off && s.btnPressed, style]}
+      style={({ pressed }) => [s.btn, s[`btn_${variant}`], pressed && !off && s[`btnPressed_${variant}`], off && s.btnOff, style]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.white : colors.brand600} />
+        <ActivityIndicator color={fg} />
       ) : (
-        <Text style={[s.btnText, s[`btnText_${variant}`]]}>{title}</Text>
+        <View style={s.btnInner}>
+          <Text style={[s.btnText, { color: fg }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
+        </View>
       )}
     </Pressable>
   );
 }
 
-export function Card({ title, children, style }: { title?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Chalk card with an optional mono label over a dashed rule. */
+export function Card({ title, children, style, right }: { title?: string; children: ReactNode; style?: StyleProp<ViewStyle>; right?: ReactNode }) {
   return (
     <View style={[s.card, style]}>
-      {title ? <Text style={s.cardTitle}>{title}</Text> : null}
+      {title ? (
+        <View style={s.cardHead}>
+          <Eyebrow color={colors.slate600}>{title}</Eyebrow>
+          {right}
+        </View>
+      ) : null}
       {children}
     </View>
   );
@@ -49,36 +76,67 @@ export function Badge({ status, label, tone }: { status?: string | null; label?:
   const t = tones[tone ?? statusTone(status)];
   return (
     <View style={[s.badge, { backgroundColor: t.bg }]}>
-      <Text style={[s.badgeText, { color: t.fg }]}>{label ?? statusLabel(status)}</Text>
+      <Text style={[s.badgeText, { color: t.fg }]} numberOfLines={1}>
+        {label ?? statusLabel(status)}
+      </Text>
     </View>
   );
 }
 
+/** Notice with a coloured rule on the left, like the portal alerts. */
 export function Notice({ tone = 'amber', title, children, action }: { tone?: Tone; title: string; children?: ReactNode; action?: ReactNode }) {
   const t = tones[tone];
   return (
-    <View style={[s.notice, { backgroundColor: t.bg }]}>
-      <Text style={[s.noticeTitle, { color: t.fg }]}>{title}</Text>
-      {children ? <Text style={[s.noticeBody, { color: t.fg }]}>{children}</Text> : null}
-      {action ? <View style={{ marginTop: space.sm }}>{action}</View> : null}
+    <View style={[s.notice, { backgroundColor: t.bg, borderLeftColor: t.rule }]} accessibilityRole="alert">
+      <Text style={s.noticeTitle}>{title}</Text>
+      {children ? <Text style={s.noticeBody}>{children}</Text> : null}
+      {action ? <View style={{ marginTop: space.md }}>{action}</View> : null}
     </View>
   );
 }
 
-export function Row({ label, value }: { label: string; value: ReactNode }) {
+export function Row({ label, value, last }: { label: string; value: ReactNode; last?: boolean }) {
   return (
-    <View style={s.row}>
+    <View style={[s.row, !last && s.rowRule]}>
       <Text style={s.rowLabel}>{label}</Text>
       {typeof value === 'string' || typeof value === 'number' ? <Text style={s.rowValue}>{value}</Text> : value}
     </View>
   );
 }
 
-export function Loader({ label }: { label?: string }) {
+/** Tappable list row with a chevron. */
+export function NavRow({ title, sub, icon, onPress, first }: { title: string; sub?: string; icon?: IconName; onPress: () => void; first?: boolean }) {
   return (
-    <View style={s.center}>
-      <ActivityIndicator size="large" color={colors.brand600} />
-      {label ? <Text style={s.muted}>{label}</Text> : null}
+    <Pressable onPress={onPress} style={({ pressed }) => [s.nav, !first && s.navRule, pressed && { backgroundColor: colors.slate100 }]} accessibilityRole="button" accessibilityLabel={title}>
+      {icon ? <Ionicons name={icon} size={22} color={colors.ink} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={s.navTitle}>{title}</Text>
+        {sub ? <Text style={s.navSub}>{sub}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.slate400} />
+    </Pressable>
+  );
+}
+
+/** The portals' loading indicator: a red runner going up and down a short track, with a mono label. */
+export function Loader({ label = 'Loading' }: { label?: string }) {
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(x, { toValue: 1, duration: 1100, easing: Easing.bezier(0.6, 0, 0.4, 1), useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(x, { toValue: 0, duration: 1100, easing: Easing.bezier(0.6, 0, 0.4, 1), useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [x]);
+  return (
+    <View style={s.center} accessibilityRole="progressbar" accessibilityLabel={label}>
+      <View style={s.track}>
+        <Animated.View style={[s.runner, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 144 - 44] }) }] }]} />
+      </View>
+      <Eyebrow>{label.replace(/…$/, '')}</Eyebrow>
     </View>
   );
 }
@@ -86,33 +144,78 @@ export function Loader({ label }: { label?: string }) {
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <View style={s.center}>
-      <Text style={[s.muted, { textAlign: 'center' }]}>{message}</Text>
-      {onRetry ? <Button title="Try again" variant="secondary" onPress={onRetry} style={{ marginTop: space.lg, alignSelf: 'stretch' }} /> : null}
+      <Ionicons name="cloud-offline-outline" size={36} color={colors.slate400} />
+      <Text style={s.errorText}>{message}</Text>
+      {onRetry ? <Button title="Try again" variant="secondary" onPress={onRetry} style={{ alignSelf: 'stretch' }} /> : null}
+    </View>
+  );
+}
+
+/** Dashed box with a display headline, for "nothing here yet". */
+export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+  return (
+    <View style={s.empty}>
+      <Display size={26}>{title}</Display>
+      {body ? <Text style={s.emptyBody}>{body}</Text> : null}
+      {action ? <View style={{ marginTop: space.md, alignSelf: 'stretch' }}>{action}</View> : null}
+    </View>
+  );
+}
+
+/** Horizontal race "splits": done segments red, the current one striped-looking (lighter red). */
+export function Splits({ total, done, current }: { total: number; done: number; current?: number }) {
+  return (
+    <View style={s.splits} accessibilityLabel={`${done} of ${total} done`}>
+      {Array.from({ length: total }, (_, i) => (
+        <View key={i} style={[s.split, i < done && { backgroundColor: colors.brand600 }, i === current && { backgroundColor: colors.brand400 }]} />
+      ))}
     </View>
   );
 }
 
 export const s = StyleSheet.create({
-  btn: { height: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  btn: { minHeight: 52, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  btnInner: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   btn_primary: { backgroundColor: colors.brand600 },
-  btn_secondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate300 },
-  btn_ghost: { backgroundColor: 'transparent' },
-  btnOff: { opacity: 0.5 },
-  btnPressed: { opacity: 0.85 },
-  btnText: { fontSize: 16, fontWeight: '700' },
-  btnText_primary: { color: colors.white },
-  btnText_secondary: { color: colors.ink },
-  btnText_ghost: { color: colors.brand700 },
-  card: { backgroundColor: colors.white, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.slate200 },
-  cardTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.slate500, marginBottom: space.md },
-  badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  notice: { borderRadius: radius.md, padding: space.lg },
-  noticeTitle: { fontSize: 15, fontWeight: '700' },
-  noticeBody: { fontSize: 14, marginTop: 4, lineHeight: 20 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: space.sm, gap: space.md },
-  rowLabel: { color: colors.slate500, fontSize: 14, flexShrink: 1 },
-  rowValue: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'right', flexShrink: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.md },
-  muted: { color: colors.slate500, fontSize: 14 },
+  btn_dark: { backgroundColor: colors.ink },
+  btn_secondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.ink },
+  btn_ghost: { backgroundColor: 'transparent', minHeight: 44 },
+  btnPressed_primary: { backgroundColor: colors.ink },
+  btnPressed_dark: { backgroundColor: colors.slate700 },
+  btnPressed_secondary: { backgroundColor: colors.ink },
+  btnPressed_ghost: { backgroundColor: 'rgba(18,17,16,0.06)' },
+  btnOff: { opacity: 0.45 },
+  btnText: { fontSize: 16, fontWeight: '700', letterSpacing: 0.1 },
+  card: { backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  cardHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: space.sm,
+    marginBottom: space.md,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(18,17,16,0.18)',
+    borderStyle: 'dashed',
+  },
+  badge: { alignSelf: 'flex-start', borderRadius: radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
+  badgeText: { fontFamily: fonts.mono, fontSize: 10.5, letterSpacing: 0.9, textTransform: 'uppercase' },
+  notice: { borderRadius: radius.sm, borderLeftWidth: 4, paddingVertical: space.lg, paddingHorizontal: space.lg },
+  noticeTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, lineHeight: 20 },
+  noticeBody: { fontSize: 14, marginTop: 4, lineHeight: 20, color: colors.slate700 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, gap: space.md },
+  rowRule: { borderBottomWidth: 1, borderBottomColor: 'rgba(18,17,16,0.12)', borderStyle: 'dashed' },
+  rowLabel: { color: colors.slate600, fontSize: 14, flexShrink: 1 },
+  rowValue: { color: colors.ink, fontSize: 14, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
+  nav: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 14, paddingHorizontal: space.lg, minHeight: 56 },
+  navRule: { borderTopWidth: 1, borderTopColor: colors.line },
+  navTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  navSub: { fontSize: 13, color: colors.slate500, marginTop: 2 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.lg },
+  track: { width: 144, height: 4, backgroundColor: 'rgba(18,17,16,0.12)', overflow: 'hidden' },
+  runner: { width: 44, height: 4, backgroundColor: colors.brand600 },
+  errorText: { color: colors.slate600, fontSize: 15, textAlign: 'center', lineHeight: 21 },
+  empty: { borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(18,17,16,0.22)', borderRadius: radius.xl, padding: space.xl, alignItems: 'flex-start', gap: space.sm },
+  emptyBody: { fontSize: 14, color: colors.slate600, lineHeight: 20 },
+  splits: { flexDirection: 'row', gap: 3 },
+  split: { flex: 1, height: 8, backgroundColor: 'rgba(18,17,16,0.12)' },
 });

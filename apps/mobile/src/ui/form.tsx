@@ -1,12 +1,17 @@
 import { useState, type ReactNode } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radius, space } from './theme';
+import { Eyebrow, Text, TextInput } from './text';
+import { colors, fonts, radius, shadow, space } from './theme';
+import { haptic } from './toast';
 
 export function Section({ title, children, note }: { title: string; children: ReactNode; note?: string }) {
   return (
     <View style={f.section}>
-      <Text style={f.sectionTitle}>{title}</Text>
+      <View style={f.sectionHead}>
+        <Eyebrow color={colors.brand600}>{title}</Eyebrow>
+      </View>
       {note ? <Text style={f.hint}>{note}</Text> : null}
       {children}
     </View>
@@ -37,6 +42,7 @@ export function TextField({
   multiline,
   ...rest
 }: { label: string; required?: boolean; hint?: string; error?: string | null; value: string; onChangeText: (v: string) => void; disabled?: boolean } & Omit<TextInputProps, 'value' | 'onChangeText' | 'editable'>) {
+  const [focused, setFocused] = useState(false);
   return (
     <Field label={label} required={required} hint={hint} error={error}>
       <TextInput
@@ -45,9 +51,11 @@ export function TextField({
         editable={!disabled}
         multiline={multiline}
         placeholderTextColor={colors.slate400}
-        style={[f.input, multiline && f.multiline, disabled && f.inputOff, !!error && f.inputError]}
+        style={[f.input, multiline && f.multiline, focused && f.inputFocus, disabled && f.inputOff, !!error && f.inputError]}
         accessibilityLabel={label}
         {...rest}
+        onFocus={(e) => (setFocused(true), rest.onFocus?.(e))}
+        onBlur={(e) => (setFocused(false), rest.onBlur?.(e))}
       />
     </Field>
   );
@@ -83,7 +91,11 @@ export function SelectField({
   return (
     <Field label={label} required={required} hint={hint}>
       <Pressable
-        onPress={() => !disabled && setOpen(true)}
+        onPress={() => {
+          if (disabled) return;
+          haptic('select');
+          setOpen(true);
+        }}
         style={[f.input, f.select, disabled && f.inputOff]}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? 'not selected'}`}
@@ -91,7 +103,7 @@ export function SelectField({
         <Text style={[f.selectText, !current && { color: colors.slate400 }]} numberOfLines={1}>
           {current?.label ?? placeholder}
         </Text>
-        {!disabled ? <Text style={f.chev}>▾</Text> : null}
+        {!disabled ? <Ionicons name="chevron-down" size={18} color={colors.slate500} /> : null}
       </Pressable>
       <Sheet
         visible={open}
@@ -136,7 +148,7 @@ export function Sheet({
           renderItem={({ item }) => (
             <Pressable onPress={() => onPick(item.value)} style={({ pressed }) => [f.option, pressed && { backgroundColor: colors.slate100 }]} accessibilityRole="button">
               <Text style={[f.optionText, item.value === selected && f.optionOn]}>{item.label}</Text>
-              {item.value === selected ? <Text style={f.optionOn}>✓</Text> : null}
+              {item.value === selected ? <Ionicons name="checkmark" size={20} color={colors.brand600} /> : null}
             </Pressable>
           )}
         />
@@ -152,7 +164,15 @@ export function SwitchRow({ label, value, onChange, disabled }: { label: string;
   return (
     <View style={f.switchRow}>
       <Text style={f.switchLabel}>{label}</Text>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: colors.brand500, false: colors.slate300 }} accessibilityLabel={label} />
+      <Switch
+        value={value}
+        onValueChange={(v) => (haptic('select'), onChange(v))}
+        disabled={disabled}
+        trackColor={{ true: colors.brand600, false: colors.slate300 }}
+        thumbColor={colors.chalk}
+        ios_backgroundColor={colors.slate300}
+        accessibilityLabel={label}
+      />
     </View>
   );
 }
@@ -161,45 +181,49 @@ export function SwitchRow({ label, value, onChange, disabled }: { label: string;
 export function Checkbox({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean }) {
   return (
     <Pressable
-      onPress={() => !disabled && onChange(!checked)}
+      onPress={() => {
+        if (disabled) return;
+        haptic('select');
+        onChange(!checked);
+      }}
       style={f.check}
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled: !!disabled }}
       hitSlop={4}
     >
-      <View style={[f.box, checked && f.boxOn]}>{checked ? <Text style={f.tickMark}>✓</Text> : null}</View>
+      <View style={[f.box, checked && f.boxOn]}>{checked ? <Ionicons name="checkmark" size={16} color={colors.chalk} /> : null}</View>
       <View style={{ flex: 1 }}>{typeof children === 'string' ? <Text style={f.checkText}>{children}</Text> : children}</View>
     </Pressable>
   );
 }
 
 export const f = StyleSheet.create({
-  check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.slate400, alignItems: 'center', justifyContent: 'center', marginTop: 1, backgroundColor: colors.white },
+  check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: 32 },
+  box: { width: 24, height: 24, borderRadius: radius.xs, borderWidth: 2, borderColor: 'rgba(18,17,16,0.4)', alignItems: 'center', justifyContent: 'center', marginTop: 1, backgroundColor: colors.chalk },
   boxOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
-  tickMark: { color: colors.white, fontSize: 14, fontWeight: '800' },
-  checkText: { fontSize: 14, lineHeight: 20, color: colors.ink },
-  section: { backgroundColor: colors.white, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.slate200, gap: space.md },
-  sectionTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', color: colors.brand600 },
+  checkText: { fontSize: 14.5, lineHeight: 21, color: colors.ink },
+  section: { backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, gap: space.lg, ...shadow },
+  sectionHead: { borderBottomWidth: 2, borderBottomColor: colors.ink, paddingBottom: space.sm },
   field: { gap: 6 },
-  label: { fontSize: 14, fontWeight: '600', color: colors.slate700 },
-  hint: { fontSize: 12, color: colors.slate500, lineHeight: 17 },
-  error: { fontSize: 12, color: '#b91c1c' },
-  input: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.slate300, backgroundColor: colors.white, paddingHorizontal: space.md, fontSize: 16, color: colors.ink },
-  multiline: { minHeight: 96, paddingTop: space.md, textAlignVertical: 'top' },
-  inputOff: { backgroundColor: colors.slate50, color: colors.slate600 },
-  inputError: { borderColor: '#dc2626' },
+  label: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  hint: { fontSize: 12.5, color: colors.slate500, lineHeight: 17 },
+  error: { fontSize: 12.5, color: colors.brand700, fontWeight: '600' },
+  input: { minHeight: 50, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md, fontSize: 16, color: colors.ink },
+  inputFocus: { borderWidth: 2, borderColor: colors.ink, paddingHorizontal: space.md - 1 },
+  multiline: { minHeight: 104, paddingTop: space.md, textAlignVertical: 'top' },
+  inputOff: { backgroundColor: colors.paper2, color: colors.slate600, borderColor: 'transparent' },
+  inputError: { borderWidth: 2, borderColor: colors.brand600 },
   select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   selectText: { fontSize: 16, color: colors.ink, flex: 1 },
   chev: { color: colors.slate500, fontSize: 14, marginLeft: space.sm },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,19,36,0.45)' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: space.lg, paddingHorizontal: space.lg },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, marginBottom: space.sm },
-  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: space.sm, borderRadius: radius.sm },
+  backdrop: { flex: 1, backgroundColor: 'rgba(18,17,16,0.5)' },
+  sheet: { backgroundColor: colors.chalk, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: space.md, paddingHorizontal: space.lg },
+  sheetTitle: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase', color: colors.slate500, marginBottom: space.sm, marginTop: space.sm },
+  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 50, paddingHorizontal: space.sm, borderRadius: radius.sm },
   optionText: { fontSize: 16, color: colors.ink },
   optionOn: { color: colors.brand700, fontWeight: '700' },
-  cancel: { alignItems: 'center', paddingVertical: 14, marginTop: space.sm, borderTopWidth: 1, borderTopColor: colors.slate100 },
+  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 52, marginTop: space.sm, borderTopWidth: 1, borderTopColor: colors.line },
   cancelText: { fontSize: 16, fontWeight: '700', color: colors.slate600 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  switchLabel: { flex: 1, fontSize: 15, color: colors.ink },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, minHeight: 44 },
+  switchLabel: { flex: 1, fontSize: 15, color: colors.ink, lineHeight: 21 },
 });

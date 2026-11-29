@@ -1,25 +1,55 @@
+import { Archivo_400Regular } from '@expo-google-fonts/archivo/400Regular';
+import { Archivo_500Medium } from '@expo-google-fonts/archivo/500Medium';
+import { Archivo_600SemiBold } from '@expo-google-fonts/archivo/600SemiBold';
+import { Archivo_700Bold } from '@expo-google-fonts/archivo/700Bold';
+import { Archivo_800ExtraBold } from '@expo-google-fonts/archivo/800ExtraBold';
+import { Archivo_900Black } from '@expo-google-fonts/archivo/900Black';
+import { ArchivoNarrow_700Bold } from '@expo-google-fonts/archivo-narrow/700Bold';
+import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
+import { IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono/600SemiBold';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/auth-context';
+import { headerStyle } from '@/ui/nav';
 import { colors } from '@/ui/theme';
+import { ToastProvider } from '@/ui/toast';
+
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    Archivo_400Regular,
+    Archivo_500Medium,
+    Archivo_600SemiBold,
+    Archivo_700Bold,
+    Archivo_800ExtraBold,
+    Archivo_900Black,
+    ArchivoNarrow_700Bold,
+    IBMPlexMono_500Medium,
+    IBMPlexMono_600SemiBold,
+  });
+  const ready = loaded || !!error; // if fonts fail to load, carry on with the system font rather than a blank screen
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+  if (!ready) return null;
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerTintColor: colors.ink,
-            headerTitleStyle: { fontWeight: '700' },
-            contentStyle: { backgroundColor: colors.paper },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ title: 'Log in', presentation: 'modal' }} />
-          <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
-        </Stack>
+        <ToastProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ ...headerStyle, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.paper } }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
+            <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
+          </Stack>
+        </ToastProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

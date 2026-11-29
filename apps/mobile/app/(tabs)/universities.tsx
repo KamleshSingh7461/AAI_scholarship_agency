@@ -1,4 +1,5 @@
-import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet } from 'react-native';
+import { Text } from '@/ui/text';
 import type { CatalogUniversity } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { UniversityCard } from '@/ui/cards';

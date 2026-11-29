@@ -7,6 +7,7 @@ import { StepScreen } from '@/profile/step-screen';
 import { useMe } from '@/profile/use-me';
 import { ErrorState, Loader } from '@/ui/components';
 import { Section, SelectField, TextField } from '@/ui/form';
+import { useToast } from '@/ui/toast';
 
 const empty = (position: number): Reference => ({ position, name: '', designation: 'COACH', organization: '', relationship: '', phone: '', email: '' });
 
@@ -33,6 +34,7 @@ export default function ReferencesScreen() {
 
 function ReferencesForm({ profile, locked }: { profile: AthleteProfile; locked: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const by = Object.fromEntries(profile.references.map((r) => [r.position, r]));
   const [r1, setR1] = useState<Reference>(fromStored(1, by[1]));
   const [r2, setR2] = useState<Reference>(fromStored(2, by[2]));
@@ -50,6 +52,7 @@ function ReferencesForm({ profile, locked }: { profile: AthleteProfile; locked: 
     try {
       const references = [compact(r1), ...(r2.name.trim() ? [compact(r2)] : [])];
       await api<MeResponse>('/athletes/me/references', { method: 'PUT', body: { references } });
+      toast('References saved');
       router.back();
     } catch (e) {
       setError((e as Error).message);

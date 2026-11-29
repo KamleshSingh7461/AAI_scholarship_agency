@@ -1,18 +1,24 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { normalizePhone } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { ApiError, requestOtp } from '@/lib/api';
 import type { OtpChallenge } from '@/lib/types';
 import { Button, Notice } from '@/ui/components';
-import { colors, radius, space } from '@/ui/theme';
+import { Display, Eyebrow, Text, TextInput } from '@/ui/text';
+import { colors, fonts, radius, space } from '@/ui/theme';
+import { haptic, useToast } from '@/ui/toast';
 
 type Channel = 'WHATSAPP' | 'SMS';
+const LOGO = require('../assets/icon.png');
 
 /** Passwordless login: mobile number, then a 6-digit code by WhatsApp (default) or SMS. New numbers get an athlete account. */
 export default function LoginScreen() {
   const router = useRouter();
+  const toast = useToast();
   const { signIn } = useAuth();
   const [phone, setPhone] = useState('');
   const [channel, setChannel] = useState<Channel>('WHATSAPP');
@@ -21,6 +27,7 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [phoneFocus, setPhoneFocus] = useState(false);
   const codeRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -34,6 +41,7 @@ export default function LoginScreen() {
     const e164 = normalizePhone(phone);
     if (!e164) {
       setError('Please enter a valid mobile number, for example 98765 43210.');
+      haptic('error');
       return;
     }
     setLoading(true);
@@ -43,10 +51,12 @@ export default function LoginScreen() {
       setChannel(r.channel);
       setCode('');
       setCooldown(r.resendAfterSeconds);
-      setTimeout(() => codeRef.current?.focus(), 100);
+      haptic('success');
+      setTimeout(() => codeRef.current?.focus(), 150);
     } catch (err) {
       const e = err as ApiError;
       setError(e.body?.retryAfterSeconds ? `${e.message} (try again in ${e.body.retryAfterSeconds}s)` : e.message);
+      haptic('error');
     } finally {
       setLoading(false);
     }
@@ -57,10 +67,12 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
-      await signIn(challenge.challengeId, value);
+      const { isNewUser } = await signIn(challenge.challengeId, value);
+      toast(isNewUser ? 'Welcome! Your athlete account is ready.' : 'Welcome back!');
       router.dismissTo('/me');
     } catch (err) {
       setError((err as Error).message);
+      haptic('error');
       setCode('');
       codeRef.current?.focus();
     } finally {
@@ -75,73 +87,118 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
+        <Image source={LOGO} style={st.logo} contentFit="contain" />
         {!challenge ? (
           <>
-            <Text style={st.title}>Log in or sign up</Text>
-            <Text style={st.sub}>Use your mobile number. We will send you a one-time code — there is no password.</Text>
+            <View>
+              <Eyebrow color={colors.brand600}>No password needed</Eyebrow>
+              <Display size={40} style={{ marginTop: space.sm }}>
+                Log in or sign up
+              </Display>
+              <Text style={st.sub}>Enter your mobile number. We send you a one-time code.</Text>
+            </View>
 
-            <Text style={st.label}>Mobile number</Text>
-            <TextInput
-              style={st.input}
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="98765 43210"
-              placeholderTextColor={colors.slate400}
-              keyboardType="phone-pad"
-              autoComplete="tel"
-              textContentType="telephoneNumber"
-              autoFocus
-              returnKeyType="send"
-              onSubmitEditing={() => send()}
-              accessibilityLabel="Mobile number"
-            />
-            <Text style={st.hint}>Indian numbers can be entered without +91.</Text>
+            <View style={{ gap: 6 }}>
+              <Text style={st.label}>Mobile number</Text>
+              <View style={[st.phoneBox, phoneFocus && st.phoneFocus]}>
+                {!phone.trim().startsWith('+') ? (
+                  <>
+                    <Text style={st.cc}>+91</Text>
+                    <View style={st.ccRule} />
+                  </>
+                ) : null}
+                <TextInput
+                  style={st.phoneInput}
+                  value={phone}
+                  onChangeText={setPhone}
+                  onFocus={() => setPhoneFocus(true)}
+                  onBlur={() => setPhoneFocus(false)}
+                  placeholder="98765 43210"
+                  placeholderTextColor={colors.slate400}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  autoFocus
+                  returnKeyType="send"
+                  onSubmitEditing={() => send()}
+                  accessibilityLabel="Mobile number"
+                  maxLength={18}
+                />
+              </View>
+              <Text style={st.hint}>Not an Indian number? Type it with its country code, like +44…</Text>
+            </View>
 
-            <Text style={[st.label, { marginTop: space.lg }]}>Send the code by</Text>
-            <View style={st.choices}>
-              {(
-                [
-                  ['WHATSAPP', 'WhatsApp'],
-                  ['SMS', 'SMS'],
-                ] as const
-              ).map(([v, label]) => (
-                <Pressable
-                  key={v}
-                  onPress={() => setChannel(v)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: channel === v }}
-                  style={[st.choice, channel === v && st.choiceOn]}
-                >
-                  <Text style={[st.choiceText, channel === v && st.choiceTextOn]}>{label}</Text>
-                </Pressable>
-              ))}
+            <View style={{ gap: 6 }}>
+              <Text style={st.label}>Send the code by</Text>
+              <View style={st.choices} accessibilityRole="radiogroup">
+                {(
+                  [
+                    ['WHATSAPP', 'WhatsApp', 'logo-whatsapp'],
+                    ['SMS', 'SMS', 'chatbox-ellipses-outline'],
+                  ] as const
+                ).map(([v, label, icon]) => {
+                  const on = channel === v;
+                  return (
+                    <Pressable
+                      key={v}
+                      onPress={() => (haptic('select'), setChannel(v))}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      style={[st.choice, on && st.choiceOn]}
+                    >
+                      <Ionicons name={icon} size={20} color={on ? colors.chalk : colors.ink} />
+                      <Text style={[st.choiceText, on && { color: colors.chalk }]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
 
             {error ? <Notice tone="red" title={error} /> : null}
-            <Button title="Send code" onPress={() => send()} loading={loading} disabled={!phone.trim()} />
-            <Text style={st.fine}>Codes expire in 5 minutes. Never share your code with anyone, including our staff.</Text>
+            <Button title="Send code" icon="arrow-forward" onPress={() => send()} loading={loading} disabled={!phone.trim()} />
+            <View style={st.safe}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={colors.accent700} />
+              <Text style={st.safeText}>Codes expire in 5 minutes. Never share your code with anyone, including our staff.</Text>
+            </View>
           </>
         ) : (
           <>
-            <Text style={st.title}>Enter your code</Text>
-            <Text style={st.sub}>
-              We sent a 6-digit code by {challenge.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'} to <Text style={{ fontWeight: '700', color: colors.ink }}>{challenge.maskedPhone}</Text>.
-            </Text>
-            <TextInput
-              ref={codeRef}
-              style={[st.input, st.code]}
-              value={code}
-              onChangeText={onCode}
-              keyboardType="number-pad"
-              autoComplete="sms-otp"
-              textContentType="oneTimeCode"
-              maxLength={6}
-              placeholder="••••••"
-              placeholderTextColor={colors.slate300}
-              accessibilityLabel="6-digit code"
-            />
+            <View>
+              <Eyebrow color={colors.brand600}>Step 2 of 2</Eyebrow>
+              <Display size={40} style={{ marginTop: space.sm }}>
+                Enter your code
+              </Display>
+              <Text style={st.sub}>
+                We sent a 6-digit code by {challenge.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'} to <Text style={{ fontWeight: '800' }}>{challenge.maskedPhone}</Text>.
+              </Text>
+            </View>
+
+            {/* One real input (so SMS autofill and paste work), drawn as six boxes. */}
+            <Pressable onPress={() => codeRef.current?.focus()} accessibilityLabel="6-digit code" style={st.cells}>
+              {Array.from({ length: 6 }, (_, i) => {
+                const active = i === Math.min(code.length, 5) && !loading;
+                return (
+                  <View key={i} style={[st.cell, code[i] ? st.cellFilled : null, active && st.cellActive, !!error && st.cellError]}>
+                    <Text style={st.cellText}>{code[i] ?? ''}</Text>
+                  </View>
+                );
+              })}
+              <TextInput
+                ref={codeRef}
+                value={code}
+                onChangeText={onCode}
+                keyboardType="number-pad"
+                autoComplete="sms-otp"
+                textContentType="oneTimeCode"
+                maxLength={6}
+                style={st.hiddenInput}
+                caretHidden
+                accessibilityLabel="6-digit code"
+              />
+            </Pressable>
+
             {challenge.devCode ? (
               <Notice tone="amber" title={`Local development code: ${challenge.devCode}`}>
                 Real deployments never show this.
@@ -149,18 +206,20 @@ export default function LoginScreen() {
             ) : null}
             {error ? <Notice tone="red" title={error} /> : null}
             <Button title="Verify and continue" onPress={() => verify()} loading={loading} disabled={code.length !== 6} />
+
             <View style={st.links}>
-              <Pressable onPress={() => (setChallenge(null), setError(null))} hitSlop={8}>
-                <Text style={st.link}>← Change number</Text>
+              <Pressable onPress={() => (setChallenge(null), setError(null))} hitSlop={10} style={st.linkBtn}>
+                <Ionicons name="arrow-back" size={16} color={colors.slate600} />
+                <Text style={st.link}>Change number</Text>
               </Pressable>
               {cooldown > 0 ? (
-                <Text style={st.muted}>Resend in {cooldown}s</Text>
+                <Eyebrow>Resend in {cooldown}s</Eyebrow>
               ) : (
                 <View style={{ flexDirection: 'row', gap: space.lg }}>
-                  <Pressable onPress={() => send(challenge.channel)} hitSlop={8}>
+                  <Pressable onPress={() => send(challenge.channel)} hitSlop={10}>
                     <Text style={[st.link, st.linkStrong]}>Resend</Text>
                   </Pressable>
-                  <Pressable onPress={() => send(challenge.channel === 'WHATSAPP' ? 'SMS' : 'WHATSAPP')} hitSlop={8}>
+                  <Pressable onPress={() => send(challenge.channel === 'WHATSAPP' ? 'SMS' : 'WHATSAPP')} hitSlop={10}>
                     <Text style={st.link}>Use {challenge.channel === 'WHATSAPP' ? 'SMS' : 'WhatsApp'}</Text>
                   </Pressable>
                 </View>
@@ -174,21 +233,31 @@ export default function LoginScreen() {
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: space.xl, gap: space.md },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 15, color: colors.slate600, lineHeight: 21, marginBottom: space.md },
-  label: { fontSize: 14, fontWeight: '600', color: colors.slate700 },
-  input: { height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.slate300, backgroundColor: colors.white, paddingHorizontal: space.lg, fontSize: 18, color: colors.ink },
-  code: { height: 64, fontSize: 30, fontWeight: '800', letterSpacing: 12, textAlign: 'center' },
-  hint: { fontSize: 12, color: colors.slate500 },
-  choices: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm },
-  choice: { flex: 1, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.slate300, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
-  choiceOn: { borderColor: colors.brand500, backgroundColor: colors.brand50, borderWidth: 2 },
-  choiceText: { fontSize: 15, fontWeight: '700', color: colors.slate600 },
-  choiceTextOn: { color: colors.brand700 },
-  fine: { fontSize: 12, color: colors.slate500, textAlign: 'center' },
-  links: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.sm },
-  link: { fontSize: 14, color: colors.slate600 },
-  linkStrong: { color: colors.brand700, fontWeight: '700' },
-  muted: { fontSize: 14, color: colors.slate400 },
+  wrap: { padding: space.xl, gap: space.xl, paddingBottom: space.xxl },
+  logo: { width: 56, height: 56, borderRadius: radius.md },
+  sub: { fontSize: 15.5, color: colors.slate600, lineHeight: 22, marginTop: space.md },
+  label: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  hint: { fontSize: 12.5, color: colors.slate500 },
+  phoneBox: { flexDirection: 'row', alignItems: 'center', height: 58, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md },
+  phoneFocus: { borderWidth: 2, borderColor: colors.ink, paddingHorizontal: space.md - 1 },
+  cc: { fontSize: 19, fontWeight: '700', color: colors.ink },
+  ccRule: { width: 1, height: 26, backgroundColor: colors.lineStrong, marginHorizontal: space.md },
+  phoneInput: { flex: 1, fontSize: 20, fontWeight: '600', color: colors.ink, letterSpacing: 0.5, height: '100%' },
+  choices: { flexDirection: 'row', gap: space.sm },
+  choice: { flex: 1, minHeight: 52, borderRadius: radius.sm, borderWidth: 1.5, borderColor: colors.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  choiceOn: { backgroundColor: colors.ink },
+  choiceText: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  safe: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
+  safeText: { flex: 1, fontSize: 12.5, color: colors.slate500, lineHeight: 18 },
+  cells: { flexDirection: 'row', gap: space.sm, justifyContent: 'space-between' },
+  cell: { flex: 1, aspectRatio: 0.82, maxHeight: 68, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  cellFilled: { borderColor: colors.ink },
+  cellActive: { borderWidth: 2, borderColor: colors.brand600 },
+  cellError: { borderColor: colors.brand600 },
+  cellText: { fontFamily: fonts.display, fontSize: 32, color: colors.ink },
+  hiddenInput: { position: 'absolute', opacity: 0, width: '100%', height: '100%' },
+  links: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  link: { fontSize: 14.5, color: colors.slate600, fontWeight: '600' },
+  linkStrong: { color: colors.brand700, fontWeight: '800' },
 });

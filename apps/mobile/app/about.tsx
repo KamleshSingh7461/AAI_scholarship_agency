@@ -1,6 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '@/ui/text';
 import { COMPANY, FAQS, SERVICE_FEE } from '@/lib/company';
 import { LEGAL_PAGES, openSite } from '@/lib/links';
 import { Card, Row } from '@/ui/components';
@@ -59,7 +61,7 @@ export default function AboutScreen() {
         {LEGAL_PAGES.map((l, i) => (
           <Pressable key={l.path} onPress={() => openSite(l.path)} style={({ pressed }) => [st.linkRow, i > 0 && st.linkBorder, pressed && { backgroundColor: colors.slate50 }]} accessibilityRole="link">
             <Text style={st.linkText}>{l.title}</Text>
-            <Text style={st.chev}>›</Text>
+            <Ionicons name="open-outline" size={18} color={colors.slate500} />
           </Pressable>
         ))}
       </View>
@@ -73,7 +75,7 @@ function Faq({ q, a }: { q: string; a: string }) {
     <Pressable onPress={() => setOpen((o) => !o)} style={st.faq} accessibilityRole="button" accessibilityState={{ expanded: open }}>
       <View style={st.faqHead}>
         <Text style={st.faqQ}>{q}</Text>
-        <Text style={st.chev}>{open ? '−' : '+'}</Text>
+        <Ionicons name={open ? 'remove' : 'add'} size={20} color={colors.ink} />
       </View>
       {open ? <Text style={st.faqA}>{a}</Text> : null}
     </Pressable>

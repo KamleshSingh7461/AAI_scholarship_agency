@@ -10,6 +10,7 @@ import { useMe } from '@/profile/use-me';
 import { ErrorState, Loader } from '@/ui/components';
 import { Section, SelectField, SwitchRow, TextField } from '@/ui/form';
 import { space } from '@/ui/theme';
+import { useToast } from '@/ui/toast';
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
@@ -39,6 +40,7 @@ export default function SportsScreen() {
 
 function SportsForm({ profile, locked }: { profile: AthleteProfile; locked: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const s = profile.sports;
   const [f, setF] = useState({
     primarySport: s?.primarySport ?? '',
@@ -103,6 +105,7 @@ function SportsForm({ profile, locked }: { profile: AthleteProfile; locked: bool
         docs.coachCertificationDocumentId && { type: 'COACH_CERTIFICATION', documentId: docs.coachCertificationDocumentId },
       ].filter(Boolean);
       if (links.length) await api('/athletes/me/documents', { method: 'PUT', body: { documents: links } });
+      toast('Sports metrics saved');
       router.back();
     } catch (e) {
       setError((e as Error).message);

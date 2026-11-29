@@ -1,16 +1,19 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Display, Text } from '@/ui/text';
 import { api } from '@/lib/api';
 import { ATHLETE_PORTAL_URL } from '@/lib/config';
 import { date, money, statusLabel } from '@/lib/format';
 import type { Application } from '@/lib/types';
 import { openDocument } from '@/lib/upload';
 import { useApi } from '@/lib/use-api';
-import { Badge, Button, Card, ErrorState, Loader, Notice, Row } from '@/ui/components';
+import { Badge, Button, Card, ErrorState, Loader, Notice, Row, Splits } from '@/ui/components';
 import { TextField } from '@/ui/form';
 import { colors, space } from '@/ui/theme';
+import { useToast } from '@/ui/toast';
 
 const FLOW = ['SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'UNIVERSITY_APPROVED', 'AGREEMENTS_PENDING', 'AWARDED'];
 const FLOW_LABEL: Record<string, string> = {
@@ -28,6 +31,7 @@ const openPortal = (path: string) => WebBrowser.openBrowserAsync(`${ATHLETE_PORT
 export default function ApplicationScreen() {
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
   const q = useApi<Application>(id ? `/applications/mine/${encodeURIComponent(id)}` : null);
+  const toast = useToast();
   const [withdrawing, setWithdrawing] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,6 +55,7 @@ export default function ApplicationScreen() {
           try {
             await api(`/applications/mine/${a.id}/withdraw`, { method: 'POST', body: { note: reason.trim() || undefined } });
             setWithdrawing(false);
+            toast('Application withdrawn', 'info');
             await q.refresh();
           } catch (e) {
             Alert.alert('Could not withdraw', (e as Error).message);
@@ -67,7 +72,7 @@ export default function ApplicationScreen() {
       <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.brand600} />}>
         <View>
           <Text style={st.uni}>{a.universityName}</Text>
-          <Text style={st.name}>{a.programName}</Text>
+          <Display size={32} style={{ marginTop: 4 }}>{a.programName}</Display>
           <View style={{ marginTop: space.sm }}>
             <Badge status={a.status} />
           </View>
@@ -114,12 +119,15 @@ export default function ApplicationScreen() {
 
         {!ended && a.status !== 'PAYMENT_PENDING' ? (
           <Card title={`Progress · ${Math.max(idx + 1, 0)} of ${FLOW.length}`}>
+            <View style={{ marginBottom: space.md }}>
+              <Splits total={FLOW.length} done={a.status === 'AWARDED' ? FLOW.length : Math.max(idx, 0)} current={a.status === 'AWARDED' ? undefined : idx} />
+            </View>
             {FLOW.map((s, i) => {
               const done = i < idx || a.status === 'AWARDED';
               const now = i === idx && a.status !== 'AWARDED';
               return (
                 <View key={s} style={st.step}>
-                  <View style={[st.dot, done && st.dotDone, now && st.dotNow]}>{done ? <Text style={st.tick}>✓</Text> : null}</View>
+                  <View style={[st.dot, done && st.dotDone, now && st.dotNow]}>{done ? <Ionicons name="checkmark" size={14} color={colors.chalk} /> : null}</View>
                   <Text style={[st.stepText, (done || now) && st.stepOn]}>{FLOW_LABEL[s]}</Text>
                   {now ? <Text style={st.now}>Now</Text> : null}
                 </View>
@@ -183,8 +191,8 @@ const st = StyleSheet.create({
   name: { fontSize: 22, fontWeight: '800', color: colors.ink, marginTop: 4 },
   muted: { fontSize: 14, color: colors.slate500, lineHeight: 20 },
   step: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 7 },
-  dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.slate300, alignItems: 'center', justifyContent: 'center' },
-  dotDone: { backgroundColor: colors.accent600, borderColor: colors.accent600 },
+  dot: { width: 22, height: 22, borderRadius: 3, borderWidth: 2, borderColor: colors.slate300, alignItems: 'center', justifyContent: 'center' },
+  dotDone: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   dotNow: { borderColor: colors.brand600, backgroundColor: colors.brand50 },
   tick: { color: colors.white, fontSize: 12, fontWeight: '800' },
   stepText: { flex: 1, fontSize: 15, color: colors.slate400 },

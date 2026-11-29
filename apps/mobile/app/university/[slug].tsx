@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Display, Eyebrow, Text } from '@/ui/text';
 import { absoluteApiUrl } from '@/lib/config';
 import type { CatalogProgram, Page, UniversityDetail } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
@@ -30,15 +31,15 @@ export default function UniversityScreen() {
         <View style={st.head}>
           {logo ? <Image source={{ uri: logo }} style={st.logo} resizeMode="contain" /> : null}
           <View style={{ flex: 1 }}>
-            <Text style={st.name}>{d.name}</Text>
+            <Display size={30}>{d.name}</Display>
             <Text style={st.place}>{[d.city, d.state].filter(Boolean).join(', ')}</Text>
           </View>
         </View>
         {d.tagline ? <Text style={st.tagline}>{d.tagline}</Text> : null}
 
-        <Text style={st.h2}>
+        <Eyebrow color={colors.brand600} style={{ marginTop: space.sm }}>
           Open scholarships{progs.length ? ` · ${progs.length}` : ''}
-        </Text>
+        </Eyebrow>
         {programs.loading && !programs.data ? (
           <Text style={st.muted}>Loading…</Text>
         ) : progs.length ? (

@@ -1,9 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Eyebrow, Text, TextInput } from '@/ui/text';
+import { haptic } from '@/ui/toast';
 import type { CatalogProgram, CatalogStats, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { ProgrammeCard } from '@/ui/cards';
-import { ErrorState, Loader } from '@/ui/components';
+import { EmptyState, ErrorState, Loader } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
 
 /** Public catalogue with search and a sport filter (same query options as the website). */
@@ -32,31 +35,38 @@ export default function ScholarshipsScreen() {
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => (list.refresh(), stats.refresh())} tintColor={colors.brand600} />}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Search scholarships or universities"
-            placeholderTextColor={colors.slate400}
-            style={st.search}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            accessibilityLabel="Search scholarships"
-          />
+          <View style={st.searchBox}>
+            <Ionicons name="search" size={20} color={colors.slate500} />
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder="Search scholarships or universities"
+              placeholderTextColor={colors.slate400}
+              style={st.search}
+              returnKeyType="search"
+              accessibilityLabel="Search scholarships"
+            />
+            {text ? (
+              <Pressable onPress={() => setText('')} hitSlop={10} accessibilityLabel="Clear search">
+                <Ionicons name="close-circle" size={20} color={colors.slate400} />
+              </Pressable>
+            ) : null}
+          </View>
           {sports.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
               {['', ...sports].map((s) => (
-                <Pressable key={s || 'all'} onPress={() => setSport(s)} style={[st.chip, sport === s && st.chipOn]} accessibilityRole="button" accessibilityState={{ selected: sport === s }}>
+                <Pressable key={s || 'all'} onPress={() => (haptic('select'), setSport(s))} style={[st.chip, sport === s && st.chipOn]} accessibilityRole="button" accessibilityState={{ selected: sport === s }}>
                   <Text style={[st.chipText, sport === s && st.chipTextOn]}>{s || 'All sports'}</Text>
                 </Pressable>
               ))}
             </ScrollView>
           ) : null}
           {list.data ? (
-            <Text style={st.count}>
+            <Eyebrow>
               {list.data.total} scholarship{list.data.total === 1 ? '' : 's'}
               {sport ? ` for ${sport}` : ''}
               {q ? ` matching “${q}”` : ''}
-            </Text>
+            </Eyebrow>
           ) : null}
         </View>
       }
@@ -66,7 +76,7 @@ export default function ScholarshipsScreen() {
         ) : list.error ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : (
-          <Text style={st.empty}>{q || sport ? 'Nothing matches. Try another sport or search.' : 'No scholarships are open right now. Pull down to check again.'}</Text>
+          <EmptyState title={q || sport ? 'No matches' : 'Nothing open right now'} body={q || sport ? 'Try another sport or a different search.' : 'Pull down to check again, or come back soon.'} />
         )
       }
       renderItem={({ item }) => <ProgrammeCard p={item} />}
@@ -75,12 +85,11 @@ export default function ScholarshipsScreen() {
 }
 
 const st = StyleSheet.create({
-  list: { padding: space.lg, gap: space.md, flexGrow: 1 },
-  search: { height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.slate300, backgroundColor: colors.white, paddingHorizontal: space.md, fontSize: 16, color: colors.ink },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.slate300, backgroundColor: colors.white },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 13, fontWeight: '600', color: colors.slate700 },
-  chipTextOn: { color: colors.white },
-  count: { fontSize: 13, color: colors.slate500 },
-  empty: { textAlign: 'center', color: colors.slate500, marginTop: space.xxl },
+  list: { padding: space.lg, gap: space.lg, flexGrow: 1 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 50, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md },
+  search: { flex: 1, fontSize: 16, color: colors.ink, height: '100%' },
+  chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: radius.xs, borderWidth: 1.5, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.ink },
+  chipText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  chipTextOn: { color: colors.chalk },
 });

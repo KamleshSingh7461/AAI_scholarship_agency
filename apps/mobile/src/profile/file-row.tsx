@@ -1,8 +1,11 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/ui/text';
 import { openDocument, pickFile, uploadFile, type PickSource } from '@/lib/upload';
 import { Sheet } from '@/ui/form';
 import { colors, radius, space } from '@/ui/theme';
+import { haptic, useToast } from '@/ui/toast';
 
 const SOURCES = [
   { value: 'camera', label: 'Take a photo' },
@@ -36,6 +39,7 @@ export function FileRow({
   photoOnly?: boolean;
   onUploaded: (id: string) => Promise<void> | void;
 }) {
+  const toast = useToast();
   const [choosing, setChoosing] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [opening, setOpening] = useState(false);
@@ -53,7 +57,9 @@ export function FileRow({
       const doc = await uploadFile(file, subType, setProgress);
       setProgress(100);
       await onUploaded(doc.id);
+      toast(`${label.replace(/\s*\(.*\)$/, '')} uploaded`);
     } catch (e) {
+      haptic('error');
       Alert.alert('Upload failed', (e as Error).message);
     } finally {
       setProgress(null);
@@ -89,7 +95,7 @@ export function FileRow({
 
   return (
     <View style={[st.row, done ? st.rowDone : rejected ? st.rowRejected : st.rowEmpty]}>
-      <View style={[st.tick, done && st.tickDone]}>{done ? <Text style={st.tickMark}>✓</Text> : null}</View>
+      <View style={[st.tick, done && st.tickDone]}>{done ? <Ionicons name="checkmark" size={15} color={colors.chalk} /> : null}</View>
       <View style={{ flex: 1 }}>
         <Text style={st.label}>
           {label}
@@ -134,8 +140,8 @@ const st = StyleSheet.create({
   rowEmpty: { borderStyle: 'dashed', borderColor: colors.slate300, backgroundColor: colors.white },
   rowDone: { borderColor: colors.slate200, backgroundColor: colors.slate50 },
   rowRejected: { borderColor: colors.brand500, backgroundColor: colors.brand50 },
-  tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.slate300, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-  tickDone: { backgroundColor: colors.accent600, borderColor: colors.accent600, borderStyle: 'solid' },
+  tick: { width: 22, height: 22, borderRadius: 3, borderWidth: 1.5, borderColor: colors.slate300, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  tickDone: { backgroundColor: colors.brand600, borderColor: colors.brand600, borderStyle: 'solid' },
   tickMark: { color: colors.white, fontSize: 13, fontWeight: '800' },
   label: { fontSize: 14, fontWeight: '600', color: colors.ink },
   state: { fontSize: 12, color: colors.slate500, marginTop: 2 },

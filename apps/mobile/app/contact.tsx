@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Text } from '@/ui/text';
 import { useAuth } from '@/auth/auth-context';
 import { COMPANY } from '@/lib/company';
 import { callSupport, emailSupport, openSite, requestAccountDeletion, whatsappSupport } from '@/lib/links';

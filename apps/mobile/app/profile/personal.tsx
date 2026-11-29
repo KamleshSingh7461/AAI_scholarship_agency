@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/ui/text';
 import { api } from '@/lib/api';
 import type { AthleteProfile, MeResponse } from '@/lib/types';
 import { FileRow } from '@/profile/file-row';
@@ -10,6 +11,7 @@ import { useMe } from '@/profile/use-me';
 import { ErrorState, Loader, Notice } from '@/ui/components';
 import { Section, SelectField, TextField } from '@/ui/form';
 import { colors } from '@/ui/theme';
+import { useToast } from '@/ui/toast';
 
 export default function PersonalScreen() {
   const me = useMe();
@@ -19,6 +21,7 @@ export default function PersonalScreen() {
 
 function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const [f, setF] = useState({
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
@@ -70,6 +73,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
     try {
       const { dob, ...rest } = f;
       await api<MeResponse>('/athletes/me/personal', { method: 'PUT', body: compact({ ...rest, dateOfBirth: dobIso }) });
+      toast('Personal info saved');
       router.back();
     } catch (e) {
       setError((e as Error).message);

@@ -10,6 +10,7 @@ import { useMe } from '@/profile/use-me';
 import { ErrorState, Loader } from '@/ui/components';
 import { Section, SelectField, SwitchRow, TextField } from '@/ui/form';
 import { space } from '@/ui/theme';
+import { useToast } from '@/ui/toast';
 
 type Level = AcademicRecord['level'];
 type Draft = Omit<AcademicRecord, 'yearOfPassing'> & { yearOfPassing: string };
@@ -41,6 +42,7 @@ export default function AcademicScreen() {
 
 function AcademicForm({ profile, locked }: { profile: AthleteProfile; locked: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const by = Object.fromEntries(profile.academics.map((a) => [a.level, a])) as Partial<Record<Level, AcademicRecord>>;
   const [rec, setRec] = useState<Record<Level, Draft>>({
     HIGH_SCHOOL: by.HIGH_SCHOOL ? toDraft(by.HIGH_SCHOOL) : empty('HIGH_SCHOOL'),
@@ -72,6 +74,7 @@ function AcademicForm({ profile, locked }: { profile: AthleteProfile; locked: bo
         return compact({ ...r, yearOfPassing: r.yearOfPassing ? Number(r.yearOfPassing) : undefined });
       });
       await api<MeResponse>('/athletes/me/academic', { method: 'PUT', body: { records } });
+      toast('Academic info saved');
       router.back();
     } catch (e) {
       setError((e as Error).message);
