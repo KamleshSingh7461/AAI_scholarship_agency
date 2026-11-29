@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Alumni Connect India",
+    "slug": "aci-athlete",
+    "scheme": "aciathlete",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.alumniindia.athlete",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "ios": {
+      "bundleIdentifier": "com.alumniindia.athlete",
+      "supportsTablet": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ]
+    ],
+    "extra": {
+      "apiUrl": "https://api.interested.alumniindia.com",
+      "athletePortalUrl": "https://athlete.interested.alumniindia.com",
+      "publicSiteUrl": "https://interested.alumniindia.com"
+    }
+  }
+}

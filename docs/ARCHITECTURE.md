@@ -66,7 +66,9 @@
   responds identically for unknown numbers (no enumeration).
 - Tokens: 15-minute RS256 access token in browser memory; 30-day refresh token in an httpOnly, SameSite=Strict cookie on
   the app's own origin (the Next apps proxy `/api`), rotated on every use with reuse detection (a replayed token revokes
-  the whole session family). Cookie endpoints require the `x-aci-client` header (CSRF).
+  the whole session family). Cookie endpoints require the `x-aci-client` header (CSRF). The mobile app sends
+  `x-aci-client: mobile` instead: verify/refresh then return the refresh token in the response body (no cookie) and
+  refresh/logout take it back in the body; the app keeps it in the device keychain/keystore (expo-secure-store).
 - Roles: `SUPER_ADMIN`, `ADMIN`, `FINANCE`, `REVIEWER`, `UNIVERSITY_REP` (scoped to one university), `ATHLETE`.
 - Files: private bucket; browser uploads straight to S3 via presigned POST pinned to key, type and size; the server
   verifies magic bytes before accepting; downloads are 5-minute presigned URLs after an access check; staff viewing an

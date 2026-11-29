@@ -1,0 +1,81 @@
+# Alumni Connect India — athlete app (`@aci/mobile`)
+
+Expo (React Native + TypeScript, Expo Router) app for athletes and the public. Android first; the code also runs on iOS.
+Staff and university users keep using the web portals.
+
+What it does today:
+
+- **Scholarships** tab (no login): the public catalogue from `GET /api/v1/catalog/programs` and `/catalog/stats`, with a
+  detail screen per programme (`/catalog/programs/:id`). "Apply" opens the athlete portal in the browser for now.
+- **Log in**: mobile number, then a 6-digit code by WhatsApp (default) or SMS (`/auth/otp/request`, `/auth/otp/verify`,
+  audience `student`, so a new number gets an athlete account). Only `ATHLETE` accounts can use the app.
+- **My scholarship** tab: profile name, athlete ID and review status (`/athletes/me`), what still needs doing (profile,
+  signatures, renewals), the active award (`/awards/mine`), pending agreements (`/esign/envelopes/mine`) and every
+  application with its status (`/applications/mine`). Pull down to refresh. Profile editing, uploads, signing and
+  payments open the athlete portal until they are built in the app.
+
+## Run it
+
+Needs Node 22+ and the **Expo Go** app on an Android phone (Play Store), or an Android emulator.
+
+```powershell
+npm install -w @aci/mobile
+```
+
+```powershell
+npm run start -w @aci/mobile
+```
+
+Scan the QR code with Expo Go (phone and computer on the same Wi-Fi; if that does not connect, run
+`npx expo start --tunnel` inside `apps/mobile`). Press `a` in the terminal to open an Android emulator instead.
+
+The app talks to the live API (`https://api.interested.alumniindia.com`). To point it somewhere else, for example a local
+stack, create `apps/mobile/.env.local`:
+
+```
+EXPO_PUBLIC_API_URL=http://192.168.1.20:8080
+EXPO_PUBLIC_ATHLETE_PORTAL_URL=http://192.168.1.20:3001
+```
+
+(Use your computer's LAN address, not `localhost`: on the phone `localhost` is the phone.)
+
+Checks:
+
+```powershell
+npm run typecheck -w @aci/mobile
+```
+
+## How login sessions work
+
+- The access token (15 minutes) lives only in memory.
+- The refresh token (30 days, rotated on every use) is kept in the device's secure storage (`expo-secure-store`:
+  Android Keystore / iOS Keychain). The app sends `x-aci-client: mobile`; auth-service then returns the refresh token in
+  the response body instead of setting a browser cookie, and takes it back in the body on `/auth/refresh` and
+  `/auth/logout`.
+- **Until that auth-service change is deployed**, the live server sets its usual httpOnly cookie instead. The app then
+  falls back to the phone's native cookie store and refreshes with `x-aci-client: web`, so login still works and stays
+  signed in; the token just is not in the encrypted store. Nothing in the app needs to change when the server is updated:
+  the next login switches to secure storage.
+
+## Layout
+
+```
+app/                 Expo Router screens
+  _layout.tsx        providers + stack (tabs, login modal, programme detail)
+  (tabs)/index.tsx   public scholarships list
+  (tabs)/me.tsx      athlete home (logged out: prompt to log in)
+  login.tsx          mobile number + OTP
+  programme/[id].tsx programme detail
+src/lib/api.ts       typed gateway client, token refresh (single-flight), OTP calls
+src/lib/types.ts     response shapes (status unions from @aci/contracts)
+src/auth/            session restore on launch, sign in/out
+src/ui/              brand colours and small shared components
+```
+
+`@aci/contracts` is used straight from its TypeScript source (its `react-native` field), so it does not need to be
+built first.
+
+## Building an installable APK (later)
+
+Not set up yet. When we are ready: `npx eas build -p android --profile preview` (needs an Expo account and an
+`eas.json`), then a Play Store listing under the company's developer account. Package id: `com.alumniindia.athlete`.
