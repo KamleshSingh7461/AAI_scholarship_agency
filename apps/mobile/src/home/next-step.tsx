@@ -38,8 +38,8 @@ export function nextStep(me: MeResponse, apps: Application[], awards: Award[], e
       eyebrow: renewal.status === 'DUE' ? `Due in ${daysUntil(renewal.dueDate)} days` : 'Overdue',
       title: `Renew Year ${renewal.yearNumber}`,
       body: 'Register and sign again to keep your scholarship this year.',
-      cta: 'Renew on the portal',
-      href: 'portal',
+      cta: 'Renew now',
+      href: '/renewals',
       icon: 'refresh',
       tone: 'red',
     };
@@ -72,8 +72,8 @@ export function nextStep(me: MeResponse, apps: Application[], awards: Award[], e
       eyebrow: `Scholarship ${statusLabel(award.status).toLowerCase()}`,
       title: `Year ${renewal.yearNumber} renewal on ${date(renewal.dueDate)}`,
       body: `${award.universityName}. We will remind you on WhatsApp 30 days before.`,
-      cta: 'View my scholarship',
-      href: '/me',
+      cta: 'See renewals',
+      href: '/renewals',
       icon: 'trophy-outline',
       tone: 'green',
     };

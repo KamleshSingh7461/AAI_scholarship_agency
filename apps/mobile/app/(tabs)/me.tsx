@@ -132,7 +132,7 @@ function Dashboard() {
         <Notice
           tone={next.status === 'DUE' ? 'amber' : 'red'}
           title={`Your Year ${next.yearNumber} renewal is ${next.status === 'DUE' ? `due in ${daysUntil(next.dueDate)} days` : 'overdue'}`}
-          action={<Button title="Renew on the athlete portal" variant="secondary" onPress={() => openPortal('/renewals')} />}
+          action={<Button title="Renew now" variant="secondary" icon="arrow-forward" onPress={() => router.push('/renewals')} />}
         />
       ) : null}
 
@@ -200,6 +200,7 @@ function Dashboard() {
         <NavRow icon="create-outline" title="Agreements" sub={pendingSign.length ? `${pendingSign.length} waiting for your signature` : 'Signed copies and anything to sign'} onPress={() => router.push('/agreements')} />
         <NavRow icon="document-text-outline" title="Documents" sub="Uploads, signed agreements, tax invoices" onPress={() => router.push('/profile/documents')} />
         <NavRow icon="card-outline" title="Payments" sub="Receipts and payment history" onPress={() => router.push('/payments')} />
+        {award ? <NavRow icon="refresh" title="Yearly renewals" sub={next ? `Year ${next.yearNumber} · ${date(next.dueDate)}` : 'All years renewed'} onPress={() => router.push('/renewals')} /> : null}
       </Card>
 
       <View style={{ gap: space.md }}>
@@ -251,7 +252,7 @@ function Dashboard() {
       </Card>
       <View style={st.links}>
         <NavRow first icon="chatbubbles-outline" title="Contact support" onPress={() => router.push('/contact')} />
-        <NavRow icon="open-outline" title="Open the athlete portal" sub="Yearly renewals" onPress={() => openPortal()} />
+        <NavRow icon="open-outline" title="Open the athlete portal" sub="The same account on the web" onPress={() => openPortal()} />
         <NavRow
           icon="log-out-outline"
           title={signingOut ? 'Logging out…' : 'Log out'}

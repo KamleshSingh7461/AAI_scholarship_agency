@@ -45,7 +45,11 @@ Athletes (after login):
   Paytm) are handed to the phone. Every gateway ends on the portal's `/payments/return`; the app stops there and calls
   `POST /payments/:id/verify` (polling while the bank confirms), so nothing the phone reports is trusted. Payment
   history (`/payments/mine`) and receipts (`/payments/:id/receipt`, shareable).
-- Yearly renewals still open the athlete portal for now.
+- **Yearly renewals** (`app/renewals/`): each year after the first (`GET /renewals/mine`) with its countdown, grace
+  deadline and three steps; annual registration (`POST /renewals/:yearId/registration`: enrolment + policy
+  confirmation, course, semester, result, bonafide upload), then signing the two renewal agreements in the app.
+
+The whole athlete journey now runs in the app; "Open the athlete portal" stays as an optional link.
 
 ## Run it
 

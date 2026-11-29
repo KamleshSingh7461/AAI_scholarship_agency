@@ -230,6 +230,7 @@ export interface Envelope {
   status: EnvelopeStatus | 'COMPLETED';
   provider?: string;
   referenceType?: 'AWARD' | 'AWARD_YEAR';
+  referenceId?: string;
   signerName?: string;
   guardian?: { name: string } | null;
   sentAt?: string | null;
@@ -352,4 +353,23 @@ export interface PaymentReceipt {
   provider: string;
   providerPaymentId: string | null;
   refundedAmount: number;
+}
+
+/** GET /renewals/mine : one scholarship year after the first. Amount in minor units of the award currency. */
+export interface RenewalYear {
+  id: string;
+  yearNumber: number;
+  academicYear: string;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string;
+  /** Due date plus the grace period; after it the scholarship is suspended. */
+  deadline: string;
+  status: 'UPCOMING' | 'DUE' | 'OVERDUE' | 'SUSPENDED' | 'RENEWED' | 'CANCELLED';
+  amount: number;
+  registrationSubmittedAt: string | null;
+  scholarshipSignedAt: string | null;
+  agencySignedAt: string | null;
+  renewedAt: string | null;
+  award?: { id: string; awardNo: string; universityName: string; programName: string; status: string; currency: string };
 }
