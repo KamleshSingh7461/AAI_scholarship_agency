@@ -3,13 +3,50 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { bibNumber, SeatsMeter, shortDate } from '@/components/site';
 import { inr, publicApi, STUDENT_APP_URL, type CatalogProgram } from '@/lib/api';
+import { JsonLd } from '@/components/json-ld';
+import { abs, breadcrumbLd } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = await publicApi<CatalogProgram>(`/catalog/programs/${(await params).slug}`);
-  return { title: p ? `${p.name} — ${p.university?.name}` : 'Scholarship' };
+  if (!p) return { title: 'Scholarship' };
+  const uni = p.university?.name ?? 'partner university';
+  const waiver = p.tuitionCoverageBps >= 10000 ? 'full tuition waiver' : `${p.tuitionCoverageBps / 100}% tuition waiver`;
+  const title = `${p.name} — ${uni}`;
+  const description =
+    `${p.name} at ${uni}: ${waiver} for ${p.durationYears} years, total value ${inr(p.benefitsInr.totalValue)}.` +
+    `${p.eligibleSports.length ? ` For ${p.eligibleSports.slice(0, 4).join(', ')} and more.` : ''}` +
+    `${p.applicationClosesAt ? ` Apply by ${shortDate(p.applicationClosesAt)}.` : ''} Free to apply.`;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/scholarships/${p.slug}` },
+    openGraph: { title, description, url: `/scholarships/${p.slug}` },
+  };
+}
+
+function scholarshipLd(p: CatalogProgram) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'MonetaryGrant',
+    name: p.name,
+    url: abs(`/scholarships/${p.slug}`),
+    ...(p.description ? { description: p.description } : {}),
+    amount: { '@type': 'MonetaryAmount', currency: 'INR', value: Math.round(p.benefitsInr.totalValue / 100) },
+    ...(p.university
+      ? {
+          funder: {
+            '@type': 'CollegeOrUniversity',
+            name: p.university.name,
+            ...(p.university.slug ? { url: abs(`/universities/${p.university.slug}`) } : {}),
+            address: { '@type': 'PostalAddress', ...(p.university.city ? { addressLocality: p.university.city } : {}), ...(p.university.state ? { addressRegion: p.university.state } : {}), addressCountry: 'IN' },
+          },
+        }
+      : {}),
+    ...(p.applicationClosesAt ? { validThrough: p.applicationClosesAt } : {}),
+  };
 }
 
 const who = (b: string) => (b === 'UNIVERSITY' ? 'Covered by the university' : b === 'COMPANY' ? 'Paid by Alumni Connect India' : 'Paid by the student');
@@ -34,6 +71,16 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-28 pt-10 sm:px-6">
+      <JsonLd
+        data={[
+          scholarshipLd(p),
+          breadcrumbLd([
+            { name: 'Home', path: '/' },
+            { name: 'Scholarships', path: '/scholarships' },
+            { name: p.name, path: `/scholarships/${p.slug}` },
+          ]),
+        ]}
+      />
       <Link href="/scholarships" className="eyebrow link-grow text-ink/70">
         ← All scholarships
       </Link>

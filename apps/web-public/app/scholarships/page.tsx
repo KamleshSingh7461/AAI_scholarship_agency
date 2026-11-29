@@ -3,7 +3,12 @@ import Link from 'next/link';
 import { ProgramCard } from '@/components/site';
 import { publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
 
-export const metadata: Metadata = { title: 'Scholarships' };
+export const metadata: Metadata = {
+  title: 'Sports Scholarships Open Now',
+  description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.',
+  alternates: { canonical: '/scholarships' },
+  openGraph: { title: 'Sports Scholarships Open Now', description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.', url: '/scholarships' },
+};
 export const dynamic = 'force-dynamic';
 
 const field = 'h-12 w-full rounded-[4px] border border-ink/25 bg-chalk px-4 text-[15px] outline-none transition-colors focus:border-ink';

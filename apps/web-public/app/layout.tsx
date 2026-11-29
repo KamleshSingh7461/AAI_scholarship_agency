@@ -2,14 +2,30 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 import { Footer, Header } from '@/components/site';
+import { JsonLd } from '@/components/json-ld';
+import { DEFAULT_DESCRIPTION, KEYWORDS, organizationLd, SITE_NAME, SITE_URL, websiteLd } from '@/lib/seo';
 
 const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo', display: 'swap' });
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex-mono', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'Alumni Connect India — Athletic Scholarships', template: '%s · Alumni Connect India' },
-  description: 'Apply for athletic scholarships at partner universities across India. Create your athlete profile, apply online and sign securely.',
-  openGraph: { title: 'Alumni Connect India', description: 'Athletic scholarships for India\'s student-athletes', type: 'website', locale: 'en_IN' },
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'Sports Scholarships for Student-Athletes in India | Alumni Connect India', template: '%s | Alumni Connect India' },
+  description: DEFAULT_DESCRIPTION,
+  keywords: KEYWORDS,
+  applicationName: SITE_NAME,
+  alternates: { canonical: '/' },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: '/',
+    siteName: SITE_NAME,
+    title: 'Sports Scholarships for Student-Athletes in India',
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: { card: 'summary_large_image', title: 'Sports Scholarships for Student-Athletes in India', description: DEFAULT_DESCRIPTION },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } } : {}),
   icons: {
     icon: [{ url: '/icon.png', type: 'image/png' }],
     apple: [{ url: '/icon.png', type: 'image/png' }],
@@ -27,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Header />
         <main id="main">{children}</main>
         <Footer />
+        <JsonLd data={[organizationLd(), websiteLd()]} />
       </body>
     </html>
   );

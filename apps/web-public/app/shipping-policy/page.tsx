@@ -4,7 +4,12 @@ import { COMPANY } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = { title: 'Shipping and delivery policy' };
+export const metadata: Metadata = {
+  title: 'Shipping and Delivery Policy',
+  description: 'Alumni Connect India delivers its services online. No physical goods are shipped. See how and when each part of the service is delivered.',
+  alternates: { canonical: '/shipping-policy' },
+  openGraph: { title: 'Shipping and Delivery Policy', description: 'Alumni Connect India delivers its services online. No physical goods are shipped. See how and when each part of the service is delivered.', url: '/shipping-policy' },
+};
 
 export default function ShippingPolicyPage() {
   return (

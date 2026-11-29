@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { UniversityLogo } from '@/components/university-card';
 import { publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
+import { JsonLd } from '@/components/json-ld';
+import { abs, breadcrumbLd } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
@@ -12,7 +14,50 @@ const getUniversity = (slug: string) => publicApi<UniversityProfile>(`/catalog/u
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const u = await getUniversity((await params).slug);
-  return u ? { title: u.name, description: u.tagline ?? u.description?.slice(0, 160) ?? undefined } : { title: 'University' };
+  if (!u) return { title: 'University' };
+  const place = [u.city, u.state].filter(Boolean).join(', ');
+  const title = `${u.name} Sports Scholarships${place ? ` — ${place}` : ''}`;
+  const description =
+    `Sports scholarships at ${u.name}${place ? `, ${place}` : ''}: ${u.openPrograms} open programme${u.openPrograms === 1 ? '' : 's'}` +
+    `${u.sportsOffered.length ? ` for ${u.sportsOffered.slice(0, 5).join(', ')} and more` : ''}. Apply free through Alumni Connect India.`;
+  const image = u.coverImageUrl ?? u.logoUrl;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/universities/${u.slug}` },
+    openGraph: { title, description, url: `/universities/${u.slug}`, ...(image ? { images: [{ url: abs(image), alt: `${u.name} campus` }] } : {}) },
+  };
+}
+
+function universityLd(u: UniversityProfile, programs: CatalogProgram[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'CollegeOrUniversity',
+    name: u.name,
+    ...(u.shortName ? { alternateName: u.shortName } : {}),
+    url: abs(`/universities/${u.slug}`),
+    ...(u.website ? { sameAs: [u.website.startsWith('http') ? u.website : `https://${u.website}`, ...Object.values(u.socialLinks ?? {}).filter(Boolean)] } : {}),
+    ...(u.description ? { description: u.description.slice(0, 500) } : {}),
+    ...(u.logoUrl ? { logo: abs(u.logoUrl) } : {}),
+    ...(u.coverImageUrl ? { image: abs(u.coverImageUrl) } : {}),
+    ...(u.establishedYear ? { foundingDate: String(u.establishedYear) } : {}),
+    address: {
+      '@type': 'PostalAddress',
+      ...(u.address ? { streetAddress: u.address } : {}),
+      ...(u.city ? { addressLocality: u.city } : {}),
+      ...(u.state ? { addressRegion: u.state } : {}),
+      addressCountry: 'IN',
+    },
+    ...(programs.length
+      ? {
+          hasOfferCatalog: {
+            '@type': 'OfferCatalog',
+            name: `Sports scholarships at ${u.name}`,
+            itemListElement: programs.map((p) => ({ '@type': 'Offer', name: p.name, url: abs(`/scholarships/${p.slug}`) })),
+          },
+        }
+      : {}),
+  };
 }
 
 const SOCIAL_LABEL: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn', x: 'X' };
@@ -37,6 +82,16 @@ export default async function UniversityProfilePage({ params }: { params: Promis
 
   return (
     <div className="pb-28">
+      <JsonLd
+        data={[
+          universityLd(u, programs),
+          breadcrumbLd([
+            { name: 'Home', path: '/' },
+            { name: 'Universities', path: '/universities' },
+            { name: u.name, path: `/universities/${u.slug}` },
+          ]),
+        ]}
+      />
       {/* ---------------------------------------------------------------- Cover */}
       <section className="relative h-[clamp(14rem,34vw,26rem)] bg-ink">
         {u.coverImageUrl ? (

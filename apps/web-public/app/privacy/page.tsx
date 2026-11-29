@@ -3,7 +3,12 @@ import { COMPANY } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = { title: 'Privacy policy' };
+export const metadata: Metadata = {
+  title: 'Privacy Policy',
+  description: 'How Alumni Connect India collects, uses and protects the personal data of student-athletes and parents, in line with the DPDP Act, 2023.',
+  alternates: { canonical: '/privacy' },
+  openGraph: { title: 'Privacy Policy', description: 'How Alumni Connect India collects, uses and protects the personal data of student-athletes and parents, in line with the DPDP Act, 2023.', url: '/privacy' },
+};
 
 export default function PrivacyPage() {
   return (

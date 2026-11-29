@@ -4,7 +4,12 @@ import { COMPANY, SERVICE_FEE } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = { title: 'Terms and conditions' };
+export const metadata: Metadata = {
+  title: 'Terms and Conditions',
+  description: 'Terms and conditions for using the Alumni Connect India sports scholarship platform, operated by Alumni Connect India Private Limited.',
+  alternates: { canonical: '/terms' },
+  openGraph: { title: 'Terms and Conditions', description: 'Terms and conditions for using the Alumni Connect India sports scholarship platform, operated by Alumni Connect India Private Limited.', url: '/terms' },
+};
 
 export default function TermsPage() {
   return (

@@ -5,6 +5,7 @@ import { Odometer } from '@/components/odometer';
 import { Receipt } from '@/components/receipt';
 import { DASHBOARD_URL, ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
+import { JsonLd } from '@/components/json-ld';
 import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
@@ -76,6 +77,13 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+        }}
+      />
       {/* ---------------------------------------------------------------- Hero */}
       <section className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 lg:pb-28 lg:pt-12">
         <div className="eyebrow flex flex-wrap items-center justify-between gap-3 border-b border-ink/15 pb-4 text-ink/60">

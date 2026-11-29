@@ -4,7 +4,12 @@ import { COMPANY } from '@aci/web-shared';
 import { CompanyContact } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = { title: 'About us' };
+export const metadata: Metadata = {
+  title: 'About Us — Sports Scholarship Platform',
+  description: 'Alumni Connect India Private Limited helps student-athletes in India win sports scholarships at partner universities and manages them every year until graduation.',
+  alternates: { canonical: '/about' },
+  openGraph: { title: 'About Us — Sports Scholarship Platform', description: 'Alumni Connect India Private Limited helps student-athletes in India win sports scholarships at partner universities and manages them every year until graduation.', url: '/about' },
+};
 
 export default function AboutPage() {
   return (
