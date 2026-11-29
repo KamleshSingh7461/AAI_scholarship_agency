@@ -157,7 +157,28 @@ export function SwitchRow({ label, value, onChange, disabled }: { label: string;
   );
 }
 
+/** Tick box with a label that can wrap over several lines. */
+export function Checkbox({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={() => !disabled && onChange(!checked)}
+      style={f.check}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled: !!disabled }}
+      hitSlop={4}
+    >
+      <View style={[f.box, checked && f.boxOn]}>{checked ? <Text style={f.tickMark}>✓</Text> : null}</View>
+      <View style={{ flex: 1 }}>{typeof children === 'string' ? <Text style={f.checkText}>{children}</Text> : children}</View>
+    </Pressable>
+  );
+}
+
 export const f = StyleSheet.create({
+  check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.slate400, alignItems: 'center', justifyContent: 'center', marginTop: 1, backgroundColor: colors.white },
+  boxOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
+  tickMark: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  checkText: { fontSize: 14, lineHeight: 20, color: colors.ink },
   section: { backgroundColor: colors.white, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.slate200, gap: space.md },
   sectionTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', color: colors.brand600 },
   field: { gap: 6 },

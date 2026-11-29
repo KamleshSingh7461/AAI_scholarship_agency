@@ -164,7 +164,40 @@ export interface Application {
   rejectionReason: string | null;
   createdAt: string;
   updatedAt: string;
-  award?: { awardNo: string; agencyFeeInvoiceNo?: string | null; agencyFeeInvoiceDocumentId?: string | null } | null;
+  feeBaseInr?: number;
+  feeTaxInr?: number;
+  feeTotalInr?: number;
+  feeExplanation?: string | null;
+  statement?: string | null;
+  preferredCourse?: string | null;
+  history?: { id: string; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string }[];
+  award?: ApplicationAward | null;
+}
+
+/** The award attached to an application (once approved). Service fee amounts are INR paise. */
+export interface ApplicationAward {
+  awardNo: string;
+  status?: string;
+  agencyFeeBps?: number;
+  agencyFeeTaxInr?: number;
+  agencyFeeTotalInr?: number;
+  agencyFeeStatus?: string;
+  agencyFeeInvoiceNo?: string | null;
+  agencyFeeInvoiceDocumentId?: string | null;
+  scholarshipSignedAt?: string | null;
+  agencySignedAt?: string | null;
+}
+
+/** GET /applications/mine/consent?programId= : the service-fee terms shown before applying. */
+export interface ConsentTerms {
+  version: string;
+  feeBps: number;
+  currency: string;
+  totalValue: number;
+  estimatedFee: number;
+  requiresGuardian: boolean;
+  guardianName: string | null;
+  text: string;
 }
 
 export interface Award {
@@ -221,6 +254,8 @@ export interface CatalogProgram {
   courses: string[];
   otherCostsNote: string | null;
   benefitsInr: { annualValue: number; totalValue: number; tuitionPerYear: number; roomPerYear: number; foodPerYear: number; otherPerYear: number };
+  /** Who pays each part: UNIVERSITY | COMPANY | STUDENT */
+  bearers?: { tuition: string; room: string; food: string; other: string };
   fee: { baseInr: number; taxInr: number; totalInr: number; explanation: string | null };
   agencyFee: { bps: number; taxBps: number; estimateInr: number };
   seatsLeft: number | null;

@@ -10,7 +10,7 @@ Public, no login (same API as the website):
 - **Home**: what the service is, how it works, live numbers (`/catalog/stats`), a few open scholarships and partner
   universities, why athletes trust the process, and links to fees/FAQs/about, guides (website) and contact.
 - **Scholarships**: search and sport filter (`/catalog/programs?q=&sport=`), detail per programme
-  (`/catalog/programs/:id`). "Apply" opens the athlete portal in the browser for now.
+  (`/catalog/programs/:id`) with who pays each part.
 - **Universities**: list (`/catalog/universities`) and a page per university with photos, highlights, facilities, sports,
   contact details and its open scholarships (`/catalog/universities/:slug`, `/catalog/programs?university=`).
 - **About and fees**, **Contact and support** (call, email, WhatsApp if `EXPO_PUBLIC_SUPPORT_WHATSAPP` is set, grievance
@@ -31,7 +31,13 @@ Athletes (after login):
 - **Documents**: upload from the camera, photos or files (`POST /documents/uploads` presigned POST, then
   `/documents/:id/complete`); photos are converted to JPEG and resized because iPhones shoot HEIC, which the server does
   not accept. Also lists signed agreements and GST tax invoices (`/documents/:id/url`).
-- Signing agreements, payments and renewals still open the athlete portal until they are built in the app.
+- **Apply** (`app/apply/[programId].tsx`): same rules as the portal (profile submitted or verified, programme open, no
+  live application already). Shows the fee summary and the service-fee consent terms from
+  `GET /applications/mine/consent`, asks for a parent/guardian name for under-18s, then `POST /applications/mine`.
+- **Application** (`app/application/[id].tsx`): progress, timeline, scholarship facts, tax invoice, withdraw
+  (`POST /applications/mine/:id/withdraw`).
+- Paying (application fee, service fee), signing agreements and renewals still open the athlete portal: the payment
+  gateways' web checkouts do not run inside Expo Go. That is the next phase.
 
 ## Run it
 

@@ -156,7 +156,12 @@ function Dashboard() {
           </View>
         ) : (
           items.map((a, i) => (
-            <View key={a.id} style={[st.app, i > 0 && st.appBorder]}>
+            <Pressable
+              key={a.id}
+              onPress={() => router.push({ pathname: '/application/[id]', params: { id: a.id } })}
+              style={({ pressed }) => [st.app, i > 0 && st.appBorder, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+            >
               <View style={st.appHead}>
                 <Text style={st.appName} numberOfLines={2}>
                   {a.programName}
@@ -168,7 +173,7 @@ function Dashboard() {
                 {a.applicationNo} · {a.submittedAt ? `submitted ${date(a.submittedAt)}` : `started ${date(a.createdAt)}`}
               </Text>
               {a.rejectionReason && ['REJECTED', 'UNIVERSITY_REJECTED'].includes(a.status) ? <Text style={st.reason}>{a.rejectionReason}</Text> : null}
-            </View>
+            </Pressable>
           ))
         )}
       </Card>
