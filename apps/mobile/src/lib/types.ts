@@ -316,3 +316,40 @@ export interface UniversityDetail extends CatalogUniversity {
   facilities: string[];
   galleryUrls: string[];
 }
+
+/** A payment order (GET /payments/mine, /payments/:id, POST /payments/:id/verify). Money in paise. */
+export interface PaymentOrder {
+  id: string;
+  orderNo: string;
+  purpose: string;
+  referenceType: 'APPLICATION' | 'AWARD' | string;
+  referenceId: string;
+  amount: number;
+  taxAmount: number;
+  currency: string;
+  description: string;
+  provider: string;
+  providerPaymentId: string | null;
+  status: 'CREATED' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED' | 'PARTIALLY_REFUNDED';
+  expiresAt: string | null;
+  paidAt: string | null;
+  failureReason: string | null;
+  refundedAmount: number;
+  createdAt: string;
+}
+
+/** GET /payments/:id/receipt */
+export interface PaymentReceipt {
+  receiptNo: string;
+  issuedAt: string;
+  seller: { legalName: string; brand: string; gstin: string | null; address: string | null };
+  customer: { name: string; email?: string | null; phone?: string | null };
+  description: string;
+  baseAmount: number;
+  taxAmount: number;
+  total: number;
+  currency: string;
+  provider: string;
+  providerPaymentId: string | null;
+  refundedAmount: number;
+}

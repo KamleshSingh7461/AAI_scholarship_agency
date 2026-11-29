@@ -166,7 +166,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
           <Row label="For this scholarship" value={`about ${money(terms.estimatedFee, terms.currency)}`} />
           <Text style={st.note}>
             The service fee is paid once, only after the university approves you, and is calculated on the value actually awarded.
-            {appFee > 0 ? ` The application fee of ${money(appFee)} is paid on the athlete portal after you apply.` : ''}
+            {appFee > 0 ? ` The application fee of ${money(appFee)} is paid in the app right after you apply.` : ''}
           </Text>
         </Card>
 

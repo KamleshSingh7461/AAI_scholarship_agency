@@ -199,6 +199,7 @@ function Dashboard() {
         <NavRow first icon="person-outline" title="Athlete profile" sub={p.status === 'DRAFT' ? `${c.missing.length} item${c.missing.length === 1 ? '' : 's'} left` : 'Personal, academic and sports details'} onPress={() => router.push('/profile')} />
         <NavRow icon="create-outline" title="Agreements" sub={pendingSign.length ? `${pendingSign.length} waiting for your signature` : 'Signed copies and anything to sign'} onPress={() => router.push('/agreements')} />
         <NavRow icon="document-text-outline" title="Documents" sub="Uploads, signed agreements, tax invoices" onPress={() => router.push('/profile/documents')} />
+        <NavRow icon="card-outline" title="Payments" sub="Receipts and payment history" onPress={() => router.push('/payments')} />
       </Card>
 
       <View style={{ gap: space.md }}>
@@ -250,7 +251,7 @@ function Dashboard() {
       </Card>
       <View style={st.links}>
         <NavRow first icon="chatbubbles-outline" title="Contact support" onPress={() => router.push('/contact')} />
-        <NavRow icon="open-outline" title="Open the athlete portal" sub="Pay fees and renew" onPress={() => openPortal()} />
+        <NavRow icon="open-outline" title="Open the athlete portal" sub="Yearly renewals" onPress={() => openPortal()} />
         <NavRow
           icon="log-out-outline"
           title={signingOut ? 'Logging out…' : 'Log out'}

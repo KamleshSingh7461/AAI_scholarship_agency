@@ -39,7 +39,13 @@ Athletes (after login):
 - **Agreements** (`app/agreements/`): list of agreements to sign and signed copies (`/esign/envelopes/mine`); reading
   and signing in the app (`/mine/:id`, `/session`, `/otp`, `/sign`, `/decline`): the full text as a formatted document,
   typed name(s) (guardian too for under-18s), consent, and a one-time code to the signer's phone (INAPP provider).
-- Paying (application fee, service fee) and renewals still open the athlete portal for now.
+- **Payments** (`src/payments/`, `app/payment/`, `app/payments/`, `app/receipt/`): "Pay" creates the order
+  (`POST /applications/mine/:id/pay` or `/agency-fee/pay`) and opens the gateway's own checkout in an in-app web view
+  (mock, Razorpay checkout.js, Cashfree JS SDK or PayU form, whichever the server uses). UPI app links (GPay, PhonePe,
+  Paytm) are handed to the phone. Every gateway ends on the portal's `/payments/return`; the app stops there and calls
+  `POST /payments/:id/verify` (polling while the bank confirms), so nothing the phone reports is trusted. Payment
+  history (`/payments/mine`) and receipts (`/payments/:id/receipt`, shareable).
+- Yearly renewals still open the athlete portal for now.
 
 ## Run it
 

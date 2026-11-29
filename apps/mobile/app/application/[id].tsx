@@ -1,11 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Display, Text } from '@/ui/text';
 import { api } from '@/lib/api';
-import { ATHLETE_PORTAL_URL } from '@/lib/config';
 import { date, money, statusLabel } from '@/lib/format';
 import type { Application } from '@/lib/types';
 import { openDocument } from '@/lib/upload';
@@ -14,6 +12,7 @@ import { Badge, Button, Card, ErrorState, Loader, Notice, Row, Splits } from '@/
 import { TextField } from '@/ui/form';
 import { colors, space } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
+import { PayButton } from '@/payments/pay-button';
 
 const FLOW = ['SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'UNIVERSITY_APPROVED', 'AGREEMENTS_PENDING', 'AWARDED'];
 const FLOW_LABEL: Record<string, string> = {
@@ -26,8 +25,6 @@ const FLOW_LABEL: Record<string, string> = {
 };
 const ENDED = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 
-const openPortal = (path: string) => WebBrowser.openBrowserAsync(`${ATHLETE_PORTAL_URL}${path}`);
-
 export default function ApplicationScreen() {
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
   const router = useRouter();
@@ -36,6 +33,18 @@ export default function ApplicationScreen() {
   const [withdrawing, setWithdrawing] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  // Back from a payment or signing: show the new status.
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) {
+        first.current = false;
+        return;
+      }
+      void q.refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   if (q.loading && !q.data) return <Loader />;
   if (!q.data) return <ErrorState message={q.error?.message ?? 'Application not found.'} onRetry={q.reload} />;
@@ -89,11 +98,9 @@ export default function ApplicationScreen() {
           <Notice
             tone="amber"
             title="Pay the application fee to submit your application"
-            action={<Button title="Pay on the athlete portal" onPress={() => openPortal(`/applications/${a.id}`)} />}
+            action={<PayButton kind="application" applicationId={a.id} title={`Pay ${money(a.feeTotalInr ?? 0)}`} amount={a.feeTotalInr} />}
           >
-            {money(a.feeTotalInr ?? 0)}
-            {a.feeBaseInr ? ` (${a.feeExplanation ?? 'application fee'} ${money(a.feeBaseInr)} + GST ${money(a.feeTaxInr ?? 0)})` : ''}. Paying in the app is coming
-            soon; for now the portal opens in your browser, where you log in with the same mobile number.
+            {`${money(a.feeTotalInr ?? 0)}${a.feeBaseInr ? ` (${a.feeExplanation ?? 'application fee'} ${money(a.feeBaseInr)} + GST ${money(a.feeTaxInr ?? 0)})` : ''}. Pay by UPI, card, net banking or wallet.`}
           </Notice>
         ) : null}
 
@@ -104,7 +111,9 @@ export default function ApplicationScreen() {
             action={
               <View style={{ gap: space.sm }}>
                 {!(award?.scholarshipSignedAt && award?.agencySignedAt) ? <Button title="Review and sign agreements" icon="arrow-forward" onPress={() => router.push('/agreements')} /> : null}
-                {award?.agencyFeeStatus === 'PENDING' ? <Button title="Pay the service fee on the portal" variant="secondary" onPress={() => openPortal(`/applications/${a.id}`)} /> : null}
+                {award?.agencyFeeStatus === 'PENDING' ? (
+                  <PayButton kind="service" applicationId={a.id} title={`Pay service fee ${money(award.agencyFeeTotalInr ?? 0)}`} amount={award.agencyFeeTotalInr} variant="dark" />
+                ) : null}
               </View>
             }
           >
