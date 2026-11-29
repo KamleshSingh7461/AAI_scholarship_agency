@@ -158,9 +158,27 @@ export function PersonalStep({ profile, onSaved, locked }: { profile: AthletePro
 // ------------------------------------------------------------------------ Step 2: Academic info
 const emptyRecord = (level: AcademicRecord['level']): AcademicRecord => ({ level, institutionName: '', boardOrUniversity: '', yearOfPassing: undefined, scoreType: 'PERCENTAGE', scoreValue: '' });
 
+/**
+ * GET /athletes/me returns stored rows, which also carry `id` and `profileId`. The API rejects unknown fields
+ * (forbidNonWhitelisted), so copying a row as-is made every re-save of a step fail. Copy only the fields it accepts.
+ */
+const fromStoredRecord = (r: AcademicRecord): AcademicRecord => ({
+  level: r.level,
+  institutionName: r.institutionName,
+  boardOrUniversity: r.boardOrUniversity,
+  stream: r.stream,
+  degree: r.degree,
+  major: r.major,
+  yearOfPassing: r.yearOfPassing,
+  isExpectedYear: r.isExpectedYear,
+  scoreType: r.scoreType,
+  scoreValue: r.scoreValue,
+  certificateDocumentId: r.certificateDocumentId,
+});
+
 export function AcademicStep({ profile, onSaved, locked }: { profile: AthleteProfile; onSaved: Save; locked: boolean }) {
   const toast = useToast();
-  const byLevel = Object.fromEntries(profile.academics.map((a) => [a.level, a]));
+  const byLevel = Object.fromEntries(profile.academics.map((a) => [a.level, fromStoredRecord(a)]));
   const [records, setRecords] = useState<Record<string, AcademicRecord>>({
     HIGH_SCHOOL: byLevel.HIGH_SCHOOL ?? emptyRecord('HIGH_SCHOOL'),
     INTERMEDIATE: byLevel.INTERMEDIATE ?? emptyRecord('INTERMEDIATE'),
@@ -435,11 +453,23 @@ const DOC_GROUPS: { title: string; items: [string, string, boolean][] }[] = [
 
 const emptyRef = (position: number): Reference => ({ position, name: '', designation: 'COACH', organization: '', relationship: '', phone: '', email: '' });
 
+/** Same as fromStoredRecord: stored reference rows carry `id` / `profileId`, which the API rejects on save. */
+const fromStoredRef = (r: Reference): Reference => ({
+  position: r.position,
+  name: r.name,
+  designation: r.designation,
+  organization: r.organization,
+  relationship: r.relationship,
+  phone: r.phone,
+  email: r.email,
+  certificationDocumentId: r.certificationDocumentId,
+});
+
 export function DocumentsStep({ me, onSaved, locked }: { me: MeResponse; onSaved: Save; locked: boolean }) {
   const toast = useToast();
   const p = me.profile;
   const docs = Object.fromEntries(p.documents.map((d) => [d.type, d]));
-  const refs = Object.fromEntries(p.references.map((r) => [r.position, r]));
+  const refs = Object.fromEntries(p.references.map((r) => [r.position, fromStoredRef(r)]));
   const [r1, setR1] = useState<Reference>(refs[1] ?? emptyRef(1));
   const [r2, setR2] = useState<Reference>(refs[2] ?? emptyRef(2));
   const [saving, setSaving] = useState(false);
