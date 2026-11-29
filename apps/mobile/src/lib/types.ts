@@ -47,12 +47,91 @@ export interface AthleteProfile {
   status: ProfileStatus;
   firstName: string | null;
   lastName: string | null;
-  phone: string;
+  dateOfBirth: string | null;
+  gender: string | null;
+  nationality: string | null;
+  profilePhotoDocumentId: string | null;
   email: string | null;
+  phone: string;
+  whatsappNumber: string | null;
+  addressLine: string | null;
   city: string | null;
   state: string | null;
+  zipCode: string | null;
+  country: string;
+  guardianName: string | null;
+  guardianRelation: string | null;
+  guardianPhone: string | null;
+  guardianEmail: string | null;
   reviewRemarks: string | null;
-  sports: { primarySport: string } | null;
+  academics: AcademicRecord[];
+  sports: SportsProfile | null;
+  documents: ProfileDocument[];
+  references: Reference[];
+}
+
+export interface ProfileDocument {
+  id: string;
+  type: string;
+  documentId: string;
+  verificationStatus: string;
+  remarks: string | null;
+}
+
+export interface AcademicRecord {
+  level: 'HIGH_SCHOOL' | 'INTERMEDIATE' | 'GRADUATION';
+  institutionName: string;
+  boardOrUniversity?: string | null;
+  stream?: string | null;
+  degree?: string | null;
+  major?: string | null;
+  yearOfPassing?: number | null;
+  isExpectedYear?: boolean;
+  scoreType?: string | null;
+  scoreValue?: string | null;
+  certificateDocumentId?: string | null;
+}
+
+/** Numbers come back from the API as numbers or decimal strings. */
+export interface SportsProfile {
+  primarySport: string;
+  currentClub?: string | null;
+  coachName?: string | null;
+  coachContact?: string | null;
+  yearsOfTraining?: number | null;
+  heightCm?: number | string | null;
+  weightKg?: number | string | null;
+  wingspanCm?: number | string | null;
+  chestCm?: number | string | null;
+  waistCm?: number | string | null;
+  bodyFatPct?: number | string | null;
+  fitnessLevel?: string | null;
+  rankingLevel?: string | null;
+  rankingValue?: string | null;
+  ageGroup?: string | null;
+  bestPerformance?: string | null;
+  medalsGold?: number;
+  medalsSilver?: number;
+  medalsBronze?: number;
+  internationalParticipation?: boolean;
+  internationalDetails?: string | null;
+  previousInjuries?: boolean;
+  injuryDetails?: string | null;
+  recoveryStatus?: string | null;
+  medicalClearanceDocumentId?: string | null;
+  sportsIdDocumentId?: string | null;
+  coachCertificationDocumentId?: string | null;
+}
+
+export interface Reference {
+  position: number;
+  name: string;
+  designation: string;
+  organization: string;
+  relationship?: string | null;
+  phone: string;
+  email?: string | null;
+  certificationDocumentId?: string | null;
 }
 
 export interface Completeness {
@@ -85,6 +164,7 @@ export interface Application {
   rejectionReason: string | null;
   createdAt: string;
   updatedAt: string;
+  award?: { awardNo: string; agencyFeeInvoiceNo?: string | null; agencyFeeInvoiceDocumentId?: string | null } | null;
 }
 
 export interface Award {
@@ -116,6 +196,8 @@ export interface Envelope {
   title: string;
   status: EnvelopeStatus;
   expiresAt: string;
+  signedAt: string | null;
+  signedDocumentId: string | null;
 }
 
 /** Public catalog entry (GET /catalog/programs). Money is INR paise. */

@@ -35,6 +35,14 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos of your documents to upload to your athlete profile.",
+          "cameraPermission": "Take photos of your documents to upload to your athlete profile.",
+          "microphonePermission": false
+        }
       ]
     ],
     "extra": {

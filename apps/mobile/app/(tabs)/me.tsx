@@ -1,7 +1,7 @@
-import { Link } from 'expo-router';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { ATHLETE_PORTAL_URL } from '@/lib/config';
 import { date, daysUntil, money } from '@/lib/format';
@@ -34,6 +34,7 @@ function LoggedOut() {
 const ACTIVE_AWARD = ['ACTIVE', 'RENEWAL_DUE', 'SUSPENDED', 'PENDING_SIGNATURE'];
 
 function Dashboard() {
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const me = useApi<MeResponse>('/athletes/me');
   const apps = useApi<Page<Application>>('/applications/mine', { pageSize: 20 });
@@ -44,6 +45,18 @@ function Dashboard() {
   const all = [me, apps, awards, envelopes];
   const refreshing = all.some((q) => q.refreshing);
   const refreshAll = () => all.forEach((q) => void q.refresh());
+  // Coming back from the profile screens: show the new status and to-dos.
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) {
+        first.current = false;
+        return;
+      }
+      void me.refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   if (!me.data && me.loading) return <Loader label="Loading your profile…" />;
   if (!me.data) return <ErrorState message={me.error?.message ?? 'Could not load your profile.'} onRetry={() => all.forEach((q) => void q.reload())} />;
@@ -71,13 +84,13 @@ function Dashboard() {
         <Notice
           tone="amber"
           title="Complete your athlete profile"
-          action={<Button title="Continue on the athlete portal" variant="secondary" onPress={() => openPortal('/onboarding')} />}
+          action={<Button title="Continue your profile" variant="secondary" onPress={() => router.push('/profile')} />}
         >
           You need to finish the 4-step profile before you can apply. {c.missing.length} item{c.missing.length === 1 ? '' : 's'} left.
         </Notice>
       ) : null}
       {p.status === 'CHANGES_REQUESTED' ? (
-        <Notice tone="amber" title="Our team asked for changes to your profile" action={<Button title="Update profile" variant="secondary" onPress={() => openPortal('/onboarding')} />}>
+        <Notice tone="amber" title="Our team asked for changes to your profile" action={<Button title="Update profile" variant="secondary" onPress={() => router.push('/profile')} />}>
           {p.reviewRemarks ?? ''}
         </Notice>
       ) : null}
@@ -122,6 +135,11 @@ function Dashboard() {
           />
         </Card>
       ) : null}
+
+      <Card title="Profile and documents">
+        <NavRow title="Athlete profile" sub={p.status === 'DRAFT' ? `${c.missing.length} item${c.missing.length === 1 ? '' : 's'} left to complete` : 'Personal, academic and sports details'} onPress={() => router.push('/profile')} />
+        <NavRow title="Documents" sub="Uploads, signed agreements and tax invoices" onPress={() => router.push('/profile/documents')} border />
+      </Card>
 
       <Card title="Your applications">
         {apps.loading && !apps.data ? (
@@ -173,7 +191,21 @@ function Dashboard() {
   );
 }
 
+function NavRow({ title, sub, onPress, border }: { title: string; sub: string; onPress: () => void; border?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [st.nav, border && st.appBorder, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+      <View style={{ flex: 1 }}>
+        <Text style={st.appName}>{title}</Text>
+        <Text style={st.muted}>{sub}</Text>
+      </View>
+      <Text style={st.chev}>›</Text>
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
+  nav: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  chev: { fontSize: 24, color: colors.slate400 },
   wrap: { padding: space.lg, gap: space.lg, paddingBottom: space.xxl },
   out: { flex: 1, justifyContent: 'center', padding: space.xl, gap: space.lg },
   outTitle: { fontSize: 26, fontWeight: '800', color: colors.ink },
