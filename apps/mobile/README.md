@@ -26,8 +26,13 @@ npm install -w @aci/mobile
 npm run start -w @aci/mobile
 ```
 
-Scan the QR code with Expo Go (phone and computer on the same Wi-Fi; if that does not connect, run
-`npx expo start --tunnel` inside `apps/mobile`). Press `a` in the terminal to open an Android emulator instead.
+Scan the QR code with Expo Go. The phone and the computer must be on the same Wi-Fi, and Windows Firewall must allow
+Node.js on private networks (port 8081). If that cannot work, `npx expo start --tunnel` inside `apps/mobile` goes
+through Expo's servers instead, but it needs `npx expo login` first. Press `a` in the terminal to open an Android
+emulator instead (needs Android Studio).
+
+On Windows PowerShell, if `npx` fails with "running scripts is disabled on this system", use `npx.cmd` (and `npm.cmd`)
+instead; no policy change is needed.
 
 The app talks to the live API (`https://api.interested.alumniindia.com`). To point it somewhere else, for example a local
 stack, create `apps/mobile/.env.local`:
