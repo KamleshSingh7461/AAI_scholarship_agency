@@ -1,132 +1,290 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
-import { HOW_IT_WORKS, PROMISES } from '@/lib/company';
-import { PUBLIC_SITE_URL } from '@/lib/config';
-import { money } from '@/lib/format';
-import { openSite } from '@/lib/links';
-import type { CatalogProgram, CatalogStats, CatalogUniversity, Page } from '@/lib/types';
+import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
+import { shortSport, sportIcon } from '@/home/sports';
+import { COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
+import { absoluteApiUrl, ATHLETE_PORTAL_URL } from '@/lib/config';
+import { daysUntil, money } from '@/lib/format';
+import { callSupport, emailSupport } from '@/lib/links';
+import type { Application, Award, CatalogProgram, CatalogStats, CatalogUniversity, Envelope, MeResponse, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { ProgrammeCard, UniversityCard } from '@/ui/cards';
-import { Button, NavRow } from '@/ui/components';
+import { Carousel, PressableScale, Reveal, Shimmer, useCountUp } from '@/ui/motion';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { colors, radius, shadow, space } from '@/ui/theme';
 
+type IconName = ComponentProps<typeof Ionicons>['name'];
 const LOGO = require('../../assets/icon.png');
+const HERO_H = 460;
 
-/** Public home: what the service is, how it works, a few live scholarships and universities. No login needed. */
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+};
+
+/**
+ * Home. Public visitors get the pitch and the live catalogue; logged-in athletes also get a greeting and the one
+ * thing they should do next. Parallax campus photo, a top bar that fills in on scroll, count-up numbers,
+ * swipeable rows and staggered entrances.
+ */
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { status } = useAuth();
+  const authed = status === 'authenticated';
+
   const stats = useApi<CatalogStats>('/catalog/stats');
-  const programs = useApi<Page<CatalogProgram>>('/catalog/programs', { pageSize: 3 });
+  const programs = useApi<Page<CatalogProgram>>('/catalog/programs', { pageSize: 10 });
   const unis = useApi<CatalogUniversity[]>('/catalog/universities');
-  const refreshing = stats.refreshing || programs.refreshing || unis.refreshing;
-  const featured = (unis.data ?? []).slice(0, 2);
+  const me = useApi<MeResponse>(authed ? '/athletes/me' : null);
+  const apps = useApi<Page<Application>>(authed ? '/applications/mine' : null, { pageSize: 20 });
+  const awards = useApi<Award[]>(authed ? '/awards/mine' : null);
+  const envelopes = useApi<Envelope[]>(authed ? '/esign/envelopes/mine' : null);
+  const all = [stats, programs, unis, ...(authed ? [me, apps, awards, envelopes] : [])];
+  const [pulling, setPulling] = useState(false);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const heroImg = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(scrollY.value, [-200, 0, HERO_H], [-100, 0, HERO_H * 0.45], Extrapolation.CLAMP) },
+      { scale: interpolate(scrollY.value, [-200, 0], [1.35, 1], Extrapolation.CLAMP) },
+    ],
+  }));
+  const heroText = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, HERO_H * 0.55], [1, 0], Extrapolation.CLAMP) }));
+  const barBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
+  const barLight = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [1, 0], Extrapolation.CLAMP) }));
+  const barDark = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
+
+  const cover = absoluteApiUrl(unis.data?.find((u) => u.coverImageUrl)?.coverImageUrl);
+  const openCount = useCountUp(stats.data?.openPrograms);
+  const seats = useCountUp(stats.data?.seatsLeft);
+  const value = useCountUp(stats.data?.availableValueInr, 1500);
+  const cardW = Math.min(width - space.lg * 2 - 28, 420);
+  const items = programs.data?.items ?? [];
+  const soonest = items.map((p) => p.applicationClosesAt).filter((d): d is string => !!d).sort()[0];
+  const firstName = me.data?.profile.firstName;
+  const step = me.data && apps.data && awards.data && envelopes.data ? nextStep(me.data, apps.data.items, awards.data, envelopes.data) : null;
+
+  const refresh = async () => {
+    setPulling(true);
+    await Promise.all(all.map((q) => q.refresh()));
+    setPulling(false);
+  };
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.paper }}
-      contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.sm }]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => (stats.refresh(), programs.refresh(), unis.refresh())} tintColor={colors.brand600} />}
-    >
-      <View style={st.topbar}>
-        <Image source={LOGO} style={st.logo} contentFit="contain" accessibilityIgnoresInvertColors />
-        <View style={{ flex: 1 }}>
-          <Text style={st.brand}>Alumni Connect India</Text>
-          <Eyebrow style={{ fontSize: 10 }}>Sports scholarships</Eyebrow>
-        </View>
-        <Pressable onPress={() => router.push('/contact')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Contact and support" style={st.iconBtn}>
-          <Ionicons name="help-circle-outline" size={26} color={colors.ink} />
-        </Pressable>
-      </View>
-
-      <View style={st.hero}>
-        <Eyebrow color={colors.brand400}>Race day starts here</Eyebrow>
-        <Display size={44} color={colors.chalk} style={{ marginTop: space.md }}>
-          Study on a scholarship your sport earned.
-        </Display>
-        <Text style={st.heroBody}>One athlete profile. Free to apply to partner universities across India. A fee only if a scholarship is approved.</Text>
-        <View style={st.scoreboard}>
-          <Score value={stats.data ? String(stats.data.openPrograms) : '–'} label="Open programmes" color={colors.accent300} />
-          <Score value={stats.data ? String(stats.data.seatsLeft) : '–'} label="Seats left" color={colors.chalk} />
-          <Score value={stats.data ? money(stats.data.availableValueInr, 'INR', true) : '–'} label="On offer" color={colors.gold} last />
-        </View>
-        <View style={{ gap: space.sm, marginTop: space.xl }}>
-          {status === 'authenticated' ? (
-            <Button title="Go to my scholarship" icon="arrow-forward" onPress={() => router.push('/me')} />
-          ) : (
-            <Button title="Create your athlete profile" icon="arrow-forward" onPress={() => router.push('/login')} />
-          )}
-          <Pressable onPress={() => router.push('/scholarships')} style={({ pressed }) => [st.heroLink, pressed && { opacity: 0.7 }]} accessibilityRole="link">
-            <Text style={st.heroLinkText}>Browse scholarships</Text>
-            <Ionicons name="arrow-forward" size={16} color={colors.chalk} />
-          </Pressable>
-        </View>
-      </View>
-
-      <Section title="How it works" eyebrow="Five steps">
-        <View style={st.steps}>
-          {HOW_IT_WORKS.map((s, i) => (
-            <View key={s.title} style={[st.step, i > 0 && st.stepRule]}>
-              <Display size={40} color={colors.brand600} style={{ width: 36 }}>
-                {i + 1}
+    <View style={{ flex: 1, backgroundColor: colors.paper }}>
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: space.xxl }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.chalk} progressViewOffset={insets.top + 40} />}
+      >
+        {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
+        <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
+          <Animated.View style={[StyleSheet.absoluteFill, heroImg]}>
+            {cover ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} /> : null}
+          </Animated.View>
+          <LinearGradient colors={['rgba(18,17,16,0.55)', 'rgba(18,17,16,0.72)', colors.ink]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <Animated.View style={[st.heroInner, { paddingTop: insets.top + 84, minHeight: HERO_H + insets.top }, heroText]}>
+            <Reveal index={0}>
+              <Eyebrow color={colors.brand400}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Sports scholarships · India'}</Eyebrow>
+              <Display size={42} color={colors.chalk} style={{ marginTop: space.md }}>
+                {authed ? 'Your next race starts here.' : 'Study on a scholarship your sport earned.'}
               </Display>
-              <View style={{ flex: 1 }}>
-                <Text style={st.stepTitle}>{s.title}</Text>
-                <Text style={st.stepText}>{s.text}</Text>
+            </Reveal>
+            <Reveal index={1}>
+              <View style={st.scoreboard}>
+                <Score value={openCount === undefined ? '–' : String(Math.round(openCount))} label="Open programmes" color={colors.accent300} />
+                <Score value={seats === undefined ? '–' : String(Math.round(seats))} label="Seats left" color={colors.chalk} />
+                <Score value={value === undefined ? '–' : money(value, 'INR', true)} label="On offer" color={colors.gold} last />
+              </View>
+            </Reveal>
+            {!authed ? (
+              <Reveal index={2}>
+                <PressableScale onPress={() => router.push('/login')} style={st.heroCta} accessibilityRole="button" accessibilityLabel="Create your athlete profile">
+                  <Text style={st.heroCtaText}>Create your athlete profile</Text>
+                  <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
+                </PressableScale>
+              </Reveal>
+            ) : null}
+          </Animated.View>
+        </View>
+
+        <View style={st.sheet}>
+          {authed ? <Reveal index={2}>{step ? <NextStepCard step={step} onPortal={() => WebBrowser.openBrowserAsync(ATHLETE_PORTAL_URL)} /> : <NextStepSkeleton />}</Reveal> : null}
+
+          <Reveal index={3}>
+            <PressableScale onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} style={st.search} scaleTo={0.985} accessibilityRole="search" accessibilityLabel="Search scholarships">
+              <Ionicons name="search" size={20} color={colors.slate500} />
+              <Text style={st.searchText}>Search scholarships, universities</Text>
+            </PressableScale>
+          </Reveal>
+
+          {stats.data?.sports.length ? (
+            <Reveal index={4} style={{ marginHorizontal: -space.lg }}>
+              <SectionHead title="Find by sport" style={{ paddingHorizontal: space.lg }} />
+              <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm }}>
+                {stats.data.sports.map((s) => (
+                  <PressableScale key={s} onPress={() => router.push({ pathname: '/scholarships', params: { sport: s } })} style={st.sport} accessibilityRole="button" accessibilityLabel={`${s} scholarships`}>
+                    <View style={st.sportIcon}>
+                      <MaterialCommunityIcons name={sportIcon(s)} size={26} color={colors.ink} />
+                    </View>
+                    <Text style={st.sportText} numberOfLines={1}>
+                      {shortSport(s)}
+                    </Text>
+                  </PressableScale>
+                ))}
+              </Animated.ScrollView>
+            </Reveal>
+          ) : stats.loading ? (
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              {[0, 1, 2, 3].map((i) => (
+                <Shimmer key={i} style={{ width: 76, height: 86 }} />
+              ))}
+            </View>
+          ) : null}
+
+          <Reveal index={5}>
+            <View style={st.grid}>
+              <Tile icon="trophy-outline" title="Scholarships" sub={stats.data ? `${stats.data.openPrograms} open now` : 'Browse all'} onPress={() => router.push('/scholarships')} />
+              <Tile icon="school-outline" title="Universities" sub={stats.data ? `${stats.data.universities} partner${stats.data.universities === 1 ? '' : 's'}` : 'Partners'} onPress={() => router.push('/universities')} />
+              {authed ? (
+                <Tile icon="person-outline" title="My profile" sub="Details and documents" onPress={() => router.push('/profile')} />
+              ) : (
+                <Tile icon="log-in-outline" title="Log in" sub="Mobile + one-time code" onPress={() => router.push('/login')} />
+              )}
+              <Tile icon="pricetag-outline" title="Fees and FAQs" sub="Free to apply" onPress={() => router.push('/about')} />
+            </View>
+          </Reveal>
+
+          <Reveal index={6} style={{ marginHorizontal: -space.lg }}>
+            <SectionHead
+              title="Open now"
+              style={{ paddingHorizontal: space.lg }}
+              badge={soonest && daysUntil(soonest) > 0 ? `Closes in ${daysUntil(soonest)} days` : undefined}
+              more={{ label: 'See all', onPress: () => router.push('/scholarships') }}
+            />
+            {items.length ? (
+              <Carousel data={items} itemWidth={cardW} inset={space.lg} keyOf={(p) => p.id} renderItem={(p) => <ProgrammeCard p={p} fill />} />
+            ) : programs.loading ? (
+              <View style={{ paddingHorizontal: space.lg }}>
+                <Shimmer style={{ height: 300, borderRadius: radius.lg }} />
+              </View>
+            ) : (
+              <Text style={[st.muted, { paddingHorizontal: space.lg }]}>No scholarships are open right now.</Text>
+            )}
+          </Reveal>
+
+          <Reveal index={7} style={{ marginHorizontal: -space.lg }}>
+            <SectionHead title="How it works" style={{ paddingHorizontal: space.lg }} />
+            <Carousel
+              data={HOW_IT_WORKS}
+              itemWidth={Math.min(width * 0.68, 300)}
+              inset={space.lg}
+              keyOf={(s) => s.title}
+              renderItem={(s, i) => (
+                <View style={st.stepCard}>
+                  <Display size={64} color={colors.brand600}>
+                    {String(i + 1).padStart(2, '0')}
+                  </Display>
+                  <Text style={st.stepTitle}>{s.title}</Text>
+                  <Text style={st.stepText}>{s.text}</Text>
+                </View>
+              )}
+            />
+          </Reveal>
+
+          {unis.data?.length ? (
+            <Reveal index={8} style={{ marginHorizontal: -space.lg }}>
+              <SectionHead title="Partner universities" style={{ paddingHorizontal: space.lg }} more={{ label: 'See all', onPress: () => router.push('/universities') }} />
+              <Carousel data={unis.data} itemWidth={cardW} inset={space.lg} keyOf={(u) => u.id} renderItem={(u) => <UniversityCard u={u} fill />} />
+            </Reveal>
+          ) : null}
+
+          <Reveal index={9}>
+            <SectionHead title="Why athletes trust us" />
+            <View style={st.trust}>
+              {PROMISES.map((p, i) => (
+                <View key={p.title} style={st.trustItem}>
+                  <Ionicons name={(['ribbon-outline', 'eye-outline', 'key-outline', 'lock-closed-outline'] as IconName[])[i] ?? 'checkmark-circle-outline'} size={24} color={colors.accent700} />
+                  <Text style={st.trustTitle}>{p.title}</Text>
+                  <Text style={st.trustText}>{p.text}</Text>
+                </View>
+              ))}
+            </View>
+          </Reveal>
+
+          <Reveal index={10}>
+            <View style={st.help}>
+              <Eyebrow color={colors.onInkMuted}>Need help?</Eyebrow>
+              <Display size={30} color={colors.chalk} style={{ marginTop: space.sm }}>
+                Talk to our athlete team
+              </Display>
+              <Text style={st.helpText}>{COMPANY.hours}</Text>
+              <View style={st.helpRow}>
+                <PressableScale onPress={callSupport} style={st.helpBtn} accessibilityRole="button" accessibilityLabel="Call support">
+                  <Ionicons name="call-outline" size={18} color={colors.ink} />
+                  <Text style={st.helpBtnText}>Call</Text>
+                </PressableScale>
+                <PressableScale onPress={() => emailSupport()} style={st.helpBtn} accessibilityRole="button" accessibilityLabel="Email support">
+                  <Ionicons name="mail-outline" size={18} color={colors.ink} />
+                  <Text style={st.helpBtnText}>Email</Text>
+                </PressableScale>
+                <PressableScale onPress={() => router.push('/contact')} style={[st.helpBtn, st.helpGhost]} accessibilityRole="button" accessibilityLabel="More ways to reach us">
+                  <Text style={[st.helpBtnText, { color: colors.chalk }]}>More</Text>
+                </PressableScale>
               </View>
             </View>
-          ))}
+          </Reveal>
+
+          <Text style={st.footer}>{COMPANY.legalName}</Text>
         </View>
-      </Section>
+      </Animated.ScrollView>
 
-      {programs.data?.items.length ? (
-        <Section title="Open now" eyebrow="Scholarships" more={{ label: 'See all', onPress: () => router.push('/scholarships') }}>
-          {programs.data.items.map((p) => (
-            <ProgrammeCard key={p.id} p={p} />
-          ))}
-        </Section>
-      ) : null}
-
-      {featured.length ? (
-        <Section title="Partner universities" eyebrow="Where you could study" more={{ label: 'See all', onPress: () => router.push('/universities') }}>
-          {featured.map((u) => (
-            <UniversityCard key={u.id} u={u} />
-          ))}
-        </Section>
-      ) : null}
-
-      <Section title="Why athletes trust us" eyebrow="Our promises">
-        <View style={{ gap: space.lg }}>
-          {PROMISES.map((p) => (
-            <View key={p.title} style={st.promise}>
-              <Text style={st.stepTitle}>{p.title}</Text>
-              <Text style={st.stepText}>{p.text}</Text>
-            </View>
-          ))}
+      {/* Top bar: transparent over the photo, fills with paper once the photo scrolls away. */}
+      <View style={[st.bar, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
+        <Animated.View style={[StyleSheet.absoluteFill, st.barBg, barBg]} pointerEvents="none" />
+        <Image source={LOGO} style={st.barLogo} contentFit="contain" />
+        <View style={{ flex: 1 }}>
+          <Animated.Text style={[st.barTitle, { color: colors.chalk }, barLight]}>Alumni Connect India</Animated.Text>
+          <Animated.Text style={[st.barTitle, st.barTitleOver, { color: colors.ink }, barDark]}>Alumni Connect India</Animated.Text>
         </View>
-      </Section>
-
-      <View style={st.links}>
-        <NavRow first icon="pricetag-outline" title="Fees, FAQs and about us" onPress={() => router.push('/about')} />
-        <NavRow icon="book-outline" title="Guides for athletes and parents" sub="On our website" onPress={() => openSite('/guides')} />
-        <NavRow icon="chatbubbles-outline" title="Contact and support" onPress={() => router.push('/contact')} />
+        <BarIcon name="search" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} light={barLight} dark={barDark} label="Search" />
+        <BarIcon name="help-circle-outline" onPress={() => router.push('/contact')} light={barLight} dark={barDark} label="Help" />
       </View>
-      <Text style={st.footer}>Alumni Connect India Private Limited · {PUBLIC_SITE_URL.replace(/^https?:\/\//, '')}</Text>
-    </ScrollView>
+    </View>
+  );
+}
+
+function BarIcon({ name, onPress, light, dark, label }: { name: IconName; onPress: () => void; light: object; dark: object; label: string }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} style={st.barBtn} accessibilityRole="button" accessibilityLabel={label}>
+      <Animated.View style={[StyleSheet.absoluteFill, st.center, light]}>
+        <Ionicons name={name} size={23} color={colors.chalk} />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, st.center, dark]}>
+        <Ionicons name={name} size={23} color={colors.ink} />
+      </Animated.View>
+    </Pressable>
   );
 }
 
 function Score({ value, label, color, last }: { value: string; label: string; color: string; last?: boolean }) {
   return (
     <View style={[st.score, !last && st.scoreRule]}>
-      <Display size={30} color={color}>
+      <Display size={32} color={color}>
         {value}
       </Display>
       <Eyebrow color={colors.onInkMuted} style={{ fontSize: 9.5, marginTop: 6 }}>
@@ -136,50 +294,87 @@ function Score({ value, label, color, last }: { value: string; label: string; co
   );
 }
 
-function Section({ title, eyebrow, more, children }: { title: string; eyebrow?: string; more?: { label: string; onPress: () => void }; children: ReactNode }) {
+function Tile({ icon, title, sub, onPress }: { icon: IconName; title: string; sub: string; onPress: () => void }) {
   return (
-    <View style={{ gap: space.md }}>
-      <View style={st.sectionHead}>
-        <View style={{ flex: 1 }}>
-          {eyebrow ? <Eyebrow color={colors.brand600}>{eyebrow}</Eyebrow> : null}
-          <Display size={30} style={{ marginTop: 4 }}>
-            {title}
-          </Display>
-        </View>
-        {more ? (
-          <Pressable onPress={more.onPress} hitSlop={10} accessibilityRole="link" style={st.more}>
-            <Text style={st.moreText}>{more.label}</Text>
-            <Ionicons name="arrow-forward" size={14} color={colors.ink} />
-          </Pressable>
-        ) : null}
+    <PressableScale onPress={onPress} style={st.tile} accessibilityRole="button" accessibilityLabel={title}>
+      <View style={st.tileIcon}>
+        <Ionicons name={icon} size={22} color={colors.brand600} />
       </View>
-      {children}
+      <Text style={st.tileTitle}>{title}</Text>
+      <Text style={st.tileSub} numberOfLines={1}>
+        {sub}
+      </Text>
+    </PressableScale>
+  );
+}
+
+function SectionHead({ title, more, badge, style }: { title: string; more?: { label: string; onPress: () => void }; badge?: string; style?: object }) {
+  return (
+    <View style={[st.sectionHead, style]}>
+      <View style={{ flex: 1, gap: 6 }}>
+        {badge ? (
+          <View style={st.badge}>
+            <Ionicons name="time-outline" size={12} color={colors.brand700} />
+            <Eyebrow color={colors.brand700} style={{ fontSize: 10 }}>
+              {badge}
+            </Eyebrow>
+          </View>
+        ) : null}
+        <Display size={28}>{title}</Display>
+      </View>
+      {more ? (
+        <Pressable onPress={more.onPress} hitSlop={10} accessibilityRole="link" style={st.more}>
+          <Text style={st.moreText}>{more.label}</Text>
+          <Ionicons name="arrow-forward" size={14} color={colors.ink} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: space.lg, gap: space.xxl, paddingBottom: space.xxl },
-  topbar: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  logo: { width: 40, height: 40, borderRadius: radius.sm },
-  brand: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  hero: { backgroundColor: colors.ink, borderRadius: radius.md, padding: space.xl, marginTop: -space.md, ...shadow },
-  heroBody: { color: colors.onInkMuted, fontSize: 15, lineHeight: 22, marginTop: space.md },
-  scoreboard: { flexDirection: 'row', marginTop: space.xl, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(243,239,230,0.12)' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  hero: { backgroundColor: colors.ink, overflow: 'hidden' },
+  heroInner: { paddingHorizontal: space.lg, justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
+  scoreboard: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(243,239,230,0.16)' },
   score: { flex: 1, paddingVertical: space.md, paddingRight: space.sm },
-  scoreRule: { borderRightWidth: 1, borderRightColor: 'rgba(243,239,230,0.12)', marginRight: space.md },
-  heroLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
-  heroLinkText: { color: colors.chalk, fontSize: 15, fontWeight: '700' },
-  sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, borderBottomWidth: 2, borderBottomColor: colors.ink, paddingBottom: space.sm },
+  scoreRule: { borderRightWidth: 1, borderRightColor: 'rgba(243,239,230,0.16)', marginRight: space.md },
+  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, backgroundColor: colors.brand600, minHeight: 54, borderRadius: radius.sm },
+  heroCtaText: { color: colors.chalk, fontSize: 16, fontWeight: '800' },
+  sheet: { marginTop: -28, backgroundColor: colors.paper, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: space.lg, paddingTop: space.xl, gap: space.xxl },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 54, borderRadius: radius.sm, backgroundColor: colors.chalk, paddingHorizontal: space.lg, borderWidth: 1, borderColor: colors.lineStrong },
+  searchText: { fontSize: 15.5, color: colors.slate500 },
+  sport: { width: 82, alignItems: 'center', gap: 8 },
+  sportIcon: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  sportText: { fontSize: 12, fontWeight: '600', color: colors.ink, textAlign: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.lg, gap: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  tileIcon: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
+  tileTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  tileSub: { fontSize: 12.5, color: colors.slate500 },
+  sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, marginBottom: space.md },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: colors.brand50, borderRadius: radius.xs, paddingHorizontal: 6, paddingVertical: 3 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 4 },
   moreText: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  steps: { backgroundColor: colors.chalk, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
-  step: { flexDirection: 'row', gap: space.md, padding: space.lg },
-  stepRule: { borderTopWidth: 1, borderTopColor: 'rgba(18,17,16,0.12)', borderStyle: 'dashed' },
-  stepTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  stepText: { fontSize: 14, color: colors.slate600, lineHeight: 20, marginTop: 3 },
-  promise: { borderLeftWidth: 4, borderLeftColor: colors.accent600, paddingLeft: space.md },
-  links: { backgroundColor: colors.chalk, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden', ...shadow },
+  muted: { color: colors.slate500, fontSize: 14 },
+  stepCard: { flex: 1, backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.xl, minHeight: 230, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  stepTitle: { fontSize: 18, fontWeight: '800', color: colors.ink, marginTop: space.sm },
+  stepText: { fontSize: 14, color: colors.slate600, lineHeight: 20, marginTop: 6 },
+  trust: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  trustItem: { flexBasis: '47%', flexGrow: 1, gap: 6, paddingTop: space.md, borderTopWidth: 2, borderTopColor: colors.ink },
+  trustTitle: { fontSize: 14.5, fontWeight: '800', color: colors.ink, lineHeight: 19 },
+  trustText: { fontSize: 13, color: colors.slate600, lineHeight: 18 },
+  help: { backgroundColor: colors.ink, borderRadius: radius.md, padding: space.xl, ...shadow },
+  helpText: { color: colors.onInkMuted, fontSize: 13.5, marginTop: space.sm, lineHeight: 19 },
+  helpRow: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
+  helpBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.chalk, borderRadius: radius.sm, minHeight: 46 },
+  helpGhost: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: 'rgba(243,239,230,0.5)' },
+  helpBtnText: { fontSize: 15, fontWeight: '800', color: colors.ink },
   footer: { fontSize: 12, color: colors.slate500, textAlign: 'center' },
+  bar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: 8 },
+  barBg: { backgroundColor: colors.paper, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  barLogo: { width: 34, height: 34, borderRadius: radius.sm },
+  barTitle: { fontSize: 16, fontFamily: 'Archivo_800ExtraBold' },
+  barTitleOver: { position: 'absolute', left: 0, top: 0 },
+  barBtn: { width: 40, height: 40 },
 });

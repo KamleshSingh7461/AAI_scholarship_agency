@@ -1,19 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Eyebrow, Text, TextInput } from '@/ui/text';
 import { haptic } from '@/ui/toast';
 import type { CatalogProgram, CatalogStats, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { shortSport } from '@/home/sports';
 import { ProgrammeCard } from '@/ui/cards';
 import { EmptyState, ErrorState, Loader } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
 
 /** Public catalogue with search and a sport filter (same query options as the website). */
 export default function ScholarshipsScreen() {
+  const params = useLocalSearchParams<{ sport?: string; focus?: string }>();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
-  const [sport, setSport] = useState('');
+  const [sport, setSport] = useState(params.sport ?? '');
+  const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // Opened from Home with a sport chip or the search bar.
+  useEffect(() => {
+    if (params.sport !== undefined) setSport(params.sport);
+  }, [params.sport]);
+  useEffect(() => {
+    if (params.focus) setTimeout(() => searchRef.current?.focus(), 250);
+  }, [params.focus]);
   const stats = useApi<CatalogStats>('/catalog/stats');
   const list = useApi<Page<CatalogProgram>>('/catalog/programs', { pageSize: 50, q, sport });
 
@@ -38,6 +50,7 @@ export default function ScholarshipsScreen() {
           <View style={st.searchBox}>
             <Ionicons name="search" size={20} color={colors.slate500} />
             <TextInput
+              ref={searchRef}
               value={text}
               onChangeText={setText}
               placeholder="Search scholarships or universities"
@@ -54,9 +67,9 @@ export default function ScholarshipsScreen() {
           </View>
           {sports.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-              {['', ...sports].map((s) => (
+              {['', ...(sport ? [sport] : []), ...sports.filter((x) => x !== sport)].map((s) => (
                 <Pressable key={s || 'all'} onPress={() => (haptic('select'), setSport(s))} style={[st.chip, sport === s && st.chipOn]} accessibilityRole="button" accessibilityState={{ selected: sport === s }}>
-                  <Text style={[st.chipText, sport === s && st.chipTextOn]}>{s || 'All sports'}</Text>
+                  <Text style={[st.chipText, sport === s && st.chipTextOn]}>{s ? shortSport(s) : 'All sports'}</Text>
                 </Pressable>
               ))}
             </ScrollView>

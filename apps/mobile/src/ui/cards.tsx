@@ -30,12 +30,12 @@ export function SeatsMeter({ left, total }: { left: number | null; total: number
 }
 
 /** "Race bib" programme card, like the portals: red band with the total value, then the programme. */
-export function ProgrammeCard({ p, hideUniversity }: { p: CatalogProgram; hideUniversity?: boolean }) {
+export function ProgrammeCard({ p, hideUniversity, fill }: { p: CatalogProgram; hideUniversity?: boolean; fill?: boolean }) {
   const router = useRouter();
   const logo = absoluteApiUrl(p.university.logoUrl);
   return (
     <Pressable
-      style={({ pressed }) => [st.bib, pressed && st.pressed]}
+      style={({ pressed }) => [st.bib, fill && st.fill, pressed && st.pressed]}
       accessibilityRole="link"
       accessibilityLabel={`${p.name}, ${p.university.name}, worth ${money(p.benefitsInr.totalValue)}`}
       onPress={() => router.push({ pathname: '/programme/[id]', params: { id: p.id } })}
@@ -75,6 +75,7 @@ export function ProgrammeCard({ p, hideUniversity }: { p: CatalogProgram; hideUn
           <Chip text={`Intake ${p.academicYear}`} />
         </View>
       </View>
+      {fill ? <View style={{ flex: 1 }} /> : null}
       <View style={st.stub}>
         <SeatsMeter left={p.seatsLeft} total={p.seatsTotal} />
         <View style={st.stubRow}>
@@ -94,13 +95,13 @@ export function Chip({ text, dark }: { text: string; dark?: boolean }) {
   );
 }
 
-export function UniversityCard({ u }: { u: CatalogUniversity }) {
+export function UniversityCard({ u, fill }: { u: CatalogUniversity; fill?: boolean }) {
   const router = useRouter();
   const cover = absoluteApiUrl(u.coverImageUrl);
   const logo = absoluteApiUrl(u.logoUrl);
   return (
     <Pressable
-      style={({ pressed }) => [st.card, pressed && st.pressed]}
+      style={({ pressed }) => [st.card, fill && st.fill, pressed && st.pressed]}
       accessibilityRole="link"
       accessibilityLabel={`${u.name}, ${u.openPrograms} open programmes`}
       onPress={() => router.push({ pathname: '/university/[slug]', params: { slug: u.slug } })}
@@ -136,7 +137,8 @@ function MiniStat({ value, label }: { value: string; label: string }) {
 }
 
 const st = StyleSheet.create({
-  pressed: { opacity: 0.92, transform: [{ scale: 0.995 }] },
+  pressed: { opacity: 0.92, transform: [{ scale: 0.985 }] },
+  fill: { flex: 1 },
   bib: { backgroundColor: colors.chalk, borderRadius: radius.lg, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
   band: { backgroundColor: colors.brand600, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md, flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   bandSub: { color: 'rgba(255,253,248,0.85)', fontSize: 13, marginTop: 4 },

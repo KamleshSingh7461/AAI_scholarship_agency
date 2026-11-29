@@ -86,6 +86,10 @@ for headlines (`Display`), IBM Plex Mono small caps for labels (`Eyebrow`); 3 to
 - Building blocks: `src/ui/components.tsx` (Button, Card, Badge, Notice, Row, NavRow, Loader, EmptyState, Splits),
   `src/ui/cards.tsx` (race-bib scholarship card, university card, seats meter), `src/ui/form.tsx`, `src/ui/toast.tsx`
   (toasts and haptics).
+- Motion: `src/ui/motion.tsx` (Reanimated): spring press (`PressableScale`), staggered entrances (`Reveal`),
+  count-up numbers, shimmer placeholders, snapping `Carousel` with page dots. All respect the phone's Reduce motion
+  setting. Home adds a parallax campus photo and a top bar that fills in on scroll. Reanimated/Worklets are pinned
+  with root `overrides` so expo-router cannot pull a second copy (Expo Go ships one native version).
 - Touch targets are at least 44 pt; headlines cap font scaling at 125% so large accessibility text does not break them.
 
 ### Previewing in a desktop browser
