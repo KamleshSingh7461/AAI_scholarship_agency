@@ -1,8 +1,24 @@
 import { formatMoney, type Currency } from '@aci/contracts';
 
-/** API money is minor units (paise/cents). */
-export const money = (minor: number | null | undefined, currency: string = 'INR', compact = false) =>
-  formatMoney(Math.round(Number(minor ?? 0)), (currency as Currency) || 'INR', { compact });
+/**
+ * API money is minor units (paise/cents).
+ * `compact` is done by hand: Hermes (the phone's JS engine) ignores Intl's compact notation and prints "₹97,00,000.0".
+ */
+export function money(minor: number | null | undefined, currency: string = 'INR', compact = false): string {
+  const cur = ((currency as Currency) || 'INR') as Currency;
+  const paise = Math.round(Number(minor ?? 0));
+  if (!compact) return formatMoney(paise, cur);
+  const major = paise / 100;
+  const short = (v: number) => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString('en-IN');
+  if (cur === 'INR') {
+    if (major >= 1e7) return `₹${short(major / 1e7)} Cr`;
+    if (major >= 1e5) return `₹${short(major / 1e5)} L`;
+    return formatMoney(paise, cur);
+  }
+  if (major >= 1e6) return `$${short(major / 1e6)}M`;
+  if (major >= 1e3) return `$${short(major / 1e3)}K`;
+  return formatMoney(paise, cur);
+}
 
 export function date(d: string | Date | null | undefined): string {
   if (!d) return '—';

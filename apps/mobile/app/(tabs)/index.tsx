@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { absoluteApiUrl } from '@/lib/config';
 import { date, money } from '@/lib/format';
@@ -50,10 +50,15 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 function ProgrammeCard({ p }: { p: CatalogProgram }) {
+  const router = useRouter();
   const logo = absoluteApiUrl(p.university.logoUrl);
+  // Not <Link asChild>: its Slot drops a function `style`, which left the card without its box and padding.
   return (
-    <Link href={{ pathname: '/programme/[id]', params: { id: p.id } }} asChild>
-      <Pressable style={({ pressed }) => [st.card, pressed && { opacity: 0.9 }]} accessibilityRole="link">
+    <Pressable
+      style={({ pressed }) => [st.card, pressed && { opacity: 0.9 }]}
+      accessibilityRole="link"
+      onPress={() => router.push({ pathname: '/programme/[id]', params: { id: p.id } })}
+    >
         <View style={st.cardHead}>
           {logo ? <Image source={{ uri: logo }} style={st.logo} resizeMode="contain" /> : <View style={st.logo} />}
           <View style={{ flex: 1 }}>
@@ -85,8 +90,7 @@ function ProgrammeCard({ p }: { p: CatalogProgram }) {
           </View>
           {p.applicationClosesAt ? <Text style={st.closes}>Apply by {date(p.applicationClosesAt)}</Text> : null}
         </View>
-      </Pressable>
-    </Link>
+    </Pressable>
   );
 }
 
