@@ -11,8 +11,14 @@ What it does today:
   audience `student`, so a new number gets an athlete account). Only `ATHLETE` accounts can use the app.
 - **My scholarship** tab: profile name, athlete ID and review status (`/athletes/me`), what still needs doing (profile,
   signatures, renewals), the active award (`/awards/mine`), pending agreements (`/esign/envelopes/mine`) and every
-  application with its status (`/applications/mine`). Pull down to refresh. Profile editing, uploads, signing and
-  payments open the athlete portal until they are built in the app.
+  application with its status (`/applications/mine`). Pull down to refresh.
+- **Athlete profile** (`app/profile/`): the 4 sign-up steps as separate screens (personal, academic, sports,
+  documents, references), what is still missing, and submit for review (`PUT /athletes/me/*`,
+  `POST /athletes/me/submit`). Read-only once submitted, as on the web.
+- **Documents**: upload from the camera, photos or files (`POST /documents/uploads` presigned POST, then
+  `/documents/:id/complete`); photos are converted to JPEG and resized because iPhones shoot HEIC, which the server does
+  not accept. Also lists signed agreements and GST tax invoices (`/documents/:id/url`).
+- Signing agreements, payments and renewals still open the athlete portal until they are built in the app.
 
 ## Run it
 
@@ -71,6 +77,9 @@ app/                 Expo Router screens
   (tabs)/me.tsx      athlete home (logged out: prompt to log in)
   login.tsx          mobile number + OTP
   programme/[id].tsx programme detail
+  profile/           sign-up hub, one screen per step, documents
+src/lib/upload.ts    pick (camera / photos / files), convert, upload, open documents
+src/profile/         shared lists, upload row, step layout
 src/lib/api.ts       typed gateway client, token refresh (single-flight), OTP calls
 src/lib/types.ts     response shapes (status unions from @aci/contracts)
 src/auth/            session restore on launch, sign in/out
