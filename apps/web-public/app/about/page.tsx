@@ -1,3 +1,4 @@
+import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { COMPANY } from '@aci/web-shared';
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   title: 'About Us — Sports Scholarship Platform',
   description: 'Alumni Connect India Private Limited helps student-athletes in India win sports scholarships at partner universities and manages them every year until graduation.',
   alternates: { canonical: '/about' },
-  openGraph: { title: 'About Us — Sports Scholarship Platform', description: 'Alumni Connect India Private Limited helps student-athletes in India win sports scholarships at partner universities and manages them every year until graduation.', url: '/about' },
+  openGraph: { title: 'About Us — Sports Scholarship Platform', description: 'Alumni Connect India Private Limited helps student-athletes in India win sports scholarships at partner universities and manages them every year until graduation.', url: '/about', images: [OG_IMAGE] },
 };
 
 export default function AboutPage() {

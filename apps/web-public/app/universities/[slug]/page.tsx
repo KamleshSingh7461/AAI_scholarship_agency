@@ -5,7 +5,7 @@ import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { UniversityLogo } from '@/components/university-card';
 import { publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
-import { abs, breadcrumbLd } from '@/lib/seo';
+import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title,
     description,
     alternates: { canonical: `/universities/${u.slug}` },
-    openGraph: { title, description, url: `/universities/${u.slug}`, ...(image ? { images: [{ url: abs(image), alt: `${u.name} campus` }] } : {}) },
+    openGraph: { title, description, url: `/universities/${u.slug}`, images: image ? [{ url: abs(image), alt: `${u.name} campus` }] : [OG_IMAGE] },
   };
 }
 

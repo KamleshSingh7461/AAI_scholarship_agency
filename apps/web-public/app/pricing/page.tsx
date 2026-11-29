@@ -1,3 +1,4 @@
+import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SERVICE_FEE } from '@aci/web-shared';
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   title: 'Pricing — Free to Apply, Fee Only if Awarded',
   description: 'Applying for sports scholarships is free. A one-time service fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.',
   alternates: { canonical: '/pricing' },
-  openGraph: { title: 'Pricing — Free to Apply, Fee Only if Awarded', description: 'Applying for sports scholarships is free. A one-time service fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.', url: '/pricing' },
+  openGraph: { title: 'Pricing — Free to Apply, Fee Only if Awarded', description: 'Applying for sports scholarships is free. A one-time service fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.', url: '/pricing', images: [OG_IMAGE] },
 };
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { bibNumber, SeatsMeter, shortDate } from '@/components/site';
 import { inr, publicApi, STUDENT_APP_URL, type CatalogProgram } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
-import { abs, breadcrumbLd } from '@/lib/seo';
+import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title,
     description,
     alternates: { canonical: `/scholarships/${p.slug}` },
-    openGraph: { title, description, url: `/scholarships/${p.slug}` },
+    openGraph: { title, description, url: `/scholarships/${p.slug}`, images: [OG_IMAGE] },
   };
 }
 

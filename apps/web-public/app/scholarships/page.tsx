@@ -1,3 +1,4 @@
+import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ProgramCard } from '@/components/site';
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
   title: 'Sports Scholarships Open Now',
   description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.',
   alternates: { canonical: '/scholarships' },
-  openGraph: { title: 'Sports Scholarships Open Now', description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.', url: '/scholarships' },
+  openGraph: { title: 'Sports Scholarships Open Now', description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.', url: '/scholarships', images: [OG_IMAGE] },
 };
 export const dynamic = 'force-dynamic';
 

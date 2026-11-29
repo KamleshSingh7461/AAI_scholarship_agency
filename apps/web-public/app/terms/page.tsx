@@ -1,3 +1,4 @@
+import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { COMPANY, SERVICE_FEE } from '@aci/web-shared';
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   title: 'Terms and Conditions',
   description: 'Terms and conditions for using the Alumni Connect India sports scholarship platform, operated by Alumni Connect India Private Limited.',
   alternates: { canonical: '/terms' },
-  openGraph: { title: 'Terms and Conditions', description: 'Terms and conditions for using the Alumni Connect India sports scholarship platform, operated by Alumni Connect India Private Limited.', url: '/terms' },
+  openGraph: { title: 'Terms and Conditions', description: 'Terms and conditions for using the Alumni Connect India sports scholarship platform, operated by Alumni Connect India Private Limited.', url: '/terms', images: [OG_IMAGE] },
 };
 
 export default function TermsPage() {

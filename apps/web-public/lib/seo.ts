@@ -73,3 +73,6 @@ export function breadcrumbLd(items: { name: string; path: string }[]) {
     itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: abs(it.path) })),
   };
 }
+
+/** Branded share image (app/opengraph-image.png). Pages that set their own openGraph must include it explicitly. */
+export const OG_IMAGE = { url: '/opengraph-image.png', width: 1200, height: 630, alt: 'Alumni Connect India — sports scholarships for India’s student-athletes' };

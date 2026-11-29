@@ -1,3 +1,4 @@
+import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import { COMPANY, companyAddress } from '@aci/web-shared';
 
@@ -5,7 +6,7 @@ export const metadata: Metadata = {
   title: 'Contact Us',
   description: 'Contact Alumni Connect India for help with sports scholarships, applications and renewals. Email support@alumniindia.com or call +91 86558 51749. Office in Kandivali East, Mumbai.',
   alternates: { canonical: '/contact' },
-  openGraph: { title: 'Contact Us', description: 'Contact Alumni Connect India for help with sports scholarships, applications and renewals. Email support@alumniindia.com or call +91 86558 51749. Office in Kandivali East, Mumbai.', url: '/contact' },
+  openGraph: { title: 'Contact Us', description: 'Contact Alumni Connect India for help with sports scholarships, applications and renewals. Email support@alumniindia.com or call +91 86558 51749. Office in Kandivali East, Mumbai.', url: '/contact', images: [OG_IMAGE] },
 };
 
 const EMAIL = COMPANY.email;

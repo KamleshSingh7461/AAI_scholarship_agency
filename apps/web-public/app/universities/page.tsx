@@ -1,3 +1,4 @@
+import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { UniversityCard } from '@/components/university-card';
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
   title: 'Partner Universities Offering Sports Scholarships',
   description: 'Universities in India offering athletic scholarships through Alumni Connect India — campus details, sports facilities and open scholarships.',
   alternates: { canonical: '/universities' },
-  openGraph: { title: 'Partner Universities Offering Sports Scholarships', description: 'Universities in India offering athletic scholarships through Alumni Connect India — campus details, sports facilities and open scholarships.', url: '/universities' },
+  openGraph: { title: 'Partner Universities Offering Sports Scholarships', description: 'Universities in India offering athletic scholarships through Alumni Connect India — campus details, sports facilities and open scholarships.', url: '/universities', images: [OG_IMAGE] },
 };
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
