@@ -46,7 +46,7 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
     ],
     outro: [
       'You will sign the *Scholarship Award Agreement* and the *Athlete Representation Agreement* online, with a one-time code sent to your mobile number.',
-      'Your scholarship becomes active once both agreements are signed and the service fee is paid.',
+      'Your scholarship becomes active once both agreements are signed and the admin fee is paid.',
     ],
     cta: { label: 'Review and sign agreements', path: 'agreements' },
   },
@@ -87,7 +87,7 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
       ['Towards', '{{purposeLabel}}'],
       ['Reference', '{{orderNo}}'],
     ],
-    outro: ['For the scholarship service fee, your GST tax invoice is sent in a separate email.'],
+    outro: ['For the scholarship admin fee, your GST tax invoice is sent in a separate email.'],
     cta: { label: 'View your payments', path: 'payments' },
   },
   {
@@ -95,7 +95,7 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
     tone: 'success',
     preheader: 'GST tax invoice {{invoiceNo}} for ₹{{total}} is attached.',
     title: 'Your GST tax invoice',
-    intro: ['Thank you for your payment. Your GST tax invoice for the scholarship service fee is attached to this email as a PDF.'],
+    intro: ['Thank you for your payment. Your GST tax invoice for the scholarship admin fee is attached to this email as a PDF.'],
     rows: [
       ['Invoice No.', '{{invoiceNo}}'],
       ['Invoice date', '{{invoiceDate}}'],

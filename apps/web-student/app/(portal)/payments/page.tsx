@@ -23,7 +23,7 @@ export default function PaymentsPage() {
   const { data } = useApi<{ items: Order[] }>('/payments/mine', { pageSize: 50 });
   const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
   if (!data) return <PageLoader />;
-  // Service fee payments (referenceType AWARD) have a GST tax invoice on the award.
+  // Admin fee payments (referenceType AWARD) have a GST tax invoice on the award.
   const invoiceByAward = new Map(
     (apps?.items ?? []).filter((a) => a.award?.agencyFeeInvoiceDocumentId).map((a) => [a.award!.id, { no: a.award!.agencyFeeInvoiceNo!, doc: a.award!.agencyFeeInvoiceDocumentId! }]),
   );
@@ -31,7 +31,7 @@ export default function PaymentsPage() {
     <div>
       <PageHeader title="Payments" subtitle="Your payments, receipts and GST tax invoices." />
       {data.items.length === 0 ? (
-        <EmptyState title="No payments yet">Payments you make appear here with a receipt and, for the service fee, a GST tax invoice.</EmptyState>
+        <EmptyState title="No payments yet">Payments you make appear here with a receipt and, for the admin fee, a GST tax invoice.</EmptyState>
       ) : (
         <ul className="-mt-4">
           {data.items.map((o) => {

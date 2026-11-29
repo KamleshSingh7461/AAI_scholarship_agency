@@ -54,6 +54,42 @@ export class EsignService implements OnApplicationBootstrap {
         this.logger.log(`Seeded default ${type} template (v1) — replace with counsel-approved text`);
       }
     }
+    await this.renameServiceFee();
+  }
+
+  /**
+   * 2026-11-29: the fee is called the "admin fee" (it used to be "service fee"). Any active template that still uses the
+   * old name gets a new version with the same text and the new name, which becomes active. Earlier versions stay as
+   * they are, and envelopes already issued keep the exact text they were rendered from. Runs once per template:
+   * after the upgrade the active text no longer matches.
+   */
+  private async renameServiceFee(): Promise<void> {
+    const OLD = /service[ -]fee|company fee/i;
+    const rename = (s: string) =>
+      s
+        .replace(/\b([Aa]) service fee/g, (_m, a: string) => `${a === 'A' ? 'An' : 'an'} admin fee`)
+        .replace(/SERVICE FEE/g, 'ADMIN FEE')
+        .replace(/Service Fee|Company Fee/g, 'Admin Fee')
+        .replace(/Service fee/g, 'Admin fee')
+        .replace(/service fee/g, 'admin fee');
+    const active = await this.prisma.agreementTemplate.findMany({ where: { active: true } });
+    for (const t of active) {
+      if (!OLD.test(t.body) && !OLD.test(t.title)) continue;
+      const last = await this.prisma.agreementTemplate.findFirst({ where: { type: t.type, universityId: t.universityId }, orderBy: { version: 'desc' } });
+      const version = (last?.version ?? t.version) + 1;
+      try {
+        await this.prisma.$transaction([
+          this.prisma.agreementTemplate.updateMany({ where: { type: t.type, universityId: t.universityId }, data: { active: false } }),
+          this.prisma.agreementTemplate.create({
+            data: { type: t.type, universityId: t.universityId, version, title: rename(t.title), body: rename(t.body), active: true },
+          }),
+        ]);
+        this.logger.log(`Agreement template ${t.type}${t.universityId ? ` (university ${t.universityId})` : ''}: v${t.version} -> v${version}, "service fee" renamed to "admin fee"`);
+      } catch (e) {
+        // Another instance did it first (unique type+university+version): nothing to do.
+        this.logger.warn(`Template rename skipped for ${t.type} v${t.version}: ${(e as Error).message}`);
+      }
+    }
   }
 
   /** "a company incorporated under the Companies Act, 2013, CIN …, having its registered office at …" */

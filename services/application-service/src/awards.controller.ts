@@ -254,7 +254,7 @@ export class StaffAwardsController {
     return this.awards.getForStaff(id, u);
   }
 
-  /** Settle the service fee without an online payment: record an offline payment or waive it. */
+  /** Settle the admin fee without an online payment: record an offline payment or waive it. */
   @Roles(Role.ADMIN, Role.FINANCE)
   @Post(':id/agency-fee')
   @HttpCode(200)
@@ -346,12 +346,12 @@ export class TaxInvoicesController {
     return this.invoices.register({ from, to });
   }
 
-  /** Issue (or finish issuing) the tax invoice for a paid service fee now instead of waiting for the sweep. */
+  /** Issue (or finish issuing) the tax invoice for a paid admin fee now instead of waiting for the sweep. */
   @Post('issue/:awardId')
   @HttpCode(200)
   async issue(@Param('awardId', ParseUUIDPipe) awardId: string) {
     const inv = await this.invoices.issueForAward(awardId);
-    if (!inv) throw new NotFoundException({ message: 'No paid service fee on this scholarship', code: 'NO_INVOICE' });
+    if (!inv) throw new NotFoundException({ message: 'No paid admin fee on this scholarship', code: 'NO_INVOICE' });
     return { invoiceNo: inv.invoiceNo, documentId: inv.documentId };
   }
 }

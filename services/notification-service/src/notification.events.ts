@@ -19,7 +19,7 @@ import { NotificationService } from './notification.service';
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const money = (minor: number, currency: string) =>
   `${currency === 'INR' ? '₹' : currency === 'USD' ? '$' : `${currency} `}${toMajor(minor).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', { maximumFractionDigits: 0 })}`;
-const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'scholarship application fee', AGENCY_FEE: 'scholarship service fee', RENEWAL_FEE: 'scholarship renewal fee' };
+const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'scholarship application fee', AGENCY_FEE: 'scholarship admin fee', RENEWAL_FEE: 'scholarship renewal fee' };
 const AGREEMENT_NAME: Record<string, string> = {
   SCHOLARSHIP_AWARD: 'Scholarship Award Agreement',
   AGENCY: 'Athlete Representation Agreement',

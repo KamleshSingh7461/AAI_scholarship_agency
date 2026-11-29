@@ -183,7 +183,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
                   <dd className="font-semibold">Free</dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <dt className="text-ink/60">Service fee if awarded</dt>
+                  <dt className="text-ink/60">Admin fee if awarded</dt>
                   <dd className="font-semibold">{p.agencyFee.bps / 100}% ≈ {inr(p.agencyFee.estimateInr)}{p.agencyFee.taxBps ? ' + GST' : ''}</dd>
                 </div>
               </dl>

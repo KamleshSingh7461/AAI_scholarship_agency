@@ -53,7 +53,7 @@ NOW, THEREFORE, the Parties agree as follows:
 
 2.2 The University retains its absolute right to accept or reject any candidate and to withdraw its approval in accordance with its rules.
 
-2.3 The Scholarship becomes active only when (a) this Agreement and the Athlete Representation Agreement have been executed, and (b) the service fee under the Athlete Representation Agreement has been paid or waived in writing by the Company.
+2.3 The Scholarship becomes active only when (a) this Agreement and the Athlete Representation Agreement have been executed, and (b) the admin fee under the Athlete Representation Agreement has been paid or waived in writing by the Company.
 
 ## 3. Annual renewal
 3.1 The Scholarship is granted one academic year at a time. Before the start of each subsequent academic year, the Athlete shall complete the annual registration on the Company's portal (confirming enrolment and continued eligibility) and execute the renewal of this Agreement.
@@ -130,14 +130,14 @@ The Company shall:
 
 (c) guide the Athlete on eligibility, documentation and compliance with the University's requirements.
 
-## 3. Service fee
-3.1 In consideration of the services, the Athlete shall pay the Company a fee equal to {{agencyFeePct}}% of the total value of the Scholarship over its full term, being {{agencyFeeAmount}} on a total Scholarship value of {{totalValue}}{{agencyFeeTaxClause}} (the "Service Fee").
+## 3. Admin fee
+3.1 In consideration of the services, the Athlete shall pay the Company a fee equal to {{agencyFeePct}}% of the total value of the Scholarship over its full term, being {{agencyFeeAmount}} on a total Scholarship value of {{totalValue}}{{agencyFeeTaxClause}} (the "Admin Fee").
 
-3.2 The Company Fee is payable in a single payment following the University's approval of the Scholarship, through the Company's portal or as otherwise agreed in writing.
+3.2 The Admin Fee is payable in a single payment following the University's approval of the Scholarship, through the Company's portal or as otherwise agreed in writing.
 
-3.3 The Scholarship shall be activated only after the Company Fee has been paid or waived in writing by the Company.
+3.3 The Scholarship shall be activated only after the Admin Fee has been paid or waived in writing by the Company.
 
-3.4 No further service fee is payable for the annual renewals of the Scholarship.
+3.4 No further admin fee is payable for the annual renewals of the Scholarship.
 
 ## 4. No guarantee
 The Athlete acknowledges that admission and the award or continuation of any scholarship are decided solely by the University. The Company does not guarantee any outcome beyond the performance of its services.
@@ -145,7 +145,7 @@ The Athlete acknowledges that admission and the award or continuation of any sch
 ## 5. Term and termination
 5.1 This Agreement commences on execution and continues for the term of the Scholarship.
 
-5.2 If the Scholarship is suspended or withdrawn, the Company's services end for the affected period. Termination does not affect any Service Fee that has already fallen due.
+5.2 If the Scholarship is suspended or withdrawn, the Company's services end for the affected period. Termination does not affect any Admin Fee that has already fallen due.
 
 ## 6. Undertakings of the Athlete
 The Athlete shall provide accurate information and promptly inform the Company of any change in enrolment, eligibility, injury, or contact details.
@@ -199,7 +199,7 @@ IN WITNESS WHEREOF, the Athlete has executed this renewal on the date written ab
 
 This renewal is made under the Athlete Representation Agreement for Award No. {{awardNo}} between {{companyName}}, {{companyDescription}} (the "Company"), and {{athleteParty}} (the "Athlete"){{guardianClause}}.
 
-The Athlete confirms the continuation of the Athlete Representation Agreement for Year {{yearNumber}} of the scholarship at {{universityName}}, on the same terms. No further service fee is payable for this renewal.
+The Athlete confirms the continuation of the Athlete Representation Agreement for Year {{yearNumber}} of the scholarship at {{universityName}}, on the same terms. No further admin fee is payable for this renewal.
 
 IN WITNESS WHEREOF, the Athlete has executed this renewal on the date written above.`,
   },

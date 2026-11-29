@@ -1,23 +1,23 @@
 import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { SERVICE_FEE } from '@aci/web-shared';
+import { ADMIN_FEE } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
 export const metadata: Metadata = {
   title: 'Pricing — Free to Apply, Fee Only if Awarded',
-  description: 'Applying for sports scholarships is free. A one-time service fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.',
+  description: 'Applying for sports scholarships is free. A one-time admin fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.',
   alternates: { canonical: '/pricing' },
-  openGraph: { title: 'Pricing — Free to Apply, Fee Only if Awarded', description: 'Applying for sports scholarships is free. A one-time service fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.', url: '/pricing', images: [OG_IMAGE] },
+  openGraph: { title: 'Pricing — Free to Apply, Fee Only if Awarded', description: 'Applying for sports scholarships is free. A one-time admin fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.', url: '/pricing', images: [OG_IMAGE] },
 };
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
 export default function PricingPage() {
   const total = 400000;
-  const fee = Math.round((total * SERVICE_FEE.percent) / 100);
-  const gst = Math.round((fee * SERVICE_FEE.gstPercent) / 100);
+  const fee = Math.round((total * ADMIN_FEE.percent) / 100);
+  const gst = Math.round((fee * ADMIN_FEE.gstPercent) / 100);
   return (
     <ProsePage eyebrow="Pricing" title="Simple, upfront pricing" updated={LEGAL_UPDATED}>
       <p>There are no subscriptions and no hidden charges. You pay only if a university approves a scholarship for you.</p>
@@ -27,13 +27,13 @@ export default function PricingPage() {
         <li><strong>Athlete account:</strong> free.</li>
         <li><strong>Profile review and applications:</strong> free — apply to every scholarship you are eligible for.</li>
         <li>
-          <strong>Service fee (only if a scholarship is approved):</strong> {SERVICE_FEE.percent}% of the total value of the scholarship awarded, plus{' '}
-          {SERVICE_FEE.gstPercent}% GST. Paid once, online, after the university approves.
+          <strong>Admin fee (only if a scholarship is approved):</strong> {ADMIN_FEE.percent}% of the total value of the scholarship awarded, plus{' '}
+          {ADMIN_FEE.gstPercent}% GST. Paid once, online, after the university approves.
         </li>
-        <li><strong>Yearly renewals:</strong> free — no further service fee.</li>
+        <li><strong>Yearly renewals:</strong> free — no further admin fee.</li>
       </ul>
       <p>
-        The exact service fee for each scholarship is shown on its page before you apply, and you accept it when you apply. All prices are in Indian Rupees
+        The exact admin fee for each scholarship is shown on its page before you apply, and you accept it when you apply. All prices are in Indian Rupees
         (INR) and include everything — there are no processing or convenience charges.
       </p>
 
@@ -42,11 +42,11 @@ export default function PricingPage() {
       <table>
         <tbody>
           <tr>
-            <td>Service fee ({SERVICE_FEE.percent}% of {inr(total)})</td>
+            <td>Admin fee ({ADMIN_FEE.percent}% of {inr(total)})</td>
             <td style={{ textAlign: 'right' }}>{inr(fee)}</td>
           </tr>
           <tr>
-            <td>GST ({SERVICE_FEE.gstPercent}%)</td>
+            <td>GST ({ADMIN_FEE.gstPercent}%)</td>
             <td style={{ textAlign: 'right' }}>{inr(gst)}</td>
           </tr>
           <tr>
@@ -60,7 +60,7 @@ export default function PricingPage() {
         </tbody>
       </table>
 
-      <h2>What the service fee covers</h2>
+      <h2>What the admin fee covers</h2>
       <ul>
         <li>Review of your athlete profile and documents, and your recommendation to the partner university.</li>
         <li>Handling of your scholarship agreements with secure electronic signature.</li>

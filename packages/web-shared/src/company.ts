@@ -20,7 +20,7 @@ export const COMPANY = {
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Ambica+Darshan+Society+C.P.+Road+Kandivali+East+Mumbai+400101',
 } as const;
 
-/** Service fee shown in the pricing and refund pages (the binding rate is the one accepted at application). */
-export const SERVICE_FEE = { percent: 6, gstPercent: 18 } as const;
+/** Admin fee shown in the pricing and refund pages (the binding rate is the one accepted at application). */
+export const ADMIN_FEE = { percent: 6, gstPercent: 18 } as const;
 
 export const companyAddress = (sep = ', ') => COMPANY.addressLines.join(sep);

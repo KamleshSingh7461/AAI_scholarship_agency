@@ -182,7 +182,7 @@ model Award {
   agencyFeeSettledById             String?     @db.Uuid
   /// How the fee was received (gateway payment id / order no.), printed on the tax invoice
   agencyFeePaymentRef              String?
-  /// GST tax invoice issued for the service fee once it is paid
+  /// GST tax invoice issued for the admin fee once it is paid
   agencyFeeInvoiceId               String?     @db.Uuid
   agencyFeeInvoiceNo               String?
   agencyFeeInvoiceDocumentId       String?     @db.Uuid
@@ -301,7 +301,7 @@ model AuditLog {
   @@map("audit_logs")
 }
 
-/// GST tax invoice (Rule 46, CGST Rules 2017) for the service fee. Immutable once issued; the PDF is stored in
+/// GST tax invoice (Rule 46, CGST Rules 2017) for the admin fee. Immutable once issued; the PDF is stored in
 /// document-service. Numbers run consecutively within each financial year (April-March).
 model TaxInvoice {
   id                String    @id @default(uuid()) @db.Uuid
