@@ -36,8 +36,10 @@ Athletes (after login):
   `GET /applications/mine/consent`, asks for a parent/guardian name for under-18s, then `POST /applications/mine`.
 - **Application** (`app/application/[id].tsx`): progress, timeline, scholarship facts, tax invoice, withdraw
   (`POST /applications/mine/:id/withdraw`).
-- Paying (application fee, service fee), signing agreements and renewals still open the athlete portal: the payment
-  gateways' web checkouts do not run inside Expo Go. That is the next phase.
+- **Agreements** (`app/agreements/`): list of agreements to sign and signed copies (`/esign/envelopes/mine`); reading
+  and signing in the app (`/mine/:id`, `/session`, `/otp`, `/sign`, `/decline`): the full text as a formatted document,
+  typed name(s) (guardian too for under-18s), consent, and a one-time code to the signer's phone (INAPP provider).
+- Paying (application fee, service fee) and renewals still open the athlete portal for now.
 
 ## Run it
 

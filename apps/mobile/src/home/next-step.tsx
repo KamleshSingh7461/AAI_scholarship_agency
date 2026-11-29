@@ -32,7 +32,7 @@ export function nextStep(me: MeResponse, apps: Application[], awards: Award[], e
   const renewal = award?.progress?.nextRenewal;
 
   if (toSign.length)
-    return { eyebrow: 'Action needed', title: `Sign ${toSign.length} agreement${toSign.length > 1 ? 's' : ''}`, body: 'Your scholarship starts (or continues) once you sign.', cta: 'Sign on the portal', href: 'portal', icon: 'create-outline', tone: 'red' };
+    return { eyebrow: 'Action needed', title: `Sign ${toSign.length} agreement${toSign.length > 1 ? 's' : ''}`, body: 'Your scholarship starts (or continues) once you sign.', cta: 'Review and sign', href: '/agreements', icon: 'create-outline', tone: 'red' };
   if (renewal && ['DUE', 'OVERDUE', 'SUSPENDED'].includes(renewal.status))
     return {
       eyebrow: renewal.status === 'DUE' ? `Due in ${daysUntil(renewal.dueDate)} days` : 'Overdue',

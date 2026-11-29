@@ -16,6 +16,8 @@ const BY_WEIGHT: Record<string, string> = {
   '900': fonts.black,
 };
 
+const BRAND_FAMILIES = new Set<string>(Object.values(fonts));
+
 /**
  * Maps `fontWeight` to the matching Archivo file. Custom fonts on Android ignore fontWeight, so every text in the app
  * goes through here: styles keep saying fontWeight: '700' and get the real bold face.
@@ -23,6 +25,8 @@ const BY_WEIGHT: Record<string, string> = {
 function withBrandFont(style: TextProps['style']): TextStyle {
   const flat = (StyleSheet.flatten(style) ?? {}) as TextStyle;
   if (flat.fontFamily) {
+    // Our bundled faces already carry their weight; system faces (e.g. the serif used for agreements) keep fontWeight.
+    if (!BRAND_FAMILIES.has(flat.fontFamily)) return flat;
     const { fontWeight: _w, ...rest } = flat;
     return rest;
   }

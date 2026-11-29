@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -30,6 +30,7 @@ const openPortal = (path: string) => WebBrowser.openBrowserAsync(`${ATHLETE_PORT
 
 export default function ApplicationScreen() {
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
+  const router = useRouter();
   const q = useApi<Application>(id ? `/applications/mine/${encodeURIComponent(id)}` : null);
   const toast = useToast();
   const [withdrawing, setWithdrawing] = useState(false);
@@ -100,7 +101,12 @@ export default function ApplicationScreen() {
           <Notice
             tone="green"
             title="Congratulations, the university approved you!"
-            action={<Button title="Pay and sign on the athlete portal" onPress={() => openPortal(`/applications/${a.id}`)} />}
+            action={
+              <View style={{ gap: space.sm }}>
+                {!(award?.scholarshipSignedAt && award?.agencySignedAt) ? <Button title="Review and sign agreements" icon="arrow-forward" onPress={() => router.push('/agreements')} /> : null}
+                {award?.agencyFeeStatus === 'PENDING' ? <Button title="Pay the service fee on the portal" variant="secondary" onPress={() => openPortal(`/applications/${a.id}`)} /> : null}
+              </View>
+            }
           >
             {[
               award?.agencyFeeStatus === 'PENDING'

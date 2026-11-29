@@ -227,10 +227,24 @@ export interface Envelope {
   id: string;
   agreementType: string;
   title: string;
-  status: EnvelopeStatus;
+  status: EnvelopeStatus | 'COMPLETED';
+  provider?: string;
+  referenceType?: 'AWARD' | 'AWARD_YEAR';
+  signerName?: string;
+  guardian?: { name: string } | null;
+  sentAt?: string | null;
+  viewedAt?: string | null;
   expiresAt: string;
   signedAt: string | null;
+  declinedAt?: string | null;
   signedDocumentId: string | null;
+  unsignedDocumentId?: string | null;
+}
+
+/** GET /esign/envelopes/mine/:id : the agreement text to read before signing. */
+export interface EnvelopeDetail extends Envelope {
+  provider: string;
+  content: { title: string; body: string; templateVersion: number; sha256: string; reference?: string | null; companyName?: string; letterhead?: string[] };
 }
 
 /** Public catalog entry (GET /catalog/programs). Money is INR paise. */
