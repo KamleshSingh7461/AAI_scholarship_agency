@@ -5,8 +5,21 @@ Staff and university users keep using the web portals.
 
 What it does today:
 
-- **Scholarships** tab (no login): the public catalogue from `GET /api/v1/catalog/programs` and `/catalog/stats`, with a
-  detail screen per programme (`/catalog/programs/:id`). "Apply" opens the athlete portal in the browser for now.
+Public, no login (same API as the website):
+
+- **Home**: what the service is, how it works, live numbers (`/catalog/stats`), a few open scholarships and partner
+  universities, why athletes trust the process, and links to fees/FAQs/about, guides (website) and contact.
+- **Scholarships**: search and sport filter (`/catalog/programs?q=&sport=`), detail per programme
+  (`/catalog/programs/:id`). "Apply" opens the athlete portal in the browser for now.
+- **Universities**: list (`/catalog/universities`) and a page per university with photos, highlights, facilities, sports,
+  contact details and its open scholarships (`/catalog/universities/:slug`, `/catalog/programs?university=`).
+- **About and fees**, **Contact and support** (call, email, WhatsApp if `EXPO_PUBLIC_SUPPORT_WHATSAPP` is set, grievance
+  officer). Privacy, terms, refund policy and pricing open the website pages, so there is one copy of the legal text.
+- **Account deletion request** (Contact screen and My scholarship tab): a pre-filled email to support. App stores require
+  an in-app way to start deletion; there is no self-service delete API yet.
+
+Athletes (after login):
+
 - **Log in**: mobile number, then a 6-digit code by WhatsApp (default) or SMS (`/auth/otp/request`, `/auth/otp/verify`,
   audience `student`, so a new number gets an athlete account). Only `ATHLETE` accounts can use the app.
 - **My scholarship** tab: profile name, athlete ID and review status (`/athletes/me`), what still needs doing (profile,

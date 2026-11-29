@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { ATHLETE_PORTAL_URL } from '@/lib/config';
+import { requestAccountDeletion } from '@/lib/links';
 import { date, daysUntil, money } from '@/lib/format';
 import type { Application, Award, Envelope, MeResponse, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
@@ -149,7 +150,7 @@ function Dashboard() {
         ) : items.length === 0 ? (
           <View style={{ gap: space.md }}>
             <Text style={st.muted}>You have not applied for a scholarship yet.</Text>
-            <Link href="/" asChild>
+            <Link href="/scholarships" asChild>
               <Button title="Browse scholarships" variant="secondary" onPress={() => undefined} />
             </Link>
           </View>
@@ -177,6 +178,7 @@ function Dashboard() {
         {p.email ? <Row label="Email" value={p.email} /> : null}
         {p.sports?.primarySport ? <Row label="Sport" value={p.sports.primarySport} /> : null}
         <Button title="Open the athlete portal" variant="secondary" onPress={() => openPortal()} style={{ marginTop: space.md }} />
+        <Button title="Contact support" variant="secondary" onPress={() => router.push('/contact')} style={{ marginTop: space.sm }} />
         <Button
           title="Log out"
           variant="ghost"
@@ -186,6 +188,7 @@ function Dashboard() {
             await signOut();
           }}
         />
+        <Button title="Request account deletion" variant="ghost" onPress={() => requestAccountDeletion({ phone: user?.phone ?? p.phone, athleteCode: p.athleteCode })} />
       </Card>
     </ScrollView>
   );

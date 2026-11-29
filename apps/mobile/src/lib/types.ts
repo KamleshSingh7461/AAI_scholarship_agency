@@ -236,3 +236,34 @@ export interface CatalogStats {
   availableValueInr: number;
   sports: string[];
 }
+
+/** GET /catalog/universities */
+export interface CatalogUniversity {
+  id: string;
+  name: string;
+  shortName: string | null;
+  slug: string;
+  city: string | null;
+  state: string | null;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
+  tagline: string | null;
+  website: string | null;
+  featured: boolean;
+  sportsOffered: string[];
+  establishedYear: number | null;
+  openPrograms: number;
+}
+
+/** GET /catalog/universities/:slug (public profile only). */
+export interface UniversityDetail extends CatalogUniversity {
+  country: string | null;
+  description: string | null;
+  accreditations: string | null;
+  address: string | null;
+  publicEmail: string | null;
+  publicPhone: string | null;
+  highlights: string[];
+  facilities: string[];
+  galleryUrls: string[];
+}
