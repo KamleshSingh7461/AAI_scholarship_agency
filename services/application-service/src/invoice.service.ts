@@ -14,7 +14,7 @@ const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 const istDate = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 /**
- * GST tax invoices for the service fee. One invoice per award, issued once the fee is PAID (online or recorded
+ * GST tax invoices for the admin fee. One invoice per award, issued once the fee is PAID (online or recorded
  * offline; never for a waiver). Numbering is consecutive per financial year and allocated in the same transaction
  * that records the invoice, so a failed issue never burns a number. A sweep every minute issues any that are missing
  * (e.g. the PDF store was briefly down), so callers can fire and forget.
@@ -37,7 +37,7 @@ export class InvoiceService implements OnModuleInit {
     job.start();
   }
 
-  /** Issues invoices for paid service fees that do not have one yet. */
+  /** Issues invoices for paid admin fees that do not have one yet. */
   async sweep(): Promise<number> {
     const r = await this.redis.withLock('tax-invoice-sweep', 5 * 60_000, async () => {
       const due = await this.prisma.award.findMany({
@@ -86,7 +86,7 @@ export class InvoiceService implements OnModuleInit {
     // A registered supplier cannot issue a 0% tax invoice for this service. A fee collected without GST (charged before
     // AGENCY_FEE_TAX_BPS was set) needs a manual decision with the accountant, so it is skipped here.
     if (n(a.agencyFeeTaxInr) <= 0 && !(await this.prisma.taxInvoice.findUnique({ where: { awardId } }))) {
-      this.logger.warn(`No tax invoice for ${a.awardNo}: the service fee was collected without GST`);
+      this.logger.warn(`No tax invoice for ${a.awardNo}: the admin fee was collected without GST`);
       return null;
     }
     const env = this.config.env;
@@ -106,7 +106,7 @@ export class InvoiceService implements OnModuleInit {
       const fy = financialYear(invoiceDate);
       const description =
         `Athlete representation services for scholarship ${a.awardNo}: ${a.programName}, ${a.universityName}. ` +
-        `Service fee at ${(a.agencyFeeBps / 100).toFixed(2).replace(/\.?0+$/, '')}% of the total scholarship value.`;
+        `Admin fee at ${(a.agencyFeeBps / 100).toFixed(2).replace(/\.?0+$/, '')}% of the total scholarship value.`;
       try {
         inv = await this.prisma.$transaction(async (tx) => {
           const c = await tx.invoiceCounter.upsert({ where: { financialYear: fy }, create: { financialYear: fy, lastSeq: 1 }, update: { lastSeq: { increment: 1 } } });

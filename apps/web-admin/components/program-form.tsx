@@ -236,7 +236,7 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
 
         <Card title="Athlete fees">
           <p className="text-sm text-slate-600">
-            There is no application fee. Athletes accept the service fee when they apply and pay it only if the university approves the scholarship:{' '}
+            There is no application fee. Athletes accept the admin fee when they apply and pay it only if the university approves the scholarship:{' '}
             <strong>{agencyPct}% of the total scholarship value</strong>. The scholarship activates once it is paid and both agreements are signed. The rate is set
             on the server (AGENCY_FEE_BPS).
           </p>
@@ -262,7 +262,7 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
               <dd className="text-lg font-bold">Nothing</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Service fee if awarded ({agencyPct}%)</dt>
+              <dt className="text-slate-500">Admin fee if awarded ({agencyPct}%)</dt>
               <dd className="font-semibold">{money(Math.round((preview.total * agencyPct) / 100), preview.cur)}</dd>
             </div>
           </dl>

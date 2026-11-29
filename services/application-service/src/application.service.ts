@@ -95,9 +95,9 @@ export class ApplicationService {
     this.checkEligibility(athlete, program);
 
     // Consent is rebuilt here from server-side data; the client only says which version it showed and that it was accepted.
-    if (!dto.consent?.accepted) throw new BadRequestException({ message: 'You must accept the service fee terms to apply', code: 'CONSENT_REQUIRED' });
+    if (!dto.consent?.accepted) throw new BadRequestException({ message: 'You must accept the admin fee terms to apply', code: 'CONSENT_REQUIRED' });
     if (dto.consent.version !== CONSENT_VERSION) {
-      throw new ConflictException({ message: 'The service fee terms have been updated. Please reload the page and review them again.', code: 'CONSENT_OUTDATED' });
+      throw new ConflictException({ message: 'The admin fee terms have been updated. Please reload the page and review them again.', code: 'CONSENT_OUTDATED' });
     }
     if (athlete.isMinor && !dto.consent.guardianName?.trim()) {
       throw new BadRequestException({ message: 'You are under 18: a parent or guardian must give this consent and enter their name', code: 'GUARDIAN_CONSENT_REQUIRED' });
@@ -130,7 +130,7 @@ export class ApplicationService {
           toStatus: 'DRAFT',
           actorId: user.id,
           actorRole: user.role,
-          note: `Service fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
+          note: `Admin fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
         },
       });
       if (needsPayment) return this.sm.transition(tx, app, 'PAYMENT_PENDING', user, `Application fee ₹${(program.fee.totalInr / 100).toLocaleString('en-IN')}`);

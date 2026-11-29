@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { SERVICE_FEE } from '@aci/web-shared';
+import { ADMIN_FEE } from '@aci/web-shared';
 
 /**
  * Guides: evergreen articles written for what Indian student-athletes and parents search for.
@@ -175,7 +175,7 @@ export const GUIDES: Guide[] = [
               <li>One free athlete profile to apply to every scholarship you are eligible for.</li>
               <li>Our team verifies your profile and recommends you to partner universities; the university decides.</li>
               <li>
-                Applying is free. A one-time service fee of {SERVICE_FEE.percent}% of the scholarship value, plus GST, is payable only if a scholarship is
+                Applying is free. A one-time admin fee of {ADMIN_FEE.percent}% of the scholarship value, plus GST, is payable only if a scholarship is
                 approved — see <A href="/pricing">pricing</A>.
               </li>
               <li>Agreements are signed online, and we remind you every year before your renewal is due.</li>
@@ -207,7 +207,7 @@ export const GUIDES: Guide[] = [
       },
       {
         q: 'Do I have to pay to apply?',
-        a: `No. Creating a profile and applying through Alumni Connect India is free. A one-time service fee of ${SERVICE_FEE.percent}% of the scholarship value plus GST is payable only if a university approves your scholarship.`,
+        a: `No. Creating a profile and applying through Alumni Connect India is free. A one-time admin fee of ${ADMIN_FEE.percent}% of the scholarship value plus GST is payable only if a university approves your scholarship.`,
       },
       {
         q: 'Can I study any course with a sports scholarship?',
@@ -762,7 +762,7 @@ export const GUIDES: Guide[] = [
         heading: 'Fees',
         body: (
           <p>
-            Applying is free. A one-time service fee of {SERVICE_FEE.percent}% of the scholarship’s total value, plus GST, is payable only if LPU approves your
+            Applying is free. A one-time admin fee of {ADMIN_FEE.percent}% of the scholarship’s total value, plus GST, is payable only if LPU approves your
             scholarship, and a GST tax invoice is issued. See <A href="/pricing">pricing</A>.
           </p>
         ),
@@ -781,7 +781,7 @@ export const GUIDES: Guide[] = [
     faqs: [
       {
         q: 'Is applying for the LPU sports scholarship through Alumni Connect India free?',
-        a: `Yes. Creating a profile and applying is free. A one-time service fee of ${SERVICE_FEE.percent}% of the scholarship value plus GST is payable only if LPU approves your scholarship.`,
+        a: `Yes. Creating a profile and applying is free. A one-time admin fee of ${ADMIN_FEE.percent}% of the scholarship value plus GST is payable only if LPU approves your scholarship.`,
       },
       {
         q: 'Who selects the athletes?',
@@ -857,7 +857,7 @@ export const GUIDES: Guide[] = [
           <ul>
             <li>Applying is free. Nothing is payable unless a university approves the scholarship.</li>
             <li>
-              The service fee — {SERVICE_FEE.percent}% of the scholarship value plus GST — is shown on every scholarship page before you apply, and a GST tax
+              The admin fee — {ADMIN_FEE.percent}% of the scholarship value plus GST — is shown on every scholarship page before you apply, and a GST tax
               invoice is issued for the payment. See <A href="/pricing">pricing</A>.
             </li>
             <li>
@@ -893,7 +893,7 @@ export const GUIDES: Guide[] = [
     faqs: [
       {
         q: 'Do we have to pay anything upfront?',
-        a: 'No. Creating a profile and applying is free. The service fee is payable only if a university approves the scholarship.',
+        a: 'No. Creating a profile and applying is free. The admin fee is payable only if a university approves the scholarship.',
       },
       {
         q: 'Is my child’s data safe?',
@@ -901,7 +901,7 @@ export const GUIDES: Guide[] = [
       },
       {
         q: 'What if the scholarship does not start?',
-        a: 'If the scholarship does not start, you can get a refund of the service fee under our refund and cancellation policy.',
+        a: 'If the scholarship does not start, you can get a refund of the admin fee under our refund and cancellation policy.',
       },
     ],
     related: ['how-to-get-a-sports-scholarship-in-india', 'sports-scholarship-documents-checklist', 'sports-quota-admission-india'],

@@ -1,7 +1,7 @@
 import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { COMPANY, SERVICE_FEE } from '@aci/web-shared';
+import { COMPANY, ADMIN_FEE } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
@@ -30,7 +30,7 @@ export default function TermsPage() {
         </li>
         <li>
           We review your profile, recommend eligible candidates to the partner university and, once a scholarship is awarded, administer it: agreements,
-          service-fee payment, GST invoice and yearly renewals.
+          admin-fee payment, GST invoice and yearly renewals.
         </li>
         <li>
           We are not a university and we do not grant admission or scholarships. The partner university decides, in its sole discretion, whether to admit a
@@ -50,22 +50,22 @@ export default function TermsPage() {
       <ul>
         <li>Creating an account and applying for scholarships is <strong>free</strong>. There is no application fee.</li>
         <li>
-          If a partner university approves a scholarship for you, a one-time <strong>service fee</strong> is payable: {SERVICE_FEE.percent}% of the total value
-          of the scholarship awarded (its value over the full term), plus GST at {SERVICE_FEE.gstPercent}%. The rate that applies is the one shown on the
+          If a partner university approves a scholarship for you, a one-time <strong>admin fee</strong> is payable: {ADMIN_FEE.percent}% of the total value
+          of the scholarship awarded (its value over the full term), plus GST at {ADMIN_FEE.gstPercent}%. The rate that applies is the one shown on the
           scholarship page and accepted by you when you apply. See <Link href="/pricing">Pricing</Link> for a worked example.
         </li>
-        <li>No service fee is payable if no scholarship is awarded to you. No further fee is payable for yearly renewals.</li>
+        <li>No admin fee is payable if no scholarship is awarded to you. No further fee is payable for yearly renewals.</li>
         <li>
           Payment is made online in Indian Rupees (INR) through our RBI-authorised payment partner, by UPI, debit or credit card, net banking or wallet. We do
           not store your card, UPI or bank credentials.
         </li>
         <li>A GST tax invoice is issued and sent to you by email and WhatsApp for every payment, and is always available in your portal.</li>
-        <li>The scholarship becomes active only after the service fee is paid and both agreements are signed.</li>
+        <li>The scholarship becomes active only after the admin fee is paid and both agreements are signed.</li>
       </ul>
 
       <h2>4. Refunds and cancellations</h2>
       <p>
-        You may withdraw an application at any time before payment at no cost. Refunds of the service fee are governed by our{' '}
+        You may withdraw an application at any time before payment at no cost. Refunds of the admin fee are governed by our{' '}
         <Link href="/refund-policy">Refund and cancellation policy</Link>.
       </p>
 
@@ -92,7 +92,7 @@ export default function TermsPage() {
       <p>
         We provide the Platform with reasonable care and skill. To the extent permitted by law, we are not liable for decisions made by partner universities,
         for indirect or consequential loss, or for interruptions beyond our reasonable control. Our total liability to you for any claim is limited to the
-        service fee paid by you for the scholarship concerned.
+        admin fee paid by you for the scholarship concerned.
       </p>
 
       <h2>9. Changes to these terms</h2>

@@ -30,14 +30,14 @@ export default function ShippingPolicyPage() {
         </li>
         <li>
           <strong>After the university approves:</strong> your Scholarship Award Agreement and Athlete Representation Agreement are available to sign in the
-          portal immediately, and the service fee can be paid online.
+          portal immediately, and the admin fee can be paid online.
         </li>
         <li>
           <strong>After payment:</strong> a payment confirmation and your GST tax invoice (PDF) are sent to your email and WhatsApp within minutes, and are
           always available under Payments and Documents in the portal.
         </li>
         <li>
-          <strong>Activation:</strong> your scholarship is activated as soon as the service fee is paid and both agreements are signed. Signed copies are sent
+          <strong>Activation:</strong> your scholarship is activated as soon as the admin fee is paid and both agreements are signed. Signed copies are sent
           to you by email and WhatsApp right away.
         </li>
       </ul>

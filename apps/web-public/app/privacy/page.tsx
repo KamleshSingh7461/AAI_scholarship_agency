@@ -35,7 +35,7 @@ export default function PrivacyPage() {
       <ul>
         <li>To create and manage your account and verify your profile.</li>
         <li>To assess eligibility, recommend you to partner universities and administer awarded scholarships and renewals.</li>
-        <li>To collect the service fee, issue GST tax invoices and process refunds.</li>
+        <li>To collect the admin fee, issue GST tax invoices and process refunds.</li>
         <li>To send one-time login codes and service messages by WhatsApp, SMS and email.</li>
         <li>To meet legal, tax, audit and accounting obligations and to prevent fraud.</li>
       </ul>

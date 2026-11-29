@@ -16,7 +16,7 @@ const LANES = [
   { title: 'Build your profile', text: 'Sign up with your mobile number using a WhatsApp or SMS code. Add your personal, academic and sports details and upload your documents.' },
   { title: 'Apply', text: 'Pick a program at a partner university and apply free. We pitch your profile to the university; selection is not guaranteed.' },
   { title: 'Get approved', text: 'Our team verifies your profile and recommends you. The university takes the final decision.' },
-  { title: 'Pay & sign', text: 'Once approved, pay our service fee (a share of the total scholarship value, agreed when you apply) and sign your agreements online. Your scholarship then becomes active.' },
+  { title: 'Pay & sign', text: 'Once approved, pay our admin fee (a share of the total scholarship value, agreed when you apply) and sign your agreements online. Your scholarship then becomes active.' },
   { title: 'Renew yearly', text: 'Confirm your enrolment and re-sign once a year to keep your scholarship. We remind you on WhatsApp before it is due.' },
 ];
 
@@ -36,7 +36,7 @@ const FAQS = [
   },
   {
     q: 'Is there a fee to apply?',
-    a: 'No. Applying is free. You pay our service fee only if a university approves your scholarship: a percentage of the total scholarship value, shown on every scholarship page and agreed when you apply, plus GST. No scholarship, no fee. We pitch your profile to universities but cannot guarantee selection.',
+    a: 'No. Applying is free. You pay our admin fee only if a university approves your scholarship: a percentage of the total scholarship value, shown on every scholarship page and agreed when you apply, plus GST. No scholarship, no fee. We pitch your profile to universities but cannot guarantee selection.',
   },
   {
     q: 'What exactly does a scholarship cover?',
@@ -224,13 +224,13 @@ export default async function HomePage() {
                 on the record.
               </h2>
               <p className="mt-6 max-w-lg text-lg text-paper/70">
-                Before you apply, each scholarship shows what it covers every year, who pays for each part, and the service fee you pay only if you are awarded.
+                Before you apply, each scholarship shows what it covers every year, who pays for each part, and the admin fee you pay only if you are awarded.
                 This one is straight from today’s catalogue.
               </p>
               <ul className="mt-10 border-t border-paper/15">
                 {[
                   'Tuition, room, food and other costs listed separately',
-                  'Free to apply; service fee only if you are awarded',
+                  'Free to apply; admin fee only if you are awarded',
                   'Signed agreements you can download any time',
                 ].map((t, i) => (
                   <li key={t} className="flex items-baseline gap-5 border-b border-paper/15 py-4">

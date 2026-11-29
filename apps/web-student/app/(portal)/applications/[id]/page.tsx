@@ -109,7 +109,7 @@ export default function ApplicationDetailPage() {
                 {a.award.agencyFeeStatus === 'PENDING' ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <span>
-                      Pay the service fee of <strong>{money(a.award.agencyFeeTotalInr, 'INR')}</strong> ({a.award.agencyFeeBps / 100}% of the total scholarship value
+                      Pay the admin fee of <strong>{money(a.award.agencyFeeTotalInr, 'INR')}</strong> ({a.award.agencyFeeBps / 100}% of the total scholarship value
                       {a.award.agencyFeeTaxInr > 0 ? ` + GST ${money(a.award.agencyFeeTaxInr, 'INR')}` : ''}), as agreed when you applied.
                     </span>
                     <Button size="sm" loading={paying} onClick={payAgencyFee}>
@@ -124,7 +124,7 @@ export default function ApplicationDetailPage() {
                   </div>
                 ) : (
                   <span>
-                    Service fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓
+                    Admin fee {a.award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓
                     {a.award.agencyFeeInvoiceDocumentId && (
                       <>
                         {' · '}

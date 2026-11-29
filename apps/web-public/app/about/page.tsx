@@ -27,7 +27,7 @@ export default function AboutPage() {
         <li>Student-athletes create one profile with us, upload their documents and apply to the programmes they are eligible for — free of charge.</li>
         <li>Our team verifies every profile and recommends candidates; the university makes the final decision.</li>
         <li>
-          Selected athletes pay a one-time service fee, sign their Scholarship Award Agreement and Athlete Representation Agreement online, and renew every year
+          Selected athletes pay a one-time admin fee, sign their Scholarship Award Agreement and Athlete Representation Agreement online, and renew every year
           while they study. See <Link href="/pricing">Pricing</Link>.
         </li>
       </ul>

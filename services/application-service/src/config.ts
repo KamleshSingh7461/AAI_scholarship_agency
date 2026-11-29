@@ -10,9 +10,9 @@ export const config = loadConfig('application', {
   MAX_OPEN_APPLICATIONS: z.coerce.number().int().min(1).max(50).default(5),
   PAYMENT_PENDING_EXPIRY_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   AGREEMENT_REMINDER_INTERVAL_DAYS: z.coerce.number().int().min(1).max(30).default(3),
-  /** Service fee the athlete agrees to before applying, in basis points of the total scholarship value (600 = 6%). */
+  /** Admin fee the athlete agrees to before applying, in basis points of the total scholarship value (600 = 6%). */
   AGENCY_FEE_BPS: z.coerce.number().int().min(0).max(5000).default(600),
-  /** GST added on top of the service fee, in basis points (1800 = 18%). 0 = no tax line. */
+  /** GST added on top of the admin fee, in basis points (1800 = 18%). 0 = no tax line. */
   AGENCY_FEE_TAX_BPS: z.coerce.number().int().min(0).max(5000).default(0),
   COMPANY_LEGAL_NAME: z.string().min(1).default('Alumni Connect India Private Limited'),
   // Tax invoice particulars (Rule 46, CGST Rules). The supplier's state comes from the GSTIN's first two digits.
@@ -25,7 +25,7 @@ export const config = loadConfig('application', {
   COMPANY_SIGNATORY_TITLE: z.string().default('Authorised Signatory'),
   /** Used only when COMPANY_GSTIN is not set */
   COMPANY_STATE_CODE: z.string().regex(/^\d{2}$/).default('27'),
-  /** SAC for the service fee on tax invoices (confirm with your CA) */
+  /** SAC for the admin fee on tax invoices (confirm with your CA) */
   GST_SAC_CODE: z.string().regex(/^\d{4,8}$/).default('999299'),
   /** Invoice numbers are PREFIX/YY-YY/NNNNN (max 16 characters) */
   INVOICE_PREFIX: z.string().regex(/^[A-Z0-9]{1,5}$/).default('ACI'),

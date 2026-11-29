@@ -122,9 +122,9 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
   },
   {
     key: 'agency_fee_due',
-    name: 'aci_service_fee_due',
-    header: { text: 'Service fee due' },
-    body: 'Dear {{1}},\n\nYour scholarship *{{2}}* at {{3}} has been approved. Please pay the service fee to activate it.\n\n*Service fee ({{4}}%):* ₹{{5}}\n*GST ({{6}}%):* ₹{{7}}\n*Total payable:* ₹{{8}}\n\nA GST tax invoice will be issued as soon as the payment is received.',
+    name: 'aci_admin_fee_due',
+    header: { text: 'Admin fee due' },
+    body: 'Dear {{1}},\n\nYour scholarship *{{2}}* at {{3}} has been approved. Please pay the admin fee to activate it.\n\n*Admin fee ({{4}}%):* ₹{{5}}\n*GST ({{6}}%):* ₹{{7}}\n*Total payable:* ₹{{8}}\n\nA GST tax invoice will be issued as soon as the payment is received.',
     params: ['name', 'awardNo', 'universityName', 'feePct', 'base', 'gstPct', 'tax', 'total'],
     button: { text: 'Pay now', portal: 'student', path: 'applications' },
     samples: {
@@ -189,7 +189,7 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     body: 'Dear {{1}},\n\nWe have received your payment. Thank you.\n\n*Amount:* ₹{{2}}\n*Towards:* {{3}}\n*Reference:* {{4}}\n\nYou can view all your payments in your athlete portal.',
     params: ['name', 'amount', 'purposeLabel', 'orderNo'],
     button: { text: 'View payments', portal: 'student', path: 'payments' },
-    samples: { name: 'Kamlesh Singh', amount: '28,320.00', purposeLabel: 'Scholarship service fee', orderNo: 'PAY-2026-CYCHXJ' },
+    samples: { name: 'Kamlesh Singh', amount: '28,320.00', purposeLabel: 'Scholarship admin fee', orderNo: 'PAY-2026-CYCHXJ' },
   },
   {
     key: 'payment_failed',
@@ -198,7 +198,7 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     body: 'Dear {{1}},\n\nYour payment towards the {{2}} could not be completed.\n\nYou can try again from your athlete portal.',
     params: ['name', 'purpose'],
     button: { text: 'Try again', portal: 'student', path: 'applications' },
-    samples: { name: 'Kamlesh Singh', purpose: 'scholarship service fee' },
+    samples: { name: 'Kamlesh Singh', purpose: 'scholarship admin fee' },
   },
   {
     key: 'tax_invoice',

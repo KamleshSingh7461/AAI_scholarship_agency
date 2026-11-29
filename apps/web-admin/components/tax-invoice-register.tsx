@@ -53,7 +53,7 @@ function downloadCsv(rows: InvoiceRow[], from: string, to: string) {
   URL.revokeObjectURL(a.href);
 }
 
-/** GST tax invoices issued for the service fee: the register for GSTR-1, with CSV export. */
+/** GST tax invoices issued for the admin fee: the register for GSTR-1, with CSV export. */
 export function TaxInvoiceRegister() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -64,7 +64,7 @@ export function TaxInvoiceRegister() {
   return (
     <Card
       title="GST tax invoices"
-      subtitle="Every service fee received gets a numbered tax invoice (CGST + SGST within Maharashtra, IGST elsewhere). Export the register for GSTR-1."
+      subtitle="Every admin fee received gets a numbered tax invoice (CGST + SGST within Maharashtra, IGST elsewhere). Export the register for GSTR-1."
       padded={false}
     >
       <div className="flex flex-wrap items-end gap-3 px-5 pt-4">

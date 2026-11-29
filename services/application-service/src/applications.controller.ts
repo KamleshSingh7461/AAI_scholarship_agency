@@ -73,7 +73,7 @@ export class MyApplicationsController {
     return this.svc.initiatePayment(id, u);
   }
 
-  /** Pay the service fee (e.g. 6% of the total value) once the university has approved the scholarship. */
+  /** Pay the admin fee (e.g. 6% of the total value) once the university has approved the scholarship. */
   @Post(':id/agency-fee/pay')
   @HttpCode(200)
   payAgencyFee(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {

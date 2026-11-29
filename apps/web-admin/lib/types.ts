@@ -1,7 +1,7 @@
 export interface Award {
   id: string;
   awardNo: string;
-  /** Service fee due once the university approves (INR paise). NOT_REQUIRED | PENDING | PAID | WAIVED */
+  /** Admin fee due once the university approves (INR paise). NOT_REQUIRED | PENDING | PAID | WAIVED */
   agencyFeeBps?: number;
   agencyFeeBaseInr?: number;
   agencyFeeTaxInr?: number;
@@ -174,7 +174,7 @@ export interface University {
 }
 
 export interface Program {
-  /** Service fee athletes pay if awarded (bps of total value) — from the server's AGENCY_FEE_BPS. */
+  /** Admin fee athletes pay if awarded (bps of total value) — from the server's AGENCY_FEE_BPS. */
   agencyFee?: { bps: number; taxBps?: number; estimateInr: number };
   id: string;
   code: string;

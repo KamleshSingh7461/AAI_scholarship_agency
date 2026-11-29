@@ -51,7 +51,7 @@ export default function DocumentsPage() {
                 <span className="h-9 w-1 shrink-0 bg-accent-600" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">GST tax invoice {a.award!.agencyFeeInvoiceNo}</p>
-                  <p className="eyebrow mt-1 text-[0.62rem] text-slate-500">Service fee · {a.award!.awardNo}</p>
+                  <p className="eyebrow mt-1 text-[0.62rem] text-slate-500">Admin fee · {a.award!.awardNo}</p>
                 </div>
                 <OpenButton id={a.award!.agencyFeeInvoiceDocumentId!} />
               </li>
