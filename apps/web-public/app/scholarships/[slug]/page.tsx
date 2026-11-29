@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { bibNumber, SeatsMeter, shortDate } from '@/components/site';
 import { inr, publicApi, STUDENT_APP_URL, type CatalogProgram } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
+import { GuideLinks } from '@/components/guide-links';
 import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
@@ -140,6 +141,17 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
               remind you 30 days before. The university keeps the final right to approve every candidate.
             </p>
           </div>
+
+          <GuideLinks
+            className="mt-8"
+            title="Before you apply"
+            slugs={[
+              ...(/^lpu\b|lovely professional/i.test(`${p.university?.slug ?? ''} ${p.university?.name ?? ''}`) ? ['lpu-sports-scholarship'] : []),
+              'sports-scholarship-documents-checklist',
+              'build-a-winning-athlete-profile',
+              'sports-certificates-levels-explained',
+            ]}
+          />
         </div>
 
         <aside className="lg:sticky lg:top-28 lg:self-start">

@@ -76,3 +76,6 @@ export function breadcrumbLd(items: { name: string; path: string }[]) {
 
 /** Branded share image (app/opengraph-image.png). Pages that set their own openGraph must include it explicitly. */
 export const OG_IMAGE = { url: '/opengraph-image.png', width: 1200, height: 630, alt: 'Alumni Connect India — sports scholarships for India’s student-athletes' };
+
+/** IndexNow key (public by design: served at /<key>.txt so Bing, Yandex and others accept our "page changed" pings). */
+export const INDEXNOW_KEY = '58f259209284add7d34a3e8d02aed151';

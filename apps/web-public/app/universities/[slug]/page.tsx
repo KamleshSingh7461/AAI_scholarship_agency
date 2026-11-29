@@ -5,6 +5,7 @@ import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { UniversityLogo } from '@/components/university-card';
 import { publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
+import { GuideLinks } from '@/components/guide-links';
 import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
@@ -252,6 +253,15 @@ export default async function UniversityProfilePage({ params }: { params: Promis
                 )}
               </div>
             )}
+
+            <GuideLinks
+              className="mt-6"
+              slugs={[
+                ...(/^lpu\b|lovely professional/i.test(`${u.slug} ${u.name}`) ? ['lpu-sports-scholarship'] : []),
+                'how-to-get-a-sports-scholarship-in-india',
+                'sports-scholarship-documents-checklist',
+              ]}
+            />
           </aside>
         </div>
       </div>
