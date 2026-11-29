@@ -6,6 +6,7 @@ import { Receipt } from '@/components/receipt';
 import { DASHBOARD_URL, ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
+import { GUIDES } from '@/lib/guides';
 import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
@@ -295,6 +296,30 @@ export default async function HomePage() {
           </ul>
         </section>
       )}
+
+      {/* ---------------------------------------------------------------- Guides */}
+      <section className="border-t border-ink/15">
+        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:py-28">
+          <SectionHeading eyebrow="Guides" title="Know the game off the field.">
+            <Link href="/guides" className="link-underline font-semibold">
+              All guides <span className="arrow">→</span>
+            </Link>
+          </SectionHeading>
+          <ul className="mt-12 grid grid-cols-1 gap-x-10 border-t-2 border-ink md:grid-cols-3">
+            {GUIDES.slice(0, 3).map((g) => (
+              <li key={g.slug} className="border-b border-ink/15">
+                <Link href={`/guides/${g.slug}`} className="group block py-8">
+                  <p className="eyebrow text-[0.68rem] text-ink/55">
+                    {g.category} · {g.minutes} min read
+                  </p>
+                  <h3 className="mt-3 text-xl font-extrabold leading-snug transition-colors group-hover:text-brand-600">{g.title}</h3>
+                  <p className="mt-3 text-sm text-ink/65">{g.description}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       {/* ---------------------------------------------------------------- FAQ */}
       <section className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-4 py-24 sm:px-6 lg:grid-cols-12 lg:py-28">

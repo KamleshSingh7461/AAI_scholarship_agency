@@ -465,6 +465,38 @@ body {
     display: grid;
     gap: 0.6rem;
   }
+  .prose-ac p a,
+  .prose-ac li a,
+  .prose-ac td a {
+    color: var(--color-ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-brand-600);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .prose-ac p a:hover,
+  .prose-ac li a:hover {
+    color: var(--color-brand-600);
+  }
+  .prose-ac table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95em;
+    line-height: 1.5;
+  }
+  .prose-ac th,
+  .prose-ac td {
+    border-bottom: 1px solid rgb(18 17 16 / 0.15);
+    padding: 0.75rem 0.75rem 0.75rem 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  .prose-ac th {
+    color: var(--color-ink);
+    font-weight: 800;
+    border-bottom: 2px solid var(--color-ink);
+  }
   .prose-ac li {
     position: relative;
     padding-left: 1.5rem;

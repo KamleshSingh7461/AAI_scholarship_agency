@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { publicApi, type CatalogProgram, type CatalogUniversity } from '@/lib/api';
 import { SITE_URL } from '@/lib/seo';
+import { GUIDES } from '@/lib/guides';
 
 // Built on request (the API is not reachable while the image is built), refreshed hourly.
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     page('/', 1, 'daily'),
     page('/scholarships', 0.9, 'daily'),
     page('/universities', 0.9, 'weekly'),
+    page('/guides', 0.8, 'weekly'),
+    ...GUIDES.map((g) => ({ url: `${SITE_URL}/guides/${g.slug}`, lastModified: new Date(g.updated), changeFrequency: 'monthly' as const, priority: 0.7 })),
     page('/pricing', 0.7, 'monthly'),
     page('/about', 0.6, 'monthly'),
     page('/contact', 0.6, 'monthly'),
