@@ -32,7 +32,7 @@ Athletes (after login):
   `/documents/:id/complete`); photos are converted to JPEG and resized because iPhones shoot HEIC, which the server does
   not accept. Also lists signed agreements and GST tax invoices (`/documents/:id/url`).
 - **Apply** (`app/apply/[programId].tsx`): same rules as the portal (profile submitted or verified, programme open, no
-  live application already). Shows the fee summary and the service-fee consent terms from
+  live application already). Shows the fee summary and the admin-fee consent terms from
   `GET /applications/mine/consent`, asks for a parent/guardian name for under-18s, then `POST /applications/mine`.
 - **Application** (`app/application/[id].tsx`): progress, timeline, scholarship facts, tax invoice, withdraw
   (`POST /applications/mine/:id/withdraw`).

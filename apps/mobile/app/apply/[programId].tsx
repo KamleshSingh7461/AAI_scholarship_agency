@@ -20,7 +20,7 @@ const pctOf = (bps: number) => `${(bps / 100).toLocaleString('en-IN', { maximumF
 
 /**
  * Apply to one programme. Same rules as the athlete portal: profile submitted or verified, programme open, no live
- * application for it already, service-fee consent accepted (by a parent/guardian for under-18s).
+ * application for it already, admin-fee consent accepted (by a parent/guardian for under-18s).
  */
 export default function ApplyScreen() {
   const { programId } = useLocalSearchParams<{ programId: string }>();
@@ -165,7 +165,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
           <Row label="If you are awarded" value={`${pct} of total value + GST`} />
           <Row label="For this scholarship" value={`about ${money(terms.estimatedFee, terms.currency)}`} />
           <Text style={st.note}>
-            The service fee is paid once, only after the university approves you, and is calculated on the value actually awarded.
+            The admin fee is paid once, only after the university approves you, and is calculated on the value actually awarded.
             {appFee > 0 ? ` The application fee of ${money(appFee)} is paid in the app right after you apply.` : ''}
           </Text>
         </Card>
@@ -208,7 +208,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
               <Text style={st.checkText}>
                 {terms.requiresGuardian ? 'As the parent/guardian, I agree' : 'I agree'} to the{' '}
                 <Text style={st.inlineLink} onPress={() => setShowTerms(true)}>
-                  service fee consent terms
+                  admin fee consent terms
                 </Text>
                 , including the {pct} fee on any scholarship awarded.
               </Text>

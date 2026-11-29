@@ -70,7 +70,7 @@ export default function DocumentsScreen() {
       {invoices.length > 0 ? (
         <Section title={`Tax invoices · ${invoices.length}`}>
           {invoices.map((a) => (
-            <OpenRow key={a.id} title={`GST tax invoice ${a.award!.agencyFeeInvoiceNo ?? ''}`} sub={`Service fee · ${a.award!.awardNo}`} documentId={a.award!.agencyFeeInvoiceDocumentId!} />
+            <OpenRow key={a.id} title={`GST tax invoice ${a.award!.agencyFeeInvoiceNo ?? ''}`} sub={`Admin fee · ${a.award!.awardNo}`} documentId={a.award!.agencyFeeInvoiceDocumentId!} />
           ))}
         </Section>
       ) : null}

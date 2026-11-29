@@ -174,7 +174,7 @@ export interface Application {
   award?: ApplicationAward | null;
 }
 
-/** The award attached to an application (once approved). Service fee amounts are INR paise. */
+/** The award attached to an application (once approved). Admin fee amounts are INR paise. */
 export interface ApplicationAward {
   awardNo: string;
   status?: string;
@@ -188,7 +188,7 @@ export interface ApplicationAward {
   agencySignedAt?: string | null;
 }
 
-/** GET /applications/mine/consent?programId= : the service-fee terms shown before applying. */
+/** GET /applications/mine/consent?programId= : the admin-fee terms shown before applying. */
 export interface ConsentTerms {
   version: string;
   feeBps: number;

@@ -20,7 +20,7 @@ const FLOW_LABEL: Record<string, string> = {
   UNDER_REVIEW: 'Review by our team',
   FORWARDED_TO_UNIVERSITY: 'With the university',
   UNIVERSITY_APPROVED: 'Approved by the university',
-  AGREEMENTS_PENDING: 'Pay the service fee and sign',
+  AGREEMENTS_PENDING: 'Pay the admin fee and sign',
   AWARDED: 'Scholarship awarded',
 };
 const ENDED = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
@@ -112,16 +112,16 @@ export default function ApplicationScreen() {
               <View style={{ gap: space.sm }}>
                 {!(award?.scholarshipSignedAt && award?.agencySignedAt) ? <Button title="Review and sign agreements" icon="arrow-forward" onPress={() => router.push('/agreements')} /> : null}
                 {award?.agencyFeeStatus === 'PENDING' ? (
-                  <PayButton kind="service" applicationId={a.id} title={`Pay service fee ${money(award.agencyFeeTotalInr ?? 0)}`} amount={award.agencyFeeTotalInr} variant="dark" />
+                  <PayButton kind="service" applicationId={a.id} title={`Pay admin fee ${money(award.agencyFeeTotalInr ?? 0)}`} amount={award.agencyFeeTotalInr} variant="dark" />
                 ) : null}
               </View>
             }
           >
             {[
               award?.agencyFeeStatus === 'PENDING'
-                ? `1. Pay the service fee of ${money(award.agencyFeeTotalInr ?? 0)} (${(award.agencyFeeBps ?? 0) / 100}% of the total scholarship value, including GST), as agreed when you applied.`
+                ? `1. Pay the admin fee of ${money(award.agencyFeeTotalInr ?? 0)} (${(award.agencyFeeBps ?? 0) / 100}% of the total scholarship value, including GST), as agreed when you applied.`
                 : award?.agencyFeeStatus === 'PAID' || award?.agencyFeeStatus === 'WAIVED'
-                  ? `1. Service fee ${award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓`
+                  ? `1. Admin fee ${award.agencyFeeStatus === 'WAIVED' ? 'waived' : 'paid'} ✓`
                   : null,
               award?.scholarshipSignedAt && award?.agencySignedAt ? '2. Agreements signed ✓' : '2. Sign your Scholarship Award Agreement and Athlete Representation Agreement.',
             ]

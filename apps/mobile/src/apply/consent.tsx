@@ -31,7 +31,7 @@ export function ConsentSheet({ visible, text, version, agreed, onAgree, onClose 
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[st.sheet, { paddingTop: space.lg }]}>
         <View style={st.head}>
-          <Text style={st.title}>{t.title || 'Service fee consent'}</Text>
+          <Text style={st.title}>{t.title || 'Admin fee consent'}</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
             <Text style={st.close}>Close</Text>
           </Pressable>

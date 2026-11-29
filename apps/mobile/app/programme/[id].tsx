@@ -123,8 +123,8 @@ export default function ProgrammeScreen() {
 
         <Card title="What you pay">
           <Row label="To apply" value={p.fee.totalInr > 0 ? money(p.fee.totalInr) : 'Free'} />
-          <Row label={`Service fee, only if awarded (${p.agencyFee.bps / 100}% + ${p.agencyFee.taxBps / 100}% GST)`} value={p.agencyFee.estimateInr > 0 ? `≈ ${money(p.agencyFee.estimateInr)}` : 'None'} last />
-          <Text style={st.note}>No scholarship, no fee. The service fee is paid once, after the university approves you.</Text>
+          <Row label={`Admin fee, only if awarded (${p.agencyFee.bps / 100}% + ${p.agencyFee.taxBps / 100}% GST)`} value={p.agencyFee.estimateInr > 0 ? `≈ ${money(p.agencyFee.estimateInr)}` : 'None'} last />
+          <Text style={st.note}>No scholarship, no fee. The admin fee is paid once, after the university approves you.</Text>
         </Card>
       </ScrollView>
 

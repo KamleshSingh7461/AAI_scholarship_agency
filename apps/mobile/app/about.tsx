@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/ui/text';
-import { COMPANY, FAQS, SERVICE_FEE } from '@/lib/company';
+import { COMPANY, FAQS, ADMIN_FEE } from '@/lib/company';
 import { LEGAL_PAGES, openSite } from '@/lib/links';
 import { Card, Row } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
@@ -13,8 +13,8 @@ const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 /** About us, fees (same example as the website's pricing page), FAQs, company details and legal links. */
 export default function AboutScreen() {
   const total = 400000;
-  const fee = Math.round((total * SERVICE_FEE.percent) / 100);
-  const gst = Math.round((fee * SERVICE_FEE.gstPercent) / 100);
+  const fee = Math.round((total * ADMIN_FEE.percent) / 100);
+  const gst = Math.round((fee * ADMIN_FEE.gstPercent) / 100);
   return (
     <ScrollView contentContainerStyle={st.wrap}>
       <Stack.Screen options={{ title: 'About and fees' }} />
@@ -29,7 +29,7 @@ export default function AboutScreen() {
       <Card title="What you pay">
         <Row label="Athlete account" value="Free" />
         <Row label="Profile review and applications" value="Free" />
-        <Row label="Service fee, only if a scholarship is approved" value={`${SERVICE_FEE.percent}% + ${SERVICE_FEE.gstPercent}% GST`} />
+        <Row label="Admin fee, only if a scholarship is approved" value={`${ADMIN_FEE.percent}% + ${ADMIN_FEE.gstPercent}% GST`} />
         <Row label="Yearly renewals" value="Free" />
         <Text style={st.note}>
           The fee is a share of the total scholarship value, paid once, online, after the university approves. The exact amount is shown on each
@@ -37,8 +37,8 @@ export default function AboutScreen() {
         </Text>
         <View style={st.example}>
           <Text style={st.exampleTitle}>Example: a 4-year scholarship worth {inr(total / 4)} a year ({inr(total)} in total)</Text>
-          <Row label={`Service fee (${SERVICE_FEE.percent}%)`} value={inr(fee)} />
-          <Row label={`GST (${SERVICE_FEE.gstPercent}%)`} value={inr(gst)} />
+          <Row label={`Admin fee (${ADMIN_FEE.percent}%)`} value={inr(fee)} />
+          <Row label={`GST (${ADMIN_FEE.gstPercent}%)`} value={inr(gst)} />
           <Row label="Total, paid once" value={inr(fee + gst)} />
         </View>
       </Card>

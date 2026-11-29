@@ -9,7 +9,7 @@ import { PressableScale } from '@/ui/motion';
 import { Eyebrow, Text } from '@/ui/text';
 import { colors, radius, space } from '@/ui/theme';
 
-const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'Application fee', AGENCY_FEE: 'Service fee', RENEWAL_FEE: 'Renewal' };
+const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'Application fee', AGENCY_FEE: 'Admin fee', RENEWAL_FEE: 'Renewal' };
 
 /** Every payment the athlete has made or started, newest first; paid ones open their receipt. */
 export default function PaymentsScreen() {
@@ -36,7 +36,7 @@ export default function PaymentsScreen() {
           ) : null}
         </>
       }
-      ListEmptyComponent={<EmptyState title="No payments yet" body="Applying is free. A service fee is due only if a university approves your scholarship." />}
+      ListEmptyComponent={<EmptyState title="No payments yet" body="Applying is free. An admin fee is due only if a university approves your scholarship." />}
       renderItem={({ item: o }) => {
         const receipt = ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(o.status);
         return (
