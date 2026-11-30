@@ -124,6 +124,7 @@ export function Footer() {
         { href: '/terms', label: 'Terms and conditions' },
         { href: '/privacy', label: 'Privacy policy' },
         { href: '/refund-policy', label: 'Refund and cancellation' },
+        { href: '/delete-account', label: 'Delete your account' },
         { href: '/shipping-policy', label: 'Shipping and delivery' },
       ],
     },
