@@ -68,8 +68,12 @@
     "extra": {
       "apiUrl": "https://api.interested.alumniindia.com",
       "athletePortalUrl": "https://athlete.interested.alumniindia.com",
-      "publicSiteUrl": "https://interested.alumniindia.com"
+      "publicSiteUrl": "https://interested.alumniindia.com",
+      "eas": {
+        "projectId": "2b477396-827f-4576-85b6-d0e4407d4ff7"
+      }
     },
-    "description": "Sports scholarships at partner universities in India: find programmes, check eligibility, apply, sign and renew."
+    "description": "Sports scholarships at partner universities in India: find programmes, check eligibility, apply, sign and renew.",
+    "owner": "kamlesh7461"
   }
 }
