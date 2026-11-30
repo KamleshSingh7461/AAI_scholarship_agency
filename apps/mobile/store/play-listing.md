@@ -83,21 +83,23 @@ General: Data is **encrypted in transit** (HTTPS). Users **can request deletion*
 
 | Data type | Collected | Shared | Optional? | Purposes |
 |---|---|---|---|---|
-| Personal info → Name | Yes | Yes (partner university you apply to) | Required | App functionality, Account management |
-| Personal info → Email address | Yes | Yes (university) | Optional | App functionality, Account management, Developer communications |
-| Personal info → Phone number | Yes | Yes (university; SMS/WhatsApp providers to send codes) | Required | Account management (login), App functionality, Developer communications |
-| Personal info → Address | Yes | Yes (university) | Required | App functionality |
-| Personal info → Other info (date of birth, gender, nationality, guardian details, academic and sports records) | Yes | Yes (university) | Required | App functionality |
-| Personal info → Government ID (ID, date-of-birth and address proofs) | Yes | Yes (university) | Required | App functionality, Fraud prevention |
-| Health and fitness → Health info (injury history, medical clearance document) | Yes | Yes (university) | Optional | App functionality |
-| Health and fitness → Fitness info (height, weight, fitness level) | Yes | Yes (university) | Optional | App functionality |
-| Financial info → Purchase history (admin fee payments, invoices) | Yes | No | Required to pay | App functionality, Account management |
-| Photos and videos → Photos (profile photo, document photos) | Yes | Yes (university) | Required | App functionality |
-| Files and docs (uploaded certificates and documents) | Yes | Yes (university) | Required | App functionality |
+| Personal info → Name | Yes | No | Required | App functionality, Account management |
+| Personal info → Email address | Yes | No | Optional | App functionality, Developer communications, Account management |
+| Personal info → User IDs | Yes | No | Required | App functionality, Account management |
+| Personal info → Address | Yes | No | Required | App functionality |
+| Personal info → Phone number | Yes | No | Required | App functionality, Developer communications, Account management |
+| Personal info → Other info (date of birth, gender, guardian, academic and sports records, ID proofs) | Yes | No | Required | App functionality, Fraud prevention |
+| Financial info → Purchase history (admin fee payments, invoices) | Yes | No | Required | App functionality, Account management |
+| Health and fitness → Health info (injury history, medical clearance) | Yes | No | Optional | App functionality |
+| Health and fitness → Fitness info (height, weight, fitness level) | Yes | No | Optional | App functionality |
+| Photos and videos → Photos | Yes | No | Required | App functionality, Fraud prevention |
+| Files and docs | Yes | No | Required | App functionality, Fraud prevention |
+
+None of the data is processed ephemerally. As submitted on 2026-11-30.
 
 Not collected: location, contacts, messages, app activity / browsing, web history, audio, calendar, device or other IDs, crash logs or diagnostics.
 
-"Shared" here means sent to a partner university when you apply (and to delivery providers for login codes). Payment card / UPI details are entered on the payment gateway's page and never reach our servers.
+"Shared" is No throughout: a profile reaches a partner university only when the athlete applies to it (a user-initiated transfer, which Google exempts from "sharing"), and SMS/WhatsApp/payment providers act as our service providers. Payment card / UPI details are entered on the payment gateway's page and never reach our servers.
 
 ---
 
