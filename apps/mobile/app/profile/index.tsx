@@ -7,6 +7,7 @@ import { sportIcon, shortSport } from '@/home/sports';
 import { api } from '@/lib/api';
 import { useAthlete } from '@/lib/athlete-context';
 import type { MeResponse } from '@/lib/types';
+import { AccountSection } from '@/profile/account-section';
 import { useMe } from '@/profile/use-me';
 import { Avatar } from '@/ui/avatar';
 import { Badge, Button, ErrorState, Loader, Notice } from '@/ui/components';
@@ -182,6 +183,8 @@ export default function ProfileHub() {
           <Button title={p.status === 'CHANGES_REQUESTED' ? 'Submit again for review' : 'Submit profile for review'} onPress={submit} loading={submitting} disabled={!c.canSubmit} />
         </View>
       ) : null}
+
+      <AccountSection p={p} />
     </ScrollView>
   );
 }

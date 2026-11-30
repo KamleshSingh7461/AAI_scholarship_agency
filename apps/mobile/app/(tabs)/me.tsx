@@ -1,23 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
-import { ATHLETE_PORTAL_URL } from '@/lib/config';
 import { date, daysUntil, money } from '@/lib/format';
-import { requestAccountDeletion } from '@/lib/links';
 import type { Application, Award, Envelope, MeResponse, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { Avatar } from '@/ui/avatar';
 import { Badge, Button, EmptyState, ErrorState, Loader, Notice, Splits } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { colors, fonts, shadow, space } from '@/ui/theme';
-import { useToast } from '@/ui/toast';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-const openPortal = (path = '') => WebBrowser.openBrowserAsync(`${ATHLETE_PORTAL_URL}${path}`);
 
 export default function MeScreen() {
   const { status } = useAuth();
@@ -73,13 +68,11 @@ const ACTIVE_AWARD = ['ACTIVE', 'RENEWAL_DUE', 'SUSPENDED', 'PENDING_SIGNATURE']
 
 function Dashboard() {
   const router = useRouter();
-  const toast = useToast();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const me = useApi<MeResponse>('/athletes/me');
   const apps = useApi<Page<Application>>('/applications/mine', { pageSize: 20 });
   const awards = useApi<Award[]>('/awards/mine');
   const envelopes = useApi<Envelope[]>('/esign/envelopes/mine');
-  const [signingOut, setSigningOut] = useState(false);
 
   const all = [me, apps, awards, envelopes];
   const refreshing = all.some((q) => q.refreshing);
@@ -298,31 +291,6 @@ function Dashboard() {
         )}
       </Section>
 
-      <Section eyebrow="Settings" title="Account">
-        <View style={st.list}>
-          <InfoRow icon="call-outline" label="Mobile" value={user?.phone ?? p.phone} />
-          {p.email ? <InfoRow icon="mail-outline" label="Email" value={p.email} /> : null}
-          {p.sports?.primarySport ? <InfoRow icon="medal-outline" label="Sport" value={p.sports.primarySport} /> : null}
-        </View>
-        <View style={[st.list, { marginTop: space.md }]}>
-          <LinkRow icon="chatbubbles-outline" title="Contact support" onPress={() => router.push('/contact')} />
-          <LinkRow icon="open-outline" title="Open the athlete portal" sub="The same account on the web" onPress={() => openPortal()} />
-          <LinkRow
-            icon="log-out-outline"
-            title={signingOut ? 'Logging out…' : 'Log out'}
-            danger
-            onPress={async () => {
-              if (signingOut) return;
-              setSigningOut(true);
-              await signOut();
-              toast('You are logged out', 'info');
-            }}
-          />
-        </View>
-        <View style={{ marginTop: space.sm }}>
-          <Button title="Request account deletion" variant="ghost" onPress={() => requestAccountDeletion({ phone: user?.phone ?? p.phone, athleteCode: p.athleteCode, signedIn: true })} />
-        </View>
-      </Section>
     </ScrollView>
   );
 }
@@ -349,31 +317,6 @@ function Stat({ value, label, icon, tint }: { value: number; label: string; icon
       </Display>
       <Text style={[st.statLabel, { color: tint[1] }]}>{label}</Text>
     </View>
-  );
-}
-
-function InfoRow({ icon, label, value }: { icon: IconName; label: string; value: string }) {
-  return (
-    <View style={st.row}>
-      <Ionicons name={icon} size={18} color={colors.slate500} />
-      <Text style={st.rowLabel}>{label}</Text>
-      <Text style={st.rowValue} numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function LinkRow({ icon, title, sub, onPress, danger }: { icon: IconName; title: string; sub?: string; onPress: () => void; danger?: boolean }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [st.row, pressed && { backgroundColor: colors.slate50 }]} accessibilityRole="button" accessibilityLabel={title}>
-      <Ionicons name={icon} size={18} color={danger ? colors.brand600 : colors.slate500} />
-      <View style={{ flex: 1 }}>
-        <Text style={[st.linkTitle, danger && { color: colors.brand600 }]}>{title}</Text>
-        {sub ? <Text style={st.small}>{sub}</Text> : null}
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.slate400} />
-    </Pressable>
   );
 }
 
@@ -432,9 +375,4 @@ const st = StyleSheet.create({
   muted: { color: colors.slate500, fontSize: 13.5 },
   small: { color: colors.slate500, fontSize: 12.5 },
 
-  list: { backgroundColor: colors.chalk, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  rowLabel: { fontSize: 14, color: colors.slate500, width: 64 },
-  rowValue: { flex: 1, fontSize: 14, fontFamily: fonts.semibold, color: colors.ink, textAlign: 'right' },
-  linkTitle: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
 });
