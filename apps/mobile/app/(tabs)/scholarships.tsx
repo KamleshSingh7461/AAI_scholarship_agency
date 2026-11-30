@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Eyebrow, Text, TextInput } from '@/ui/text';
 import { haptic } from '@/ui/toast';
 import type { CatalogProgram, CatalogStats, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { useAthlete } from '@/lib/athlete-context';
+import { eligibilityFor } from '@/lib/eligibility';
+import { useShortlist } from '@/lib/shortlist';
 import { shortSport } from '@/home/sports';
 import { ProgrammeCard } from '@/ui/cards';
 import { EmptyState, ErrorState, Loader } from '@/ui/components';
@@ -35,8 +38,21 @@ export default function ScholarshipsScreen() {
     return () => clearTimeout(t);
   }, [text]);
 
+  const { me, refresh: refreshMe } = useAthlete();
+  const { isSaved, saved } = useShortlist();
+  const [onlySaved, setOnlySaved] = useState(false);
+  const [onlyEligible, setOnlyEligible] = useState(false);
+  // Eligibility depends on the profile, which may have just been edited.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshMe();
+    }, [refreshMe]),
+  );
+
   const sports = stats.data?.sports ?? [];
-  const items = list.data?.items ?? [];
+  const all = list.data?.items ?? [];
+  const items = all.filter((p) => (!onlySaved || isSaved(p.id)) && (!onlyEligible || eligibilityFor(me, p).state === 'eligible'));
+  const filtered = onlySaved || onlyEligible;
 
   return (
     <FlatList
@@ -65,6 +81,10 @@ export default function ScholarshipsScreen() {
               </Pressable>
             ) : null}
           </View>
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Toggle icon={onlySaved ? 'heart' : 'heart-outline'} label={`Saved${saved.length ? ` · ${saved.length}` : ''}`} on={onlySaved} onPress={() => setOnlySaved((v) => !v)} />
+            {me ? <Toggle icon="checkmark-circle-outline" label="Eligible for me" on={onlyEligible} onPress={() => setOnlyEligible((v) => !v)} /> : null}
+          </View>
           {sports.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
               {['', ...(sport ? [sport] : []), ...sports.filter((x) => x !== sport)].map((s) => (
@@ -76,7 +96,9 @@ export default function ScholarshipsScreen() {
           ) : null}
           {list.data ? (
             <Eyebrow>
-              {list.data.total} scholarship{list.data.total === 1 ? '' : 's'}
+              {filtered ? items.length : list.data.total} scholarship{(filtered ? items.length : list.data.total) === 1 ? '' : 's'}
+              {onlySaved ? ' saved' : ''}
+              {onlyEligible ? ' you are eligible for' : ''}
               {sport ? ` for ${sport}` : ''}
               {q ? ` matching “${q}”` : ''}
             </Eyebrow>
@@ -89,7 +111,18 @@ export default function ScholarshipsScreen() {
         ) : list.error ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : (
-          <EmptyState title={q || sport ? 'No matches' : 'Nothing open right now'} body={q || sport ? 'Try another sport or a different search.' : 'Pull down to check again, or come back soon.'} />
+          <EmptyState
+            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : q || sport ? 'No matches' : 'Nothing open right now'}
+            body={
+              onlySaved
+                ? 'Tap the heart on any scholarship to keep it here.'
+                : onlyEligible
+                  ? 'None of these match your age, gender and sport. Check your profile, or turn the filter off to see all.'
+                  : q || sport
+                    ? 'Try another sport or a different search.'
+                    : 'Pull down to check again, or come back soon.'
+            }
+          />
         )
       }
       renderItem={({ item }) => <ProgrammeCard p={item} />}
@@ -97,7 +130,19 @@ export default function ScholarshipsScreen() {
   );
 }
 
+function Toggle({ icon, label, on, onPress }: { icon: 'heart' | 'heart-outline' | 'checkmark-circle-outline'; label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={() => (haptic('select'), onPress())} style={[st.toggle, on && st.toggleOn]} accessibilityRole="switch" accessibilityState={{ checked: on }}>
+      <Ionicons name={icon} size={16} color={on ? colors.chalk : colors.brand600} />
+      <Text style={[st.toggleText, on && { color: colors.chalk }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
+  toggleOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
+  toggleText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   list: { padding: space.lg, gap: space.lg, flexGrow: 1 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 50, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md },
   search: { flex: 1, fontSize: 16, color: colors.ink, height: '100%' },

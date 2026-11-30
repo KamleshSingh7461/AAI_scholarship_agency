@@ -12,10 +12,11 @@ import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { shortSport, sportIcon } from '@/home/sports';
 import { COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
 import { absoluteApiUrl, ATHLETE_PORTAL_URL } from '@/lib/config';
-import { daysUntil, money } from '@/lib/format';
+import { date, daysUntil, money } from '@/lib/format';
 import { callSupport, emailSupport } from '@/lib/links';
 import type { Application, Award, CatalogProgram, CatalogStats, CatalogUniversity, Envelope, MeResponse, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { useShortlist } from '@/lib/shortlist';
 import { ProgrammeCard, UniversityCard } from '@/ui/cards';
 import { Carousel, PressableScale, Reveal, Shimmer, useCountUp } from '@/ui/motion';
 import { Display, Eyebrow, Text } from '@/ui/text';
@@ -41,6 +42,7 @@ export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const { status } = useAuth();
   const authed = status === 'authenticated';
+  const shortlist = useShortlist();
 
   const stats = useApi<CatalogStats>('/catalog/stats');
   const programs = useApi<Page<CatalogProgram>>('/catalog/programs', { pageSize: 10 });
@@ -168,6 +170,42 @@ export default function HomeScreen() {
               <Tile icon="pricetag-outline" title="Fees and FAQs" sub="Free to apply" onPress={() => router.push('/about')} />
             </View>
           </Reveal>
+
+          {shortlist.saved.length ? (
+            <Reveal index={6}>
+              <SectionHead title="Your shortlist" more={{ label: 'See all', onPress: () => router.push('/scholarships') }} />
+              <View style={st.shortlist}>
+                {shortlist.saved.slice(0, 3).map((sv, i) => {
+                  const left = sv.closesAt ? daysUntil(sv.closesAt) : null;
+                  return (
+                    <Pressable
+                      key={sv.id}
+                      onPress={() => router.push({ pathname: '/programme/[id]', params: { id: sv.id } })}
+                      style={({ pressed }) => [st.slRow, i > 0 && st.slRule, pressed && { backgroundColor: colors.slate100 }]}
+                      accessibilityRole="link"
+                    >
+                      <Ionicons name="heart" size={18} color={colors.brand600} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={st.slName} numberOfLines={1}>
+                          {sv.name}
+                        </Text>
+                        <Text style={st.slSub} numberOfLines={1}>
+                          {sv.university}
+                          {sv.closesAt ? ` · apply by ${date(sv.closesAt)}` : ''}
+                        </Text>
+                      </View>
+                      {left !== null && left >= 0 ? (
+                        <View style={[st.slDays, left <= 7 && { backgroundColor: colors.brand600 }]}>
+                          <Text style={st.slDaysText}>{left === 0 ? 'Today' : `${left}d`}</Text>
+                        </View>
+                      ) : null}
+                      {shortlist.hasReminder(sv.id) ? <Ionicons name="notifications" size={16} color={colors.ink} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Reveal>
+          ) : null}
 
           <Reveal index={6} style={{ marginHorizontal: -space.lg }}>
             <SectionHead
@@ -333,6 +371,13 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
+  shortlist: { backgroundColor: colors.chalk, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden', ...shadow },
+  slRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14 },
+  slRule: { borderTopWidth: 1, borderTopColor: colors.line },
+  slName: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  slSub: { fontSize: 12.5, color: colors.slate500, marginTop: 2 },
+  slDays: { backgroundColor: colors.ink, borderRadius: radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
+  slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: colors.ink, overflow: 'hidden' },
   heroInner: { paddingHorizontal: space.lg, justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },

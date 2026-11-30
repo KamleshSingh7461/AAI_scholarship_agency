@@ -1,17 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
-import { absoluteApiUrl } from '@/lib/config';
+import { absoluteApiUrl, PUBLIC_SITE_URL } from '@/lib/config';
 import { date, money } from '@/lib/format';
 import type { Application, CatalogProgram, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { Chip, SeatsMeter } from '@/ui/cards';
 import { Button, Card, ErrorState, Loader, Row } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
+import { EligibilityPanel, HeartButton, ReminderButton } from '@/ui/shortlist-ui';
 import { colors, radius, shadow, space } from '@/ui/theme';
+import { haptic } from '@/ui/toast';
 
 const ENDED = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 
@@ -41,7 +43,31 @@ export default function ProgrammeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
-      <Stack.Screen options={{ title: p.university.shortName || p.university.name }} />
+      <Stack.Screen
+        options={{
+          title: p.university.shortName || p.university.name,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <Pressable
+                onPress={() => {
+                  haptic('tap');
+                  void Share.share({
+                    message: `${p.name} at ${p.university.name}: worth ${money(b.totalValue)} over ${p.durationYears} years. Free to apply${p.applicationClosesAt ? ` by ${date(p.applicationClosesAt)}` : ''}.
+${PUBLIC_SITE_URL}/scholarships/${p.slug}`,
+                  });
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Share this scholarship"
+                style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="share-outline" size={22} color={colors.ink} />
+              </Pressable>
+              <HeartButton p={p} size={20} />
+            </View>
+          ),
+        }}
+      />
       <ScrollView contentContainerStyle={st.wrap}>
         <Pressable
           style={st.uniRow}
@@ -64,6 +90,7 @@ export default function ProgrammeScreen() {
           <Chip text={p.coverageType === 'FULL' ? 'Full tuition' : `${p.tuitionCoverageBps / 100}% tuition`} />
           <Chip text={p.isOpen ? 'Open' : 'Closed'} />
         </View>
+        <EligibilityPanel p={p} />
         {p.description ? <Text style={st.body}>{p.description}</Text> : null}
 
         {/* Race bib: the headline number. */}
@@ -80,6 +107,7 @@ export default function ProgrammeScreen() {
           <View style={st.stub}>
             <SeatsMeter left={p.seatsLeft} total={p.seatsTotal} />
             {p.applicationClosesAt ? <Eyebrow color={colors.ink}>Apply by {date(p.applicationClosesAt)}</Eyebrow> : null}
+            <ReminderButton p={p} />
           </View>
         </View>
 

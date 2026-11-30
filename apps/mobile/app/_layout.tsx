@@ -14,6 +14,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/auth-context';
+import { AthleteProvider } from '@/lib/athlete-context';
+import { ShortlistProvider } from '@/lib/shortlist';
 import { headerStyle } from '@/ui/nav';
 import { colors } from '@/ui/theme';
 import { ToastProvider } from '@/ui/toast';
@@ -42,14 +44,18 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <ToastProvider>
-          <StatusBar style="dark" />
-          <Stack screenOptions={{ ...headerStyle, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.paper } }}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
-            <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
-          </Stack>
-        </ToastProvider>
+        <AthleteProvider>
+          <ToastProvider>
+            <ShortlistProvider>
+              <StatusBar style="dark" />
+              <Stack screenOptions={{ ...headerStyle, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.paper } }}>
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
+                <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
+              </Stack>
+            </ShortlistProvider>
+          </ToastProvider>
+        </AthleteProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

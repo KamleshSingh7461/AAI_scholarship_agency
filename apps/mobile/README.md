@@ -49,6 +49,12 @@ Athletes (after login):
   deadline and three steps; annual registration (`POST /renewals/:yearId/registration`: enrolment + policy
   confirmation, course, semester, result, bonafide upload), then signing the two renewal agreements in the app.
 
+- **Eligibility** (`src/lib/eligibility.ts`): "You’re eligible" / why not, on every card and scholarship page, and an
+  "Eligible for me" filter. Same age, gender and sport rules the server applies when an application is submitted.
+- **Saved scholarships and deadline reminders** (`src/lib/shortlist.tsx`, on the phone, no account needed): heart on
+  cards, "Saved" filter, "Your shortlist" on Home with days left; "Remind me" schedules local notifications 7 days and
+  1 day before the closing date (9 AM), tapping one opens the scholarship. Share button on each scholarship.
+
 The whole athlete journey now runs in the app; "Open the athlete portal" stays as an optional link.
 
 ## Run it

@@ -45,7 +45,13 @@
         }
       ],
       "expo-font",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-notifications",
+        {
+          "color": "#d0262e"
+        }
+      ]
     ],
     "extra": {
       "apiUrl": "https://api.interested.alumniindia.com",

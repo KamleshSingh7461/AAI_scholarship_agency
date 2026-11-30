@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { absoluteApiUrl } from '@/lib/config';
 import { date, money } from '@/lib/format';
 import type { CatalogProgram, CatalogUniversity } from '@/lib/types';
+import { EligibilityTag, HeartButton } from './shortlist-ui';
 import { Display, Eyebrow, Text } from './text';
 import { colors, radius, shadow, space } from './theme';
 
@@ -50,8 +51,11 @@ export function ProgrammeCard({ p, hideUniversity, fill }: { p: CatalogProgram; 
             {money(p.benefitsInr.annualValue)} × {p.durationYears} years
           </Text>
         </View>
-        <View style={[st.openTag, !p.isOpen && { backgroundColor: 'rgba(18,17,16,0.4)' }]}>
-          <Text style={st.openTagText}>{p.isOpen ? 'Open' : 'Closed'}</Text>
+        <View style={{ alignItems: 'flex-end', gap: space.sm }}>
+          <View style={[st.openTag, !p.isOpen && { backgroundColor: 'rgba(18,17,16,0.4)' }]}>
+            <Text style={st.openTagText}>{p.isOpen ? 'Open' : 'Closed'}</Text>
+          </View>
+          <HeartButton p={p} onDark size={20} />
         </View>
       </View>
       <View style={st.body}>
@@ -74,6 +78,7 @@ export function ProgrammeCard({ p, hideUniversity, fill }: { p: CatalogProgram; 
           <Chip text={p.coverageType === 'FULL' ? 'Full tuition' : `${p.tuitionCoverageBps / 100}% tuition`} />
           <Chip text={`Intake ${p.academicYear}`} />
         </View>
+        <EligibilityTag p={p} />
       </View>
       {fill ? <View style={{ flex: 1 }} /> : null}
       <View style={st.stub}>
