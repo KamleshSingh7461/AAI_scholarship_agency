@@ -18,6 +18,7 @@ import { AuthProvider } from '@/auth/auth-context';
 import { AthleteProvider } from '@/lib/athlete-context';
 import { ShortlistProvider } from '@/lib/shortlist';
 import { headerStyle } from '@/ui/nav';
+import { BottomNav } from '@/ui/bottom-nav';
 import { RoundIcon } from '@/ui/tab-header';
 import { Display } from '@/ui/text';
 import { colors } from '@/ui/theme';
@@ -51,35 +52,38 @@ export default function RootLayout() {
           <ToastProvider>
             <ShortlistProvider>
               <StatusBar style="dark" />
-              <Stack
-                screenOptions={{
-                  ...headerStyle,
-                  headerBackButtonDisplayMode: 'minimal',
-                  // Page titles in the condensed uppercase display face, next to the back button.
-                  headerTitleAlign: 'left',
-                  headerTitle: ({ children }) => (
-                    <Display size={22} numberOfLines={1} style={{ maxWidth: 260 }}>
-                      {children}
-                    </Display>
-                  ),
-                  // Round back button (same look as the tab header buttons) on every pushed screen.
-                  headerLeft: ({ canGoBack }) =>
-                    canGoBack ? (
-                      <View style={{ marginLeft: Platform.OS === 'web' ? 12 : 0, marginRight: 12 }}>
-                        <RoundIcon name="arrow-back" label="Back" onPress={() => router.back()} />
-                      </View>
-                    ) : null,
-                  contentStyle: { backgroundColor: colors.paper },
-                  // Swipe right from anywhere on the screen (not just the edge) to go back, on every pushed screen.
-                  gestureEnabled: true,
-                  fullScreenGestureEnabled: true,
-                  animation: 'slide_from_right',
-                }}
-              >
-                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
-                <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
-              </Stack>
+              <View style={{ flex: 1, backgroundColor: colors.paper }}>
+                <Stack
+                  screenOptions={{
+                    ...headerStyle,
+                    headerBackButtonDisplayMode: 'minimal',
+                    // Page titles centred, in the condensed uppercase display face, between the back button and the page actions.
+                    headerTitleAlign: 'center',
+                    headerTitle: ({ children }) => (
+                      <Display size={22} numberOfLines={1} style={{ maxWidth: 220, textAlign: 'center' }}>
+                        {children}
+                      </Display>
+                    ),
+                    // Round back button (same look as the tab header buttons) on every pushed screen.
+                    headerLeft: ({ canGoBack }) =>
+                      canGoBack ? (
+                        <View style={{ marginLeft: Platform.OS === 'web' ? 12 : 0 }}>
+                          <RoundIcon name="arrow-back" label="Back" onPress={() => router.back()} />
+                        </View>
+                      ) : null,
+                    contentStyle: { backgroundColor: colors.paper },
+                    // Swipe right from anywhere on the screen (not just the edge) to go back, on every pushed screen.
+                    gestureEnabled: true,
+                    fullScreenGestureEnabled: true,
+                    animation: 'slide_from_right',
+                  }}
+                >
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                  <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
+                  <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
+                </Stack>
+                <BottomNav />
+              </View>
             </ShortlistProvider>
           </ToastProvider>
         </AthleteProvider>

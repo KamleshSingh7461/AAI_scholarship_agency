@@ -156,7 +156,7 @@ ${PUBLIC_SITE_URL}/scholarships/${p.slug}`,
         </Card>
       </ScrollView>
 
-      <View style={[st.footer, { paddingBottom: insets.bottom + space.md }]}>
+      <View style={[st.footer, { paddingBottom: space.md }]}>
         {existing ? (
           <Button title={`View your application`} icon="arrow-forward" variant="dark" onPress={() => router.push({ pathname: '/application/[id]', params: { id: existing.id } })} />
         ) : p.isOpen ? (
