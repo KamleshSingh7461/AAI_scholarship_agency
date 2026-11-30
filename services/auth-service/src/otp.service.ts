@@ -69,7 +69,9 @@ export class OtpService {
       if (user && user.status !== 'ACTIVE') allowed = false;
     }
 
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // Store-review number: fixed code from the server's settings, nothing sent (see AUTH_REVIEW_* in config.ts).
+    const review = input.audience === 'student' && !!this.config.reviewPhone && phone === this.config.reviewPhone;
+    const code = review ? this.config.env.AUTH_REVIEW_CODE! : String(randomInt(0, 1_000_000)).padStart(6, '0');
     const challenge = await this.prisma.otpChallenge.create({
       data: {
         phone,
@@ -86,7 +88,8 @@ export class OtpService {
     await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { codeHash: this.hash(challenge.id, code) } });
 
     let channelUsed = input.channel;
-    if (allowed) {
+    if (review) this.logger.warn(`Store-review login code issued for ${maskPhone(phone)} (nothing sent)`);
+    if (allowed && !review) {
       try {
         const r = await this.http.post<OtpDeliveryResult>('notification', '/internal/otp', {
           phone,

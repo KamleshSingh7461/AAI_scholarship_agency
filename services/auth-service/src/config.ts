@@ -1,3 +1,4 @@
+import { normalizePhone } from '@aci/contracts';
 import { loadConfig, readPem, zBool } from '@aci/nest-common';
 import { z } from 'zod';
 
@@ -13,11 +14,20 @@ const cfg = loadConfig('auth', {
   AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   AUTH_DEV_ECHO_OTP: zBool.default(false),
   AUTH_COOKIE_DOMAIN: z.string().optional(),
+  /**
+   * App-store review login (Google Play / App Store reviewers cannot receive our codes). When both are set, this one
+   * athlete number accepts this fixed code instead of a sent one; nothing is sent. Athlete logins only, never staff.
+   */
+  AUTH_REVIEW_PHONE: z.string().optional(),
+  AUTH_REVIEW_CODE: z.string().regex(/^\d{6}$/, 'must be 6 digits').optional(),
 });
 
 const privateKey = readPem(cfg.env.AUTH_JWT_PRIVATE_KEY, cfg.env.AUTH_JWT_PRIVATE_KEY_FILE);
 if (!privateKey) throw new Error('[auth] AUTH_JWT_PRIVATE_KEY or AUTH_JWT_PRIVATE_KEY_FILE is required');
 if (cfg.isProd && cfg.env.AUTH_DEV_ECHO_OTP) throw new Error('[auth] AUTH_DEV_ECHO_OTP must be false in production');
+if (!!cfg.env.AUTH_REVIEW_PHONE !== !!cfg.env.AUTH_REVIEW_CODE) throw new Error('[auth] set both AUTH_REVIEW_PHONE and AUTH_REVIEW_CODE, or neither');
+const reviewPhone = cfg.env.AUTH_REVIEW_PHONE ? normalizePhone(cfg.env.AUTH_REVIEW_PHONE) : null;
+if (cfg.env.AUTH_REVIEW_PHONE && !reviewPhone) throw new Error('[auth] AUTH_REVIEW_PHONE is not a valid mobile number');
 
-export const config = { ...cfg, jwtPrivateKey: privateKey };
+export const config = { ...cfg, jwtPrivateKey: privateKey, reviewPhone };
 export type AuthConfig = typeof config;
