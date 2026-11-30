@@ -1,16 +1,18 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { Extrapolation, interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
+import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
-import { shortSport, sportIcon } from '@/home/sports';
-import { COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
+import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
+import { eligibilityFor } from '@/lib/eligibility';
 import { absoluteApiUrl, ATHLETE_PORTAL_URL } from '@/lib/config';
 import { date, daysUntil, money } from '@/lib/format';
 import { callSupport, emailSupport } from '@/lib/links';
@@ -64,6 +66,14 @@ export default function HomeScreen() {
       { scale: interpolate(scrollY.value, [-200, 0], [1.35, 1], Extrapolation.CLAMP) },
     ],
   }));
+  // The floating bar appears once the hero (and its own call to action) has scrolled away.
+  const [pastHero, setPastHero] = useState(false);
+  useAnimatedReaction(
+    () => scrollY.value > HERO_H - 160,
+    (now, before) => {
+      if (now !== before) runOnJS(setPastHero)(now);
+    },
+  );
   const heroText = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, HERO_H * 0.55], [1, 0], Extrapolation.CLAMP) }));
   const barBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
   const barLight = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [1, 0], Extrapolation.CLAMP) }));
@@ -78,6 +88,24 @@ export default function HomeScreen() {
   const soonest = items.map((p) => p.applicationClosesAt).filter((d): d is string => !!d).sort()[0];
   const firstName = me.data?.profile.firstName;
   const step = me.data && apps.data && awards.data && envelopes.data ? nextStep(me.data, apps.data.items, awards.data, envelopes.data) : null;
+  const go = (href: Href | 'portal') => router.push(href === 'portal' ? '/me' : href);
+
+  // Scholarships this athlete can apply for right now (same rules as the server).
+  const eligible = me.data ? items.filter((p) => p.isOpen && eligibilityFor(me.data, p).state === 'eligible') : [];
+
+  // Sports: the athlete's own sport first.
+  const mineKey = sportKey(me.data?.profile.sports?.primarySport);
+  const sports = stats.data?.sports ?? [];
+  const mine = mineKey ? sports.find((s) => sportKey(s) === mineKey) : undefined;
+  const orderedSports = mine ? [mine, ...sports.filter((s) => s !== mine)] : sports;
+
+  const banners = buildBanners(items, unis.data ?? []);
+  // Floating bar: sign up (visitors) or the athlete's urgent next step.
+  const floating = !authed
+    ? { icon: 'person-add' as IconName, title: 'Create your free athlete profile', sub: 'Mobile number + one-time code · about 5 minutes', tone: 'red' as const, onPress: () => router.push('/login') }
+    : step?.tone === 'red'
+      ? { icon: step.icon, title: step.title, sub: `${step.cta} · ${step.eyebrow}`, tone: 'red' as const, onPress: () => go(step.href) }
+      : null;
 
   const refresh = async () => {
     setPulling(true);
@@ -90,7 +118,7 @@ export default function HomeScreen() {
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: space.xxl }}
+        contentContainerStyle={{ paddingBottom: floating ? 110 : space.xxl }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.chalk} progressViewOffset={insets.top + 40} />}
       >
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
@@ -134,26 +162,21 @@ export default function HomeScreen() {
             </PressableScale>
           </Reveal>
 
-          {stats.data?.sports.length ? (
+          {banners.length ? (
             <Reveal index={4} style={{ marginHorizontal: -space.lg }}>
-              <SectionHead title="Find by sport" style={{ paddingHorizontal: space.lg }} />
-              <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm }}>
-                {stats.data.sports.map((s) => (
-                  <PressableScale key={s} onPress={() => router.push({ pathname: '/scholarships', params: { sport: s } })} style={st.sport} accessibilityRole="button" accessibilityLabel={`${s} scholarships`}>
-                    <View style={st.sportIcon}>
-                      <MaterialCommunityIcons name={sportIcon(s)} size={26} color={colors.ink} />
-                    </View>
-                    <Text style={st.sportText} numberOfLines={1}>
-                      {shortSport(s)}
-                    </Text>
-                  </PressableScale>
-                ))}
-              </Animated.ScrollView>
+              <Banners items={banners} />
+            </Reveal>
+          ) : null}
+
+          {orderedSports.length ? (
+            <Reveal index={4} style={{ marginHorizontal: -space.lg }}>
+              <SectionHead title="Find by sport" style={{ paddingHorizontal: space.lg }} more={{ label: 'All sports', onPress: () => router.push('/scholarships') }} />
+              <SportGrid sports={orderedSports} mine={mine} onSport={(s) => router.push({ pathname: '/scholarships', params: { sport: s } })} onAll={() => router.push('/scholarships')} />
             </Reveal>
           ) : stats.loading ? (
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               {[0, 1, 2, 3].map((i) => (
-                <Shimmer key={i} style={{ width: 76, height: 86 }} />
+                <Shimmer key={i} style={{ flex: 1, aspectRatio: 1, borderRadius: 16 }} />
               ))}
             </View>
           ) : null}
@@ -170,6 +193,17 @@ export default function HomeScreen() {
               <Tile icon="pricetag-outline" title="Fees and FAQs" sub="Free to apply" onPress={() => router.push('/about')} />
             </View>
           </Reveal>
+
+          {eligible.length ? (
+            <Reveal index={6} style={{ marginHorizontal: -space.lg }}>
+              <SectionTitle
+                title="Picked for you"
+                sub={`${eligible.length} scholarship${eligible.length === 1 ? '' : 's'} you can apply for today`}
+                more={{ onPress: () => router.push({ pathname: '/scholarships', params: { filter: 'eligible' } }) }}
+              />
+              <Rail data={eligible} keyOf={(p) => p.id} render={(p) => <MiniProgramme p={p} eligible onAction={() => router.push({ pathname: '/apply/[programId]', params: { programId: p.id } })} />} />
+            </Reveal>
+          ) : null}
 
           {shortlist.saved.length ? (
             <Reveal index={6}>
@@ -302,8 +336,67 @@ export default function HomeScreen() {
         <BarIcon name="search" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} light={barLight} dark={barDark} label="Search" />
         <BarIcon name="help-circle-outline" onPress={() => router.push('/contact')} light={barLight} dark={barDark} label="Help" />
       </View>
+
+      {floating && pastHero ? <FloatingBar {...floating} /> : null}
     </View>
   );
+}
+
+/** Offer banners: biggest award, next deadline, the fee promise, a partner university. */
+function buildBanners(items: CatalogProgram[], unis: CatalogUniversity[]): Banner[] {
+  const out: Banner[] = [];
+  const open = items.filter((p) => p.isOpen);
+  const top = [...open].sort((a, b) => b.benefitsInr.totalValue - a.benefitsInr.totalValue)[0];
+  if (top)
+    out.push({
+      key: 'top',
+      eyebrow: 'Biggest award open now',
+      title: `Up to ${money(top.benefitsInr.totalValue, 'INR', true)}`,
+      sub: `${top.name} · ${top.university.shortName || top.university.name}`,
+      cta: 'See scholarship',
+      gradient: [colors.brand600, '#7f1218'],
+      icon: 'trophy',
+      href: { pathname: '/programme/[id]', params: { id: top.id } },
+    });
+  const closing = open
+    .filter((p) => p.applicationClosesAt && daysUntil(p.applicationClosesAt) >= 0)
+    .sort((a, b) => (a.applicationClosesAt! < b.applicationClosesAt! ? -1 : 1))[0];
+  if (closing) {
+    const d = daysUntil(closing.applicationClosesAt!);
+    out.push({
+      key: 'closing',
+      eyebrow: d === 0 ? 'Closes today' : `Closes in ${d} day${d === 1 ? '' : 's'}`,
+      title: closing.name,
+      sub: `Apply by ${date(closing.applicationClosesAt)}`,
+      cta: 'Apply before it closes',
+      gradient: ['#e08a00', '#b4400b'],
+      icon: 'timer-sand',
+      href: { pathname: '/programme/[id]', params: { id: closing.id } },
+    });
+  }
+  out.push({
+    key: 'fees',
+    eyebrow: 'Free to apply',
+    title: 'Pay only once you’re approved',
+    sub: `Our admin fee (${ADMIN_FEE.percent}% + GST) is due only after a university approves you.`,
+    cta: 'Fees and FAQs',
+    gradient: ['#16913c', '#0b5e2a'],
+    icon: 'hand-coin',
+    href: '/about',
+  });
+  const u = unis.find((x) => x.openPrograms > 0);
+  if (u)
+    out.push({
+      key: 'uni',
+      eyebrow: 'Partner university',
+      title: u.name,
+      sub: `${u.openPrograms} scholarship${u.openPrograms === 1 ? '' : 's'} open${u.city ? ` · ${u.city}` : ''}`,
+      cta: 'Visit campus page',
+      gradient: ['#4c1d95', '#1e2540'],
+      icon: 'school',
+      href: { pathname: '/university/[slug]', params: { slug: u.slug } },
+    });
+  return out;
 }
 
 function BarIcon({ name, onPress, light, dark, label }: { name: IconName; onPress: () => void; light: object; dark: object; label: string }) {

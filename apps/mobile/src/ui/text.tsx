@@ -1,5 +1,5 @@
 import { forwardRef, type ComponentRef } from 'react';
-import { StyleSheet, Text as RNText, TextInput as RNTextInput, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, Text as RNText, TextInput as RNTextInput, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
 import { colors, fonts } from './theme';
 
 const BY_WEIGHT: Record<string, string> = {
@@ -42,13 +42,18 @@ export const TextInput = forwardRef<ComponentRef<typeof RNTextInput>, TextInputP
   return <RNTextInput ref={ref} {...props} style={withBrandFont(style)} />;
 });
 
-/** Condensed uppercase headline, like the web's `.display`. Size in points. */
+/**
+ * Condensed uppercase headline, like the web's `.display`. Size in points. iOS crops glyphs taller than the line box
+ * (digits, and the rupee sign, which comes from a fallback font), so iOS gets a taller line; Android/web stay tight.
+ */
+const DISPLAY_LINE = Platform.OS === 'ios' ? 1.16 : 0.98;
+
 export function Display({ size = 34, color = colors.ink, style, ...props }: TextProps & { size?: number; color?: string }) {
   return (
     <Text
       maxFontSizeMultiplier={1.25}
       {...props}
-      style={[{ fontFamily: fonts.display, fontSize: size, lineHeight: Math.round(size * 0.98), textTransform: 'uppercase', color, letterSpacing: -0.2 }, style]}
+      style={[{ fontFamily: fonts.display, fontSize: size, lineHeight: Math.ceil(size * DISPLAY_LINE), textTransform: 'uppercase', color, letterSpacing: -0.2 }, style]}
     />
   );
 }

@@ -16,7 +16,7 @@ import { colors, radius, space } from '@/ui/theme';
 
 /** Public catalogue with search and a sport filter (same query options as the website). */
 export default function ScholarshipsScreen() {
-  const params = useLocalSearchParams<{ sport?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ sport?: string; focus?: string; filter?: string }>();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [sport, setSport] = useState(params.sport ?? '');
@@ -40,8 +40,14 @@ export default function ScholarshipsScreen() {
 
   const { me, refresh: refreshMe } = useAthlete();
   const { isSaved, saved } = useShortlist();
-  const [onlySaved, setOnlySaved] = useState(false);
-  const [onlyEligible, setOnlyEligible] = useState(false);
+  const [onlySaved, setOnlySaved] = useState(params.filter === 'saved');
+  const [onlyEligible, setOnlyEligible] = useState(params.filter === 'eligible');
+  // Opened from Home's "Saved" heart or "Picked for you".
+  useEffect(() => {
+    if (params.filter === undefined) return;
+    setOnlySaved(params.filter === 'saved');
+    setOnlyEligible(params.filter === 'eligible');
+  }, [params.filter]);
   // Eligibility depends on the profile, which may have just been edited.
   useFocusEffect(
     useCallback(() => {
