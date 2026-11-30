@@ -88,6 +88,10 @@ export interface Banner {
   gradient: [string, string];
   icon: Mci;
   href: Href;
+  /** Campus photo behind the text (faded into the banner colour from the left). */
+  image?: string | null;
+  /** University logo shown in a chalk chip. */
+  logo?: string | null;
 }
 
 /** Auto-advancing offer banners with page dots. Pauses for a while after the user swipes. */
@@ -131,17 +135,38 @@ export function Banners({ items }: { items: Banner[] }) {
         {items.map((b, i) => (
           <PressableScale key={b.key} onPress={() => router.push(b.href)} style={{ width: w }} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${b.title}. ${b.cta}`}>
             <LinearGradient colors={b.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.banner}>
-              {/* layered decoration: soft rings, a light sweep and the big icon medallion */}
-              <View style={[st.ring, { width: 220, height: 220, right: -70, top: -80 }]} />
-              <View style={[st.ring, { width: 140, height: 140, right: -20, bottom: -70 }]} />
-              <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.6 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
-              <View style={st.medal}>
-                <View style={st.medalInner}>
-                  <MaterialCommunityIcons name={b.icon} size={46} color={colors.chalk} />
+              {b.image ? (
+                <>
+                  <Image source={b.image} style={st.bannerPhoto} contentFit="cover" transition={300} />
+                  <LinearGradient
+                    colors={[b.gradient[1], `${b.gradient[1]}f0`, `${b.gradient[0]}99`, `${b.gradient[0]}10`]}
+                    locations={[0, 0.38, 0.68, 1]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                  />
+                </>
+              ) : (
+                <>
+                  <View style={[st.ring, { width: 220, height: 220, right: -70, top: -80 }]} />
+                  <View style={[st.ring, { width: 140, height: 140, right: -20, bottom: -70 }]} />
+                  <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.6 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
+                  <View style={st.medal}>
+                    <View style={st.medalInner}>
+                      <MaterialCommunityIcons name={b.icon} size={46} color={colors.chalk} />
+                    </View>
+                  </View>
+                </>
+              )}
+              {b.logo ? (
+                <View style={st.bannerLogo}>
+                  <Image source={b.logo} style={{ width: 30, height: 30 }} contentFit="contain" />
                 </View>
-              </View>
+              ) : null}
               <View style={st.bannerTop}>
                 <View style={st.bannerTag}>
+                  <MaterialCommunityIcons name={b.icon} size={12} color={colors.gold} />
                   <Text style={st.bannerEyebrow}>{b.eyebrow}</Text>
                 </View>
                 {items.length > 1 ? (
@@ -151,7 +176,7 @@ export function Banners({ items }: { items: Banner[] }) {
                 ) : null}
               </View>
               <View style={{ maxWidth: '64%' }}>
-                <Display size={29} color={colors.chalk} numberOfLines={2}>
+                <Display size={b.title.length > 22 ? 24 : 29} color={colors.chalk} numberOfLines={3}>
                   {b.title}
                 </Display>
                 {b.sub ? (
@@ -384,7 +409,9 @@ const st = StyleSheet.create({
   medal: { position: 'absolute', right: 18, top: '50%', marginTop: -52, width: 104, height: 104, borderRadius: 52, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   medalInner: { width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
   bannerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
-  bannerTag: { backgroundColor: 'rgba(18,17,16,0.28)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  bannerTag: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(18,17,16,0.35)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  bannerPhoto: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '70%' },
+  bannerLogo: { position: 'absolute', right: 14, bottom: 14, width: 42, height: 42, borderRadius: 12, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
   bannerCount: { fontFamily: fonts.monoBold, fontSize: 10.5, color: 'rgba(255,253,248,0.75)' },
   bannerCtaArrow: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   sportCard: { marginHorizontal: space.lg, flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.chalk, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden', shadowColor: '#121110', shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
@@ -406,7 +433,7 @@ const st = StyleSheet.create({
   searchHint: { fontSize: 15, fontFamily: fonts.semibold, color: colors.ink, lineHeight: 22 },
   searchDivider: { width: 1, height: 22, backgroundColor: colors.line },
 
-  banner: { borderRadius: 22, padding: space.lg, minHeight: 196, overflow: 'hidden', justifyContent: 'space-between' },
+  banner: { borderRadius: 22, padding: space.lg, minHeight: 204, overflow: 'hidden', justifyContent: 'space-between' },
   bannerEyebrow: { fontFamily: fonts.monoBold, fontSize: 10, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.chalk },
   bannerSub: { color: 'rgba(255,253,248,0.9)', fontSize: 13, lineHeight: 18, marginTop: 6 },
   bannerCta: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: colors.chalk, borderRadius: 999, paddingLeft: 14, paddingRight: 5, paddingVertical: 5, marginTop: space.md },
