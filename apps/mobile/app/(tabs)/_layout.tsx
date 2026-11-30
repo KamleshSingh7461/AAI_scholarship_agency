@@ -23,7 +23,7 @@ export default function TabsLayout() {
           header: () => <TabHeader eyebrow="Partners" title="Universities" lead="Partner universities offering sports scholarships through Alumni Connect India." />,
         }}
       />
-      <Tabs.Screen name="me" options={{ title: 'My scholarship', header: () => <TabHeader eyebrow="Applications and awards" title="My scholarship" /> }} />
+      <Tabs.Screen name="me" options={{ title: 'My scholarship', header: () => <TabHeader eyebrow="Applications and awards" title="My scholarship" search={false} /> }} />
     </Tabs>
   );
 }
