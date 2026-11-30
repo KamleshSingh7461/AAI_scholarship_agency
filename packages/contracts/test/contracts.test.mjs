@@ -72,3 +72,30 @@ test('application state machine: awards only via signatures, terminal states are
   assert.deepEqual(t.AGREEMENTS_PENDING.sort(), ['AWARDED', 'EXPIRED', 'WITHDRAWN'].sort());
   for (const s of ['AWARDED', 'REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED']) assert.equal(t[s].length, 0);
 });
+
+test('sports: every old profile name maps onto the canonical list', () => {
+  const OLD_PROFILE = ['Athletics', 'Badminton', 'Basketball', 'Boxing', 'Cricket', 'Football', 'Hockey', 'Kabaddi', 'Kho-Kho', 'Shooting', 'Swimming', 'Table Tennis', 'Tennis', 'Volleyball', 'Weightlifting', 'Wrestling'];
+  for (const s of OLD_PROFILE) assert.ok(c.SPORTS.includes(c.canonicalSport(s)), s);
+  assert.equal(c.canonicalSport('Swimming'), 'Aquatics (Swimming, Diving and Water Polo)');
+  assert.equal(c.canonicalSport(' kho-kho '), 'Kho Kho');
+  assert.equal(c.canonicalSport('Kayaking'), 'Canoeing & Kayaking');
+  assert.equal(c.canonicalSport('canoeing and kayaking'), 'Canoeing & Kayaking');
+  assert.equal(c.canonicalSport('  Squash   rackets '), 'Squash rackets'); // unknown: kept, tidied
+  assert.equal(c.findSport('Other'), undefined);
+  assert.equal(new Set(c.SPORTS.map((s) => c.sportKey(s))).size, c.SPORTS.length); // no two canonical sports collide
+  assert.equal(c.ATHLETE_SPORT_OPTIONS.at(-1), 'Other');
+});
+
+test('sports: eligibility tolerates old names, case and punctuation', () => {
+  const LPU = ['Athletics', 'Aquatics (Swimming, Diving and Water Polo)', 'Kho Kho', 'Canoeing & Kayaking', 'Table Tennis'];
+  assert.ok(c.sportEligible('Swimming', LPU));
+  assert.ok(c.sportEligible('Kho-Kho', LPU));
+  assert.ok(c.sportEligible('table tennis', LPU));
+  assert.ok(c.sportEligible('Aquatics (Swimming, Diving and Water Polo)', ['Swimming'])); // old name on the programme side
+  assert.ok(!c.sportEligible('Tennis', LPU));
+  assert.ok(!c.sportEligible('Other', LPU));
+  assert.ok(!c.sportEligible('', LPU));
+  assert.ok(!c.sportEligible(null, LPU));
+  assert.ok(c.sportEligible('Other', [])); // no list = open to all
+  assert.ok(c.sportEligible(null, []));
+});

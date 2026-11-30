@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  canonicalSport,
   Events,
   MANDATORY_ATHLETE_DOCUMENTS,
   normalizePhone,
@@ -137,6 +138,8 @@ export class AthleteService {
     if (dto.previousInjuries && !dto.injuryDetails) {
       throw new BadRequestException({ message: 'Please describe your previous injuries', code: 'INJURY_DETAILS_REQUIRED' });
     }
+    // Store the shared catalogue name ("Swimming" → "Aquatics (…)") so it matches programmes' eligible sports.
+    dto = { ...dto, primarySport: canonicalSport(dto.primarySport) };
     return this.prisma.$transaction(async (tx) => {
       await tx.sportsProfile.upsert({ where: { profileId: p.id }, update: dto, create: { ...dto, profileId: p.id } });
       return tx.athleteProfile.update({ where: { id: p.id }, data: { stepsCompleted: this.markStep(p.stepsCompleted, 3) }, include: FULL });
