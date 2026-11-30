@@ -29,8 +29,8 @@ export default function DeleteAccountPage() {
       <h2>1. How to request deletion</h2>
       <ul>
         <li>
-          <strong>In the app:</strong> open <em>My scholarship</em> (or <em>Contact</em>) and tap <em>Request account deletion</em>. This prepares an email to our
-          support team with your registered mobile number.
+          <strong>In the app:</strong> while logged in, open <em>My scholarship</em> (or <em>Contact</em>), tap <em>Request account deletion</em> and
+          confirm. Your request goes straight to our support team; no email is needed.
         </li>
         <li>
           <strong>By email:</strong> write to{' '}
