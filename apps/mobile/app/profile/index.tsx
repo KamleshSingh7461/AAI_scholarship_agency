@@ -1,14 +1,20 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Display, Eyebrow, Text } from '@/ui/text';
+import { sportIcon, shortSport } from '@/home/sports';
 import { api } from '@/lib/api';
+import { useAthlete } from '@/lib/athlete-context';
 import type { MeResponse } from '@/lib/types';
 import { useMe } from '@/profile/use-me';
+import { Avatar } from '@/ui/avatar';
 import { Badge, Button, ErrorState, Loader, Notice } from '@/ui/components';
-import { colors, radius, space } from '@/ui/theme';
+import { Display, Eyebrow, Text } from '@/ui/text';
+import { colors, fonts, shadow, space } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /** The 4-step athlete sign-up, one screen per step. Progress is saved after each step. */
 export default function ProfileHub() {
@@ -17,24 +23,34 @@ export default function ProfileHub() {
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shared = useAthlete();
+  const photoId = me.data?.profile.profilePhotoDocumentId;
+  // Keep the header avatars in step after the athlete changes their photo.
+  useEffect(() => {
+    if (me.data && shared.me && shared.me.profile.profilePhotoDocumentId !== photoId) void shared.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoId]);
 
   if (!me.data) return me.error ? <ErrorState message={me.error.message} onRetry={me.reload} /> : <Loader />;
   const { profile: p, completeness: c } = me.data;
   const hasRef1 = p.references.some((r) => r.position === 1);
-  const steps: { n: string; title: string; sub: string; done: boolean; href: Href }[] = [
-    { n: '1', title: 'Personal info', sub: 'Name, date of birth, photo, address', done: c.steps.personal, href: '/profile/personal' },
-    { n: '2', title: 'Academic info', sub: '10th, 12th and graduation', done: c.steps.academic, href: '/profile/academic' },
-    { n: '3', title: 'Sports metrics', sub: 'Sport, physical metrics, medals', done: c.steps.sports, href: '/profile/sports' },
+  const steps: { n: string; title: string; sub: string; done: boolean; href: Href; icon: IconName }[] = [
+    { n: '1', title: 'Personal info', sub: 'Name, date of birth, photo, address', done: c.steps.personal, href: '/profile/personal', icon: 'person-outline' },
+    { n: '2', title: 'Academic info', sub: '10th, 12th and graduation', done: c.steps.academic, href: '/profile/academic', icon: 'school-outline' },
+    { n: '3', title: 'Sports metrics', sub: 'Sport, physical metrics, medals', done: c.steps.sports, href: '/profile/sports', icon: 'medal-outline' },
     {
       n: '4a',
       title: 'Documents',
       sub: c.missingDocuments.length ? `${c.missingDocuments.length} required document${c.missingDocuments.length > 1 ? 's' : ''} missing` : 'ID, date of birth and address proof, photo',
       done: c.missingDocuments.length === 0,
       href: '/profile/documents',
+      icon: 'document-text-outline',
     },
-    { n: '4b', title: 'References', sub: 'A coach, trainer or teacher who knows you', done: hasRef1, href: '/profile/references' },
+    { n: '4b', title: 'References', sub: 'A coach, trainer or teacher who knows you', done: hasRef1, href: '/profile/references', icon: 'people-outline' },
   ];
   const doneCount = steps.filter((s) => s.done).length;
+  const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Your athlete profile';
+  const sport = p.sports?.primarySport;
 
   const submit = () =>
     Alert.alert('Submit your profile?', 'Our team will review it. While it is being reviewed you cannot change it.', [
@@ -60,11 +76,48 @@ export default function ProfileHub() {
   return (
     <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={me.refreshing} onRefresh={me.refresh} tintColor={colors.brand600} />}>
       <Stack.Screen options={{ title: 'Athlete profile' }} />
-      <View>
-        <Eyebrow color={colors.brand600}>{me.locked ? 'Profile' : `${doneCount} of ${steps.length} done · saved after each step`}</Eyebrow>
-        <View style={st.statusRow}>
-          <Display size={34} style={{ flexShrink: 1 }}>Your athlete profile</Display>
+
+      {/* Identity card: photo (tap to change), name, athlete ID, sport, status and progress. */}
+      <View style={st.hero}>
+        <LinearGradient colors={[colors.ink, '#2a1416', colors.brand700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <Pressable
+          onPress={() => router.push('/profile/personal')}
+          disabled={me.locked}
+          accessibilityRole="button"
+          accessibilityLabel={me.locked ? 'Profile photo' : 'Change profile photo'}
+          style={st.avatarWrap}
+        >
+          <Avatar size={96} ring={colors.chalk} photoId={p.profilePhotoDocumentId} names={[p.firstName, p.lastName]} />
+          {!me.locked ? (
+            <View style={st.camera}>
+              <Ionicons name="camera" size={14} color={colors.ink} />
+            </View>
+          ) : null}
+        </Pressable>
+        <Display size={30} color={colors.chalk} style={{ textAlign: 'center', marginTop: space.md }} numberOfLines={2}>
+          {name}
+        </Display>
+        <View style={st.heroMeta}>
+          {p.athleteCode ? <Eyebrow color={colors.onInkMuted}>{p.athleteCode}</Eyebrow> : null}
+          {sport ? (
+            <View style={st.sportPill}>
+              <MaterialCommunityIcons name={sportIcon(sport)} size={13} color={colors.chalk} />
+              <Text style={st.sportPillText}>{shortSport(sport)}</Text>
+            </View>
+          ) : null}
           <Badge status={p.status} />
+        </View>
+        <View style={st.progressWrap}>
+          <View style={st.progressHead}>
+            <Text style={st.progressLabel}>{me.locked ? 'Profile steps' : 'Profile progress'}</Text>
+            <Text style={st.progressCount}>
+              {doneCount}/{steps.length}
+            </Text>
+          </View>
+          <View style={st.track}>
+            <View style={[st.fill, { width: `${Math.round((doneCount / steps.length) * 100)}%` }]} />
+          </View>
+          {!me.locked ? <Text style={st.progressHint}>Saved after each step</Text> : null}
         </View>
       </View>
 
@@ -77,25 +130,40 @@ export default function ProfileHub() {
       {p.status === 'VERIFIED' ? <Notice tone="green" title="Your profile is verified">You can view everything here. Contact support if something needs to change.</Notice> : null}
       {p.status === 'REJECTED' ? <Notice tone="red" title="Your profile was not approved">{p.reviewRemarks ?? 'Contact support for details.'}</Notice> : null}
 
-      <View style={st.list}>
-        {steps.map((s, i) => (
-          <Pressable
-            key={s.n}
-            onPress={() => router.push(s.href)}
-            style={({ pressed }) => [st.step, i > 0 && st.stepBorder, pressed && { backgroundColor: colors.slate50 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`${s.title}, ${s.done ? 'done' : 'to do'}`}
-          >
-            <View style={[st.num, s.done && st.numDone]}>
-              {s.done ? <Ionicons name="checkmark" size={18} color={colors.chalk} /> : <Text style={st.numText}>{s.n}</Text>}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={st.stepTitle}>{s.title}</Text>
-              <Text style={st.stepSub}>{s.sub}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.slate400} />
-          </Pressable>
-        ))}
+      <View>
+        <Eyebrow color={colors.brand600}>Your details</Eyebrow>
+        <Display size={26} style={{ marginTop: 4 }}>
+          Profile steps
+        </Display>
+        <View style={st.rule} />
+        <View style={{ gap: space.sm }}>
+          {steps.map((s) => (
+            <Pressable
+              key={s.n}
+              onPress={() => router.push(s.href)}
+              style={({ pressed }) => [st.step, s.done && st.stepDone, pressed && { opacity: 0.85 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.title}, ${s.done ? 'done' : 'to do'}`}
+            >
+              <View style={[st.stepIcon, s.done && st.stepIconDone]}>
+                <Ionicons name={s.icon} size={20} color={s.done ? colors.accent700 : colors.brand600} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={st.stepTitle}>{s.title}</Text>
+                <Text style={st.stepSub}>{s.sub}</Text>
+              </View>
+              {s.done ? (
+                <View style={st.doneTick}>
+                  <Ionicons name="checkmark" size={14} color={colors.chalk} />
+                </View>
+              ) : (
+                <View style={st.todo}>
+                  <Text style={st.todoText}>Step {s.n}</Text>
+                </View>
+              )}
+            </Pressable>
+          ))}
+        </View>
       </View>
 
       {!me.locked ? (
@@ -119,20 +187,31 @@ export default function ProfileHub() {
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: space.lg, gap: space.lg, paddingBottom: space.xxl },
-  eyebrow: { color: colors.brand600, fontSize: 12, fontWeight: '800', letterSpacing: 1.1, textTransform: 'uppercase' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: 4 },
-  title: { fontSize: 24, fontWeight: '800', color: colors.ink, flexShrink: 1 },
-  list: { backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.slate200, overflow: 'hidden' },
-  step: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
-  stepBorder: { borderTopWidth: 1, borderTopColor: colors.slate100 },
-  num: { width: 34, height: 34, borderRadius: 4, borderWidth: 1.5, borderColor: colors.slate300, alignItems: 'center', justifyContent: 'center' },
-  numDone: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
-  numText: { fontSize: 13, fontWeight: '800', color: colors.slate600 },
-  stepTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  stepSub: { fontSize: 13, color: colors.slate500, marginTop: 2 },
-  chev: { fontSize: 24, color: colors.slate400 },
-  missing: { backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.slate200, padding: space.lg, gap: 4 },
-  missingTitle: { fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: 4 },
+  wrap: { padding: space.lg, gap: space.xl, paddingBottom: space.xxl },
+  hero: { borderRadius: 24, overflow: 'hidden', alignItems: 'center', paddingTop: space.xl, paddingHorizontal: space.lg, paddingBottom: space.lg },
+  avatarWrap: { borderRadius: 999 },
+  camera: { position: 'absolute', right: 0, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.chalk },
+  heroMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
+  sportPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,253,248,0.16)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  sportPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.chalk },
+  progressWrap: { alignSelf: 'stretch', marginTop: space.lg, backgroundColor: 'rgba(255,253,248,0.1)', borderRadius: 14, padding: space.md },
+  progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  progressLabel: { fontSize: 13, fontFamily: fonts.bold, color: colors.chalk },
+  progressCount: { fontSize: 13, fontFamily: fonts.extrabold, color: colors.gold },
+  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,253,248,0.18)', marginTop: space.sm, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent300 },
+  progressHint: { fontSize: 11.5, color: colors.onInkMuted, marginTop: 6 },
+  rule: { width: 32, height: 4, borderRadius: 2, backgroundColor: colors.brand600, marginTop: space.sm, marginBottom: space.lg },
+  step: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, backgroundColor: colors.chalk, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  stepDone: { backgroundColor: '#f6fbf7' },
+  stepIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
+  stepIconDone: { backgroundColor: colors.accent50 },
+  stepTitle: { fontSize: 15.5, fontFamily: fonts.bold, color: colors.ink },
+  stepSub: { fontSize: 12.5, color: colors.slate500, marginTop: 2, lineHeight: 17 },
+  doneTick: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.accent600, alignItems: 'center', justifyContent: 'center' },
+  todo: { borderRadius: 999, borderWidth: 1, borderColor: colors.brand600, paddingHorizontal: 8, paddingVertical: 3 },
+  todoText: { fontSize: 11, fontFamily: fonts.bold, color: colors.brand600 },
+  missing: { backgroundColor: colors.chalk, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: space.lg, gap: 4 },
+  missingTitle: { fontSize: 14, fontFamily: fonts.bold, color: colors.ink, marginBottom: 4 },
   missingItem: { fontSize: 13, color: colors.slate600, lineHeight: 19 },
 });

@@ -9,6 +9,7 @@ import Animated, { Extrapolation, interpolate, runOnJS, useAnimatedReaction, use
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
+import { Avatar } from '@/ui/avatar';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
@@ -335,13 +336,13 @@ export default function HomeScreen() {
         </View>
         <BarIcon name="search" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} light={barLight} dark={barDark} label="Search" />
         <BarIcon name="help-circle-outline" onPress={() => router.push('/contact')} light={barLight} dark={barDark} label="Help" />
-        <BarIcon
-          name={status === 'authenticated' ? 'person-circle' : 'person-circle-outline'}
-          onPress={() => router.push('/me')}
-          light={barLight}
-          dark={barDark}
-          label={status === 'authenticated' ? 'My scholarship' : 'Log in'}
-        />
+        {status === 'authenticated' ? (
+          <Pressable onPress={() => router.push('/me')} hitSlop={6} style={[st.barBtn, st.center]} accessibilityRole="button" accessibilityLabel="My scholarship">
+            <Avatar size={32} ring={colors.chalk} />
+          </Pressable>
+        ) : (
+          <BarIcon name="person-circle-outline" onPress={() => router.push('/me')} light={barLight} dark={barDark} label="Log in" />
+        )}
       </View>
 
       {floating && pastHero ? <FloatingBar {...floating} /> : null}

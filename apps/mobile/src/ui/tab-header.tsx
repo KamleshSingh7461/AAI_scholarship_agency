@@ -3,6 +3,7 @@ import { useRouter, type Href } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
+import { Avatar } from './avatar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Display, Eyebrow, Text } from './text';
 import { colors, space } from './theme';
@@ -29,7 +30,13 @@ export function TabHeader({ eyebrow, title, lead, search = true, profile = true 
           {search ? <RoundIcon name="search" label="Search scholarships" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} /> : null}
           <RoundIcon name="help-circle-outline" label="Help" onPress={() => router.push('/contact')} />
           {profile ? (
-            <RoundIcon name={signedIn ? 'person' : 'person-outline'} label={signedIn ? 'My scholarship' : 'Log in'} onPress={() => router.push('/me' as Href)} solid={signedIn} />
+            signedIn ? (
+              <Pressable onPress={() => router.push('/me' as Href)} style={({ pressed }) => pressed && { opacity: 0.7 }} accessibilityRole="button" accessibilityLabel="My scholarship" hitSlop={6}>
+                <Avatar size={40} ring={colors.chalk} style={st.avatarShadow} />
+              </Pressable>
+            ) : (
+              <RoundIcon name="person-outline" label="Log in" onPress={() => router.push('/me' as Href)} />
+            )
           ) : null}
         </View>
       </View>
@@ -55,6 +62,7 @@ export function RoundIcon({ name, label, onPress, solid }: { name: ComponentProp
 }
 
 const st = StyleSheet.create({
+  avatarShadow: { shadowColor: '#121110', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   actions: { flexDirection: 'row', gap: 8, marginBottom: 2 },
   solid: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   wrap: { backgroundColor: colors.paper, paddingHorizontal: space.lg, paddingBottom: space.md },
