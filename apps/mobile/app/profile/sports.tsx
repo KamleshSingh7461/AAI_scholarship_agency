@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
+import { canonicalSport } from '@aci/contracts';
 import { api } from '@/lib/api';
 import type { AthleteProfile, MeResponse } from '@/lib/types';
 import { FileRow } from '@/profile/file-row';
@@ -43,7 +44,8 @@ function SportsForm({ profile, locked }: { profile: AthleteProfile; locked: bool
   const toast = useToast();
   const s = profile.sports;
   const [f, setF] = useState({
-    primarySport: s?.primarySport ?? '',
+    // Older profiles may hold e.g. "Swimming": show it as the shared catalogue name.
+    primarySport: s?.primarySport ? canonicalSport(s.primarySport) : '',
     currentClub: str(s?.currentClub),
     coachName: str(s?.coachName),
     coachContact: str(s?.coachContact),
@@ -127,7 +129,7 @@ function SportsForm({ profile, locked }: { profile: AthleteProfile; locked: bool
   return (
     <StepScreen title="Sports metrics" locked={locked} error={error} saving={saving} onSave={save} saveLabel="Save sports metrics">
       <Section title="Primary sport">
-        <SelectField label="Primary sport" required value={f.primarySport} options={SPORTS} onChange={set('primarySport')} disabled={locked} placeholder="Select sport" />
+        <SelectField label="Primary sport" required value={f.primarySport} options={SPORTS.some((o) => o.value === f.primarySport) || !f.primarySport ? SPORTS : [...SPORTS, { value: f.primarySport, label: f.primarySport }]} onChange={set('primarySport')} disabled={locked} placeholder="Select sport" />
         <TextField label="Current club / academy" value={f.currentClub} onChangeText={set('currentClub')} disabled={locked} />
         {num('yearsOfTraining')}
         <TextField label="Coach name" value={f.coachName} onChangeText={set('coachName')} disabled={locked} autoCapitalize="words" />

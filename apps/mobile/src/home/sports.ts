@@ -31,6 +31,7 @@ const BY_KEYWORD: [RegExp, Icon][] = [
   [/weight|power/i, 'weight-lifter'],
   [/wrestl/i, 'account-group'],
   [/rugby/i, 'rugby'],
+  [/shoot/i, 'target'],
 ];
 
 export function sportIcon(name: string): Icon {

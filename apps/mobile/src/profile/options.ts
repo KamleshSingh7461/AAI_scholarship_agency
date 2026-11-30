@@ -1,7 +1,8 @@
+import { ATHLETE_SPORT_OPTIONS } from '@aci/contracts';
 import type { Option } from '@/ui/form';
 
 /** Same lists as the web sign-up (apps/web-student/components/onboarding/steps.tsx); keep them in step. */
-const opts = (xs: string[]): Option[] => xs.map((x) => ({ value: x, label: x }));
+const opts = (xs: readonly string[]): Option[] => xs.map((x) => ({ value: x, label: x }));
 
 export const INDIAN_STATES = opts([
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
@@ -10,7 +11,8 @@ export const INDIAN_STATES = opts([
   'Ladakh', 'Lakshadweep', 'Puducherry',
 ]);
 
-export const SPORTS = opts(['Athletics', 'Badminton', 'Basketball', 'Boxing', 'Cricket', 'Football', 'Hockey', 'Kabaddi', 'Kho-Kho', 'Shooting', 'Swimming', 'Table Tennis', 'Tennis', 'Volleyball', 'Weightlifting', 'Wrestling', 'Other']);
+/** The shared list from @aci/contracts: the same names programmes use for eligible sports. */
+export const SPORTS = opts(ATHLETE_SPORT_OPTIONS);
 
 export const GENDERS: Option[] = [
   { value: 'MALE', label: 'Male' },
