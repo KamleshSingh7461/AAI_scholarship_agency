@@ -94,7 +94,7 @@ export interface Banner {
 export function Banners({ items }: { items: Banner[] }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const w = Math.min(width - space.lg * 2, 560);
+  const w = Math.min(width - space.lg * 2 - (items.length > 1 ? 26 : 0), 540);
   const gap = space.md;
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const [page, setPage] = useState(0);
@@ -128,22 +128,43 @@ export function Banners({ items }: { items: Banner[] }) {
         onMomentumScrollEnd={onEnd}
         contentContainerStyle={{ paddingHorizontal: space.lg, gap }}
       >
-        {items.map((b) => (
+        {items.map((b, i) => (
           <PressableScale key={b.key} onPress={() => router.push(b.href)} style={{ width: w }} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${b.title}. ${b.cta}`}>
             <LinearGradient colors={b.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.banner}>
-              <MaterialCommunityIcons name={b.icon} size={128} color="rgba(255,255,255,0.16)" style={st.bannerArt} />
-              <Text style={st.bannerEyebrow}>{b.eyebrow}</Text>
-              <Display size={27} color={colors.chalk} style={{ marginTop: 6, maxWidth: '82%' }} numberOfLines={2}>
-                {b.title}
-              </Display>
-              {b.sub ? (
-                <Text style={st.bannerSub} numberOfLines={2}>
-                  {b.sub}
-                </Text>
-              ) : null}
+              {/* layered decoration: soft rings, a light sweep and the big icon medallion */}
+              <View style={[st.ring, { width: 220, height: 220, right: -70, top: -80 }]} />
+              <View style={[st.ring, { width: 140, height: 140, right: -20, bottom: -70 }]} />
+              <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.6 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
+              <View style={st.medal}>
+                <View style={st.medalInner}>
+                  <MaterialCommunityIcons name={b.icon} size={46} color={colors.chalk} />
+                </View>
+              </View>
+              <View style={st.bannerTop}>
+                <View style={st.bannerTag}>
+                  <Text style={st.bannerEyebrow}>{b.eyebrow}</Text>
+                </View>
+                {items.length > 1 ? (
+                  <Text style={st.bannerCount}>
+                    {i + 1}/{items.length}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={{ maxWidth: '64%' }}>
+                <Display size={29} color={colors.chalk} numberOfLines={2}>
+                  {b.title}
+                </Display>
+                {b.sub ? (
+                  <Text style={st.bannerSub} numberOfLines={2}>
+                    {b.sub}
+                  </Text>
+                ) : null}
+              </View>
               <View style={st.bannerCta}>
                 <Text style={st.bannerCtaText}>{b.cta}</Text>
-                <Ionicons name="arrow-forward" size={14} color={colors.ink} />
+                <View style={st.bannerCtaArrow}>
+                  <Ionicons name="arrow-forward" size={13} color={colors.chalk} />
+                </View>
               </View>
             </LinearGradient>
           </PressableScale>
@@ -161,34 +182,45 @@ export function Banners({ items }: { items: Banner[] }) {
 }
 
 // ---------------------------------------------------------------------------------------------- sport grid
-/** 4-column grid of pastel tiles; the athlete's own sport first with a "Yours" tag; last tile opens every sport. */
+/**
+ * One chalk card holding a 4 x 2 grid of plain sport icons (no coloured tiles), split by hairlines like a results board.
+ * The athlete's own sport comes first in red with a "Yours" tag; the last cell opens every sport.
+ */
 export function SportGrid({ sports, mine, onSport, onAll }: { sports: string[]; mine?: string; onSport: (s: string) => void; onAll: () => void }) {
   const shown = sports.slice(0, 7);
+  const more = Math.max(sports.length - shown.length, 0);
   return (
-    <View style={st.grid}>
+    <View style={st.sportCard}>
       {shown.map((s, i) => {
-        const [bg, fg] = TINTS[i % TINTS.length];
+        const yours = mine === s;
         return (
-          <PressableScale key={s} onPress={() => onSport(s)} style={st.gridCell} accessibilityRole="button" accessibilityLabel={`${s} scholarships`}>
-            <View style={[st.gridTile, { backgroundColor: bg }]}>
-              <MaterialCommunityIcons name={sportIcon(s)} size={30} color={fg} />
-              {mine === s ? (
-                <View style={st.yours}>
-                  <Text style={st.yoursText}>Yours</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={st.gridText} numberOfLines={2}>
+          <PressableScale
+            key={s}
+            onPress={() => onSport(s)}
+            style={[st.sportCell, i % 4 !== 3 && st.sportCellRule, i < 4 && st.sportCellTop]}
+            scaleTo={0.9}
+            accessibilityRole="button"
+            accessibilityLabel={`${s} scholarships`}
+          >
+            {yours ? (
+              <View style={st.yours}>
+                <Text style={st.yoursText}>YOURS</Text>
+              </View>
+            ) : null}
+            <MaterialCommunityIcons name={sportIcon(s)} size={34} color={yours ? colors.brand600 : colors.ink} />
+            <Text style={[st.sportName, yours && { color: colors.brand700 }]} numberOfLines={1}>
               {shortSport(s)}
             </Text>
           </PressableScale>
         );
       })}
-      <PressableScale onPress={onAll} style={st.gridCell} accessibilityRole="button" accessibilityLabel="All sports">
-        <View style={[st.gridTile, { backgroundColor: colors.ink }]}>
-          <Text style={st.gridMore}>+{Math.max(sports.length - shown.length, 0)}</Text>
+      <PressableScale onPress={onAll} style={[st.sportCell, shown.length < 4 && st.sportCellTop]} scaleTo={0.9} accessibilityRole="button" accessibilityLabel={`All sports, ${more} more`}>
+        <View style={st.allCircle}>
+          <Text style={st.allNum}>+{more}</Text>
         </View>
-        <Text style={st.gridText}>All sports</Text>
+        <View style={st.allRow}>
+          <Text style={[st.sportName, { color: colors.brand600 }]}>All sports</Text>
+        </View>
       </PressableScale>
     </View>
   );
@@ -348,6 +380,21 @@ export function FloatingBar({ icon, title, sub, tone, onPress }: { icon: Ion; ti
 }
 
 const st = StyleSheet.create({
+  ring: { position: 'absolute', borderRadius: 999, borderWidth: 18, borderColor: 'rgba(255,255,255,0.07)' },
+  medal: { position: 'absolute', right: 18, top: '50%', marginTop: -52, width: 104, height: 104, borderRadius: 52, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  medalInner: { width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  bannerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
+  bannerTag: { backgroundColor: 'rgba(18,17,16,0.28)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  bannerCount: { fontFamily: fonts.monoBold, fontSize: 10.5, color: 'rgba(255,253,248,0.75)' },
+  bannerCtaArrow: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  sportCard: { marginHorizontal: space.lg, flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.chalk, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden', shadowColor: '#121110', shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  sportCell: { width: '25%', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 18, paddingHorizontal: 4 },
+  sportCellRule: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.line },
+  sportCellTop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  sportName: { fontSize: 11.5, fontFamily: fonts.bold, color: colors.ink, textAlign: 'center' },
+  allCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center' },
+  allNum: { fontSize: 14, fontFamily: fonts.black, color: colors.chalk },
+  allRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   secHead: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: space.lg, marginBottom: space.md, gap: space.md },
   secTitle: { fontSize: 19, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.2 },
   secSub: { fontSize: 12.5, color: colors.slate500, marginTop: 2 },
@@ -359,23 +406,17 @@ const st = StyleSheet.create({
   searchHint: { fontSize: 15, fontFamily: fonts.semibold, color: colors.ink, lineHeight: 22 },
   searchDivider: { width: 1, height: 22, backgroundColor: colors.line },
 
-  banner: { borderRadius: 16, padding: space.lg, minHeight: 168, overflow: 'hidden', justifyContent: 'flex-end' },
-  bannerArt: { position: 'absolute', right: -18, top: -10 },
-  bannerEyebrow: { fontFamily: fonts.monoBold, fontSize: 10.5, letterSpacing: 1.2, textTransform: 'uppercase', color: 'rgba(255,253,248,0.85)' },
-  bannerSub: { color: 'rgba(255,253,248,0.9)', fontSize: 13, lineHeight: 18, marginTop: 4, maxWidth: '88%' },
-  bannerCta: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.chalk, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, marginTop: space.md },
+  banner: { borderRadius: 22, padding: space.lg, minHeight: 196, overflow: 'hidden', justifyContent: 'space-between' },
+  bannerEyebrow: { fontFamily: fonts.monoBold, fontSize: 10, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.chalk },
+  bannerSub: { color: 'rgba(255,253,248,0.9)', fontSize: 13, lineHeight: 18, marginTop: 6 },
+  bannerCta: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: colors.chalk, borderRadius: 999, paddingLeft: 14, paddingRight: 5, paddingVertical: 5, marginTop: space.md },
   bannerCtaText: { fontSize: 13, fontFamily: fonts.extrabold, color: colors.ink },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 10 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.slate300 },
-  dotOn: { width: 18, backgroundColor: colors.brand600 },
+  dotOn: { width: 22, backgroundColor: colors.brand600 },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.lg - 4, rowGap: space.md },
-  gridCell: { width: '25%', paddingHorizontal: 4, alignItems: 'center', gap: 6 },
-  gridTile: { width: '100%', aspectRatio: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  gridText: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.ink, textAlign: 'center', lineHeight: 14 },
-  gridMore: { fontSize: 20, fontFamily: fonts.black, color: colors.chalk },
-  yours: { position: 'absolute', top: -6, alignSelf: 'center', backgroundColor: colors.brand600, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
-  yoursText: { color: colors.chalk, fontSize: 9.5, fontFamily: fonts.extrabold, letterSpacing: 0.3 },
+  yours: { position: 'absolute', top: 6, right: 6, backgroundColor: colors.brand600, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 },
+  yoursText: { color: colors.chalk, fontSize: 7.5, fontFamily: fonts.extrabold, letterSpacing: 0.5 },
 
   mini: { flex: 1, backgroundColor: colors.chalk, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   miniTop: { backgroundColor: '#fff4ef', padding: space.md, paddingBottom: space.sm },
