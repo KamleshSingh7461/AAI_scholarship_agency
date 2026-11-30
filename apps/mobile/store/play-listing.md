@@ -63,9 +63,9 @@ Questions? support@alumniindia.com · +91 86558 51749 (Mon–Sat, 10 AM–6 PM I
 
 **App access** → "All or some functionality is restricted". Add one instruction set:
 - Name: `Athlete login`
-- Username / phone: the review-only number set on the server (`AUTH_REVIEW_PHONE`)
-- Password / code: the review code set on the server (`AUTH_REVIEW_CODE`), typed by you in Play Console, never shared in chat
-- Other information: `Tap "My scholarship" or "Log in", enter the phone number, choose SMS, tap Send code, then enter the code above. No SMS is sent for this number; the code is fixed for reviewers.`
+- Username / phone: `+447700900123` (a UK number from Ofcom's range reserved for fiction, so no real person owns it; set on the server as `AUTH_REVIEW_PHONE`)
+- Password / code: the 6-digit review code you set with `/root/set-review-code.sh` on the server (`AUTH_REVIEW_CODE`); type it here yourself, never share it in chat
+- Other information: `Tap "Log in", type the number with its country code (+447700900123), choose SMS, tap Send code, then enter the code above. No SMS is sent for this number; the code is fixed for reviewers.`
 
 **Ads**: No, the app does not contain ads.
 
