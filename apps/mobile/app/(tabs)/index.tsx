@@ -335,6 +335,13 @@ export default function HomeScreen() {
         </View>
         <BarIcon name="search" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} light={barLight} dark={barDark} label="Search" />
         <BarIcon name="help-circle-outline" onPress={() => router.push('/contact')} light={barLight} dark={barDark} label="Help" />
+        <BarIcon
+          name={status === 'authenticated' ? 'person-circle' : 'person-circle-outline'}
+          onPress={() => router.push('/me')}
+          light={barLight}
+          dark={barDark}
+          label={status === 'authenticated' ? 'My scholarship' : 'Log in'}
+        />
       </View>
 
       {floating && pastHero ? <FloatingBar {...floating} /> : null}

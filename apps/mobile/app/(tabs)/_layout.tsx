@@ -30,7 +30,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false, tabBarIcon: icon('home', 'home-outline') }} />
       <Tabs.Screen
         name="scholarships"
-        options={{ title: 'Scholarships', header: () => <TabHeader eyebrow="Open now" title="Scholarships" />, tabBarIcon: icon('trophy', 'trophy-outline') }} />
+        options={{ title: 'Scholarships', header: () => <TabHeader eyebrow="Open now" title="Scholarships" search={false} />, tabBarIcon: icon('trophy', 'trophy-outline') }} />
       <Tabs.Screen
         name="universities"
         options={{
@@ -39,7 +39,7 @@ export default function TabsLayout() {
           tabBarIcon: icon('school', 'school-outline') }} />
       <Tabs.Screen
         name="me"
-        options={{ title: 'My scholarship', header: () => <TabHeader eyebrow="Your account" title="My scholarship" />, tabBarIcon: icon('person-circle', 'person-circle-outline') }} />
+        options={{ title: 'My scholarship', header: () => <TabHeader eyebrow="Your account" title="My scholarship" profile={false} />, tabBarIcon: icon('person-circle', 'person-circle-outline') }} />
     </Tabs>
   );
 }

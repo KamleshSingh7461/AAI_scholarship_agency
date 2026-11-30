@@ -8,15 +8,18 @@ import { ArchivoNarrow_700Bold } from '@expo-google-fonts/archivo-narrow/700Bold
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
 import { IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono/600SemiBold';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/auth-context';
 import { AthleteProvider } from '@/lib/athlete-context';
 import { ShortlistProvider } from '@/lib/shortlist';
 import { headerStyle } from '@/ui/nav';
+import { RoundIcon } from '@/ui/tab-header';
+import { Display } from '@/ui/text';
 import { colors } from '@/ui/theme';
 import { ToastProvider } from '@/ui/toast';
 
@@ -52,6 +55,20 @@ export default function RootLayout() {
                 screenOptions={{
                   ...headerStyle,
                   headerBackButtonDisplayMode: 'minimal',
+                  // Page titles in the condensed uppercase display face, next to the back button.
+                  headerTitleAlign: 'left',
+                  headerTitle: ({ children }) => (
+                    <Display size={22} numberOfLines={1} style={{ maxWidth: 260 }}>
+                      {children}
+                    </Display>
+                  ),
+                  // Round back button (same look as the tab header buttons) on every pushed screen.
+                  headerLeft: ({ canGoBack }) =>
+                    canGoBack ? (
+                      <View style={{ marginLeft: Platform.OS === 'web' ? 12 : 0, marginRight: 12 }}>
+                        <RoundIcon name="arrow-back" label="Back" onPress={() => router.back()} />
+                      </View>
+                    ) : null,
                   contentStyle: { backgroundColor: colors.paper },
                   // Swipe right from anywhere on the screen (not just the edge) to go back, on every pushed screen.
                   gestureEnabled: true,

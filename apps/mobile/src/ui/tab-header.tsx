@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
+import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useAuth } from '@/auth/auth-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Display, Eyebrow, Text } from './text';
 import { colors, space } from './theme';
@@ -9,9 +11,11 @@ import { colors, space } from './theme';
  * Large branded header for the Scholarships, Universities and My scholarship tabs: a mono eyebrow, a condensed
  * uppercase title with a short red rule (same voice as the Home sections), an optional one-line lead, and a help button.
  */
-export function TabHeader({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: string }) {
+export function TabHeader({ eyebrow, title, lead, search = true, profile = true }: { eyebrow: string; title: string; lead?: string; search?: boolean; profile?: boolean }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { status } = useAuth();
+  const signedIn = status === 'authenticated';
   return (
     <View style={[st.wrap, { paddingTop: insets.top + space.md }]}>
       <View style={st.row}>
@@ -21,15 +25,13 @@ export function TabHeader({ eyebrow, title, lead }: { eyebrow: string; title: st
             {title}
           </Display>
         </View>
-        <Pressable
-          onPress={() => router.push('/contact')}
-          style={({ pressed }) => [st.help, pressed && { opacity: 0.6 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Help"
-          hitSlop={8}
-        >
-          <Ionicons name="help-circle-outline" size={22} color={colors.ink} />
-        </Pressable>
+        <View style={st.actions}>
+          {search ? <RoundIcon name="search" label="Search scholarships" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} /> : null}
+          <RoundIcon name="help-circle-outline" label="Help" onPress={() => router.push('/contact')} />
+          {profile ? (
+            <RoundIcon name={signedIn ? 'person' : 'person-outline'} label={signedIn ? 'My scholarship' : 'Log in'} onPress={() => router.push('/me' as Href)} solid={signedIn} />
+          ) : null}
+        </View>
       </View>
       <View style={st.rule} />
       {lead ? <Text style={st.lead}>{lead}</Text> : null}
@@ -37,7 +39,24 @@ export function TabHeader({ eyebrow, title, lead }: { eyebrow: string; title: st
   );
 }
 
+/** 40pt round button used in the tab headers and as the back button on pushed screens. */
+export function RoundIcon({ name, label, onPress, solid }: { name: ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; solid?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [st.help, solid && st.solid, pressed && { opacity: 0.6 }]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+    >
+      <Ionicons name={name} size={20} color={solid ? colors.chalk : colors.ink} />
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
+  actions: { flexDirection: 'row', gap: 8, marginBottom: 2 },
+  solid: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   wrap: { backgroundColor: colors.paper, paddingHorizontal: space.lg, paddingBottom: space.md },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
   title: { marginTop: 4 },
@@ -50,7 +69,6 @@ const st = StyleSheet.create({
     borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
   },
   rule: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.brand600, marginTop: space.sm },
   lead: { marginTop: space.sm, fontSize: 14, lineHeight: 20, color: colors.slate600 },

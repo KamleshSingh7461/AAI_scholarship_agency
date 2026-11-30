@@ -59,7 +59,7 @@ export default function PaymentResultScreen() {
 
   return (
     <ScrollView contentContainerStyle={st.wrap}>
-      <Stack.Screen options={{ title: 'Payment', headerBackVisible: false, gestureEnabled: false }} />
+      <Stack.Screen options={{ title: 'Payment', headerBackVisible: false, headerLeft: () => null, gestureEnabled: false }} />
       <View style={[st.panel, { backgroundColor: paid ? colors.accent700 : failed ? colors.brand600 : colors.ink }]}>
         <Badge state={paid ? 'ok' : failed ? 'fail' : 'wait'} />
         <Eyebrow color="rgba(255,253,248,0.8)" style={{ marginTop: space.lg }}>
