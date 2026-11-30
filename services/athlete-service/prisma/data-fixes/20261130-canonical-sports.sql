@@ -7,7 +7,8 @@
 -- The name map below is generated from @aci/contracts (SPORTS + SPORT_ALIASES); the key expression mirrors
 -- normaliseSportName(): lower case, "&" -> " and ", runs of anything but a-z/0-9 -> one space, trimmed.
 --
--- Step 1, preview (read-only):  run only the part up to "-- end preview".
+-- Step 1, preview (read-only):  run only the part up to the END-OF-PREVIEW line, e.g.
+--   head -n "$(grep -n "^-- end preview$" FILE | cut -d: -f1)" FILE | psql ... -d aci_athlete
 -- Step 2, apply:                run the BEGIN ... COMMIT block.
 -- Undo:                         see the bottom of this file.
 
