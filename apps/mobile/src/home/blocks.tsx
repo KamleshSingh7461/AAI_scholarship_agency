@@ -9,6 +9,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
+import { Float, SlowZoom, Stripes, Sweep, Twinkle } from './art';
 import { absoluteApiUrl } from '@/lib/config';
 import { daysUntil, money } from '@/lib/format';
 import type { CatalogProgram, CatalogUniversity } from '@/lib/types';
@@ -137,7 +138,9 @@ export function Banners({ items }: { items: Banner[] }) {
             <LinearGradient colors={b.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.banner}>
               {b.image ? (
                 <>
-                  <Image source={b.image} style={st.bannerPhoto} contentFit="cover" transition={300} />
+                  <SlowZoom style={st.bannerPhoto}>
+                    <Image source={b.image} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+                  </SlowZoom>
                   <LinearGradient
                     colors={[b.gradient[1], `${b.gradient[1]}f0`, `${b.gradient[0]}99`, `${b.gradient[0]}10`]}
                     locations={[0, 0.38, 0.68, 1]}
@@ -152,11 +155,12 @@ export function Banners({ items }: { items: Banner[] }) {
                   <View style={[st.ring, { width: 220, height: 220, right: -70, top: -80 }]} />
                   <View style={[st.ring, { width: 140, height: 140, right: -20, bottom: -70 }]} />
                   <LinearGradient colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.6 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
-                  <View style={st.medal}>
+                  <Stripes />
+                  <Float style={st.medal}>
                     <View style={st.medalInner}>
                       <MaterialCommunityIcons name={b.icon} size={46} color={colors.chalk} />
                     </View>
-                  </View>
+                  </Float>
                 </>
               )}
               {b.logo ? (
@@ -164,6 +168,10 @@ export function Banners({ items }: { items: Banner[] }) {
                   <Image source={b.logo} style={{ width: 30, height: 30 }} contentFit="contain" />
                 </View>
               ) : null}
+              <Twinkle x="52%" y={22} size={10} delay={i * 500} />
+              <Twinkle x="90%" y="62%" size={8} delay={i * 500 + 800} />
+              <Twinkle x="70%" y="84%" size={6} delay={i * 500 + 1500} />
+              <Sweep delay={i * 700} every={5200} />
               <View style={st.bannerTop}>
                 <View style={st.bannerTag}>
                   <MaterialCommunityIcons name={b.icon} size={12} color={colors.gold} />

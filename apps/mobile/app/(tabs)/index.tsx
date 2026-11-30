@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
+import { CampusArt, CoinsArt, Float, PhoneArt, Stripes, Sweep, TrophyArt, Twinkle } from '@/home/art';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
@@ -462,24 +463,37 @@ function Score({ value, label, color, last }: { value: string; label: string; co
   );
 }
 
+const TILE_ART: Record<string, { Art: (p: { size?: number }) => ReactNode; delay: number }> = {
+  trophy: { Art: TrophyArt, delay: 0 },
+  school: { Art: CampusArt, delay: 600 },
+  person: { Art: PhoneArt, delay: 1200 },
+  'log-in': { Art: PhoneArt, delay: 1200 },
+  pricetag: { Art: CoinsArt, delay: 1800 },
+};
+
+/** Gradient card with a hand-drawn illustration that floats, sparkles and catches a sweep of light. */
 function Tile({ icon, title, sub, value, colors: grad, onPress }: { icon: IconName; title: string; sub: string; value?: string; colors: [string, string]; onPress: () => void }) {
+  const art = TILE_ART[icon] ?? TILE_ART.trophy;
   return (
     <PressableScale onPress={onPress} style={st.tile} scaleTo={0.96} accessibilityRole="button" accessibilityLabel={value ? `${title}, ${value} ${sub}` : title}>
       <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Ionicons name={icon} size={78} color="rgba(255,255,255,0.12)" style={st.tileGhost} />
-      <View style={st.tileTop}>
-        <View style={st.tileIcon}>
-          <Ionicons name={icon} size={18} color={grad[0]} />
-        </View>
-        <Ionicons name="arrow-forward" size={16} color="rgba(255,253,248,0.8)" />
+      <Stripes />
+      <View style={st.tileGlow} />
+      <Float style={st.tileArt} delay={art.delay}>
+        <art.Art size={92} />
+      </Float>
+      <Twinkle x="58%" y={14} size={9} delay={art.delay} />
+      <Twinkle x="88%" y="46%" size={7} delay={art.delay + 900} />
+      <Sweep delay={art.delay + 400} />
+      <View style={st.tileArrow}>
+        <Ionicons name="arrow-forward" size={14} color={grad[1]} />
       </View>
+      <View style={{ flex: 1 }} />
       {value ? (
-        <Display size={30} color={colors.chalk} style={{ marginTop: space.md }}>
+        <Display size={36} color={colors.chalk}>
           {value}
         </Display>
-      ) : (
-        <View style={{ height: space.md }} />
-      )}
+      ) : null}
       <Text style={st.tileTitle}>{title}</Text>
       <Text style={st.tileSub} numberOfLines={1}>
         {sub}
@@ -546,10 +560,10 @@ const st = StyleSheet.create({
   sportIcon: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
   sportText: { fontSize: 12, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm + 2 },
-  tile: { flexBasis: '47%', flexGrow: 1, borderRadius: 20, padding: space.md + 2, overflow: 'hidden', minHeight: 150, ...shadow },
-  tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  tileGhost: { position: 'absolute', right: -14, bottom: -16, transform: [{ rotate: '-12deg' }] },
-  tileIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  tile: { flexBasis: '47%', flexGrow: 1, borderRadius: 22, padding: space.md + 2, overflow: 'hidden', minHeight: 176, ...shadow },
+  tileGlow: { position: 'absolute', right: -30, top: -30, width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(255,255,255,0.12)' },
+  tileArt: { position: 'absolute', right: -6, top: 2 },
+  tileArrow: { position: 'absolute', left: space.md + 2, top: space.md + 2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
   tileTitle: { fontSize: 15.5, fontFamily: fonts.extrabold, color: colors.chalk, marginTop: 2 },
   tileSub: { fontSize: 12, color: 'rgba(255,253,248,0.82)', marginTop: 1 },
   sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, marginBottom: space.md },
