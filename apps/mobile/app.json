@@ -29,7 +29,10 @@
     },
     "ios": {
       "bundleIdentifier": "com.alumniindia.athlete",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
