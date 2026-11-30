@@ -16,7 +16,6 @@ export default function UniversitiesScreen() {
       keyExtractor={(u) => u.id}
       contentContainerStyle={st.list}
       refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.brand600} />}
-      ListHeaderComponent={<Text style={st.lead}>Partner universities offering sports scholarships through Alumni Connect India.</Text>}
       ListEmptyComponent={<Text style={st.empty}>No partner universities are listed right now.</Text>}
       renderItem={({ item }) => <UniversityCard u={item} />}
     />
@@ -24,7 +23,6 @@ export default function UniversitiesScreen() {
 }
 
 const st = StyleSheet.create({
-  list: { padding: space.lg, gap: space.md },
-  lead: { fontSize: 14, color: colors.slate600, lineHeight: 20 },
+  list: { padding: space.lg, paddingTop: space.sm, gap: space.md },
   empty: { textAlign: 'center', color: colors.slate500, marginTop: space.xxl },
 });

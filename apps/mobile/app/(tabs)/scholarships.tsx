@@ -149,7 +149,7 @@ const st = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
   toggleOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   toggleText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
-  list: { padding: space.lg, gap: space.lg, flexGrow: 1 },
+  list: { padding: space.lg, paddingTop: space.sm, gap: space.lg, flexGrow: 1 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 50, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md },
   search: { flex: 1, fontSize: 16, color: colors.ink, height: '100%' },
   chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: radius.xs, borderWidth: 1.5, borderColor: colors.ink },

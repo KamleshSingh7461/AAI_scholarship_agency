@@ -48,7 +48,17 @@ export default function RootLayout() {
           <ToastProvider>
             <ShortlistProvider>
               <StatusBar style="dark" />
-              <Stack screenOptions={{ ...headerStyle, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: colors.paper } }}>
+              <Stack
+                screenOptions={{
+                  ...headerStyle,
+                  headerBackButtonDisplayMode: 'minimal',
+                  contentStyle: { backgroundColor: colors.paper },
+                  // Swipe right from anywhere on the screen (not just the edge) to go back, on every pushed screen.
+                  gestureEnabled: true,
+                  fullScreenGestureEnabled: true,
+                  animation: 'slide_from_right',
+                }}
+              >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
                 <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />

@@ -27,8 +27,7 @@ function LoggedOut() {
   const router = useRouter();
   return (
     <ScrollView contentContainerStyle={st.outWrap}>
-      <Eyebrow color={colors.brand600}>Athletes</Eyebrow>
-      <Display size={42} style={{ marginTop: space.sm }}>
+      <Display size={42}>
         Your scholarship, in your pocket.
       </Display>
       <View style={st.outList}>
@@ -270,8 +269,8 @@ function Dashboard() {
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: space.lg, gap: space.xl, paddingBottom: space.xxl },
-  outWrap: { padding: space.xl, gap: space.xl, flexGrow: 1, justifyContent: 'center' },
+  wrap: { padding: space.lg, paddingTop: space.sm, gap: space.xl, paddingBottom: space.xxl },
+  outWrap: { padding: space.lg, paddingTop: space.md, gap: space.xl, flexGrow: 1 },
   outList: { gap: space.lg, borderTopWidth: 2, borderTopColor: colors.ink, paddingTop: space.lg },
   outItem: { flexDirection: 'row', gap: space.md, alignItems: 'center' },
   outText: { flex: 1, fontSize: 15.5, color: colors.ink, lineHeight: 21 },

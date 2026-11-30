@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { StyleSheet } from 'react-native';
 import { headerStyle } from '@/ui/nav';
+import { TabHeader } from '@/ui/tab-header';
 import { colors, fonts } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
 
@@ -27,9 +28,18 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false, tabBarIcon: icon('home', 'home-outline') }} />
-      <Tabs.Screen name="scholarships" options={{ title: 'Scholarships', tabBarIcon: icon('trophy', 'trophy-outline') }} />
-      <Tabs.Screen name="universities" options={{ title: 'Universities', tabBarIcon: icon('school', 'school-outline') }} />
-      <Tabs.Screen name="me" options={{ title: 'My scholarship', tabBarIcon: icon('person-circle', 'person-circle-outline') }} />
+      <Tabs.Screen
+        name="scholarships"
+        options={{ title: 'Scholarships', header: () => <TabHeader eyebrow="Open now" title="Scholarships" />, tabBarIcon: icon('trophy', 'trophy-outline') }} />
+      <Tabs.Screen
+        name="universities"
+        options={{
+          title: 'Universities',
+          header: () => <TabHeader eyebrow="Partners" title="Universities" lead="Partner universities offering sports scholarships through Alumni Connect India." />,
+          tabBarIcon: icon('school', 'school-outline') }} />
+      <Tabs.Screen
+        name="me"
+        options={{ title: 'My scholarship', header: () => <TabHeader eyebrow="Your account" title="My scholarship" />, tabBarIcon: icon('person-circle', 'person-circle-outline') }} />
     </Tabs>
   );
 }

@@ -164,29 +164,41 @@ export function Banners({ items }: { items: Banner[] }) {
 /** 4-column grid of pastel tiles; the athlete's own sport first with a "Yours" tag; last tile opens every sport. */
 export function SportGrid({ sports, mine, onSport, onAll }: { sports: string[]; mine?: string; onSport: (s: string) => void; onAll: () => void }) {
   const shown = sports.slice(0, 7);
+  const more = Math.max(sports.length - shown.length, 0);
   return (
     <View style={st.grid}>
       {shown.map((s, i) => {
         const [bg, fg] = TINTS[i % TINTS.length];
+        const icon = sportIcon(s);
+        const yours = mine === s;
         return (
-          <PressableScale key={s} onPress={() => onSport(s)} style={st.gridCell} accessibilityRole="button" accessibilityLabel={`${s} scholarships`}>
-            <View style={[st.gridTile, { backgroundColor: bg }]}>
-              <MaterialCommunityIcons name={sportIcon(s)} size={30} color={fg} />
-              {mine === s ? (
+          <PressableScale key={s} onPress={() => onSport(s)} style={st.gridCell} scaleTo={0.93} accessibilityRole="button" accessibilityLabel={`${s} scholarships`}>
+            <View style={[st.gridTile, { backgroundColor: bg, borderColor: yours ? colors.brand600 : 'rgba(18,17,16,0.06)' }, yours && st.gridTileYours]}>
+              {/* big faded copy of the icon, cropped by the tile corner, for depth */}
+              <MaterialCommunityIcons name={icon} size={64} color={fg} style={st.gridGhost} />
+              <View style={st.gridBadge}>
+                <MaterialCommunityIcons name={icon} size={26} color={fg} />
+              </View>
+              {yours ? (
                 <View style={st.yours}>
-                  <Text style={st.yoursText}>Yours</Text>
+                  <Text style={st.yoursText}>YOURS</Text>
                 </View>
               ) : null}
             </View>
-            <Text style={st.gridText} numberOfLines={2}>
+            <Text style={[st.gridText, yours && { color: colors.brand700 }]} numberOfLines={2}>
               {shortSport(s)}
             </Text>
           </PressableScale>
         );
       })}
-      <PressableScale onPress={onAll} style={st.gridCell} accessibilityRole="button" accessibilityLabel="All sports">
-        <View style={[st.gridTile, { backgroundColor: colors.ink }]}>
-          <Text style={st.gridMore}>+{Math.max(sports.length - shown.length, 0)}</Text>
+      <PressableScale onPress={onAll} style={st.gridCell} scaleTo={0.93} accessibilityRole="button" accessibilityLabel={`All sports, ${more} more`}>
+        <View style={[st.gridTile, st.gridAll]}>
+          <MaterialCommunityIcons name="trophy-outline" size={64} color={colors.chalk} style={[st.gridGhost, { opacity: 0.1 }]} />
+          <Text style={st.gridMore}>+{more}</Text>
+          <View style={st.gridAllRow}>
+            <Text style={st.gridAllText}>MORE</Text>
+            <Ionicons name="arrow-forward" size={11} color={colors.gold} />
+          </View>
         </View>
         <Text style={st.gridText}>All sports</Text>
       </PressableScale>
@@ -369,13 +381,44 @@ const st = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.slate300 },
   dotOn: { width: 18, backgroundColor: colors.brand600 },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.lg - 4, rowGap: space.md },
-  gridCell: { width: '25%', paddingHorizontal: 4, alignItems: 'center', gap: 6 },
-  gridTile: { width: '100%', aspectRatio: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  gridText: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.ink, textAlign: 'center', lineHeight: 14 },
-  gridMore: { fontSize: 20, fontFamily: fonts.black, color: colors.chalk },
-  yours: { position: 'absolute', top: -6, alignSelf: 'center', backgroundColor: colors.brand600, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
-  yoursText: { color: colors.chalk, fontSize: 9.5, fontFamily: fonts.extrabold, letterSpacing: 0.3 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.lg - 5, rowGap: space.lg },
+  gridCell: { width: '25%', paddingHorizontal: 5, alignItems: 'center', gap: 7 },
+  gridTile: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: '#121110',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  gridTileYours: { borderWidth: 2 },
+  gridGhost: { position: 'absolute', right: -14, bottom: -14, opacity: 0.14, transform: [{ rotate: '-12deg' }] },
+  gridBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#121110',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  gridText: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink, textAlign: 'center', lineHeight: 15 },
+  gridAll: { backgroundColor: colors.ink, borderColor: colors.ink },
+  gridMore: { fontSize: 24, fontFamily: fonts.black, color: colors.chalk, lineHeight: 28 },
+  gridAllRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  gridAllText: { fontSize: 9.5, fontFamily: fonts.extrabold, color: colors.gold, letterSpacing: 1 },
+  yours: { position: 'absolute', top: 6, left: 6, backgroundColor: colors.brand600, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
+  yoursText: { color: colors.chalk, fontSize: 8.5, fontFamily: fonts.extrabold, letterSpacing: 0.6 },
 
   mini: { flex: 1, backgroundColor: colors.chalk, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   miniTop: { backgroundColor: '#fff4ef', padding: space.md, paddingBottom: space.sm },
