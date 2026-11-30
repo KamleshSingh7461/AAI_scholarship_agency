@@ -108,3 +108,12 @@ export class EnsureAthleteDto {
   @IsString()
   fullName?: string;
 }
+
+/** Mobile apps have no cookie jar we trust, so they send the refresh token in the body (with `x-aci-client: mobile`). */
+export class RefreshTokenDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  refreshToken?: string;
+}

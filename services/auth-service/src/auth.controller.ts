@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { Role, STAFF_ROLES } from '@aci/contracts';
 import { API, APP_CONFIG, ClientIp, CurrentUser, Public, type AuthUser } from '@aci/nest-common';
 import type { AuthConfig } from './config';
-import { RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
+import { RefreshTokenDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
 import { PrismaService } from './prisma.service';
@@ -62,6 +62,14 @@ export class AuthController {
     res.clearCookie(REFRESH_COOKIE, { path: `/${API}/auth`, domain: this.config.env.AUTH_COOKIE_DOMAIN || undefined });
   }
 
+  /**
+   * Native apps (`x-aci-client: mobile`) keep the refresh token in the device keychain/keystore: it is returned in the
+   * response body instead of a cookie and sent back in the body. No cookie is involved, so there is nothing to forge.
+   */
+  private isMobile(req: Request) {
+    return req.headers['x-aci-client'] === 'mobile';
+  }
+
   /** Browsers cannot add custom headers cross-site without a CORS preflight, so this blocks CSRF on cookie-auth endpoints. */
   private assertCsrfHeader(req: Request) {
     if (req.headers['x-aci-client'] !== 'web') {
@@ -82,14 +90,21 @@ export class AuthController {
   async verifyOtp(@Body() dto: VerifyOtpDto, @ClientIp() ip: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { user, isNewUser, audience } = await this.otp.verify({ ...dto, ip });
     const t = await this.tokens.createSession(user, audience, { ip, userAgent: req.headers['user-agent'] });
+    const body = { accessToken: t.accessToken, expiresIn: t.accessTokenExpiresIn, isNewUser, user: publicUser(user) };
+    if (this.isMobile(req)) return { ...body, refreshToken: t.refreshToken, refreshTokenExpiresAt: t.refreshTokenExpiresAt };
     this.setRefreshCookie(res, t.refreshToken, t.refreshTokenExpiresAt);
-    return { accessToken: t.accessToken, expiresIn: t.accessTokenExpiresIn, isNewUser, user: publicUser(user) };
+    return body;
   }
 
   @Public()
   @Post('refresh')
   @HttpCode(200)
-  async refresh(@Req() req: Request, @ClientIp() ip: string, @Res({ passthrough: true }) res: Response) {
+  async refresh(@Req() req: Request, @Body() dto: RefreshTokenDto, @ClientIp() ip: string, @Res({ passthrough: true }) res: Response) {
+    if (this.isMobile(req)) {
+      if (!dto.refreshToken) throw new UnauthorizedException({ message: 'Not logged in', code: 'SESSION_INVALID' });
+      const t = await this.tokens.rotate(dto.refreshToken, { ip, userAgent: req.headers['user-agent'] });
+      return { accessToken: t.accessToken, expiresIn: t.accessTokenExpiresIn, user: publicUser(t.user), refreshToken: t.refreshToken, refreshTokenExpiresAt: t.refreshTokenExpiresAt };
+    }
     this.assertCsrfHeader(req);
     const token = readCookie(req, REFRESH_COOKIE);
     if (!token) throw new UnauthorizedException({ message: 'Not logged in', code: 'SESSION_INVALID' });
@@ -106,7 +121,11 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(204)
-  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @Body() dto: RefreshTokenDto, @Res({ passthrough: true }) res: Response) {
+    if (this.isMobile(req)) {
+      if (dto.refreshToken) await this.tokens.revokeByToken(dto.refreshToken);
+      return;
+    }
     this.assertCsrfHeader(req);
     const token = readCookie(req, REFRESH_COOKIE);
     if (token) await this.tokens.revokeByToken(token);
