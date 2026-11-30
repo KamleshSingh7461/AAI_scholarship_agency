@@ -31,11 +31,11 @@ export function TabHeader({ eyebrow, title, lead, search = true, profile = true 
           <RoundIcon name="help-circle-outline" label="Help" onPress={() => router.push('/contact')} />
           {profile ? (
             signedIn ? (
-              <Pressable onPress={() => router.push('/me' as Href)} style={({ pressed }) => pressed && { opacity: 0.7 }} accessibilityRole="button" accessibilityLabel="My scholarship" hitSlop={6}>
+              <Pressable onPress={() => router.push('/profile' as Href)} style={({ pressed }) => pressed && { opacity: 0.7 }} accessibilityRole="button" accessibilityLabel="My profile" hitSlop={6}>
                 <Avatar size={40} ring={colors.chalk} style={st.avatarShadow} />
               </Pressable>
             ) : (
-              <RoundIcon name="person-outline" label="Log in" onPress={() => router.push('/me' as Href)} />
+              <RoundIcon name="person-outline" label="Log in" onPress={() => router.push('/login' as Href)} />
             )
           ) : null}
         </View>

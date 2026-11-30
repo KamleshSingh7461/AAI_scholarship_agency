@@ -337,11 +337,11 @@ export default function HomeScreen() {
         <BarIcon name="search" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} light={barLight} dark={barDark} label="Search" />
         <BarIcon name="help-circle-outline" onPress={() => router.push('/contact')} light={barLight} dark={barDark} label="Help" />
         {status === 'authenticated' ? (
-          <Pressable onPress={() => router.push('/me')} hitSlop={6} style={[st.barBtn, st.center]} accessibilityRole="button" accessibilityLabel="My scholarship">
+          <Pressable onPress={() => router.push('/profile')} hitSlop={6} style={[st.barBtn, st.center]} accessibilityRole="button" accessibilityLabel="My profile">
             <Avatar size={32} ring={colors.chalk} />
           </Pressable>
         ) : (
-          <BarIcon name="person-circle-outline" onPress={() => router.push('/me')} light={barLight} dark={barDark} label="Log in" />
+          <BarIcon name="person-circle-outline" onPress={() => router.push('/login')} light={barLight} dark={barDark} label="Log in" />
         )}
       </View>
 
