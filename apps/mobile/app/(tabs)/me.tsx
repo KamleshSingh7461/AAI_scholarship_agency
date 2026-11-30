@@ -264,7 +264,7 @@ function Dashboard() {
           }}
         />
       </View>
-      <Button title="Request account deletion" variant="ghost" onPress={() => requestAccountDeletion({ phone: user?.phone ?? p.phone, athleteCode: p.athleteCode })} />
+      <Button title="Request account deletion" variant="ghost" onPress={() => requestAccountDeletion({ phone: user?.phone ?? p.phone, athleteCode: p.athleteCode, signedIn: true })} />
     </ScrollView>
   );
 }

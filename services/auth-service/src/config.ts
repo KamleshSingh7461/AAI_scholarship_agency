@@ -18,6 +18,8 @@ const cfg = loadConfig('auth', {
    * App-store review login (Google Play / App Store reviewers cannot receive our codes). When both are set, this one
    * athlete number accepts this fixed code instead of a sent one; nothing is sent. Athlete logins only, never staff.
    */
+  /** Where in-app account deletion requests are emailed. */
+  AUTH_SUPPORT_EMAIL: z.string().email().default('support@alumniindia.com'),
   AUTH_REVIEW_PHONE: z.string().optional(),
   AUTH_REVIEW_CODE: z.string().regex(/^\d{6}$/, 'must be 6 digits').optional(),
 });

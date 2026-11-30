@@ -1,5 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
 import { Alert, Linking } from 'react-native';
+import { api, ApiError } from './api';
 import { COMPANY } from './company';
 import { PUBLIC_SITE_URL } from './config';
 
@@ -28,33 +29,52 @@ export const emailSupport = (subject = '', body = '') =>
 
 export const whatsappSupport = () => tryOpen(`https://wa.me/${COMPANY.whatsapp.replace(/\D/g, '')}`, `Message us on WhatsApp at ${COMPANY.whatsapp}.`);
 
+/** Pre-filled email to support: the route for visitors who are not logged in, and the fallback if the app is offline. */
+function emailDeletionRequest(who?: { phone?: string | null; athleteCode?: string | null }) {
+  void emailSupport(
+    'Account deletion request',
+    [
+      'Please delete my Alumni Connect India account.',
+      '',
+      who?.phone ? `Registered mobile: ${who.phone}` : 'Registered mobile: ',
+      who?.athleteCode ? `Athlete ID: ${who.athleteCode}` : '',
+      '',
+      'I understand that signed agreements and tax invoices are kept as required by law.',
+    ]
+      .filter((l, i, a) => l !== '' || a[i - 1] !== '')
+      .join('\n'),
+  );
+}
+
 /**
- * Account deletion request (app stores require an in-app way to start it). There is no self-service delete in the API
- * yet, and signed agreements and GST invoices must be kept by law, so this opens a pre-filled email to support.
+ * Account deletion request, started in the app (App Store 5.1.1(v), Google Play). Logged-in athletes send it straight
+ * to our team (POST /auth/me/deletion-request), who confirm on the registered number and delete within 30 days, as the
+ * website's /delete-account page explains. Signed agreements and GST invoices are kept as the law requires.
  */
-export function requestAccountDeletion(who?: { phone?: string | null; athleteCode?: string | null }) {
+export function requestAccountDeletion(who?: { phone?: string | null; athleteCode?: string | null; signedIn?: boolean }) {
   Alert.alert(
     'Delete your account?',
-    'We will delete your profile and documents and close your account. Signed agreements and tax invoices are kept for as long as the law requires. If you have an active scholarship, please talk to us first.\n\nThis opens an email to our support team, who will confirm by email.',
+    'We will delete your profile and documents and close your account. Signed agreements and tax invoices are kept for as long as the law requires. If you have an active scholarship, please talk to us first.' +
+      (who?.signedIn
+        ? '\n\nOur team will confirm on your registered mobile number and complete the deletion within 30 days.'
+        : '\n\nThis opens an email to our support team, who will confirm with you.'),
     [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Write to support',
+        text: who?.signedIn ? 'Request deletion' : 'Write to support',
         style: 'destructive',
-        onPress: () =>
-          void emailSupport(
-            'Account deletion request',
-            [
-              'Please delete my Alumni Connect India account.',
-              '',
-              who?.phone ? `Registered mobile: ${who.phone}` : 'Registered mobile: ',
-              who?.athleteCode ? `Athlete ID: ${who.athleteCode}` : '',
-              '',
-              'I understand that signed agreements and tax invoices are kept as required by law.',
-            ]
-              .filter((l, i, a) => l !== '' || a[i - 1] !== '')
-              .join('\n'),
-          ),
+        onPress: () => {
+          if (!who?.signedIn) return emailDeletionRequest(who);
+          api<{ message: string }>('/auth/me/deletion-request', { method: 'POST', body: {} })
+            .then((r) => Alert.alert('Request sent', r.message))
+            .catch((err: unknown) => {
+              if (err instanceof ApiError && err.status !== 0 && err.status < 500) return Alert.alert('Account deletion', err.message);
+              Alert.alert('Could not send the request', 'Check your connection and try again, or email our support team instead.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Email support', onPress: () => emailDeletionRequest(who) },
+              ]);
+            });
+        },
       },
     ],
   );

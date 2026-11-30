@@ -33,7 +33,7 @@ export default function ContactScreen() {
       <Card title="Your data">
         <Text style={st.body}>You can ask us to access, correct or delete your data at any time. See our privacy policy for details.</Text>
         <Button title="Privacy policy" variant="secondary" onPress={() => openSite('/privacy')} style={st.btn} />
-        <Button title="Request account deletion" variant="ghost" onPress={() => requestAccountDeletion({ phone: user?.phone })} style={st.btn} />
+        <Button title="Request account deletion" variant="ghost" onPress={() => requestAccountDeletion({ phone: user?.phone, signedIn: !!user })} style={st.btn} />
       </Card>
     </ScrollView>
   );

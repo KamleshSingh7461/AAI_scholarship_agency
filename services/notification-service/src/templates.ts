@@ -12,6 +12,13 @@ export interface DefaultTemplate {
  * Variables available everywhere: {{brand}}, {{studentPortalUrl}}, {{publicSiteUrl}}.
  */
 export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
+  // Internal: sent to the support inbox when an athlete taps "Request account deletion" in the app.
+  {
+    key: 'account_deletion_requested',
+    channel: 'EMAIL',
+    subject: 'Account deletion request: {{phone}}',
+    body: 'An account deletion request was made in the app.\n\nName: {{name}}\nMobile: {{phone}}\nEmail: {{email}}\nRole: {{role}}\nUser ID: {{userId}}\nRequested at: {{requestedAt}}\nReason: {{reason}}\n\nPlease confirm with the account holder on their registered number and complete the deletion within 30 days, as promised on {{publicSiteUrl}}/delete-account (keep records the law requires).\n\n— {{brand}}',
+  },
   { key: 'welcome', channel: 'WHATSAPP', body: 'Welcome to {{brand}}! Complete your athlete profile to start applying for scholarships: {{studentPortalUrl}}/onboarding' },
 
   { key: 'profile_submitted', channel: 'WHATSAPP', body: 'Hi {{name}}, your athlete profile ({{athleteCode}}) has been submitted. Our team will verify your documents shortly.' },
