@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Events, Role } from '@aci/contracts';
+import { Events, Role, sportEligible } from '@aci/contracts';
 import { APP_CONFIG, AuditService, OutboxService, refNo, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
@@ -34,10 +34,8 @@ export class ApplicationService {
     if (program.minAge && (athlete.age ?? 0) < program.minAge) problems.push(`Minimum age is ${program.minAge}`);
     if (program.maxAge && (athlete.age ?? 99) > program.maxAge) problems.push(`Maximum age is ${program.maxAge}`);
     if (program.genderEligibility !== 'ANY' && athlete.gender !== program.genderEligibility) problems.push(`Open to ${program.genderEligibility.toLowerCase()} athletes only`);
-    if (program.eligibleSports.length) {
-      const sport = (athlete.primarySport ?? '').toLowerCase();
-      if (!program.eligibleSports.some((s) => s.toLowerCase() === sport)) problems.push(`Open to: ${program.eligibleSports.join(', ')}`);
-    }
+    // Shared rule (also used by the mobile app's badges): older profile names such as "Swimming" or "Kho-Kho" count as their canonical sport.
+    if (!sportEligible(athlete.primarySport, program.eligibleSports)) problems.push(`Open to: ${program.eligibleSports.join(', ')}`);
     if (problems.length) throw new BadRequestException({ message: problems[0], code: 'NOT_ELIGIBLE', problems });
   }
 

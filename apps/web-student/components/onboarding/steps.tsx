@@ -1,5 +1,6 @@
 'use client';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { ATHLETE_SPORT_OPTIONS, canonicalSport } from '@aci/contracts';
 import { apiPut } from '@aci/web-shared';
 import { Alert, Button, Checkbox, Field, Input, Select, Textarea, useToast } from '@aci/web-shared/ui';
 import { FileUpload } from '@/components/file-upload';
@@ -11,7 +12,6 @@ const INDIAN_STATES = [
   'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir',
   'Ladakh', 'Lakshadweep', 'Puducherry',
 ];
-const SPORTS = ['Athletics', 'Badminton', 'Basketball', 'Boxing', 'Cricket', 'Football', 'Hockey', 'Kabaddi', 'Kho-Kho', 'Shooting', 'Swimming', 'Table Tennis', 'Tennis', 'Volleyball', 'Weightlifting', 'Wrestling', 'Other'];
 
 type Save = (r: MeResponse) => void;
 
@@ -256,7 +256,8 @@ export function SportsStep({ profile, onSaved, locked }: { profile: AthleteProfi
   const toast = useToast();
   const s = profile.sports;
   const [f, setF] = useState<SportsProfile>({
-    primarySport: s?.primarySport ?? '',
+    // Older profiles may hold e.g. "Swimming": show it as the shared catalogue name.
+    primarySport: s?.primarySport ? canonicalSport(s.primarySport) : '',
     currentClub: s?.currentClub ?? '',
     coachName: s?.coachName ?? '',
     coachContact: s?.coachContact ?? '',
@@ -316,7 +317,8 @@ export function SportsStep({ profile, onSaved, locked }: { profile: AthleteProfi
           <Field label="Primary sport" required>
             <Select value={f.primarySport} onChange={set('primarySport')} required disabled={locked}>
               <option value="">Select sport</option>
-              {SPORTS.map((x) => <option key={x}>{x}</option>)}
+              {ATHLETE_SPORT_OPTIONS.map((x) => <option key={x}>{x}</option>)}
+              {f.primarySport && !ATHLETE_SPORT_OPTIONS.includes(f.primarySport) && <option>{f.primarySport}</option>}
             </Select>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">

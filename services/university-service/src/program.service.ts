@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import {
+  canonicalSport,
   convert,
   Events,
   quoteFee,
@@ -195,7 +196,8 @@ export class ProgramService {
       intakeDate: date(d.intakeDate),
       applicationOpensAt: date(d.applicationOpensAt),
       applicationClosesAt: date(d.applicationClosesAt),
-      eligibleSports: d.eligibleSports,
+      // Shared catalogue names, de-duplicated, so athletes' primary sports match them.
+      eligibleSports: d.eligibleSports && [...new Set(d.eligibleSports.map(canonicalSport).filter(Boolean))],
       eligibilityCriteria: d.eligibilityCriteria,
       minAge: d.minAge,
       maxAge: d.maxAge,

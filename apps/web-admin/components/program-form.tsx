@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState, type FormEvent } from 'react';
-import { quoteFee, type Currency, type FeeConfig } from '@aci/contracts';
+import { findSport, quoteFee, SPORTS, type Currency, type FeeConfig } from '@aci/contracts';
 import { fromMinorUnits, money, toMinorUnits } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Textarea } from '@aci/web-shared/ui';
@@ -39,7 +39,9 @@ function initial(p?: Program, universityId?: string) {
     roomBorneBy: p?.roomBorneBy ?? 'COMPANY',
     foodBorneBy: p?.foodBorneBy ?? 'COMPANY',
     otherBorneBy: p?.otherBorneBy ?? 'STUDENT',
-    eligibleSports: p?.eligibleSports.join(', ') ?? '',
+    // Known sports become ticks (old names such as "Swimming" tick their catalogue sport); anything else stays as free text.
+    sports: [...new Set((p?.eligibleSports ?? []).map(findSport).filter((x): x is (typeof SPORTS)[number] => !!x))] as string[],
+    otherSports: (p?.eligibleSports ?? []).filter((x) => !findSport(x)).join(', '),
     courses: p?.courses.join(', ') ?? '',
     minAge: p?.minAge ? String(p.minAge) : '',
     maxAge: p?.maxAge ? String(p.maxAge) : '',
@@ -103,7 +105,7 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
         intakeDate: f.intakeDate || undefined,
         applicationOpensAt: f.applicationOpensAt ? new Date(f.applicationOpensAt).toISOString() : undefined,
         applicationClosesAt: f.applicationClosesAt ? new Date(`${f.applicationClosesAt}T23:59:59+05:30`).toISOString() : undefined,
-        eligibleSports: list(f.eligibleSports),
+        eligibleSports: [...SPORTS.filter((x) => f.sports.includes(x)), ...list(f.otherSports)],
         courses: list(f.courses),
         minAge: f.minAge ? Number(f.minAge) : undefined,
         maxAge: f.maxAge ? Number(f.maxAge) : undefined,
@@ -219,7 +221,28 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
 
         <Card title="Eligibility">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Eligible sports" hint="Comma separated; empty = all sports"><Input value={f.eligibleSports} onChange={set('eligibleSports')} /></Field>
+            <Field
+              label="Eligible sports"
+              hint="These names match the sports athletes pick in their profile. Tick none = open to all sports."
+              className="sm:col-span-2"
+            >
+              <Button type="button" variant="ghost" size="sm" onClick={() => setF({ ...f, sports: f.sports.length === SPORTS.length ? [] : [...SPORTS] })}>
+                {f.sports.length === SPORTS.length ? 'Clear all' : 'Select all'}
+              </Button>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {SPORTS.map((x) => (
+                  <Checkbox
+                    key={x}
+                    label={x}
+                    checked={f.sports.includes(x)}
+                    onChange={(e) => setF({ ...f, sports: e.target.checked ? [...f.sports, x] : f.sports.filter((y) => y !== x) })}
+                  />
+                ))}
+              </div>
+            </Field>
+            <Field label="Other sports" hint="Comma separated. Athletes pick from the list above, so a sport typed here matches nobody until it is added to the shared list.">
+              <Input value={f.otherSports} onChange={set('otherSports')} />
+            </Field>
             <Field label="Courses" hint="Comma separated"><Input value={f.courses} onChange={set('courses')} /></Field>
             <Field label="Min age"><Input type="number" value={f.minAge} onChange={set('minAge')} /></Field>
             <Field label="Max age"><Input type="number" value={f.maxAge} onChange={set('maxAge')} /></Field>
