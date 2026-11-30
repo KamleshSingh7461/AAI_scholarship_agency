@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { absoluteApiUrl, PUBLIC_SITE_URL } from '@/lib/config';
@@ -12,6 +12,7 @@ import { Chip, SeatsMeter } from '@/ui/cards';
 import { Button, Card, ErrorState, Loader, Row } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { EligibilityPanel, HeartButton, ReminderButton } from '@/ui/shortlist-ui';
+import { RoundIcon } from '@/ui/tab-header';
 import { colors, radius, shadow, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
 
@@ -45,10 +46,12 @@ export default function ProgrammeScreen() {
     <View style={{ flex: 1, backgroundColor: colors.paper }}>
       <Stack.Screen
         options={{
-          title: p.university.shortName || p.university.name,
+          title: 'Scholarship',
           headerRight: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <Pressable
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginRight: Platform.OS === 'web' ? 12 : 0 }}>
+              <RoundIcon
+                name="share-social-outline"
+                label="Share this scholarship"
                 onPress={() => {
                   haptic('tap');
                   void Share.share({
@@ -56,13 +59,7 @@ export default function ProgrammeScreen() {
 ${PUBLIC_SITE_URL}/scholarships/${p.slug}`,
                   });
                 }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Share this scholarship"
-                style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Ionicons name="share-outline" size={22} color={colors.ink} />
-              </Pressable>
+              />
               <HeartButton p={p} size={20} />
             </View>
           ),

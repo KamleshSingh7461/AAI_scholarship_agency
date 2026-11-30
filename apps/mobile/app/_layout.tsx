@@ -68,7 +68,7 @@ export default function RootLayout() {
                     headerLeft: ({ canGoBack }) =>
                       canGoBack ? (
                         <View style={{ marginLeft: Platform.OS === 'web' ? 12 : 0 }}>
-                          <RoundIcon name="arrow-back" label="Back" onPress={() => router.back()} />
+                          <RoundIcon name="chevron-back" label="Back" onPress={() => router.back()} />
                         </View>
                       ) : null,
                     contentStyle: { backgroundColor: colors.paper },

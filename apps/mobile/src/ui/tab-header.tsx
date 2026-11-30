@@ -49,7 +49,7 @@ export function RoundIcon({ name, label, onPress, solid }: { name: ComponentProp
       accessibilityLabel={label}
       hitSlop={6}
     >
-      <Ionicons name={name} size={20} color={solid ? colors.chalk : colors.ink} />
+      <Ionicons name={name} size={name === 'chevron-back' ? 22 : 20} color={solid ? colors.chalk : colors.ink} style={name === 'chevron-back' ? { marginLeft: -2 } : undefined} />
     </Pressable>
   );
 }
@@ -66,7 +66,12 @@ const st = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: colors.chalk,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.lineStrong,
+    borderColor: colors.line,
+    shadowColor: '#121110',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
