@@ -88,3 +88,6 @@ COMMIT;
 -- available (files named demo-*-wiki-*): Amity logo (Wikipedia, fair use) + campus (public domain); Galgotias campus
 -- (CC BY-SA 3.0); Chandigarh University seal (CC BY-SA 4.0) + campus (CC BY-SA 4.0); RNTU campus (Commons).
 -- CC BY-SA images need credit to their Commons authors if kept beyond the demo. SAGE keeps the monogram artwork.
+-- SAGE logo + campus photo and RNTU logo were then taken from their official websites (sageuniversity.in, rntu.ac.in)
+-- at the owner's request (files demo-*-site-*). These are the universities' own copyrighted/trademarked images:
+-- remove them with the demo flush unless the university gives permission.
