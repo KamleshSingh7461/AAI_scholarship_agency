@@ -84,3 +84,7 @@ COMMIT;
 -- Images (added 2026-12-01): our own monogram logos and cover art (not the universities' real logos), stored as
 -- UNIVERSITY_MEDIA documents in aci_document and linked via logoUrl/coverImageUrl. To remove them as well, in aci_document:
 -- DELETE FROM documents WHERE category = 'UNIVERSITY_MEDIA' AND "fileName" LIKE 'demo-%';
+-- Later the same day, at the owner's request, real images from Wikipedia / Wikimedia Commons replaced the artwork where
+-- available (files named demo-*-wiki-*): Amity logo (Wikipedia, fair use) + campus (public domain); Galgotias campus
+-- (CC BY-SA 3.0); Chandigarh University seal (CC BY-SA 4.0) + campus (CC BY-SA 4.0); RNTU campus (Commons).
+-- CC BY-SA images need credit to their Commons authors if kept beyond the demo. SAGE keeps the monogram artwork.
