@@ -32,6 +32,8 @@ import { colors, fonts, radius, shadow, space } from '@/ui/theme';
 type IconName = ComponentProps<typeof Ionicons>['name'];
 const LOGO = require('../../assets/icon.png');
 const HERO_H = 460;
+/** Deep crimson for the Home header: calmer on the eyes than the brand red used for buttons. */
+const HERO_RED = '#9b1c24';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -136,11 +138,11 @@ export default function HomeScreen() {
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
           {heroPhoto ? (
-            <View pointerEvents="none" style={[st.heroPhotoWrap, { height: insets.top + 340 }]}>
+            <View pointerEvents="none" style={[st.heroPhotoWrap, { height: insets.top + 560 }]}>
               <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
               <LinearGradient
-                colors={['rgba(18,17,16,0.45)', 'rgba(18,17,16,0.25)', 'rgba(208,38,46,0.85)', colors.brand600]}
-                locations={[0, 0.35, 0.78, 1]}
+                colors={['rgba(18,17,16,0.5)', 'rgba(18,17,16,0.35)', 'rgba(155,28,36,0.55)', HERO_RED]}
+                locations={[0, 0.45, 0.75, 1]}
                 style={StyleSheet.absoluteFill}
               />
             </View>
@@ -599,7 +601,7 @@ const st = StyleSheet.create({
   slDays: { backgroundColor: colors.ink, borderRadius: radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
   slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  hero: { backgroundColor: colors.brand600, overflow: 'hidden' },
+  hero: { backgroundColor: HERO_RED, overflow: 'hidden' },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
   heroDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent300 },
@@ -649,7 +651,7 @@ const st = StyleSheet.create({
   helpBtnText: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   footer: { fontSize: 12, color: colors.slate500, textAlign: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: 8 },
-  barBg: { backgroundColor: colors.brand600 },
+  barBg: { backgroundColor: HERO_RED },
   barLogo: { width: 34, height: 34, borderRadius: radius.sm },
   barTitle: { fontSize: 11, fontFamily: 'Archivo_800ExtraBold', textTransform: 'uppercase', letterSpacing: 1.4 },
   barTitleOver: { position: 'absolute', left: 0, top: 0 },
