@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, type ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Text as RNText, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient as SvgGradient, Path, Polygon, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
@@ -190,3 +190,56 @@ export function CoinsArt({ size = 96 }: { size?: number }) {
 const s = StyleSheet.create({
   sweep: { position: 'absolute', top: -60, bottom: -60, left: '40%', width: 70 },
 });
+
+// ------------------------------------------------------------------------------------------------ home hero backdrop
+const HERO_SPORTS = ['ATHLETICS', 'KABADDI', 'HOCKEY', 'BOXING', 'CRICKET', 'FOOTBALL', 'WRESTLING', 'BADMINTON', 'ARCHERY', 'JUDO', 'SHOOTING', 'VOLLEYBALL'];
+
+function MarqueeRow({ words, reverse, duration, top, size, color }: { words: string[]; reverse?: boolean; duration: number; top: number; size: number; color: string }) {
+  const [w, setW] = useState(0);
+  const x = useSharedValue(0);
+  useEffect(() => {
+    if (!w) return;
+    x.value = 0;
+    x.value = withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false);
+  }, [w, duration, x]);
+  const st = useAnimatedStyle(() => ({ transform: [{ translateX: reverse ? -w + x.value * w : -x.value * w }] }));
+  const line = `${words.join('  ·  ')}  ·  `;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', top, left: 0, flexDirection: 'row' }, st]}>
+      {[0, 1].map((i) => (
+        <RNText
+          key={i}
+          onLayout={i === 0 ? (e) => setW(e.nativeEvent.layout.width) : undefined}
+          numberOfLines={1}
+          style={{ fontFamily: 'ArchivoNarrow_700Bold', fontSize: size, lineHeight: size * 1.05, color, letterSpacing: -1 }}
+        >
+          {line}
+        </RNText>
+      ))}
+    </Animated.View>
+  );
+}
+
+/**
+ * Home hero backdrop, editorial rather than illustrated: oversized sport names drifting in alternating directions,
+ * running-track lane lines and a red floodlight glow, all on ink. The headline sits on top.
+ */
+export function HeroBackdrop() {
+  const a = HERO_SPORTS.slice(0, 6);
+  const b = HERO_SPORTS.slice(6);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={['#0d0c0b', '#1d0c0e', '#4a0f14']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(208,38,46,0.55)', 'rgba(208,38,46,0)']} start={{ x: 1, y: 0 }} end={{ x: 0.2, y: 0.7 }} style={StyleSheet.absoluteFill} />
+      <MarqueeRow words={a} duration={38000} top={70} size={96} color="rgba(255,253,248,0.06)" />
+      <MarqueeRow words={b} reverse duration={46000} top={170} size={96} color="rgba(244,198,90,0.08)" />
+      <MarqueeRow words={[...b].reverse()} duration={42000} top={270} size={96} color="rgba(255,253,248,0.05)" />
+      <MarqueeRow words={[...a].reverse()} reverse duration={50000} top={370} size={96} color="rgba(208,38,46,0.16)" />
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <Line key={i} x1={`${-20 + i * 22}%`} y1="100%" x2={`${40 + i * 14}%`} y2="35%" stroke="rgba(255,253,248,0.07)" strokeWidth={1.5} />
+        ))}
+      </Svg>
+    </View>
+  );
+}
