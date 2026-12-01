@@ -230,17 +230,17 @@ export function HeroBackdrop({ photo }: { photo?: string | null }) {
   const b = HERO_SPORTS.slice(6);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={['#0d0c0b', '#1d0c0e', '#4a0f14']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0d0c0b' }]} />
       {photo ? (
         <SlowZoom style={StyleSheet.absoluteFill}>
-          <Image source={photo} style={[StyleSheet.absoluteFill, { opacity: 0.22 }]} contentFit="cover" transition={400} />
+          <Image source={photo} style={[StyleSheet.absoluteFill, { opacity: 0.32 }]} contentFit="cover" transition={400} />
         </SlowZoom>
       ) : null}
-      <LinearGradient colors={['rgba(208,38,46,0.55)', 'rgba(208,38,46,0)']} start={{ x: 1, y: 0 }} end={{ x: 0.2, y: 0.7 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(13,12,11,0.35)', 'rgba(13,12,11,0)', 'rgba(13,12,11,0.6)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
       <MarqueeRow words={a} duration={38000} top={70} size={96} color="rgba(255,253,248,0.06)" />
-      <MarqueeRow words={b} reverse duration={46000} top={170} size={96} color="rgba(244,198,90,0.08)" />
+      <MarqueeRow words={b} reverse duration={46000} top={170} size={96} color="rgba(255,253,248,0.08)" />
       <MarqueeRow words={[...b].reverse()} duration={42000} top={270} size={96} color="rgba(255,253,248,0.05)" />
-      <MarqueeRow words={[...a].reverse()} reverse duration={50000} top={370} size={96} color="rgba(208,38,46,0.16)" />
+      <MarqueeRow words={[...a].reverse()} reverse duration={50000} top={370} size={96} color="rgba(255,253,248,0.06)" />
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <Line key={i} x1={`${-20 + i * 22}%`} y1="100%" x2={`${40 + i * 14}%`} y2="35%" stroke="rgba(255,253,248,0.07)" strokeWidth={1.5} />
