@@ -136,10 +136,14 @@ export default function HomeScreen() {
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
           {heroPhoto ? (
-            <>
+            <View pointerEvents="none" style={[st.heroPhotoWrap, { height: insets.top + 340 }]}>
               <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(196,30,38,0.74)' }]} />
-            </>
+              <LinearGradient
+                colors={['rgba(18,17,16,0.45)', 'rgba(18,17,16,0.25)', 'rgba(208,38,46,0.85)', colors.brand600]}
+                locations={[0, 0.35, 0.78, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+            </View>
           ) : null}
           <HeroMotion top={insets.top} />
           <Animated.View
@@ -567,6 +571,7 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
+  heroPhotoWrap: { position: 'absolute', top: 0, left: 0, right: 0 },
   sectionTitleText: { fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5 },
   heroTitle: { fontSize: 34, lineHeight: 39, fontFamily: fonts.extrabold, color: colors.chalk, letterSpacing: -1, marginTop: space.md },
   heroLead: { fontSize: 15, lineHeight: 22, color: 'rgba(255,253,248,0.85)', marginTop: space.sm, marginBottom: space.lg },
