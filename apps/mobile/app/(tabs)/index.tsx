@@ -157,7 +157,8 @@ export default function HomeScreen() {
           >
             <Reveal index={0}>
               <View style={st.heroPill}>
-                <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · Sports scholarships'}</Text>
+                <View style={st.heroRule} />
+                <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · 2026–27'}</Text>
               </View>
               <Text style={st.heroTitle}>
                 {authed ? 'Your next race ' : 'Study on a scholarship your '}
@@ -602,9 +603,10 @@ const st = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: HERO_RED, overflow: 'hidden' },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
-  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
+  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start' },
+  heroRule: { width: 22, height: 2, borderRadius: 1, backgroundColor: colors.gold },
   heroDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent300 },
-  heroPillText: { fontSize: 13, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.85)', letterSpacing: 0.1 },
+  heroPillText: { fontSize: 11.5, fontFamily: fonts.extrabold, color: colors.gold, letterSpacing: 2, textTransform: 'uppercase' },
   heroActions: { flexDirection: 'row', gap: space.sm },
   heroGhost: { minWidth: 54, minHeight: 54, borderRadius: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: 'rgba(255,253,248,0.12)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.35)' },
   heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.chalk },
