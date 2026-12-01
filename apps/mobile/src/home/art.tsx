@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text as RNText, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -224,12 +225,17 @@ function MarqueeRow({ words, reverse, duration, top, size, color }: { words: str
  * Home hero backdrop, editorial rather than illustrated: oversized sport names drifting in alternating directions,
  * running-track lane lines and a red floodlight glow, all on ink. The headline sits on top.
  */
-export function HeroBackdrop() {
+export function HeroBackdrop({ photo }: { photo?: string | null }) {
   const a = HERO_SPORTS.slice(0, 6);
   const b = HERO_SPORTS.slice(6);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <LinearGradient colors={['#0d0c0b', '#1d0c0e', '#4a0f14']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      {photo ? (
+        <SlowZoom style={StyleSheet.absoluteFill}>
+          <Image source={photo} style={[StyleSheet.absoluteFill, { opacity: 0.22 }]} contentFit="cover" transition={400} />
+        </SlowZoom>
+      ) : null}
       <LinearGradient colors={['rgba(208,38,46,0.55)', 'rgba(208,38,46,0)']} start={{ x: 1, y: 0 }} end={{ x: 0.2, y: 0.7 }} style={StyleSheet.absoluteFill} />
       <MarqueeRow words={a} duration={38000} top={70} size={96} color="rgba(255,253,248,0.06)" />
       <MarqueeRow words={b} reverse duration={46000} top={170} size={96} color="rgba(244,198,90,0.08)" />

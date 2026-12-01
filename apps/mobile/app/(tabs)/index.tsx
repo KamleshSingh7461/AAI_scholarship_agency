@@ -125,7 +125,7 @@ export default function HomeScreen() {
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
           <Animated.View style={[StyleSheet.absoluteFill, heroImg]}>
-            <HeroBackdrop />
+            <HeroBackdrop photo={absoluteApiUrl(unis.data?.find((u) => u.coverImageUrl)?.coverImageUrl)} />
           </Animated.View>
           <LinearGradient colors={['rgba(18,17,16,0)', 'rgba(18,17,16,0.25)', colors.ink]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
           <Animated.View style={[st.heroInner, { paddingTop: insets.top + 84, minHeight: HERO_H + insets.top }, heroText]}>
