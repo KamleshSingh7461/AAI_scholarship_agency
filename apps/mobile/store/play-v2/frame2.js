@@ -13,7 +13,7 @@ const SLIDES = [
 ];
 const esc = (t) => t.replace(/&/g, '&amp;');
 async function headLayer(s) {
-  const kfs = Math.round(H * 0.0135), fs1 = Math.round(H * 0.043), top = Math.round(H * 0.07);
+  const kfs = Math.round(W * 0.024), fs1 = Math.round(W * 0.076), top = Math.round(H * 0.07);
   return Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
     <rect x="${W * 0.08}" y="${top}" width="${W * 0.06}" height="${H * 0.003}" fill="#f4c65a"/>
     <text x="${W * 0.16}" y="${top + kfs * 0.45}" font-family="Arial, sans-serif" font-weight="700" font-size="${kfs}" letter-spacing="${kfs * 0.25}" fill="#f4c65a">${esc(s.kicker)}</text>
@@ -65,7 +65,7 @@ async function phoneImage(shotFile, screenW, screenH) {
     const tilted = await sharp(withShadow).rotate(s.tilt, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
     const tMeta = await sharp(tilted).metadata();
 
-    const kfs = Math.round(H * 0.0135), fs1 = Math.round(H * 0.043);
+    const kfs = Math.round(W * 0.024), fs1 = Math.round(W * 0.076);
     const top = Math.round(H * 0.07);
     const bg = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -79,7 +79,7 @@ async function phoneImage(shotFile, screenW, screenH) {
       <text x="${W * 0.08}" y="${top + fs1 * 2.7}" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${fs1}" fill="#f4c65a" letter-spacing="-1">${esc(s.l2)}</text>
     </svg>`);
     // callout chip
-    const cw = Math.round(W * 0.42), chH = Math.round(H * 0.075), cfs1 = Math.round(H * 0.022), cfs2 = Math.round(H * 0.0125);
+    const cw = Math.round(W * 0.46), chH = Math.round(W * 0.133), cfs1 = Math.round(W * 0.039), cfs2 = Math.round(W * 0.0222);
     const chip = Buffer.from(`<svg width="${cw + 40}" height="${chH + 50}" xmlns="http://www.w3.org/2000/svg">
       <defs><filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.3"/></filter></defs>
       <rect x="20" y="10" width="${cw}" height="${chH}" rx="${chH * 0.28}" fill="#fffdf8" filter="url(#s)"/>
@@ -91,7 +91,7 @@ async function phoneImage(shotFile, screenW, screenH) {
     const phoneTop = Math.round(H * 0.25);
     const phoneLeft = Math.round((W - tMeta.width) / 2);
     const chipTop = Math.round(H * 0.55);
-    const chipLeft = s.side === 'right' ? W - cw - Math.round(W * 0.02) : -Math.round(W * 0.0);
+    const chipLeft = s.side === 'right' ? W - cw - 40 - Math.round(W * 0.03) : Math.round(W * 0.0);
     const out = path.join(dir, `${outPrefix}-${i + 1}.png`);
     // ---- photo duotone base + giant outlined word + gold arc + spotlight
     const photo = await sharp(path.join(dir, 'bgphoto.jpg')).resize(W, H, { fit: 'cover' }).blur(18).grayscale().modulate({ brightness: 0.9 }).png().toBuffer();
