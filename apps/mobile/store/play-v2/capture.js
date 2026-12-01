@@ -40,7 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       let txt = body.result.base64Encoded ? Buffer.from(body.result.body, 'base64').toString('utf8') : body.result.body;
       let json = JSON.parse(txt);
       json = strip(json);
-      if (m.params.request.url.includes('/catalog/stats')) Object.assign(json, { universities: 1, openPrograms: 3, seatsLeft: 34, availableValueInr: 130500000 });
+
       if (json && json.items && typeof json.total === 'number') json.total = json.items.length;
       txt = JSON.stringify(json);
       await send('Fetch.fulfillRequest', { requestId, responseCode: responseStatusCode || 200, responseHeaders: (responseHeaders || []).filter((h) => !/content-length|content-encoding/i.test(h.name)), body: Buffer.from(txt).toString('base64') });

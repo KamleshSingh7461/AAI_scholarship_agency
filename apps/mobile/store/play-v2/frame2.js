@@ -5,7 +5,7 @@ const path = require('path');
 const [kind, outPrefix, W, H] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
 const dir = __dirname;
 const SLIDES = [
-  { shot: '1-home', kicker: 'SPORTS SCHOLARSHIPS', l1: 'Your sport can', l2: 'pay for your degree', chip: ['₹13.1 L', 'on offer right now'], side: 'right', tilt: -4, word: 'SCHOLARSHIP' },
+  { shot: '1-home', kicker: 'SPORTS SCHOLARSHIPS', l1: 'Your sport can', l2: 'pay for your degree', chip: ['₹97 L', 'in scholarships on offer'], side: 'right', tilt: -4, word: 'SCHOLARSHIP' },
   { shot: '2-scholarships', kicker: 'DISCOVER', l1: 'Find the right', l2: 'scholarship, fast', chip: ['30 sports', 'filter in one tap'], side: 'left', tilt: 4, word: 'SPORT' },
   { shot: '3-scholarship', kicker: 'NO SURPRISES', l1: 'See exactly', l2: 'what you get', chip: ['Free to apply', 'pay only if approved'], side: 'right', tilt: -4, word: 'VALUE' },
   { shot: '4-universities', kicker: 'PARTNERS', l1: 'Top universities,', l2: 'one place', chip: ['Verified', 'partner universities'], side: 'left', tilt: 4, word: 'CAMPUS' },
