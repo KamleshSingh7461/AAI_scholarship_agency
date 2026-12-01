@@ -143,20 +143,27 @@ export default function HomeScreen() {
                 <View style={st.heroDot} />
                 <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · Sports scholarships'}</Text>
               </View>
-              <Display size={38} color={colors.ink} style={{ marginTop: space.md }}>
+              <Text style={st.heroTitle}>
                 {authed ? 'Your next race ' : 'Study on a scholarship your '}
-                <Display size={38} color={colors.brand600}>
-                  {authed ? 'starts here.' : 'sport earned.'}
-                </Display>
-              </Display>
+                <Text style={{ color: colors.brand600, fontFamily: fonts.extrabold }}>{authed ? 'starts here.' : 'sport earned.'}</Text>
+              </Text>
+              <Text style={st.heroLead}>Find, apply for and track sports scholarships at partner universities across India.</Text>
             </Reveal>
             <Reveal index={1}>
-              <Text style={st.heroStats}>
-                <Text style={{ color: colors.accent700 }}>{openCount === undefined ? '–' : Math.round(openCount)} open</Text>
-                {'  ·  '}
-                {seats === undefined ? '–' : Math.round(seats)} seats left{'  ·  '}
-                <Text style={{ color: colors.brand700 }}>{value === undefined ? '–' : money(value, 'INR', true)} on offer</Text>
-              </Text>
+              <View style={st.heroStatsRow}>
+                {[
+                  [openCount === undefined ? '–' : String(Math.round(openCount)), 'Open now'],
+                  [seats === undefined ? '–' : String(Math.round(seats)), 'Seats left'],
+                  [value === undefined ? '–' : money(value, 'INR', true), 'On offer'],
+                ].map(([v, l], i) => (
+                  <View key={l} style={[st.heroStat, i > 0 && st.heroStatRule]}>
+                    <Text style={st.heroStatValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {v}
+                    </Text>
+                    <Text style={st.heroStatLabel}>{l}</Text>
+                  </View>
+                ))}
+              </View>
               {items.length ? <HeroDeck items={items} /> : null}
             </Reveal>
             <Reveal index={2}>
@@ -551,6 +558,13 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
+  heroTitle: { fontSize: 34, lineHeight: 39, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -1, marginTop: space.md },
+  heroLead: { fontSize: 15, lineHeight: 22, color: colors.slate600, marginTop: space.sm },
+  heroStatsRow: { flexDirection: 'row', paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  heroStat: { flex: 1, paddingHorizontal: space.md },
+  heroStatRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
+  heroStatValue: { fontSize: 22, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5 },
+  heroStatLabel: { fontSize: 11.5, color: colors.slate500, marginTop: 2, fontFamily: fonts.medium },
   shortcuts: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.chalk, borderRadius: 18, paddingVertical: space.lg, paddingHorizontal: space.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   short: { width: '25%', alignItems: 'center' },
   shortRing: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
