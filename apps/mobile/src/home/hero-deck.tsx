@@ -156,10 +156,10 @@ function DeckCard({ p, pos, grad }: { p: CatalogProgram; pos: number; grad: [str
 const st = StyleSheet.create({
   wrap: { height: 188, marginTop: 30, marginRight: 48 },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  hintText: { fontSize: 11, fontFamily: fonts.semibold, color: colors.slate500 },
+  hintText: { fontSize: 11, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.8)' },
   dots: { flexDirection: 'row', gap: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.slate300 },
-  dotOn: { width: 16, backgroundColor: colors.brand600 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,253,248,0.4)' },
+  dotOn: { width: 16, backgroundColor: colors.chalk },
   card: {
     position: 'absolute',
     top: 0,

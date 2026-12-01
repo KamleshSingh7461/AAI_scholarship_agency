@@ -1,17 +1,18 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
 import { HeroDeck } from '@/home/hero-deck';
+import { shortSport, sportIcon } from '@/home/sports';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
@@ -73,7 +74,7 @@ export default function HomeScreen() {
   const [pastHero, setPastHero] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle('dark', true);
+      setStatusBarStyle('light', true);
       return () => setStatusBarStyle('dark', true);
     }, [pastHero]),
   );
@@ -85,8 +86,8 @@ export default function HomeScreen() {
   );
   const heroText = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, HERO_H * 0.55], [1, 0], Extrapolation.CLAMP) }));
   const barBg = useAnimatedStyle(() => ({ opacity: 1 }));
-  const barLight = useAnimatedStyle(() => ({ opacity: 0 }));
-  const barDark = useAnimatedStyle(() => ({ opacity: 1 }));
+  const barLight = useAnimatedStyle(() => ({ opacity: 1 }));
+  const barDark = useAnimatedStyle(() => ({ opacity: 0 }));
 
   const openCount = useCountUp(stats.data?.openPrograms);
   const seats = useCountUp(stats.data?.seatsLeft);
@@ -145,9 +146,30 @@ export default function HomeScreen() {
               </View>
               <Text style={st.heroTitle}>
                 {authed ? 'Your next race ' : 'Study on a scholarship your '}
-                <Text style={{ color: colors.brand600, fontFamily: fonts.extrabold }}>{authed ? 'starts here.' : 'sport earned.'}</Text>
+                <Text style={{ color: colors.gold, fontFamily: fonts.extrabold }}>{authed ? 'starts here.' : 'sport earned.'}</Text>
               </Text>
               <Text style={st.heroLead}>Find, apply for and track sports scholarships at partner universities across India.</Text>
+              <PressableScale onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} style={st.search} scaleTo={0.985} accessibilityRole="search" accessibilityLabel="Search scholarships">
+                <Ionicons name="search" size={19} color={colors.ink} />
+                <Text style={[st.searchText, { flex: 1 }]}>Search scholarships, universities</Text>
+                <View style={st.searchFilter}>
+                  <Ionicons name="options-outline" size={17} color={colors.ink} />
+                </View>
+              </PressableScale>
+              {orderedSports.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={st.heroSports}>
+                  {orderedSports.slice(0, 10).map((sp) => (
+                    <PressableScale key={sp} onPress={() => router.push({ pathname: '/scholarships', params: { sport: sp } })} style={st.heroSport} scaleTo={0.92} accessibilityRole="button" accessibilityLabel={`${sp} scholarships`}>
+                      <View style={st.heroSportIcon}>
+                        <MaterialCommunityIcons name={sportIcon(sp)} size={24} color={colors.ink} />
+                      </View>
+                      <Text style={st.heroSportText} numberOfLines={1}>
+                        {shortSport(sp)}
+                      </Text>
+                    </PressableScale>
+                  ))}
+                </ScrollView>
+              ) : null}
             </Reveal>
             <Reveal index={1}>
               <View style={st.heroStatsRow}>
@@ -171,7 +193,7 @@ export default function HomeScreen() {
                 {!authed ? (
                   <PressableScale onPress={() => router.push('/login')} style={[st.heroCta, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Create your athlete profile">
                     <Text style={st.heroCtaText}>Create free profile</Text>
-                    <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
+                    <Ionicons name="arrow-forward" size={18} color={colors.brand600} />
                   </PressableScale>
                 ) : null}
                 <PressableScale
@@ -180,7 +202,7 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Browse scholarships"
                 >
-                  <Ionicons name="trophy-outline" size={18} color={colors.ink} />
+                  <Ionicons name="trophy-outline" size={18} color={colors.chalk} />
                   {authed ? <Text style={st.heroGhostText}>Browse scholarships</Text> : null}
                 </PressableScale>
               </View>
@@ -192,15 +214,6 @@ export default function HomeScreen() {
         <View style={st.sheet}>
           {authed ? <Reveal index={2}>{step ? <NextStepCard step={step} onPortal={() => WebBrowser.openBrowserAsync(ATHLETE_PORTAL_URL)} /> : <NextStepSkeleton />}</Reveal> : null}
 
-          <Reveal index={3}>
-            <PressableScale onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} style={st.search} scaleTo={0.985} accessibilityRole="search" accessibilityLabel="Search scholarships">
-              <Ionicons name="search" size={19} color={colors.ink} />
-              <Text style={[st.searchText, { flex: 1 }]}>Search scholarships, universities</Text>
-              <View style={st.searchFilter}>
-                <Ionicons name="options-outline" size={17} color={colors.ink} />
-              </View>
-            </PressableScale>
-          </Reveal>
 
           {banners.length ? (
             <Reveal index={4} style={{ marginHorizontal: -space.lg }}>
@@ -558,13 +571,17 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
-  heroTitle: { fontSize: 34, lineHeight: 39, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -1, marginTop: space.md },
-  heroLead: { fontSize: 15, lineHeight: 22, color: colors.slate600, marginTop: space.sm },
-  heroStatsRow: { flexDirection: 'row', paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  heroTitle: { fontSize: 34, lineHeight: 39, fontFamily: fonts.extrabold, color: colors.chalk, letterSpacing: -1, marginTop: space.md },
+  heroLead: { fontSize: 15, lineHeight: 22, color: 'rgba(255,253,248,0.85)', marginTop: space.sm, marginBottom: space.lg },
+  heroSports: { paddingHorizontal: space.lg, gap: space.md, paddingTop: space.lg },
+  heroSport: { width: 64, alignItems: 'center', gap: 6 },
+  heroSportIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  heroSportText: { fontSize: 11.5, fontFamily: fonts.bold, color: colors.chalk },
+  heroStatsRow: { flexDirection: 'row', paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,253,248,0.25)' },
   heroStat: { flex: 1, paddingHorizontal: space.md },
-  heroStatRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
-  heroStatValue: { fontSize: 22, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5 },
-  heroStatLabel: { fontSize: 11.5, color: colors.slate500, marginTop: 2, fontFamily: fonts.medium },
+  heroStatRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: 'rgba(255,253,248,0.25)' },
+  heroStatValue: { fontSize: 22, fontFamily: fonts.extrabold, color: colors.chalk, letterSpacing: -0.5 },
+  heroStatLabel: { fontSize: 11.5, color: 'rgba(255,253,248,0.75)', marginTop: 2, fontFamily: fonts.medium },
   shortcuts: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.chalk, borderRadius: 18, paddingVertical: space.lg, paddingHorizontal: space.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   short: { width: '25%', alignItems: 'center' },
   shortRing: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
@@ -580,22 +597,22 @@ const st = StyleSheet.create({
   slDays: { backgroundColor: colors.ink, borderRadius: radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
   slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  hero: { backgroundColor: colors.chalk, overflow: 'hidden', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  hero: { backgroundColor: colors.brand600, overflow: 'hidden' },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
-  heroDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent600, borderWidth: 2, borderColor: colors.accent50 },
-  heroPillText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.slate600, letterSpacing: 0.1 },
+  heroDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent300 },
+  heroPillText: { fontSize: 13, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.85)', letterSpacing: 0.1 },
   heroActions: { flexDirection: 'row', gap: space.sm },
-  heroGhost: { minWidth: 54, minHeight: 54, borderRadius: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
-  heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.ink },
-  heroTrust: { fontSize: 12, fontFamily: fonts.medium, color: colors.slate500, marginTop: space.md },
+  heroGhost: { minWidth: 54, minHeight: 54, borderRadius: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: 'rgba(255,253,248,0.12)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.35)' },
+  heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.chalk },
+  heroTrust: { fontSize: 12, fontFamily: fonts.medium, color: 'rgba(255,253,248,0.75)', marginTop: space.md },
   scoreboard: { flexDirection: 'row', gap: space.sm },
   heroStats: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink, marginTop: -4 },
   score: { flex: 1, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: 16, backgroundColor: 'rgba(255,253,248,0.07)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.12)' },
-  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.brand600, minHeight: 54, borderRadius: 12, paddingHorizontal: 20 },
-  heroCtaText: { color: colors.chalk, fontSize: 16, fontFamily: fonts.extrabold },
+  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.chalk, minHeight: 54, borderRadius: 12, paddingHorizontal: 20 },
+  heroCtaText: { color: colors.brand600, fontSize: 16, fontFamily: fonts.extrabold },
   sheet: { backgroundColor: colors.paper, paddingHorizontal: space.lg, paddingTop: space.xl, gap: space.xxl },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 52, borderRadius: 12, backgroundColor: colors.chalk, paddingLeft: space.lg, paddingRight: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, shadowColor: '#121110', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 52, borderRadius: 12, backgroundColor: colors.chalk, paddingLeft: space.lg, paddingRight: 6 },
   searchFilter: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
   searchText: { fontSize: 15, color: colors.slate500 },
   sport: { width: 82, alignItems: 'center', gap: 8 },
@@ -630,7 +647,7 @@ const st = StyleSheet.create({
   helpBtnText: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   footer: { fontSize: 12, color: colors.slate500, textAlign: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: 8 },
-  barBg: { backgroundColor: colors.paper, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  barBg: { backgroundColor: colors.brand600 },
   barLogo: { width: 34, height: 34, borderRadius: radius.sm },
   barTitle: { fontSize: 11, fontFamily: 'Archivo_800ExtraBold', textTransform: 'uppercase', letterSpacing: 1.4 },
   barTitleOver: { position: 'absolute', left: 0, top: 0 },
