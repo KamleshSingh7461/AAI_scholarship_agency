@@ -5,13 +5,22 @@ const path = require('path');
 const [kind, outPrefix, W, H] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
 const dir = __dirname;
 const SLIDES = [
-  { shot: '1-home', kicker: 'SPORTS SCHOLARSHIPS', l1: 'Your sport can', l2: 'pay for your degree', chip: ['₹13.1 L', 'on offer right now'], side: 'right', tilt: -4 },
-  { shot: '2-scholarships', kicker: 'DISCOVER', l1: 'Find the right', l2: 'scholarship, fast', chip: ['30 sports', 'filter in one tap'], side: 'left', tilt: 4 },
-  { shot: '3-scholarship', kicker: 'NO SURPRISES', l1: 'See exactly', l2: 'what you get', chip: ['Free to apply', 'pay only if approved'], side: 'right', tilt: -4 },
-  { shot: '4-universities', kicker: 'PARTNERS', l1: 'Top universities,', l2: 'one place', chip: ['Verified', 'partner universities'], side: 'left', tilt: 4 },
-  { shot: '5-university', kicker: 'APPLY', l1: 'Apply in minutes,', l2: 'from your phone', chip: ['One-time code', 'no passwords'], side: 'right', tilt: -4 },
+  { shot: '1-home', kicker: 'SPORTS SCHOLARSHIPS', l1: 'Your sport can', l2: 'pay for your degree', chip: ['₹13.1 L', 'on offer right now'], side: 'right', tilt: -4, word: 'SCHOLARSHIP' },
+  { shot: '2-scholarships', kicker: 'DISCOVER', l1: 'Find the right', l2: 'scholarship, fast', chip: ['30 sports', 'filter in one tap'], side: 'left', tilt: 4, word: 'SPORT' },
+  { shot: '3-scholarship', kicker: 'NO SURPRISES', l1: 'See exactly', l2: 'what you get', chip: ['Free to apply', 'pay only if approved'], side: 'right', tilt: -4, word: 'VALUE' },
+  { shot: '4-universities', kicker: 'PARTNERS', l1: 'Top universities,', l2: 'one place', chip: ['Verified', 'partner universities'], side: 'left', tilt: 4, word: 'CAMPUS' },
+  { shot: '5-university', kicker: 'APPLY', l1: 'Apply in minutes,', l2: 'from your phone', chip: ['One-time code', 'no passwords'], side: 'right', tilt: -4, word: 'APPLY' },
 ];
 const esc = (t) => t.replace(/&/g, '&amp;');
+async function headLayer(s) {
+  const kfs = Math.round(H * 0.0135), fs1 = Math.round(H * 0.043), top = Math.round(H * 0.07);
+  return Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${W * 0.08}" y="${top}" width="${W * 0.06}" height="${H * 0.003}" fill="#f4c65a"/>
+    <text x="${W * 0.16}" y="${top + kfs * 0.45}" font-family="Arial, sans-serif" font-weight="700" font-size="${kfs}" letter-spacing="${kfs * 0.25}" fill="#f4c65a">${esc(s.kicker)}</text>
+    <text x="${W * 0.08}" y="${top + fs1 * 1.55}" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${fs1}" fill="#fffdf8" letter-spacing="-1">${esc(s.l1)}</text>
+    <text x="${W * 0.08}" y="${top + fs1 * 2.7}" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${fs1}" fill="#f4c65a" letter-spacing="-1">${esc(s.l2)}</text>
+  </svg>`);
+}
 
 async function phoneImage(shotFile, screenW, screenH) {
   const meta = await sharp(shotFile).metadata();
@@ -79,12 +88,29 @@ async function phoneImage(shotFile, screenW, screenH) {
       <text x="${20 + chH * 0.95}" y="${10 + chH * 0.47}" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${cfs1}" fill="#121110">${esc(s.chip[0])}</text>
       <text x="${20 + chH * 0.95}" y="${10 + chH * 0.78}" font-family="Arial, sans-serif" font-size="${cfs2}" fill="#6b6356">${esc(s.chip[1])}</text>
     </svg>`);
-    const phoneTop = Math.round(H * 0.2);
+    const phoneTop = Math.round(H * 0.25);
     const phoneLeft = Math.round((W - tMeta.width) / 2);
-    const chipTop = Math.round(H * 0.5);
+    const chipTop = Math.round(H * 0.55);
     const chipLeft = s.side === 'right' ? W - cw - Math.round(W * 0.02) : -Math.round(W * 0.0);
     const out = path.join(dir, `${outPrefix}-${i + 1}.png`);
-    const comp = await sharp(bg).composite([
+    // ---- photo duotone base + giant outlined word + gold arc + spotlight
+    const photo = await sharp(path.join(dir, 'bgphoto.jpg')).resize(W, H, { fit: 'cover' }).blur(18).grayscale().modulate({ brightness: 0.9 }).png().toBuffer();
+    const tint = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="#b3212b"/></svg>`);
+    const duo = await sharp(photo).composite([{ input: tint, blend: 'multiply' }]).png().toBuffer();
+    const deco = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="spot" cx="${s.side === 'right' ? 0.62 : 0.38}" cy="0.62" r="0.5"><stop offset="0" stop-color="#ffd9b0" stop-opacity="0.35"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+        <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0a0e" stop-opacity="0.55"/><stop offset="0.35" stop-color="#3a0a0e" stop-opacity="0"/></linearGradient>
+      </defs>
+      <rect width="${W}" height="${H}" fill="url(#shade)"/>
+      <text x="${W * 0.5}" y="${H * 0.33}" text-anchor="middle" transform="rotate(-8 ${W * 0.5} ${H * 0.33})" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${H * 0.13}" fill="rgba(255,253,248,0.05)" stroke="rgba(255,253,248,0.28)" stroke-width="3" letter-spacing="-3">${s.word}</text>
+      <circle cx="${s.side === 'right' ? W * 0.62 : W * 0.38}" cy="${H * 0.66}" r="${W * 0.46}" fill="url(#spot)"/>
+      <circle cx="${s.side === 'right' ? W * 0.62 : W * 0.38}" cy="${H * 0.66}" r="${W * 0.5}" fill="none" stroke="rgba(244,198,90,0.8)" stroke-width="7" stroke-dasharray="${W * 1.1} ${W * 3}"/>
+      <circle cx="${s.side === 'right' ? W * 0.62 : W * 0.38}" cy="${H * 0.66}" r="${W * 0.58}" fill="none" stroke="rgba(255,253,248,0.12)" stroke-width="2"/>
+    </svg>`);
+    const head = await sharp(bg).png().toBuffer();
+    const base = await sharp(duo).composite([{ input: deco }, { input: await headLayer(s), top: 0, left: 0 }]).png().toBuffer();
+    const comp = await sharp(base).composite([
       { input: await sharp(tilted).extract({ left: Math.max(0, -phoneLeft), top: 0, width: Math.min(tMeta.width - Math.max(0, -phoneLeft), W - Math.max(0, phoneLeft)), height: Math.min(tMeta.height, H - phoneTop) }).png().toBuffer(), left: Math.max(0, phoneLeft), top: phoneTop },
       { input: chip, left: Math.max(0, chipLeft), top: chipTop },
     ]).png().toBuffer();
