@@ -107,6 +107,8 @@ export default function HomeScreen() {
   const mineKey = sportKey(me.data?.profile.sports?.primarySport);
   const sports = stats.data?.sports ?? [];
   const mine = mineKey ? sports.find((s) => sportKey(s) === mineKey) : undefined;
+  const heroUni = unis.data?.find((u) => u.featured && u.coverImageUrl) ?? unis.data?.find((u) => u.coverImageUrl);
+  const heroPhoto = absoluteApiUrl(heroUni?.coverImageUrl);
   const orderedSports = mine ? [mine, ...sports.filter((s) => s !== mine)] : sports;
 
   const banners = buildBanners(items, unis.data ?? []);
@@ -133,6 +135,7 @@ export default function HomeScreen() {
       >
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
+          {heroPhoto ? <Image source={heroPhoto} style={[StyleSheet.absoluteFill, { opacity: 0.12 }]} contentFit="cover" transition={400} /> : null}
           <HeroMotion top={insets.top} />
           <Animated.View
             style={[
