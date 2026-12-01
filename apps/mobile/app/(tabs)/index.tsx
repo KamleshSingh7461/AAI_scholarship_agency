@@ -88,7 +88,7 @@ export default function HomeScreen() {
     },
   );
   const heroText = useAnimatedStyle(() => ({ opacity: 1 }));
-  const barBg = useAnimatedStyle(() => ({ opacity: 1 }));
+  const barBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 220, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
   const barLight = useAnimatedStyle(() => ({ opacity: 1 }));
   const barDark = useAnimatedStyle(() => ({ opacity: 0 }));
 
