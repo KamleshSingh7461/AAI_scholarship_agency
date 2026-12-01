@@ -164,9 +164,7 @@ export default function HomeScreen() {
                 {!authed ? (
                   <PressableScale onPress={() => router.push('/login')} style={[st.heroCta, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Create your athlete profile">
                     <Text style={st.heroCtaText}>Create free profile</Text>
-                    <View style={st.heroCtaArrow}>
-                      <Ionicons name="arrow-forward" size={16} color={colors.brand600} />
-                    </View>
+                    <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
                   </PressableScale>
                 ) : null}
                 <PressableScale
@@ -179,14 +177,7 @@ export default function HomeScreen() {
                   {authed ? <Text style={st.heroGhostText}>Browse scholarships</Text> : null}
                 </PressableScale>
               </View>
-              <View style={st.heroTrust}>
-                {['Free to apply', 'Pay after approval', 'Verified universities'].map((t) => (
-                  <View key={t} style={st.heroTrustItem}>
-                    <Ionicons name="checkmark-circle" size={13} color={colors.accent600} />
-                    <Text style={st.heroTrustText}>{t}</Text>
-                  </View>
-                ))}
-              </View>
+              <Text style={st.heroTrust}>Free to apply  ·  Pay only after approval  ·  Verified universities</Text>
             </Reveal>
           </Animated.View>
         </View>
@@ -196,8 +187,11 @@ export default function HomeScreen() {
 
           <Reveal index={3}>
             <PressableScale onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} style={st.search} scaleTo={0.985} accessibilityRole="search" accessibilityLabel="Search scholarships">
-              <Ionicons name="search" size={20} color={colors.slate500} />
-              <Text style={st.searchText}>Search scholarships, universities</Text>
+              <Ionicons name="search" size={19} color={colors.ink} />
+              <Text style={[st.searchText, { flex: 1 }]}>Search scholarships, universities</Text>
+              <View style={st.searchFilter}>
+                <Ionicons name="options-outline" size={17} color={colors.ink} />
+              </View>
             </PressableScale>
           </Reveal>
 
@@ -574,24 +568,22 @@ const st = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: colors.chalk, overflow: 'hidden', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
-  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  heroDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent600 },
-  heroPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink },
+  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
+  heroDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent600, borderWidth: 2, borderColor: colors.accent50 },
+  heroPillText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.slate600, letterSpacing: 0.1 },
   heroActions: { flexDirection: 'row', gap: space.sm },
-  heroCtaArrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
-  heroGhost: { minWidth: 56, minHeight: 56, borderRadius: 999, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
+  heroGhost: { minWidth: 54, minHeight: 54, borderRadius: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
   heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.ink },
-  heroTrust: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.md },
-  heroTrustItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  heroTrustText: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.slate600 },
+  heroTrust: { fontSize: 12, fontFamily: fonts.medium, color: colors.slate500, marginTop: space.md },
   scoreboard: { flexDirection: 'row', gap: space.sm },
   heroStats: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink, marginTop: -4 },
   score: { flex: 1, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: 16, backgroundColor: 'rgba(255,253,248,0.07)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.12)' },
-  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, backgroundColor: colors.brand600, minHeight: 56, borderRadius: 999, paddingLeft: 22, paddingRight: 14 },
+  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.brand600, minHeight: 54, borderRadius: 12, paddingHorizontal: 20 },
   heroCtaText: { color: colors.chalk, fontSize: 16, fontFamily: fonts.extrabold },
-  sheet: { marginTop: -28, backgroundColor: colors.paper, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: space.lg, paddingTop: space.xl, gap: space.xxl },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 54, borderRadius: radius.sm, backgroundColor: colors.chalk, paddingHorizontal: space.lg, borderWidth: 1, borderColor: colors.lineStrong },
-  searchText: { fontSize: 15.5, color: colors.slate500 },
+  sheet: { backgroundColor: colors.paper, paddingHorizontal: space.lg, paddingTop: space.xl, gap: space.xxl },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 52, borderRadius: 12, backgroundColor: colors.chalk, paddingLeft: space.lg, paddingRight: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, shadowColor: '#121110', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  searchFilter: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
+  searchText: { fontSize: 15, color: colors.slate500 },
   sport: { width: 82, alignItems: 'center', gap: 8 },
   sportIcon: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
   sportText: { fontSize: 12, fontWeight: '600', color: colors.ink, textAlign: 'center' },
