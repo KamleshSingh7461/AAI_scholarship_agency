@@ -1,4 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, Tabs } from 'expo-router';
+import { useEffect } from 'react';
+import { ONBOARDED_KEY } from '../welcome';
 import { Dock, DOCK_HREF } from '@/ui/dock';
 import { headerStyle } from '@/ui/nav';
 import { TabHeader } from '@/ui/tab-header';
@@ -6,6 +9,14 @@ import { colors } from '@/ui/theme';
 
 /** Public tabs (no login): home, scholarships, universities. Then the athlete's own scholarship dashboard. */
 export default function TabsLayout() {
+  // First launch: show the welcome slides once.
+  useEffect(() => {
+    AsyncStorage.getItem(ONBOARDED_KEY)
+      .then((v) => {
+        if (!v) router.push('/welcome');
+      })
+      .catch(() => undefined);
+  }, []);
   return (
     <Tabs
       tabBar={({ state }) => <Dock active={state.routes[state.index]?.name} onPress={(key) => router.navigate(DOCK_HREF[key])} />}

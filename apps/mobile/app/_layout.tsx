@@ -80,6 +80,7 @@ export default function RootLayout() {
                 >
                   <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                   <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
+                  <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
                   <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
                 </Stack>
                 <BottomNav />
