@@ -26,21 +26,23 @@ async function phoneImage(shotFile, screenW, screenH) {
   const meta = await sharp(shotFile).metadata();
   const bez = Math.round(screenW * 0.028);
   const fw = screenW + bez * 2, fh = screenH + bez * 2;
-  const rOuter = kind === 'ios' ? Math.round(fw * 0.14) : Math.round(fw * 0.08);
+  const rOuter = kind === 'ios' ? Math.round(fw * 0.14) : kind === 'duo' ? Math.round(fw * 0.055) : Math.round(fw * 0.08);
   const rInner = rOuter - bez;
-  const sbH = Math.round(screenH * 0.035);
+  const sbH = Math.round(screenH * (kind === 'duo' ? 0.03 : 0.035));
   const px = await sharp(shotFile).extract({ left: Math.round(meta.width / 2), top: 4, width: 1, height: 1 }).raw().toBuffer();
   const ink = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2] < 150 ? '#ffffff' : '#121110';
   const fsb = Math.round(sbH * 0.5);
   const sb = Buffer.from(`<svg width="${screenW}" height="${sbH}" xmlns="http://www.w3.org/2000/svg"><rect width="${screenW}" height="${sbH}" fill="rgb(${px[0]},${px[1]},${px[2]})"/>
-    <text x="${kind === 'ios' ? screenW * 0.13 : screenW * 0.06}" y="${sbH * 0.7}" font-family="Arial, sans-serif" font-weight="700" font-size="${fsb}" fill="${ink}">9:41</text>
+    <text x="${kind === 'ios' ? screenW * 0.13 : screenW * 0.05}" y="${sbH * 0.7}" font-family="Arial, sans-serif" font-weight="700" font-size="${fsb}" fill="${ink}">9:41</text>
     <g fill="${ink}"><rect x="${screenW * 0.8}" y="${sbH * 0.38}" width="${fsb * 0.25}" height="${fsb * 0.5}" rx="1"/><rect x="${screenW * 0.8 + fsb * 0.35}" y="${sbH * 0.3}" width="${fsb * 0.25}" height="${fsb * 0.6}" rx="1"/><rect x="${screenW * 0.8 + fsb * 0.7}" y="${sbH * 0.22}" width="${fsb * 0.25}" height="${fsb * 0.7}" rx="1"/>
     <rect x="${screenW * 0.875}" y="${sbH * 0.28}" width="${fsb * 1.6}" height="${fsb * 0.76}" rx="${fsb * 0.2}" fill="none" stroke="${ink}" stroke-width="2"/><rect x="${screenW * 0.875 + 3}" y="${sbH * 0.28 + 3}" width="${fsb * 1.6 - 6}" height="${fsb * 0.76 - 6}" rx="${fsb * 0.12}"/></g></svg>`);
   const body = await sharp(shotFile).resize(screenW, screenH - sbH, { fit: 'fill' }).png().toBuffer();
   const raw = await sharp({ create: { width: screenW, height: screenH, channels: 4, background: '#fffdf8' } }).composite([{ input: sb, top: 0, left: 0 }, { input: body, top: sbH, left: 0 }]).png().toBuffer();
   const mask = Buffer.from(`<svg width="${screenW}" height="${screenH}"><rect width="${screenW}" height="${screenH}" rx="${rInner}"/></svg>`);
   const screen = await sharp(raw).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
-  const cam = kind === 'ios'
+  const cam = kind === 'duo'
+    ? `<circle cx="${fw * 0.75}" cy="${bez + sbH * 0.5}" r="${sbH * 0.3}" fill="#000"/><rect x="${fw / 2 - 1.5}" y="${bez}" width="3" height="${screenH}" fill="rgba(0,0,0,0.07)"/>`
+    : kind === 'ios'
     ? `<rect x="${fw / 2 - screenW * 0.15}" y="${bez + screenH * 0.009}" width="${screenW * 0.3}" height="${screenW * 0.08}" rx="${screenW * 0.04}" fill="#000"/>`
     : `<circle cx="${fw / 2}" cy="${bez + sbH * 0.5}" r="${sbH * 0.32}" fill="#000"/>`;
   const frame = Buffer.from(`<svg width="${fw}" height="${fh}" xmlns="http://www.w3.org/2000/svg">
