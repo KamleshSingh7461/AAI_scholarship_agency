@@ -80,3 +80,7 @@ COMMIT;
 -- DELETE FROM scholarship_programs WHERE slug LIKE 'demo-%';
 -- DELETE FROM universities WHERE slug LIKE 'demo-%';
 -- COMMIT;
+
+-- Images (added 2026-12-01): our own monogram logos and cover art (not the universities' real logos), stored as
+-- UNIVERSITY_MEDIA documents in aci_document and linked via logoUrl/coverImageUrl. To remove them as well, in aci_document:
+-- DELETE FROM documents WHERE category = 'UNIVERSITY_MEDIA' AND "fileName" LIKE 'demo-%';
