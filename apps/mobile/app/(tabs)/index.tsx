@@ -618,7 +618,7 @@ const st = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: 8 },
   barBg: { backgroundColor: colors.paper, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   barLogo: { width: 34, height: 34, borderRadius: radius.sm },
-  barTitle: { fontSize: 16, fontFamily: 'Archivo_800ExtraBold' },
+  barTitle: { fontSize: 13, fontFamily: 'Archivo_800ExtraBold', textTransform: 'uppercase', letterSpacing: 1.2 },
   barTitleOver: { position: 'absolute', left: 0, top: 0 },
   barBtn: { width: 40, height: 40 },
 });
