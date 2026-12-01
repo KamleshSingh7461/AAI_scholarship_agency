@@ -51,7 +51,7 @@ export default function HomeScreen() {
   const shortlist = useShortlist();
 
   const stats = useApi<CatalogStats>('/catalog/stats');
-  const programs = useApi<Page<CatalogProgram>>('/catalog/programs', { pageSize: 10 });
+  const programs = useApi<Page<CatalogProgram>>('/catalog/programs', { pageSize: 30 });
   const unis = useApi<CatalogUniversity[]>('/catalog/universities');
   const me = useApi<MeResponse>(authed ? '/athletes/me' : null);
   const apps = useApi<Page<Application>>(authed ? '/applications/mine' : null, { pageSize: 20 });

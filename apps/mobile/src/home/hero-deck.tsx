@@ -24,11 +24,23 @@ const GRADS: [string, string][] = [
 ];
 
 /**
+ * Up to 5 open scholarships, spread across universities: each university's highest-value programme first (biggest
+ * first), then the next-best programmes to fill the deck. New partner universities show up here automatically.
+ */
+function pickDeck(items: CatalogProgram[], max = 5): CatalogProgram[] {
+  const open = items.filter((p) => p.isOpen).sort((a, b) => b.benefitsInr.totalValue - a.benefitsInr.totalValue);
+  const seen = new Set<string>();
+  const firsts = open.filter((p) => !seen.has(p.university.id) && seen.add(p.university.id));
+  const rest = open.filter((p) => !firsts.includes(p));
+  return [...firsts, ...rest].slice(0, max);
+}
+
+/**
  * Hero deck: real open scholarships as a fanned stack of cards that shuffles itself every few seconds (the front card
  * springs to the back). Tap the front card to open it.
  */
 export function HeroDeck({ items }: { items: CatalogProgram[] }) {
-  const deck = items.filter((p) => p.isOpen).slice(0, 3);
+  const deck = pickDeck(items);
   const [front, setFront] = useState(0);
   const pausedUntil = useRef(0);
   useEffect(() => {
