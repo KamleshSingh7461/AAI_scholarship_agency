@@ -13,7 +13,7 @@ import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
 import { HeroDeck } from '@/home/hero-deck';
 import { shortSport, sportIcon } from '@/home/sports';
-import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
+import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
 import { eligibilityFor } from '@/lib/eligibility';
@@ -221,18 +221,6 @@ export default function HomeScreen() {
             </Reveal>
           ) : null}
 
-          {orderedSports.length ? (
-            <Reveal index={4} style={{ marginHorizontal: -space.lg }}>
-              <SectionHead title="Find by sport" style={{ paddingHorizontal: space.lg }} more={{ label: 'All sports', onPress: () => router.push('/scholarships') }} />
-              <SportGrid sports={orderedSports} mine={mine} onSport={(s) => router.push({ pathname: '/scholarships', params: { sport: s } })} onAll={() => router.push('/scholarships')} />
-            </Reveal>
-          ) : stats.loading ? (
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              {[0, 1, 2, 3].map((i) => (
-                <Shimmer key={i} style={{ flex: 1, aspectRatio: 1, borderRadius: 16 }} />
-              ))}
-            </View>
-          ) : null}
 
           <Reveal index={5}>
             <View style={st.shortcuts}>
@@ -373,9 +361,7 @@ export default function HomeScreen() {
                     <View style={st.helpDot} />
                     <Text style={st.helpLiveText}>Real people · Mon–Sat, 10 AM–6 PM</Text>
                   </View>
-                  <Display size={28} color={colors.ink} style={{ marginTop: space.md }}>
-                    Need help? Talk to our athlete team
-                  </Display>
+                  <Text style={[st.sectionTitleText, { marginTop: space.md }]}>Need help? Talk to our athlete team</Text>
                 </View>
                 <View style={st.helpMedal}>
                   <Ionicons name="headset-outline" size={26} color={colors.brand600} />
@@ -558,7 +544,7 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
             </Eyebrow>
           </View>
         ) : null}
-        <Display size={28}>{title}</Display>
+        <Text style={st.sectionTitleText}>{title}</Text>
       </View>
       {more ? (
         <Pressable onPress={more.onPress} hitSlop={10} accessibilityRole="link" style={st.more}>
@@ -571,6 +557,7 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
+  sectionTitleText: { fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5 },
   heroTitle: { fontSize: 34, lineHeight: 39, fontFamily: fonts.extrabold, color: colors.chalk, letterSpacing: -1, marginTop: space.md },
   heroLead: { fontSize: 15, lineHeight: 22, color: 'rgba(255,253,248,0.85)', marginTop: space.sm, marginBottom: space.lg },
   heroSports: { paddingHorizontal: space.lg, gap: space.md, paddingTop: space.lg },
@@ -628,7 +615,7 @@ const st = StyleSheet.create({
   stepTitle: { fontSize: 18, fontWeight: '800', color: colors.ink, marginTop: space.sm },
   stepText: { fontSize: 14, color: colors.slate600, lineHeight: 20, marginTop: 6 },
   trust: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  trustItem: { flexBasis: '47%', flexGrow: 1, gap: 6, paddingTop: space.md, borderTopWidth: 2, borderTopColor: colors.ink },
+  trustItem: { flexBasis: '47%', flexGrow: 1, gap: 6, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong },
   trustTitle: { fontSize: 14.5, fontWeight: '800', color: colors.ink, lineHeight: 19 },
   trustText: { fontSize: 13, color: colors.slate600, lineHeight: 18 },
   help: { borderRadius: 18, padding: space.lg, backgroundColor: colors.chalk, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
