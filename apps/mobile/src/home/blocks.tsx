@@ -359,14 +359,12 @@ export function TrustGrid({ items }: { items: { title: string; text: string }[] 
 }
 
 // ---------------------------------------------------------------------------------------------- floating bar
-export function FloatingBar({ icon, title, sub, tone, onPress }: { icon: Ion; title: string; sub: string; tone: 'red' | 'green' | 'ink'; onPress: () => void }) {
-  const bg = tone === 'red' ? colors.brand600 : tone === 'green' ? colors.accent700 : colors.ink;
+export function FloatingBar({ title, sub, tone, onPress }: { icon: Ion; title: string; sub: string; tone: 'red' | 'green' | 'ink'; onPress: () => void }) {
+  const accent = tone === 'green' ? colors.accent600 : colors.brand600;
+  const label = tone === 'green' ? 'Continue' : tone === 'ink' ? 'Open' : 'Start';
   return (
     <Animated.View entering={FadeInDown.delay(500).duration(420)} style={st.floatWrap} pointerEvents="box-none">
-      <PressableScale onPress={onPress} style={[st.float, { backgroundColor: bg }]} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
-        <View style={st.floatIcon}>
-          <Ionicons name={icon} size={20} color={colors.chalk} />
-        </View>
+      <PressableScale onPress={onPress} style={st.float} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
         <View style={{ flex: 1 }}>
           <Text style={st.floatTitle} numberOfLines={1}>
             {title}
@@ -375,8 +373,9 @@ export function FloatingBar({ icon, title, sub, tone, onPress }: { icon: Ion; ti
             {sub}
           </Text>
         </View>
-        <View style={st.floatGo}>
-          <Ionicons name="chevron-forward" size={18} color={bg} />
+        <View style={[st.floatGo, { backgroundColor: accent }]}>
+          <Text style={st.floatGoText}>{label}</Text>
+          <Ionicons name="arrow-forward" size={15} color={colors.chalk} />
         </View>
       </PressableScale>
     </Animated.View>
@@ -461,10 +460,10 @@ const st = StyleSheet.create({
   trustText: { fontSize: 11.5, color: colors.slate600, lineHeight: 15.5 },
 
   floatWrap: { position: 'absolute', left: space.md, right: space.md, bottom: space.md },
-  float: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, shadowColor: '#121110', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
-  floatIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(255,253,248,0.18)', alignItems: 'center', justifyContent: 'center' },
-  floatTitle: { color: colors.chalk, fontSize: 14.5, fontFamily: fonts.extrabold },
-  floatSub: { color: 'rgba(255,253,248,0.82)', fontSize: 12, marginTop: 1 },
-  floatGo: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  float: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: 16, paddingVertical: 10, paddingLeft: space.lg, paddingRight: 10, backgroundColor: colors.ink, shadowColor: '#121110', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  floatTitle: { color: colors.chalk, fontSize: 14.5, fontFamily: fonts.extrabold, letterSpacing: -0.2 },
+  floatSub: { color: 'rgba(255,253,248,0.6)', fontSize: 12, marginTop: 2 },
+  floatGo: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 14, height: 40 },
+  floatGoText: { color: colors.chalk, fontSize: 14, fontFamily: fonts.extrabold },
 });
 
