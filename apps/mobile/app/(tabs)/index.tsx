@@ -157,7 +157,6 @@ export default function HomeScreen() {
           >
             <Reveal index={0}>
               <View style={st.heroPill}>
-                <View style={st.heroDot} />
                 <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · Sports scholarships'}</Text>
               </View>
               <Text style={st.heroTitle}>
