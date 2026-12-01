@@ -3,11 +3,11 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { absoluteApiUrl } from '@/lib/config';
-import { date, money } from '@/lib/format';
+import { date, money, daysUntil } from '@/lib/format';
 import type { CatalogProgram, CatalogUniversity } from '@/lib/types';
 import { EligibilityTag, HeartButton } from './shortlist-ui';
 import { Display, Eyebrow, Text } from './text';
-import { colors, radius, shadow, space } from './theme';
+import { colors, radius, shadow, space, fonts } from './theme';
 
 // Cards navigate with router.push rather than <Link asChild>: its Slot drops a function `style`.
 
@@ -34,34 +34,20 @@ export function SeatsMeter({ left, total }: { left: number | null; total: number
 export function ProgrammeCard({ p, hideUniversity, fill }: { p: CatalogProgram; hideUniversity?: boolean; fill?: boolean }) {
   const router = useRouter();
   const logo = absoluteApiUrl(p.university.logoUrl);
+  const left = p.applicationClosesAt ? daysUntil(p.applicationClosesAt) : null;
+  const urgent = left !== null && left >= 0 && left <= 14;
+  const seatsPct = p.seatsTotal ? Math.max(4, Math.round(((p.seatsLeft ?? 0) / p.seatsTotal) * 100)) : 0;
   return (
     <Pressable
-      style={({ pressed }) => [st.bib, fill && st.fill, pressed && st.pressed]}
+      style={({ pressed }) => [st.pc, fill && st.fill, pressed && st.pressed]}
       accessibilityRole="link"
       accessibilityLabel={`${p.name}, ${p.university.name}, worth ${money(p.benefitsInr.totalValue)}`}
       onPress={() => router.push({ pathname: '/programme/[id]', params: { id: p.id } })}
     >
-      <View style={st.band}>
-        <View style={{ flex: 1 }}>
-          <Eyebrow color="rgba(255,253,248,0.8)">Total scholarship value</Eyebrow>
-          <Display size={34} color={colors.chalk} style={{ marginTop: 6 }}>
-            {money(p.benefitsInr.totalValue)}
-          </Display>
-          <Text style={st.bandSub}>
-            {money(p.benefitsInr.annualValue)} × {p.durationYears} years
-          </Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: space.sm }}>
-          <View style={[st.openTag, !p.isOpen && { backgroundColor: 'rgba(18,17,16,0.4)' }]}>
-            <Text style={st.openTagText}>{p.isOpen ? 'Open' : 'Closed'}</Text>
-          </View>
-          <HeartButton p={p} onDark size={20} />
-        </View>
-      </View>
-      <View style={st.body}>
+      <View style={st.pcTop}>
         {!hideUniversity ? (
-          <View style={st.head}>
-            {logo ? <Image source={logo} style={st.logo} contentFit="contain" transition={200} /> : <View style={st.logo} />}
+          <>
+            <View style={st.pcLogo}>{logo ? <Image source={logo} style={{ width: 30, height: 30 }} contentFit="contain" transition={200} /> : null}</View>
             <View style={{ flex: 1 }}>
               <Text style={st.uni} numberOfLines={1}>
                 {p.university.name}
@@ -70,22 +56,69 @@ export function ProgrammeCard({ p, hideUniversity, fill }: { p: CatalogProgram; 
                 {[p.university.city, p.university.state].filter(Boolean).join(', ')}
               </Text>
             </View>
+          </>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <View style={[st.pcStatus, !p.isOpen && { backgroundColor: colors.slate100 }]}>
+              <View style={[st.pcDot, !p.isOpen && { backgroundColor: colors.slate400 }]} />
+              <Text style={[st.pcStatusText, !p.isOpen && { color: colors.slate600 }]}>{p.isOpen ? 'Open now' : 'Closed'}</Text>
+            </View>
+          </View>
+        )}
+        <HeartButton p={p} size={18} />
+      </View>
+
+      <Text style={st.pcName}>{p.name}</Text>
+
+      <View style={st.pcValueRow}>
+        <View style={{ flex: 1 }}>
+          <Eyebrow style={{ fontSize: 9.5 }}>Total value</Eyebrow>
+          <Display size={32} color={colors.brand600} style={{ marginTop: 2 }}>
+            {money(p.benefitsInr.totalValue)}
+          </Display>
+          <Text style={st.pcPer}>
+            {money(p.benefitsInr.annualValue, 'INR', true)}/yr × {p.durationYears} years
+          </Text>
+        </View>
+        {!hideUniversity ? (
+          <View style={[st.pcStatus, !p.isOpen && { backgroundColor: colors.slate100 }]}>
+            <View style={[st.pcDot, !p.isOpen && { backgroundColor: colors.slate400 }]} />
+            <Text style={[st.pcStatusText, !p.isOpen && { color: colors.slate600 }]}>{p.isOpen ? 'Open' : 'Closed'}</Text>
           </View>
         ) : null}
-        <Text style={st.name}>{p.name}</Text>
-        <View style={st.chips}>
-          <Chip text={`${p.durationYears}-year award`} dark />
-          <Chip text={p.coverageType === 'FULL' ? 'Full tuition' : `${p.tuitionCoverageBps / 100}% tuition`} />
-          <Chip text={`Intake ${p.academicYear}`} />
-        </View>
-        <EligibilityTag p={p} />
       </View>
+
+      <View style={st.pcChips}>
+        <View style={[st.pcChip, { backgroundColor: colors.ink }]}>
+          <Text style={[st.pcChipText, { color: colors.chalk }]}>{p.durationYears}-year award</Text>
+        </View>
+        <View style={st.pcChip}>
+          <Text style={st.pcChipText}>{p.coverageType === 'FULL' ? 'Full tuition' : `${p.tuitionCoverageBps / 100}% tuition`}</Text>
+        </View>
+        <View style={st.pcChip}>
+          <Text style={st.pcChipText}>Intake {p.academicYear}</Text>
+        </View>
+      </View>
+      <EligibilityTag p={p} />
       {fill ? <View style={{ flex: 1 }} /> : null}
-      <View style={st.stub}>
-        <SeatsMeter left={p.seatsLeft} total={p.seatsTotal} />
-        <View style={st.stubRow}>
-          <Eyebrow>{p.applicationClosesAt ? `Apply by ${date(p.applicationClosesAt)}` : 'Open for applications'}</Eyebrow>
-          <Ionicons name="arrow-forward" size={18} color={colors.ink} />
+
+      <View style={st.pcFoot}>
+        <View style={{ flex: 1 }}>
+          <Text style={st.pcSeats}>
+            {p.seatsLeft ?? 0} of {p.seatsTotal} seats left
+          </Text>
+          <View style={st.pcTrack}>
+            <View style={[st.pcFill, { width: `${seatsPct}%` }]} />
+          </View>
+        </View>
+        {left !== null && left >= 0 ? (
+          <View style={[st.pcDeadline, urgent && { backgroundColor: colors.brand50 }]}>
+            <Ionicons name="time-outline" size={12} color={urgent ? colors.brand700 : '#8a5a00'} />
+            <Text style={[st.pcDeadlineText, urgent && { color: colors.brand700 }]}>{left === 0 ? 'Today' : `${left}d left`}</Text>
+          </View>
+        ) : null}
+        <View style={st.pcGo}>
+          <Ionicons name="arrow-forward" size={16} color={colors.chalk} />
         </View>
       </View>
     </Pressable>
@@ -142,6 +175,25 @@ function MiniStat({ value, label }: { value: string; label: string }) {
 }
 
 const st = StyleSheet.create({
+  pc: { backgroundColor: colors.chalk, borderRadius: 20, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  pcTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  pcLogo: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  pcName: { fontSize: 18, lineHeight: 23, fontFamily: fonts.extrabold, color: colors.ink },
+  pcValueRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, backgroundColor: colors.brand50, borderRadius: 14, padding: space.md },
+  pcPer: { fontSize: 12.5, color: colors.slate600, marginTop: 2, fontFamily: fonts.semibold },
+  pcStatus: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', backgroundColor: colors.accent50, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  pcDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent600 },
+  pcStatusText: { fontSize: 11.5, fontFamily: fonts.extrabold, color: colors.accent700 },
+  pcChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pcChip: { backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  pcChipText: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink },
+  pcFoot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  pcSeats: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink, marginBottom: 6 },
+  pcTrack: { height: 6, borderRadius: 3, backgroundColor: colors.slate100, overflow: 'hidden' },
+  pcFill: { height: 6, borderRadius: 3, backgroundColor: colors.accent600 },
+  pcDeadline: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fdf0cf', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 },
+  pcDeadlineText: { fontSize: 11.5, fontFamily: fonts.extrabold, color: '#8a5a00' },
+  pcGo: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.92, transform: [{ scale: 0.985 }] },
   fill: { flex: 1 },
   bib: { backgroundColor: colors.chalk, borderRadius: radius.lg, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },

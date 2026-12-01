@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -9,7 +9,7 @@ import { useApi } from '@/lib/use-api';
 import { useAthlete } from '@/lib/athlete-context';
 import { eligibilityFor } from '@/lib/eligibility';
 import { useShortlist } from '@/lib/shortlist';
-import { shortSport } from '@/home/sports';
+import { shortSport, sportIcon } from '@/home/sports';
 import { ProgrammeCard } from '@/ui/cards';
 import { EmptyState, ErrorState, Loader } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
@@ -95,6 +95,7 @@ export default function ScholarshipsScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
               {['', ...(sport ? [sport] : []), ...sports.filter((x) => x !== sport)].map((s) => (
                 <Pressable key={s || 'all'} onPress={() => (haptic('select'), setSport(s))} style={[st.chip, sport === s && st.chipOn]} accessibilityRole="button" accessibilityState={{ selected: sport === s }}>
+                  {s ? <MaterialCommunityIcons name={sportIcon(s)} size={15} color={sport === s ? colors.chalk : colors.ink} /> : <Ionicons name="apps" size={14} color={sport === s ? colors.chalk : colors.ink} />}
                   <Text style={[st.chipText, sport === s && st.chipTextOn]}>{s ? shortSport(s) : 'All sports'}</Text>
                 </Pressable>
               ))}
@@ -149,11 +150,11 @@ const st = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
   toggleOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   toggleText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
-  list: { padding: space.lg, paddingTop: space.sm, gap: space.lg, flexGrow: 1 },
+  list: { padding: space.lg, paddingTop: space.sm, gap: space.md, flexGrow: 1 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 50, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md },
   search: { flex: 1, fontSize: 16, color: colors.ink, height: '100%' },
-  chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: radius.xs, borderWidth: 1.5, borderColor: colors.ink },
-  chipOn: { backgroundColor: colors.ink },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, minHeight: 38, borderRadius: 999, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.line },
+  chipOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   chipText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   chipTextOn: { color: colors.chalk },
 });
