@@ -1,5 +1,4 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -80,7 +79,6 @@ export default function ProfileHub() {
 
       {/* Identity card: photo (tap to change), name, athlete ID, sport, status and progress. */}
       <View style={st.hero}>
-        <LinearGradient colors={[colors.ink, '#2a1416', colors.brand700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <Pressable
           onPress={() => router.push('/profile/personal')}
           disabled={me.locked}
@@ -88,21 +86,21 @@ export default function ProfileHub() {
           accessibilityLabel={me.locked ? 'Profile photo' : 'Change profile photo'}
           style={st.avatarWrap}
         >
-          <Avatar size={96} ring={colors.chalk} photoId={p.profilePhotoDocumentId} names={[p.firstName, p.lastName]} />
+          <Avatar size={96} ring={colors.paper} photoId={p.profilePhotoDocumentId} names={[p.firstName, p.lastName]} />
           {!me.locked ? (
             <View style={st.camera}>
-              <Ionicons name="camera" size={14} color={colors.ink} />
+              <Ionicons name="camera" size={14} color={colors.chalk} />
             </View>
           ) : null}
         </Pressable>
-        <Display size={30} color={colors.chalk} style={{ textAlign: 'center', marginTop: space.md }} numberOfLines={2}>
+        <Text style={st.name} numberOfLines={2}>
           {name}
-        </Display>
+        </Text>
         <View style={st.heroMeta}>
-          {p.athleteCode ? <Eyebrow color={colors.onInkMuted}>{p.athleteCode}</Eyebrow> : null}
+          {p.athleteCode ? <Eyebrow color={colors.slate500}>{p.athleteCode}</Eyebrow> : null}
           {sport ? (
             <View style={st.sportPill}>
-              <MaterialCommunityIcons name={sportIcon(sport)} size={13} color={colors.chalk} />
+              <MaterialCommunityIcons name={sportIcon(sport)} size={13} color={colors.ink} />
               <Text style={st.sportPillText}>{shortSport(sport)}</Text>
             </View>
           ) : null}
@@ -133,9 +131,7 @@ export default function ProfileHub() {
 
       <View>
         <Eyebrow color={colors.brand600}>Your details</Eyebrow>
-        <Display size={26} style={{ marginTop: 4 }}>
-          Profile steps
-        </Display>
+        <Text style={{ fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5, marginTop: 4 }}>Profile steps</Text>
         <View style={st.rule} />
         <View style={{ gap: space.sm }}>
           {steps.map((s) => (
@@ -191,20 +187,21 @@ export default function ProfileHub() {
 
 const st = StyleSheet.create({
   wrap: { padding: space.lg, gap: space.xl, paddingBottom: space.xxl },
-  hero: { borderRadius: 24, overflow: 'hidden', alignItems: 'center', paddingTop: space.xl, paddingHorizontal: space.lg, paddingBottom: space.lg },
+  hero: { borderRadius: 18, overflow: 'hidden', alignItems: 'center', paddingTop: space.xl, paddingHorizontal: space.lg, paddingBottom: space.lg, backgroundColor: colors.chalk, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  name: { fontSize: 24, lineHeight: 29, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.6, textAlign: 'center', marginTop: space.md },
   avatarWrap: { borderRadius: 999 },
-  camera: { position: 'absolute', right: 0, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.chalk },
+  camera: { position: 'absolute', right: 0, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.chalk },
   heroMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
-  sportPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,253,248,0.16)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  sportPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.chalk },
-  progressWrap: { alignSelf: 'stretch', marginTop: space.lg, backgroundColor: 'rgba(255,253,248,0.1)', borderRadius: 14, padding: space.md },
+  sportPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  sportPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink },
+  progressWrap: { alignSelf: 'stretch', marginTop: space.lg, backgroundColor: colors.paper, borderRadius: 12, padding: space.md },
   progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressLabel: { fontSize: 13, fontFamily: fonts.bold, color: colors.chalk },
-  progressCount: { fontSize: 13, fontFamily: fonts.extrabold, color: colors.gold },
-  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,253,248,0.18)', marginTop: space.sm, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent300 },
-  progressHint: { fontSize: 11.5, color: colors.onInkMuted, marginTop: 6 },
-  rule: { width: 32, height: 4, borderRadius: 2, backgroundColor: colors.brand600, marginTop: space.sm, marginBottom: space.lg },
+  progressLabel: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
+  progressCount: { fontSize: 13, fontFamily: fonts.extrabold, color: colors.brand600 },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.slate100, marginTop: space.sm, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent600 },
+  progressHint: { fontSize: 11.5, color: colors.slate500, marginTop: 6 },
+  rule: { height: space.md },
   step: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, backgroundColor: colors.chalk, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
   stepDone: { backgroundColor: '#f6fbf7' },
   stepIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },

@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/auth-context';
 import { Avatar } from './avatar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Display, Eyebrow, Text } from './text';
-import { colors, space } from './theme';
+import { colors, fonts, space } from './theme';
 
 /**
  * Large branded header for the Scholarships, Universities and My scholarship tabs: a mono eyebrow, a condensed
@@ -23,9 +23,9 @@ export function TabHeader({ eyebrow, title, lead, search = true, profile = true 
         <RoundIcon name="chevron-back" label="Back to Home" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/' as Href))} />
         <View style={{ flex: 1 }}>
           <Eyebrow color={colors.brand600}>{eyebrow}</Eyebrow>
-          <Display size={title.length > 13 ? 27 : 32} style={st.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={st.titleText} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {title}
-          </Display>
+          </Text>
           <View style={st.rule} />
         </View>
         <View style={st.actions}>
@@ -69,6 +69,7 @@ const st = StyleSheet.create({
   wrap: { backgroundColor: colors.paper, paddingHorizontal: space.lg, paddingBottom: space.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   title: { marginTop: 4 },
+  titleText: { fontSize: 26, lineHeight: 31, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.7, marginTop: 2 },
   help: {
     width: 40,
     height: 40,

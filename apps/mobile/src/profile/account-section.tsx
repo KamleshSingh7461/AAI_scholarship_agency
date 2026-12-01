@@ -24,9 +24,7 @@ export function AccountSection({ p }: { p: AthleteProfile }) {
   return (
     <View>
       <Eyebrow color={colors.brand600}>Settings</Eyebrow>
-      <Display size={26} style={{ marginTop: 4 }}>
-        Account
-      </Display>
+      <Text style={{ fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5, marginTop: 4 }}>Account</Text>
       <View style={st.rule} />
       <View style={st.list}>
         <InfoRow icon="call-outline" label="Mobile" value={phone} />
@@ -82,7 +80,7 @@ function LinkRow({ icon, title, sub, onPress, danger }: { icon: IconName; title:
 }
 
 const st = StyleSheet.create({
-  rule: { width: 32, height: 4, borderRadius: 2, backgroundColor: colors.brand600, marginTop: space.sm, marginBottom: space.lg },
+  rule: { height: space.md },
   list: { backgroundColor: colors.chalk, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowLabel: { fontSize: 14, color: colors.slate500, width: 64 },

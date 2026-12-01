@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -33,13 +32,10 @@ function LoggedOut() {
   return (
     <ScrollView contentContainerStyle={st.wrap}>
       <View style={st.hero}>
-        <LinearGradient colors={[colors.ink, '#2a1416', colors.brand700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <View style={st.heroIcon}>
-          <Ionicons name="ribbon" size={26} color={colors.ink} />
+          <Ionicons name="ribbon-outline" size={24} color={colors.brand600} />
         </View>
-        <Display size={36} color={colors.chalk} style={{ marginTop: space.lg }}>
-          Your scholarship, in your pocket.
-        </Display>
+        <Text style={st.heroTitle}>Your scholarship, in your pocket.</Text>
         <Text style={st.heroSub}>Apply, sign, pay and renew from your phone. Free to apply.</Text>
       </View>
 
@@ -117,20 +113,19 @@ function Dashboard() {
     <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor={colors.brand600} />}>
       {/* Welcome card: photo, name, athlete ID, profile status; taps through to the profile. */}
       <Pressable onPress={() => router.push('/profile')} style={({ pressed }) => [st.hero, pressed && { opacity: 0.95 }]} accessibilityRole="button" accessibilityLabel="Open your athlete profile">
-        <LinearGradient colors={[colors.ink, '#2a1416', colors.brand700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <View style={st.welcomeRow}>
-          <Avatar size={60} ring={colors.chalk} photoId={p.profilePhotoDocumentId} names={[p.firstName, p.lastName]} />
+          <Avatar size={60} ring={colors.paper} photoId={p.profilePhotoDocumentId} names={[p.firstName, p.lastName]} />
           <View style={{ flex: 1 }}>
-            <Eyebrow color={colors.gold}>Welcome back</Eyebrow>
-            <Display size={28} color={colors.chalk} numberOfLines={2} adjustsFontSizeToFit style={{ marginTop: 2 }}>
+            <Eyebrow color={colors.brand600}>Welcome back</Eyebrow>
+            <Text style={st.welcomeName} numberOfLines={2}>
               {name}
-            </Display>
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.onInkMuted} />
+          <Ionicons name="chevron-forward" size={20} color={colors.slate400} />
         </View>
         <View style={st.idRow}>
           <View style={st.idTag}>
-            <Eyebrow color={colors.onInkMuted} style={{ fontSize: 9.5 }}>
+            <Eyebrow color={colors.slate500} style={{ fontSize: 9.5 }}>
               Athlete ID
             </Eyebrow>
             <Text style={st.idNo}>{p.athleteCode ?? '—'}</Text>
@@ -184,7 +179,6 @@ function Dashboard() {
       {award ? (
         <Section eyebrow={award.awardNo} title="Your scholarship">
           <View style={st.scoreboard}>
-            <LinearGradient colors={['#1b1a18', colors.ink]} style={StyleSheet.absoluteFill} />
             <View style={st.sbBody}>
               <Text style={st.sbUni}>{award.universityName}</Text>
               <Text style={st.sbProg}>
@@ -299,9 +293,7 @@ function Section({ eyebrow, title, children }: { eyebrow: string; title: string;
   return (
     <View>
       <Eyebrow color={colors.brand600}>{eyebrow}</Eyebrow>
-      <Display size={26} style={{ marginTop: 4 }}>
-        {title}
-      </Display>
+      <Text style={{ fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5, marginTop: 4 }}>{title}</Text>
       <View style={st.rule} />
       {children}
     </View>
@@ -312,9 +304,7 @@ function Stat({ value, label, icon, tint }: { value: number; label: string; icon
   return (
     <View style={[st.stat, { backgroundColor: tint[0] }]}>
       <Ionicons name={icon} size={16} color={tint[1]} />
-      <Display size={28} style={{ marginTop: 6 }}>
-        {value}
-      </Display>
+      <Text style={{ fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5, marginTop: 6 }}>{value}</Text>
       <Text style={[st.statLabel, { color: tint[1] }]}>{label}</Text>
     </View>
   );
@@ -323,9 +313,11 @@ function Stat({ value, label, icon, tint }: { value: number; label: string; icon
 const st = StyleSheet.create({
   wrap: { padding: space.lg, paddingTop: space.sm, gap: space.xl, paddingBottom: space.xxl },
 
-  hero: { borderRadius: 24, overflow: 'hidden', padding: space.lg },
-  heroIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  heroSub: { fontSize: 14.5, lineHeight: 21, color: 'rgba(255,253,248,0.85)', marginTop: space.sm },
+  hero: { borderRadius: 18, overflow: 'hidden', padding: space.lg, backgroundColor: colors.chalk, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  heroTitle: { fontSize: 30, lineHeight: 35, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.8, marginTop: space.lg },
+  welcomeName: { fontSize: 24, lineHeight: 29, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.6, marginTop: 2 },
+  heroIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
+  heroSub: { fontSize: 14.5, lineHeight: 21, color: colors.slate600, marginTop: space.sm },
   featureGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   feature: { width: '48.5%', backgroundColor: colors.chalk, borderRadius: 16, padding: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
   featureIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
@@ -335,20 +327,20 @@ const st = StyleSheet.create({
 
   welcomeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg },
-  idTag: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: 'rgba(255,253,248,0.12)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  idNo: { color: colors.chalk, fontSize: 14, fontFamily: fonts.extrabold, letterSpacing: 0.5 },
-  heroProgress: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, backgroundColor: 'rgba(255,253,248,0.1)', borderRadius: 12, padding: space.md },
-  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,253,248,0.18)', overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent300 },
-  heroProgressText: { fontSize: 12.5, fontFamily: fonts.bold, color: colors.gold },
+  idTag: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  idNo: { color: colors.ink, fontSize: 14, fontFamily: fonts.extrabold, letterSpacing: 0.5 },
+  heroProgress: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, backgroundColor: colors.paper, borderRadius: 12, padding: space.md },
+  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.slate100, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent600 },
+  heroProgressText: { fontSize: 12.5, fontFamily: fonts.bold, color: colors.ink },
 
   stats: { flexDirection: 'row', gap: space.sm, marginTop: -space.sm },
   stat: { flex: 1, borderRadius: 16, padding: space.md },
   statLabel: { fontSize: 11.5, fontFamily: fonts.bold, marginTop: 2 },
 
-  rule: { width: 32, height: 4, borderRadius: 2, backgroundColor: colors.brand600, marginTop: space.sm, marginBottom: space.lg },
+  rule: { height: space.md },
 
-  scoreboard: { borderRadius: 20, overflow: 'hidden', ...shadow },
+  scoreboard: { borderRadius: 18, overflow: 'hidden', backgroundColor: colors.ink },
   sbBody: { padding: space.lg },
   sbUni: { color: colors.chalk, fontSize: 17, fontFamily: fonts.extrabold },
   sbProg: { color: colors.onInkMuted, fontSize: 14, marginTop: 2 },
