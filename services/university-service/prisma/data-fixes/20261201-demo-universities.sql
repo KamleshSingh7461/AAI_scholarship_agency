@@ -91,3 +91,4 @@ COMMIT;
 -- SAGE logo + campus photo and RNTU logo were then taken from their official websites (sageuniversity.in, rntu.ac.in)
 -- at the owner's request (files demo-*-site-*). These are the universities' own copyrighted/trademarked images:
 -- remove them with the demo flush unless the university gives permission.
+-- Galgotias logo also taken from galgotiasuniversity.edu.in (file demo-galgotias-site-logo.png), same caveat.
