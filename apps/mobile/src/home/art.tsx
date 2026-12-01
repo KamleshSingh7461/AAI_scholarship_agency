@@ -239,7 +239,7 @@ export function HeroBackdrop({ photo }: { photo?: string | null }) {
       ) : null}
       <LinearGradient colors={['rgba(13,12,11,0.35)', 'rgba(13,12,11,0)', 'rgba(13,12,11,0.6)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
       <MarqueeRow words={a} duration={38000} top={70} size={96} color="rgba(255,253,248,0.06)" />
-      <MarqueeRow words={b} reverse duration={46000} top={170} size={96} color="rgba(255,253,248,0.08)" />
+      <MarqueeRow words={b} reverse duration={46000} top={170} size={96} color="rgba(255,253,248,0.12)" />
       <MarqueeRow words={[...b].reverse()} duration={42000} top={270} size={96} color="rgba(255,253,248,0.05)" />
       <MarqueeRow words={[...a].reverse()} reverse duration={50000} top={370} size={96} color="rgba(255,253,248,0.06)" />
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
@@ -280,13 +280,13 @@ export function HeroMotion({ top = 0 }: { top?: number }) {
         <Streak key={i} {...s} />
       ))}
       <Float style={{ position: 'absolute', right: -60, top: top + 30 }} amount={6} duration={900}>
-        <MaterialCommunityIcons name="run-fast" size={290} color="rgba(255,253,248,0.08)" />
+        <MaterialCommunityIcons name="run-fast" size={290} color="rgba(255,253,248,0.12)" />
       </Float>
       <Float style={{ position: 'absolute', right: 24, top: top + 380 }} amount={8} duration={3200} delay={600}>
-        <MaterialCommunityIcons name="trophy-outline" size={96} color="rgba(255,253,248,0.07)" />
+        <MaterialCommunityIcons name="trophy-outline" size={96} color="rgba(255,253,248,0.1)" />
       </Float>
       <Float style={{ position: 'absolute', left: -20, top: top + 290 }} amount={10} duration={2600} delay={300}>
-        <MaterialCommunityIcons name="basketball" size={80} color="rgba(255,253,248,0.06)" />
+        <MaterialCommunityIcons name="basketball" size={80} color="rgba(255,253,248,0.09)" />
       </Float>
     </View>
   );

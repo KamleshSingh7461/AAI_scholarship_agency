@@ -135,7 +135,12 @@ export default function HomeScreen() {
       >
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
-          {heroPhoto ? <Image source={heroPhoto} style={[StyleSheet.absoluteFill, { opacity: 0.12 }]} contentFit="cover" transition={400} /> : null}
+          {heroPhoto ? (
+            <>
+              <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(196,30,38,0.74)' }]} />
+            </>
+          ) : null}
           <HeroMotion top={insets.top} />
           <Animated.View
             style={[
