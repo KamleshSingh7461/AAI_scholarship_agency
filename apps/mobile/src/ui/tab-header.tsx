@@ -20,11 +20,13 @@ export function TabHeader({ eyebrow, title, lead, search = true, profile = true 
   return (
     <View style={[st.wrap, { paddingTop: insets.top + space.md }]}>
       <View style={st.row}>
+        <RoundIcon name="chevron-back" label="Back to Home" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/' as Href))} />
         <View style={{ flex: 1 }}>
           <Eyebrow color={colors.brand600}>{eyebrow}</Eyebrow>
-          <Display size={34} style={st.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+          <Display size={title.length > 13 ? 27 : 32} style={st.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {title}
           </Display>
+          <View style={st.rule} />
         </View>
         <View style={st.actions}>
           {search ? <RoundIcon name="search" label="Search scholarships" onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} /> : null}
@@ -40,7 +42,6 @@ export function TabHeader({ eyebrow, title, lead, search = true, profile = true 
           ) : null}
         </View>
       </View>
-      <View style={st.rule} />
       {lead ? <Text style={st.lead}>{lead}</Text> : null}
     </View>
   );
@@ -66,7 +67,7 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 8, marginBottom: 2 },
   solid: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   wrap: { backgroundColor: colors.paper, paddingHorizontal: space.lg, paddingBottom: space.md },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   title: { marginTop: 4 },
   help: {
     width: 40,
