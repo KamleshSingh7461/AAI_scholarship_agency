@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -246,6 +247,47 @@ export function HeroBackdrop({ photo }: { photo?: string | null }) {
           <Line key={i} x1={`${-20 + i * 22}%`} y1="100%" x2={`${40 + i * 14}%`} y2="35%" stroke="rgba(255,253,248,0.07)" strokeWidth={1.5} />
         ))}
       </Svg>
+    </View>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ hero motion
+function Streak({ top, width, duration, delay, opacity }: { top: number; width: number; duration: number; delay: number; opacity: number }) {
+  const x = useSharedValue(0);
+  useEffect(() => {
+    x.value = withDelay(delay, withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false));
+  }, [delay, duration, x]);
+  const st = useAnimatedStyle(() => ({ transform: [{ translateX: 520 - x.value * (520 + width + 80) }] }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', top, left: 0, width, height: 2, borderRadius: 1, backgroundColor: `rgba(255,253,248,${opacity})` }, st]} />;
+}
+
+/**
+ * Header motion for Home: speed streaks gliding right to left, a sprinter silhouette bobbing mid-stride, and a trophy
+ * and ball drifting slowly. All white at very low opacity; sits behind the header content.
+ */
+export function HeroMotion({ top = 0 }: { top?: number }) {
+  const streaks = [
+    { top: top + 70, width: 140, duration: 2600, delay: 0, opacity: 0.18 },
+    { top: top + 120, width: 90, duration: 3400, delay: 700, opacity: 0.12 },
+    { top: top + 180, width: 180, duration: 2200, delay: 1300, opacity: 0.14 },
+    { top: top + 250, width: 110, duration: 3000, delay: 400, opacity: 0.1 },
+    { top: top + 330, width: 160, duration: 2800, delay: 1900, opacity: 0.12 },
+    { top: top + 420, width: 100, duration: 3600, delay: 900, opacity: 0.1 },
+  ];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {streaks.map((s, i) => (
+        <Streak key={i} {...s} />
+      ))}
+      <Float style={{ position: 'absolute', right: -60, top: top + 30 }} amount={6} duration={900}>
+        <MaterialCommunityIcons name="run-fast" size={290} color="rgba(255,253,248,0.08)" />
+      </Float>
+      <Float style={{ position: 'absolute', right: 24, top: top + 380 }} amount={8} duration={3200} delay={600}>
+        <MaterialCommunityIcons name="trophy-outline" size={96} color="rgba(255,253,248,0.07)" />
+      </Float>
+      <Float style={{ position: 'absolute', left: -20, top: top + 290 }} amount={10} duration={2600} delay={300}>
+        <MaterialCommunityIcons name="basketball" size={80} color="rgba(255,253,248,0.06)" />
+      </Float>
     </View>
   );
 }

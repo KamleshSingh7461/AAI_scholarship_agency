@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
+import { HeroMotion } from '@/home/art';
 import { HeroDeck } from '@/home/hero-deck';
 import { shortSport, sportIcon } from '@/home/sports';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, type Banner } from '@/home/blocks';
@@ -132,12 +133,7 @@ export default function HomeScreen() {
       >
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
-          {/* Subtle sport silhouettes behind the header content */}
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <MaterialCommunityIcons name="run-fast" size={300} color="rgba(255,253,248,0.07)" style={{ position: 'absolute', right: -70, top: insets.top + 40 }} />
-            <MaterialCommunityIcons name="trophy-outline" size={120} color="rgba(255,253,248,0.06)" style={{ position: 'absolute', right: 20, top: insets.top + 360, transform: [{ rotate: '-12deg' }] }} />
-            <MaterialCommunityIcons name="basketball" size={90} color="rgba(255,253,248,0.05)" style={{ position: 'absolute', left: -24, top: insets.top + 300 }} />
-          </View>
+          <HeroMotion top={insets.top} />
           <Animated.View
             style={[
               st.heroInner,
