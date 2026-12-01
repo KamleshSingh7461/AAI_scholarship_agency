@@ -12,6 +12,7 @@ import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
 import { CampusArt, CoinsArt, Float, HeroBackdrop, PhoneArt, Sweep, TrophyArt, Twinkle } from '@/home/art';
+import { HeroDeck } from '@/home/hero-deck';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
@@ -147,19 +148,21 @@ export default function HomeScreen() {
                 <View style={st.heroDot} />
                 <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · Sports scholarships'}</Text>
               </View>
-              <Display size={44} color={colors.chalk} style={{ marginTop: space.md }}>
+              <Display size={38} color={colors.chalk} style={{ marginTop: space.md }}>
                 {authed ? 'Your next race ' : 'Study on a scholarship your '}
-                <Display size={44} color={colors.gold}>
+                <Display size={38} color={colors.gold}>
                   {authed ? 'starts here.' : 'sport earned.'}
                 </Display>
               </Display>
             </Reveal>
             <Reveal index={1}>
-              <View style={st.scoreboard}>
-                <Score value={openCount === undefined ? '–' : String(Math.round(openCount))} label="Open now" color={colors.accent300} />
-                <Score value={seats === undefined ? '–' : String(Math.round(seats))} label="Seats left" color={colors.chalk} />
-                <Score value={value === undefined ? '–' : money(value, 'INR', true)} label="On offer" color={colors.gold} last />
-              </View>
+              <Text style={st.heroStats}>
+                <Text style={{ color: colors.accent300 }}>{openCount === undefined ? '–' : Math.round(openCount)} open</Text>
+                {'  ·  '}
+                {seats === undefined ? '–' : Math.round(seats)} seats left{'  ·  '}
+                <Text style={{ color: colors.gold }}>{value === undefined ? '–' : money(value, 'INR', true)} on offer</Text>
+              </Text>
+              {items.length ? <HeroDeck items={items} /> : null}
             </Reveal>
             <Reveal index={2}>
               <View style={st.heroActions}>
@@ -604,6 +607,7 @@ const st = StyleSheet.create({
   heroTrustItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   heroTrustText: { fontSize: 11.5, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.8)' },
   scoreboard: { flexDirection: 'row', gap: space.sm },
+  heroStats: { fontSize: 13, fontFamily: fonts.bold, color: colors.chalk, marginTop: -4 },
   score: { flex: 1, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: 16, backgroundColor: 'rgba(255,253,248,0.07)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.12)' },
   heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, backgroundColor: colors.brand600, minHeight: 56, borderRadius: 999, paddingLeft: 22, paddingRight: 14 },
   heroCtaText: { color: colors.chalk, fontSize: 16, fontFamily: fonts.extrabold },
