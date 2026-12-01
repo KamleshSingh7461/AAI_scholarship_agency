@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
@@ -118,26 +117,25 @@ function DeckCard({ p, pos, grad }: { p: CatalogProgram; pos: number; grad: [str
         accessibilityRole="link"
         accessibilityLabel={`${p.name}, worth ${money(p.benefitsInr.totalValue)}`}
       >
-        <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.cardInner}>
-          <View style={st.ring} />
+        <View style={st.cardInner}>
           <View style={st.topRow}>
             <View style={st.logo}>{logo ? <Image source={logo} style={{ width: 26, height: 26 }} contentFit="contain" /> : null}</View>
             <View style={{ flex: 1 }}>
               <Text style={st.uni} numberOfLines={1}>
                 {p.university.shortName || p.university.name}
               </Text>
-              <Eyebrow color="rgba(255,253,248,0.7)" style={{ fontSize: 9 }}>
+              <Eyebrow color={colors.slate500} style={{ fontSize: 9 }}>
                 Scholarship · {p.durationYears} yrs
               </Eyebrow>
             </View>
             {left !== null && left >= 0 ? (
               <View style={st.chip}>
-                <Ionicons name="time-outline" size={11} color={colors.ink} />
+                <Ionicons name="time-outline" size={11} color="#8a5a00" />
                 <Text style={st.chipText}>{left}d left</Text>
               </View>
             ) : null}
           </View>
-          <Display size={40} color={colors.gold} style={{ marginTop: 14 }}>
+          <Display size={38} color={colors.brand600} style={{ marginTop: 12 }}>
             {money(p.benefitsInr.totalValue, 'INR', true)}
           </Display>
           <Text style={st.name} numberOfLines={1}>
@@ -146,10 +144,10 @@ function DeckCard({ p, pos, grad }: { p: CatalogProgram; pos: number; grad: [str
           <View style={st.foot}>
             <Text style={st.footText}>{p.seatsLeft !== null ? `${p.seatsLeft} seats left` : 'Open now'}</Text>
             <View style={st.go}>
-              <Ionicons name="arrow-forward" size={14} color={colors.ink} />
+              <Ionicons name="arrow-forward" size={14} color={colors.chalk} />
             </View>
           </View>
-        </LinearGradient>
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -158,10 +156,10 @@ function DeckCard({ p, pos, grad }: { p: CatalogProgram; pos: number; grad: [str
 const st = StyleSheet.create({
   wrap: { height: 188, marginTop: 30, marginRight: 48 },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  hintText: { fontSize: 11, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.6)' },
+  hintText: { fontSize: 11, fontFamily: fonts.semibold, color: colors.slate500 },
   dots: { flexDirection: 'row', gap: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,253,248,0.3)' },
-  dotOn: { width: 16, backgroundColor: colors.gold },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.slate300 },
+  dotOn: { width: 16, backgroundColor: colors.brand600 },
   card: {
     position: 'absolute',
     top: 0,
@@ -170,19 +168,18 @@ const st = StyleSheet.create({
     height: 176,
     borderRadius: 22,
     shadowColor: '#000',
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.1,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
   },
-  cardInner: { flex: 1, borderRadius: 22, padding: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,253,248,0.14)' },
-  ring: { position: 'absolute', right: -50, top: -60, width: 170, height: 170, borderRadius: 85, borderWidth: 16, borderColor: 'rgba(255,255,255,0.06)' },
+  cardInner: { flex: 1, borderRadius: 20, padding: 16, overflow: 'hidden', backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.line },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
-  uni: { fontSize: 13.5, fontFamily: fonts.extrabold, color: colors.chalk },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.gold, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-  chipText: { fontSize: 11, fontFamily: fonts.extrabold, color: colors.ink },
-  name: { fontSize: 13, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.88)', marginTop: 2 },
+  logo: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  uni: { fontSize: 13.5, fontFamily: fonts.extrabold, color: colors.ink },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#fdf0cf', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  chipText: { fontSize: 11, fontFamily: fonts.extrabold, color: '#8a5a00' },
+  name: { fontSize: 13, fontFamily: fonts.semibold, color: colors.slate700, marginTop: 2 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' },
-  footText: { fontSize: 12, fontFamily: fonts.bold, color: colors.accent300 },
-  go: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  footText: { fontSize: 12, fontFamily: fonts.bold, color: colors.accent700 },
+  go: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
 });

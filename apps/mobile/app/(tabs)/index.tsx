@@ -11,7 +11,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
-import { CampusArt, CoinsArt, Float, HeroBackdrop, PhoneArt, Sweep, TrophyArt, Twinkle } from '@/home/art';
 import { HeroDeck } from '@/home/hero-deck';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
@@ -74,7 +73,7 @@ export default function HomeScreen() {
   const [pastHero, setPastHero] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle(pastHero ? 'dark' : 'light', true);
+      setStatusBarStyle('dark', true);
       return () => setStatusBarStyle('dark', true);
     }, [pastHero]),
   );
@@ -85,9 +84,9 @@ export default function HomeScreen() {
     },
   );
   const heroText = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, HERO_H * 0.55], [1, 0], Extrapolation.CLAMP) }));
-  const barBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
-  const barLight = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [1, 0], Extrapolation.CLAMP) }));
-  const barDark = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
+  const barBg = useAnimatedStyle(() => ({ opacity: 1 }));
+  const barLight = useAnimatedStyle(() => ({ opacity: 0 }));
+  const barDark = useAnimatedStyle(() => ({ opacity: 1 }));
 
   const openCount = useCountUp(stats.data?.openPrograms);
   const seats = useCountUp(stats.data?.seatsLeft);
@@ -128,14 +127,10 @@ export default function HomeScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: floating ? 110 : space.xxl }}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.chalk} progressViewOffset={insets.top + 40} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.ink} progressViewOffset={insets.top + 40} />}
       >
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
-          <Animated.View style={[StyleSheet.absoluteFill, heroImg]}>
-            <HeroBackdrop photo={absoluteApiUrl(unis.data?.find((u) => u.coverImageUrl)?.coverImageUrl)} />
-          </Animated.View>
-          <LinearGradient colors={['rgba(18,17,16,0)', 'rgba(18,17,16,0.25)', colors.ink]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
           <Animated.View
             style={[
               st.heroInner,
@@ -148,19 +143,19 @@ export default function HomeScreen() {
                 <View style={st.heroDot} />
                 <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · Sports scholarships'}</Text>
               </View>
-              <Display size={38} color={colors.chalk} style={{ marginTop: space.md }}>
+              <Display size={38} color={colors.ink} style={{ marginTop: space.md }}>
                 {authed ? 'Your next race ' : 'Study on a scholarship your '}
-                <Display size={38} color={colors.gold}>
+                <Display size={38} color={colors.brand600}>
                   {authed ? 'starts here.' : 'sport earned.'}
                 </Display>
               </Display>
             </Reveal>
             <Reveal index={1}>
               <Text style={st.heroStats}>
-                <Text style={{ color: colors.accent300 }}>{openCount === undefined ? '–' : Math.round(openCount)} open</Text>
+                <Text style={{ color: colors.accent700 }}>{openCount === undefined ? '–' : Math.round(openCount)} open</Text>
                 {'  ·  '}
                 {seats === undefined ? '–' : Math.round(seats)} seats left{'  ·  '}
-                <Text style={{ color: colors.gold }}>{value === undefined ? '–' : money(value, 'INR', true)} on offer</Text>
+                <Text style={{ color: colors.brand700 }}>{value === undefined ? '–' : money(value, 'INR', true)} on offer</Text>
               </Text>
               {items.length ? <HeroDeck items={items} /> : null}
             </Reveal>
@@ -180,14 +175,14 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Browse scholarships"
                 >
-                  <Ionicons name="trophy-outline" size={18} color={colors.chalk} />
+                  <Ionicons name="trophy-outline" size={18} color={colors.ink} />
                   {authed ? <Text style={st.heroGhostText}>Browse scholarships</Text> : null}
                 </PressableScale>
               </View>
               <View style={st.heroTrust}>
                 {['Free to apply', 'Pay after approval', 'Verified universities'].map((t) => (
                   <View key={t} style={st.heroTrustItem}>
-                    <Ionicons name="checkmark-circle" size={13} color={colors.accent300} />
+                    <Ionicons name="checkmark-circle" size={13} color={colors.accent600} />
                     <Text style={st.heroTrustText}>{t}</Text>
                   </View>
                 ))}
@@ -358,31 +353,29 @@ export default function HomeScreen() {
 
           <Reveal index={10}>
             <View style={st.help}>
-              <LinearGradient colors={[colors.ink, '#2a1416', colors.brand700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-              <View style={[st.helpRing, { width: 200, height: 200, right: -60, top: -70 }]} />
               <View style={st.helpHead}>
                 <View style={{ flex: 1 }}>
                   <View style={st.helpLive}>
                     <View style={st.helpDot} />
                     <Text style={st.helpLiveText}>Real people · Mon–Sat, 10 AM–6 PM</Text>
                   </View>
-                  <Display size={30} color={colors.chalk} style={{ marginTop: space.md }}>
+                  <Display size={28} color={colors.ink} style={{ marginTop: space.md }}>
                     Need help? Talk to our athlete team
                   </Display>
                 </View>
                 <View style={st.helpMedal}>
-                  <Ionicons name="headset" size={30} color={colors.ink} />
+                  <Ionicons name="headset-outline" size={26} color={colors.brand600} />
                 </View>
               </View>
               <Text style={st.helpText}>Questions about eligibility, documents, fees or your application. We reply the same working day.</Text>
               <View style={st.helpRow}>
-                <HelpAction icon="call" label="Call" tint={colors.accent500} onPress={callSupport} />
-                <HelpAction icon="logo-whatsapp" label="WhatsApp" tint="#25d366" onPress={whatsappSupport} />
-                <HelpAction icon="mail" label="Email" tint={colors.gold} onPress={() => emailSupport()} />
+                <HelpAction icon="call-outline" label="Call" tint={colors.ink} onPress={callSupport} />
+                <HelpAction icon="logo-whatsapp" label="WhatsApp" tint={colors.ink} onPress={whatsappSupport} />
+                <HelpAction icon="mail-outline" label="Email" tint={colors.ink} onPress={() => emailSupport()} />
               </View>
               <PressableScale onPress={() => router.push('/contact')} style={st.helpMore} accessibilityRole="link" accessibilityLabel="All ways to reach us">
                 <Text style={st.helpMoreText}>All ways to reach us</Text>
-                <Ionicons name="arrow-forward" size={14} color={colors.chalk} />
+                <Ionicons name="arrow-forward" size={14} color={colors.brand600} />
               </PressableScale>
             </View>
           </Reveal>
@@ -505,30 +498,16 @@ function Score({ value, label, color }: { value: string; label: string; color: s
   );
 }
 
-const TILE_ART: Record<string, { Art: (p: { size?: number }) => ReactNode; delay: number }> = {
-  trophy: { Art: TrophyArt, delay: 0 },
-  school: { Art: CampusArt, delay: 600 },
-  person: { Art: PhoneArt, delay: 1200 },
-  'log-in': { Art: PhoneArt, delay: 1200 },
-  pricetag: { Art: CoinsArt, delay: 1800 },
-};
 
-/** Round, story-style shortcut: gradient ring, illustration inside, count badge, label underneath. */
-function Tile({ icon, title, sub, value, colors: grad, onPress }: { icon: IconName; title: string; sub: string; value?: string; colors: [string, string]; onPress: () => void }) {
-  const art = TILE_ART[icon] ?? TILE_ART.trophy;
+/** Flat shortcut: outline icon in a soft circle, count badge, label underneath. */
+function Tile({ icon, title, sub, value, onPress }: { icon: IconName; title: string; sub: string; value?: string; colors?: [string, string]; onPress: () => void }) {
   return (
-    <PressableScale onPress={onPress} style={st.short} scaleTo={0.92} accessibilityRole="button" accessibilityLabel={value ? `${title}, ${value} ${sub}` : `${title}, ${sub}`}>
-      <LinearGradient colors={[grad[0], colors.gold, grad[1]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.shortRing}>
-        <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.shortDisc}>
-          <Float delay={art.delay} amount={3}>
-            <art.Art size={58} />
-          </Float>
-          <Sweep delay={art.delay + 400} every={5000} />
-        </LinearGradient>
-      </LinearGradient>
-      <Twinkle x="76%" y={2} size={9} delay={art.delay} color={colors.gold} />
+    <PressableScale onPress={onPress} style={st.short} scaleTo={0.94} accessibilityRole="button" accessibilityLabel={value ? `${title}, ${value} ${sub}` : `${title}, ${sub}`}>
+      <View style={st.shortRing}>
+        <Ionicons name={`${icon}-outline` as IconName} size={26} color={colors.ink} />
+      </View>
       {value ? (
-        <View style={[st.shortCount, { backgroundColor: grad[1] }]}>
+        <View style={st.shortCount}>
           <Text style={st.shortCountText}>{value}</Text>
         </View>
       ) : null}
@@ -545,8 +524,8 @@ function Tile({ icon, title, sub, value, colors: grad, onPress }: { icon: IconNa
 function HelpAction({ icon, label, tint, onPress }: { icon: IconName; label: string; tint: string; onPress: () => void }) {
   return (
     <PressableScale onPress={onPress} style={st.helpBtn} scaleTo={0.95} accessibilityRole="button" accessibilityLabel={`${label} support`}>
-      <View style={[st.helpBtnIcon, { backgroundColor: tint }]}>
-        <Ionicons name={icon} size={18} color={colors.ink} />
+      <View style={st.helpBtnIcon}>
+        <Ionicons name={icon} size={18} color={tint} />
       </View>
       <Text style={st.helpBtnText}>{label}</Text>
     </PressableScale>
@@ -578,11 +557,10 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
-  shortcuts: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.chalk, borderRadius: 22, paddingVertical: space.lg, paddingHorizontal: space.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  shortcuts: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.chalk, borderRadius: 18, paddingVertical: space.lg, paddingHorizontal: space.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   short: { width: '25%', alignItems: 'center' },
-  shortRing: { width: 74, height: 74, borderRadius: 37, padding: 3, alignItems: 'center', justifyContent: 'center' },
-  shortDisc: { width: '100%', height: '100%', borderRadius: 34, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 2.5, borderColor: colors.chalk },
-  shortCount: { position: 'absolute', top: 50, right: 6, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.chalk },
+  shortRing: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  shortCount: { position: 'absolute', top: 0, right: 14, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand600, borderWidth: 2, borderColor: colors.chalk },
   shortCountText: { fontSize: 11.5, fontFamily: fonts.black, color: colors.chalk },
   shortTitle: { fontSize: 12.5, fontFamily: fonts.extrabold, color: colors.ink, marginTop: 8 },
   shortSub: { fontSize: 11, color: colors.slate500, marginTop: 1 },
@@ -594,20 +572,20 @@ const st = StyleSheet.create({
   slDays: { backgroundColor: colors.ink, borderRadius: radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
   slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  hero: { backgroundColor: colors.ink, overflow: 'hidden' },
+  hero: { backgroundColor: colors.chalk, overflow: 'hidden', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
-  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', backgroundColor: 'rgba(255,253,248,0.1)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.14)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  heroDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent300 },
-  heroPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.chalk },
+  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  heroDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent600 },
+  heroPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink },
   heroActions: { flexDirection: 'row', gap: space.sm },
   heroCtaArrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
-  heroGhost: { minWidth: 56, minHeight: 56, borderRadius: 999, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, backgroundColor: 'rgba(255,253,248,0.1)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.2)' },
-  heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.chalk },
+  heroGhost: { minWidth: 56, minHeight: 56, borderRadius: 999, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
+  heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.ink },
   heroTrust: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.md },
   heroTrustItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  heroTrustText: { fontSize: 11.5, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.8)' },
+  heroTrustText: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.slate600 },
   scoreboard: { flexDirection: 'row', gap: space.sm },
-  heroStats: { fontSize: 13, fontFamily: fonts.bold, color: colors.chalk, marginTop: -4 },
+  heroStats: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink, marginTop: -4 },
   score: { flex: 1, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: 16, backgroundColor: 'rgba(255,253,248,0.07)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.12)' },
   heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, backgroundColor: colors.brand600, minHeight: 56, borderRadius: 999, paddingLeft: 22, paddingRight: 14 },
   heroCtaText: { color: colors.chalk, fontSize: 16, fontFamily: fonts.extrabold },
@@ -630,21 +608,20 @@ const st = StyleSheet.create({
   trustItem: { flexBasis: '47%', flexGrow: 1, gap: 6, paddingTop: space.md, borderTopWidth: 2, borderTopColor: colors.ink },
   trustTitle: { fontSize: 14.5, fontWeight: '800', color: colors.ink, lineHeight: 19 },
   trustText: { fontSize: 13, color: colors.slate600, lineHeight: 18 },
-  help: { borderRadius: 24, padding: space.lg + 4, overflow: 'hidden', ...shadow },
-  helpRing: { position: 'absolute', borderRadius: 999, borderWidth: 18, borderColor: 'rgba(255,255,255,0.05)' },
+  help: { borderRadius: 18, padding: space.lg, backgroundColor: colors.chalk, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   helpHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  helpLive: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: 'rgba(255,253,248,0.1)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  helpDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent300 },
-  helpLiveText: { fontSize: 11, fontFamily: fonts.bold, color: colors.chalk },
-  helpMedal: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: 'rgba(255,253,248,0.25)' },
+  helpLive: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.accent50, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  helpDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent600 },
+  helpLiveText: { fontSize: 11, fontFamily: fonts.bold, color: colors.accent700 },
+  helpMedal: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
   helpMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: space.md, paddingVertical: 8 },
-  helpMoreText: { fontSize: 13.5, fontFamily: fonts.bold, color: colors.chalk },
-  helpBtnIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  helpText: { color: 'rgba(255,253,248,0.78)', fontSize: 13.5, marginTop: space.sm, lineHeight: 19 },
+  helpMoreText: { fontSize: 13.5, fontFamily: fonts.bold, color: colors.brand600 },
+  helpBtnIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.chalk, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  helpText: { color: colors.slate600, fontSize: 13.5, marginTop: space.sm, lineHeight: 19 },
   helpRow: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
-  helpBtn: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,253,248,0.1)', borderRadius: 16, paddingVertical: space.md, borderWidth: 1, borderColor: 'rgba(255,253,248,0.12)' },
+  helpBtn: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: colors.paper, borderRadius: 14, paddingVertical: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
 
-  helpBtnText: { fontSize: 13, fontFamily: fonts.extrabold, color: colors.chalk },
+  helpBtnText: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   footer: { fontSize: 12, color: colors.slate500, textAlign: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingBottom: 8 },
   barBg: { backgroundColor: colors.paper, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
