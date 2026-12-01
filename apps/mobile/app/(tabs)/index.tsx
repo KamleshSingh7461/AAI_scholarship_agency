@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sportKey } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { Avatar } from '@/ui/avatar';
-import { CampusArt, CoinsArt, Float, HeroScene, PhoneArt, Sweep, TrophyArt, Twinkle } from '@/home/art';
+import { CampusArt, CoinsArt, Float, PhoneArt, Sweep, TrophyArt, Twinkle } from '@/home/art';
 import { Banners, FloatingBar, MiniProgramme, Rail, SectionTitle, SportGrid, type Banner } from '@/home/blocks';
 import { nextStep, NextStepCard, NextStepSkeleton } from '@/home/next-step';
 import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
@@ -81,6 +81,7 @@ export default function HomeScreen() {
   const barLight = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [1, 0], Extrapolation.CLAMP) }));
   const barDark = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 200, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
 
+  const cover = absoluteApiUrl(unis.data?.find((u) => u.coverImageUrl)?.coverImageUrl);
   const openCount = useCountUp(stats.data?.openPrograms);
   const seats = useCountUp(stats.data?.seatsLeft);
   const value = useCountUp(stats.data?.availableValueInr, 1500);
@@ -125,9 +126,9 @@ export default function HomeScreen() {
         {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
           <Animated.View style={[StyleSheet.absoluteFill, heroImg]}>
-            <HeroScene />
+            {cover ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} /> : null}
           </Animated.View>
-          <LinearGradient colors={['rgba(18,17,16,0.25)', 'rgba(18,17,16,0.55)', colors.ink]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['rgba(18,17,16,0.55)', 'rgba(18,17,16,0.72)', colors.ink]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
           <Animated.View style={[st.heroInner, { paddingTop: insets.top + 84, minHeight: HERO_H + insets.top }, heroText]}>
             <Reveal index={0}>
               <Eyebrow color={colors.brand400}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Sports scholarships · India'}</Eyebrow>
