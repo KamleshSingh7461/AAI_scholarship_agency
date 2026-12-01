@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -70,6 +71,12 @@ export default function HomeScreen() {
   }));
   // The floating bar appears once the hero (and its own call to action) has scrolled away.
   const [pastHero, setPastHero] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(pastHero ? 'dark' : 'light', true);
+      return () => setStatusBarStyle('dark', true);
+    }, [pastHero]),
+  );
   useAnimatedReaction(
     () => scrollY.value > HERO_H - 160,
     (now, before) => {
@@ -128,28 +135,61 @@ export default function HomeScreen() {
             <HeroBackdrop photo={absoluteApiUrl(unis.data?.find((u) => u.coverImageUrl)?.coverImageUrl)} />
           </Animated.View>
           <LinearGradient colors={['rgba(18,17,16,0)', 'rgba(18,17,16,0.25)', colors.ink]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
-          <Animated.View style={[st.heroInner, { paddingTop: insets.top + 84, minHeight: HERO_H + insets.top }, heroText]}>
+          <Animated.View
+            style={[
+              st.heroInner,
+              { paddingTop: insets.top + 84, minHeight: HERO_H + insets.top, paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right },
+              heroText,
+            ]}
+          >
             <Reveal index={0}>
-              <Eyebrow color={colors.brand400}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Sports scholarships · India'}</Eyebrow>
-              <Display size={42} color={colors.chalk} style={{ marginTop: space.md }}>
-                {authed ? 'Your next race starts here.' : 'Study on a scholarship your sport earned.'}
+              <View style={st.heroPill}>
+                <View style={st.heroDot} />
+                <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · Sports scholarships'}</Text>
+              </View>
+              <Display size={44} color={colors.chalk} style={{ marginTop: space.md }}>
+                {authed ? 'Your next race ' : 'Study on a scholarship your '}
+                <Display size={44} color={colors.gold}>
+                  {authed ? 'starts here.' : 'sport earned.'}
+                </Display>
               </Display>
             </Reveal>
             <Reveal index={1}>
               <View style={st.scoreboard}>
-                <Score value={openCount === undefined ? '–' : String(Math.round(openCount))} label="Open programmes" color={colors.accent300} />
+                <Score value={openCount === undefined ? '–' : String(Math.round(openCount))} label="Open now" color={colors.accent300} />
                 <Score value={seats === undefined ? '–' : String(Math.round(seats))} label="Seats left" color={colors.chalk} />
                 <Score value={value === undefined ? '–' : money(value, 'INR', true)} label="On offer" color={colors.gold} last />
               </View>
             </Reveal>
-            {!authed ? (
-              <Reveal index={2}>
-                <PressableScale onPress={() => router.push('/login')} style={st.heroCta} accessibilityRole="button" accessibilityLabel="Create your athlete profile">
-                  <Text style={st.heroCtaText}>Create your athlete profile</Text>
-                  <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
+            <Reveal index={2}>
+              <View style={st.heroActions}>
+                {!authed ? (
+                  <PressableScale onPress={() => router.push('/login')} style={[st.heroCta, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Create your athlete profile">
+                    <Text style={st.heroCtaText}>Create free profile</Text>
+                    <View style={st.heroCtaArrow}>
+                      <Ionicons name="arrow-forward" size={16} color={colors.brand600} />
+                    </View>
+                  </PressableScale>
+                ) : null}
+                <PressableScale
+                  onPress={() => router.push('/scholarships')}
+                  style={[st.heroGhost, authed && { flex: 1 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Browse scholarships"
+                >
+                  <Ionicons name="trophy-outline" size={18} color={colors.chalk} />
+                  {authed ? <Text style={st.heroGhostText}>Browse scholarships</Text> : null}
                 </PressableScale>
-              </Reveal>
-            ) : null}
+              </View>
+              <View style={st.heroTrust}>
+                {['Free to apply', 'Pay after approval', 'Verified universities'].map((t) => (
+                  <View key={t} style={st.heroTrustItem}>
+                    <Ionicons name="checkmark-circle" size={13} color={colors.accent300} />
+                    <Text style={st.heroTrustText}>{t}</Text>
+                  </View>
+                ))}
+              </View>
+            </Reveal>
           </Animated.View>
         </View>
 
@@ -449,13 +489,13 @@ function BarIcon({ name, onPress, light, dark, label }: { name: IconName; onPres
   );
 }
 
-function Score({ value, label, color, last }: { value: string; label: string; color: string; last?: boolean }) {
+function Score({ value, label, color }: { value: string; label: string; color: string; last?: boolean }) {
   return (
-    <View style={[st.score, !last && st.scoreRule]}>
-      <Display size={32} color={color}>
+    <View style={st.score}>
+      <Display size={28} color={color} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Display>
-      <Eyebrow color={colors.onInkMuted} style={{ fontSize: 9.5, marginTop: 6 }}>
+      <Eyebrow color={colors.onInkMuted} style={{ fontSize: 9, marginTop: 6 }} numberOfLines={1}>
         {label}
       </Eyebrow>
     </View>
@@ -552,12 +592,21 @@ const st = StyleSheet.create({
   slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: colors.ink, overflow: 'hidden' },
-  heroInner: { paddingHorizontal: space.lg, justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
-  scoreboard: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(243,239,230,0.16)' },
-  score: { flex: 1, paddingVertical: space.md, paddingRight: space.sm },
-  scoreRule: { borderRightWidth: 1, borderRightColor: 'rgba(243,239,230,0.16)', marginRight: space.md },
-  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, backgroundColor: colors.brand600, minHeight: 54, borderRadius: radius.sm },
-  heroCtaText: { color: colors.chalk, fontSize: 16, fontWeight: '800' },
+  heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
+  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', backgroundColor: 'rgba(255,253,248,0.1)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.14)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  heroDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent300 },
+  heroPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.chalk },
+  heroActions: { flexDirection: 'row', gap: space.sm },
+  heroCtaArrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  heroGhost: { minWidth: 56, minHeight: 56, borderRadius: 999, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, backgroundColor: 'rgba(255,253,248,0.1)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.2)' },
+  heroGhostText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.chalk },
+  heroTrust: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.md },
+  heroTrustItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  heroTrustText: { fontSize: 11.5, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.8)' },
+  scoreboard: { flexDirection: 'row', gap: space.sm },
+  score: { flex: 1, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: 16, backgroundColor: 'rgba(255,253,248,0.07)', borderWidth: 1, borderColor: 'rgba(255,253,248,0.12)' },
+  heroCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, backgroundColor: colors.brand600, minHeight: 56, borderRadius: 999, paddingLeft: 22, paddingRight: 14 },
+  heroCtaText: { color: colors.chalk, fontSize: 16, fontFamily: fonts.extrabold },
   sheet: { marginTop: -28, backgroundColor: colors.paper, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: space.lg, paddingTop: space.xl, gap: space.xxl },
   search: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 54, borderRadius: radius.sm, backgroundColor: colors.chalk, paddingHorizontal: space.lg, borderWidth: 1, borderColor: colors.lineStrong },
   searchText: { fontSize: 15.5, color: colors.slate500 },
