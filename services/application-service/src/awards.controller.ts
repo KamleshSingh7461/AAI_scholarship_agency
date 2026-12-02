@@ -6,7 +6,7 @@ import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { AwardService } from './award.service';
 import { LifecycleService } from './lifecycle.service';
-import { InvoiceService } from './invoice.service';
+import { InvoiceService, type MembershipSale } from './invoice.service';
 import { AwardActionDto, AwardQuery, ConfirmationDto, DashboardQuery, RegistrationDto, RenewalQuery, SettleAgencyFeeDto } from './dto';
 import type { Prisma } from './generated/prisma';
 
@@ -353,5 +353,20 @@ export class TaxInvoicesController {
     const inv = await this.invoices.issueForAward(awardId);
     if (!inv) throw new NotFoundException({ message: 'No paid admin fee on this scholarship', code: 'NO_INVOICE' });
     return { invoiceNo: inv.invoiceNo, documentId: inv.documentId };
+  }
+}
+
+/** Called by marketing-service once a membership is paid: issues (or returns) its GST tax invoice. */
+@Controller('internal/tax-invoices')
+@Internal()
+export class InternalTaxInvoicesController {
+  constructor(private readonly invoices: InvoiceService) {}
+
+  @Post('membership')
+  @HttpCode(200)
+  async membership(@Body() sale: MembershipSale) {
+    if (!sale?.membershipId || !sale.userId || !sale.membershipNo || !sale.paidAt) throw new BadRequestException({ message: 'Membership sale is incomplete', code: 'BAD_SALE' });
+    const inv = await this.invoices.issueForMembership({ ...sale, amountMinor: Number(sale.amountMinor), taxMinor: Number(sale.taxMinor) });
+    return { invoiceId: inv.id, invoiceNo: inv.invoiceNo, documentId: inv.documentId };
   }
 }

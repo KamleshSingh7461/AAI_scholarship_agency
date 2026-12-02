@@ -15,13 +15,15 @@ const RENEW_WINDOW_DAYS = 30;
 export interface MembershipView {
   member: boolean;
   /** The year in force now (or the latest one). */
-  current: { id: string; membershipNo: string; status: string; startsAt: Date | null; endsAt: Date | null; couponCode: string | null } | null;
+  current: { id: string; membershipNo: string; status: string; startsAt: Date | null; endsAt: Date | null; couponCode: string | null; invoiceNo: string | null; invoiceDocumentId: string | null } | null;
   /** A paid year that starts after the current one. */
   upcoming: { id: string; startsAt: Date | null; endsAt: Date | null } | null;
   canBuy: boolean;
   /** Why buying is not possible now. */
   buyBlockedReason: string | null;
   price: { amountInr: number; gstInr: number; gstPercent: number; durationMonths: number };
+  /** Every paid year with its GST tax invoice (newest first; the invoice appears a minute or so after payment). */
+  invoices: { membershipId: string; membershipNo: string; paidAt: Date | null; amountInr: number; status: string; invoiceNo: string | null; invoiceDocumentId: string | null }[];
 }
 
 @Injectable()
@@ -43,10 +45,11 @@ export class MembershipService {
   async view(userId: string): Promise<MembershipView> {
     const s = await this.rewards.settings();
     const now = new Date();
-    const [active, latest, upcoming] = await Promise.all([
+    const [active, latest, upcoming, paid] = await Promise.all([
       this.activeAt(this.prisma, userId, now),
       this.prisma.membership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'EXPIRED', 'REFUNDED'] } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.membership.findFirst({ where: { userId, status: 'ACTIVE', startsAt: { gt: now } }, orderBy: { startsAt: 'asc' } }),
+      this.prisma.membership.findMany({ where: { userId, paidAt: { not: null } }, orderBy: { paidAt: 'desc' }, take: 20 }),
     ]);
     const cur = active ?? latest;
     const { amountMinor, taxMinor } = priceWithGst(s.membership.priceInr, s.membership.gstBps);
@@ -58,11 +61,20 @@ export class MembershipService {
     }
     return {
       member: !!active,
-      current: cur ? { id: cur.id, membershipNo: cur.membershipNo, status: active ? 'ACTIVE' : cur.status, startsAt: cur.startsAt, endsAt: cur.endsAt, couponCode: cur.couponCode } : null,
+      current: cur ? { id: cur.id, membershipNo: cur.membershipNo, status: active ? 'ACTIVE' : cur.status, startsAt: cur.startsAt, endsAt: cur.endsAt, couponCode: cur.couponCode, invoiceNo: cur.invoiceNo, invoiceDocumentId: cur.invoiceDocumentId } : null,
       upcoming: upcoming ? { id: upcoming.id, startsAt: upcoming.startsAt, endsAt: upcoming.endsAt } : null,
       canBuy: !blocked,
       buyBlockedReason: blocked,
       price: { amountInr: amountMinor / 100, gstInr: taxMinor / 100, gstPercent: s.membership.gstBps / 100, durationMonths: s.membership.durationMonths },
+      invoices: paid.map((m) => ({
+        membershipId: m.id,
+        membershipNo: m.membershipNo,
+        paidAt: m.paidAt,
+        amountInr: Number(m.amountMinor) / 100,
+        status: m.status,
+        invoiceNo: m.invoiceNo,
+        invoiceDocumentId: m.invoiceDocumentId,
+      })),
     };
   }
 
@@ -121,7 +133,8 @@ export class MembershipService {
     const startsAt = running?.endsAt ?? paidAt;
     const endsAt = addMonths(startsAt, s.membership.durationMonths);
     const couponCode = await this.newCoupon(tx, s.membership.couponPrefix);
-    await tx.membership.update({ where: { id: m.id }, data: { status: 'ACTIVE', paidAt, startsAt, endsAt, couponCode, paymentOrderId: e.orderId } });
+    const paymentRef = [e.providerPaymentId && `${e.provider} ${e.providerPaymentId}`, `Order ${e.orderNo}`].filter(Boolean).join(', ');
+    await tx.membership.update({ where: { id: m.id }, data: { status: 'ACTIVE', paidAt, startsAt, endsAt, couponCode, paymentOrderId: e.orderId, paymentRef } });
     // Other unpaid attempts are no longer needed.
     await tx.membership.updateMany({ where: { userId: m.userId, status: 'PENDING', id: { not: m.id } }, data: { status: 'CANCELLED' } });
     await this.announce(tx, m.userId, m.id);
@@ -162,6 +175,46 @@ export class MembershipService {
     const data: MembershipChangedEvent = { userId, membershipId, active, endsAt: active && latest?.endsAt ? latest.endsAt.toISOString() : null };
     await this.outbox.add(tx, Events.MembershipChanged, data);
   }
+
+  /**
+   * GST tax invoices for paid memberships (every 30 seconds). application-service numbers and renders them in the
+   * company's single invoice series, then emails and WhatsApps the PDF; the call is idempotent per membership.
+   */
+  @Cron('*/30 * * * * *')
+  async issueInvoices() {
+    if (this.invoicing) return;
+    this.invoicing = true;
+    try {
+      const due = await this.prisma.membership.findMany({
+        where: { paidAt: { not: null }, invoiceDocumentId: null, status: { in: ['ACTIVE', 'EXPIRED', 'REFUNDED'] }, taxMinor: { gt: 0 } },
+        orderBy: { paidAt: 'asc' },
+        take: 20,
+      });
+      for (const m of due) {
+        try {
+          const months = m.startsAt && m.endsAt ? Math.round((m.endsAt.getTime() - m.startsAt.getTime()) / (30.44 * 86_400_000)) : null;
+          const r = await this.http.post<{ invoiceNo: string; documentId: string | null }>('application', '/internal/tax-invoices/membership', {
+            membershipId: m.id,
+            membershipNo: m.membershipNo,
+            userId: m.userId,
+            amountMinor: Number(m.amountMinor),
+            taxMinor: Number(m.taxMinor),
+            paidAt: m.paidAt!.toISOString(),
+            paymentRef: m.paymentRef,
+            months,
+            periodStart: m.startsAt?.toISOString() ?? null,
+            periodEnd: m.status === 'REFUNDED' ? null : (m.endsAt?.toISOString() ?? null),
+          });
+          await this.prisma.membership.update({ where: { id: m.id }, data: { invoiceNo: r.invoiceNo, invoiceDocumentId: r.documentId } });
+        } catch (err) {
+          this.logger.warn(`Tax invoice for ${m.membershipNo} not issued yet: ${(err as Error).message}`);
+        }
+      }
+    } finally {
+      this.invoicing = false;
+    }
+  }
+  private invoicing = false;
 
   /** Years that ran out become EXPIRED (every 10 minutes). */
   @Cron('0 */10 * * * *')

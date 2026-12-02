@@ -13,11 +13,28 @@ import { renderInvoicePdf } from './invoice/invoice-pdf';
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 const istDate = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
+/** A paid athlete membership, as marketing-service reports it (amounts in paise; GST is included in amountMinor). */
+export interface MembershipSale {
+  membershipId: string;
+  membershipNo: string;
+  userId: string;
+  amountMinor: number;
+  taxMinor: number;
+  paidAt: string;
+  paymentRef?: string | null;
+  months?: number | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+}
+
+type Recipient = { name: string; address: string | null; state: string | null; phone: string | null; email: string | null; gstin: string | null };
+
 /**
- * GST tax invoices for the admin fee. One invoice per award, issued once the fee is PAID (online or recorded
- * offline; never for a waiver). Numbering is consecutive per financial year and allocated in the same transaction
- * that records the invoice, so a failed issue never burns a number. A sweep every minute issues any that are missing
- * (e.g. the PDF store was briefly down), so callers can fire and forget.
+ * GST tax invoices for the admin fee and for athlete memberships, in one consecutive series per financial year.
+ * One invoice per award (admin fee, issued once the fee is PAID online or recorded offline; never for a waiver) and
+ * one per paid membership year. The number is allocated in the same transaction that records the invoice, so a failed
+ * issue never burns a number. A sweep every minute issues any that are missing (e.g. the PDF store was briefly down),
+ * so callers can fire and forget.
  */
 @Injectable()
 export class InvoiceService implements OnModuleInit {
@@ -37,7 +54,7 @@ export class InvoiceService implements OnModuleInit {
     job.start();
   }
 
-  /** Issues invoices for paid admin fees that do not have one yet. */
+  /** Issues invoices for paid admin fees that do not have one yet, and finishes membership invoice PDFs. */
   async sweep(): Promise<number> {
     const r = await this.redis.withLock('tax-invoice-sweep', 5 * 60_000, async () => {
       const due = await this.prisma.award.findMany({
@@ -52,6 +69,16 @@ export class InvoiceService implements OnModuleInit {
           if (await this.issueForAward(a.id)) issued++;
         } catch (err) {
           this.logger.warn(`Tax invoice for award ${a.id} not issued yet: ${(err as Error).message}`);
+        }
+      }
+      // Membership invoices are numbered when marketing-service reports the sale; finish any PDF that failed then.
+      const unfinished = await this.prisma.taxInvoice.findMany({ where: { kind: 'MEMBERSHIP', documentId: null, status: 'ISSUED' }, take: 50 });
+      for (const inv of unfinished) {
+        try {
+          await this.finish(inv);
+          issued++;
+        } catch (err) {
+          this.logger.warn(`Tax invoice ${inv.invoiceNo} PDF not stored yet: ${(err as Error).message}`);
         }
       }
       return issued;
@@ -74,9 +101,75 @@ export class InvoiceService implements OnModuleInit {
     };
   }
 
-  private recipient(a: Award, p: AthleteSummary | null) {
+  private recipient(a: Pick<Award, 'athleteName' | 'whatsappNumber' | 'athleteEmail'> | null, p: AthleteSummary | null): Recipient {
     const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - ')].map((x) => x?.trim()).filter(Boolean).join(', ');
-    return { name: a.athleteName, address: address || null, state: p?.state ?? null, phone: p?.phone ?? a.whatsappNumber, email: p?.email ?? a.athleteEmail, gstin: null as string | null };
+    return {
+      name: a?.athleteName ?? p?.fullName ?? 'Athlete',
+      address: address || null,
+      state: p?.state ?? null,
+      phone: p?.phone ?? a?.whatsappNumber ?? null,
+      email: p?.email ?? a?.athleteEmail ?? null,
+      gstin: null,
+    };
+  }
+
+  /** Allocates the next number and records the invoice in one transaction. */
+  private async record(data: {
+    kind: 'ADMIN_FEE' | 'MEMBERSHIP';
+    awardId?: string;
+    applicationId?: string;
+    membershipId?: string;
+    athleteUserId: string;
+    recipient: Recipient;
+    description: string;
+    sac: string;
+    taxable: number;
+    tax: number;
+    paymentRef: string | null;
+    paidAt: Date | null;
+    after?: (tx: any, inv: TaxInvoice) => Promise<unknown>;
+  }): Promise<TaxInvoice> {
+    const env = this.config.env;
+    const supplier = this.supplier();
+    const r = data.recipient;
+    const pos = placeOfSupply(supplier.stateCode, r.state);
+    const rateBps = data.taxable > 0 ? Math.round((data.tax * 10000) / data.taxable / 50) * 50 : 0;
+    const split = splitTax(data.tax, rateBps, pos.intra);
+    const invoiceDate = new Date();
+    const fy = financialYear(invoiceDate);
+    return this.prisma.$transaction(async (tx) => {
+      const c = await tx.invoiceCounter.upsert({ where: { financialYear: fy }, create: { financialYear: fy, lastSeq: 1 }, update: { lastSeq: { increment: 1 } } });
+      const created = await tx.taxInvoice.create({
+        data: {
+          invoiceNo: invoiceNumber(env.INVOICE_PREFIX, fy, c.lastSeq),
+          financialYear: fy,
+          seq: c.lastSeq,
+          invoiceDate,
+          kind: data.kind,
+          awardId: data.awardId ?? null,
+          applicationId: data.applicationId ?? null,
+          membershipId: data.membershipId ?? null,
+          athleteUserId: data.athleteUserId,
+          supplier,
+          recipient: { name: r.name, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, stateName: pos.name, stateCode: pos.code },
+          placeOfSupply: pos.name,
+          placeOfSupplyCode: pos.code,
+          sac: data.sac,
+          description: data.description,
+          taxableInr: BigInt(data.taxable),
+          supplyType: pos.intra ? 'INTRA' : 'INTER',
+          ...split,
+          cgstInr: BigInt(split.cgstInr),
+          sgstInr: BigInt(split.sgstInr),
+          igstInr: BigInt(split.igstInr),
+          totalInr: BigInt(data.taxable + data.tax),
+          paymentRef: data.paymentRef,
+          paidAt: data.paidAt,
+        },
+      });
+      if (data.after) await data.after(tx, created);
+      return created;
+    });
   }
 
   /** Idempotent: returns the existing invoice, creates the record (numbered) if missing, then renders and stores the PDF. */
@@ -95,49 +188,23 @@ export class InvoiceService implements OnModuleInit {
     let inv = await this.prisma.taxInvoice.findUnique({ where: { awardId } });
     if (!inv) {
       const profile = await this.clients.athleteByUser(a.athleteUserId).catch(() => null);
-      const supplier = this.supplier();
-      const r = this.recipient(a, profile);
-      const pos = placeOfSupply(supplier.stateCode, r.state);
-      const taxable = n(a.agencyFeeBaseInr);
-      const tax = n(a.agencyFeeTaxInr);
-      const rateBps = taxable > 0 ? Math.round((tax * 10000) / taxable / 50) * 50 : 0;
-      const split = splitTax(tax, rateBps, pos.intra);
-      const invoiceDate = new Date();
-      const fy = financialYear(invoiceDate);
       const description =
         `Athlete representation services for scholarship ${a.awardNo}: ${a.programName}, ${a.universityName}. ` +
         `Admin fee at ${(a.agencyFeeBps / 100).toFixed(2).replace(/\.?0+$/, '')}% of the total scholarship value.`;
       try {
-        inv = await this.prisma.$transaction(async (tx) => {
-          const c = await tx.invoiceCounter.upsert({ where: { financialYear: fy }, create: { financialYear: fy, lastSeq: 1 }, update: { lastSeq: { increment: 1 } } });
-          const created = await tx.taxInvoice.create({
-            data: {
-              invoiceNo: invoiceNumber(env.INVOICE_PREFIX, fy, c.lastSeq),
-              financialYear: fy,
-              seq: c.lastSeq,
-              invoiceDate,
-              awardId: a.id,
-              applicationId: a.applicationId,
-              athleteUserId: a.athleteUserId,
-              supplier,
-              recipient: { name: r.name, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, stateName: pos.name, stateCode: pos.code },
-              placeOfSupply: pos.name,
-              placeOfSupplyCode: pos.code,
-              sac: env.GST_SAC_CODE,
-              description,
-              taxableInr: BigInt(taxable),
-              supplyType: pos.intra ? 'INTRA' : 'INTER',
-              ...split,
-              cgstInr: BigInt(split.cgstInr),
-              sgstInr: BigInt(split.sgstInr),
-              igstInr: BigInt(split.igstInr),
-              totalInr: BigInt(taxable + tax),
-              paymentRef: a.agencyFeePaymentRef ?? a.agencyFeeNote ?? null,
-              paidAt: a.agencyFeePaidAt,
-            },
-          });
-          await tx.award.update({ where: { id: a.id }, data: { agencyFeeInvoiceId: created.id, agencyFeeInvoiceNo: created.invoiceNo } });
-          return created;
+        inv = await this.record({
+          kind: 'ADMIN_FEE',
+          awardId: a.id,
+          applicationId: a.applicationId,
+          athleteUserId: a.athleteUserId,
+          recipient: this.recipient(a, profile),
+          description,
+          sac: env.GST_SAC_CODE,
+          taxable: n(a.agencyFeeBaseInr),
+          tax: n(a.agencyFeeTaxInr),
+          paymentRef: a.agencyFeePaymentRef ?? a.agencyFeeNote ?? null,
+          paidAt: a.agencyFeePaidAt,
+          after: (tx, created) => tx.award.update({ where: { id: a.id }, data: { agencyFeeInvoiceId: created.id, agencyFeeInvoiceNo: created.invoiceNo } }),
         });
         this.logger.log(`Tax invoice ${inv.invoiceNo} recorded for ${a.awardNo}`);
       } catch (err) {
@@ -146,8 +213,54 @@ export class InvoiceService implements OnModuleInit {
         if (!inv) throw err;
       }
     }
-    if (inv.documentId) return inv;
+    return inv.documentId ? inv : this.finish(inv);
+  }
 
+  /**
+   * Idempotent: the GST tax invoice for a paid membership (one per membership id). The price includes GST, so the
+   * taxable value is the amount less the GST in it. Returns the invoice, with its PDF when that could be stored now
+   * (otherwise the sweep finishes it).
+   */
+  async issueForMembership(sale: MembershipSale): Promise<TaxInvoice> {
+    let inv = await this.prisma.taxInvoice.findUnique({ where: { membershipId: sale.membershipId } });
+    if (!inv) {
+      const env = this.config.env;
+      if (!env.COMPANY_GSTIN?.trim()) throw new Error('COMPANY_GSTIN is not configured');
+      if (!(sale.amountMinor > 0) || !(sale.taxMinor > 0) || sale.taxMinor >= sale.amountMinor) throw new Error('Membership amount or GST is missing');
+      const profile = await this.clients.athleteByUser(sale.userId).catch(() => null);
+      const months = sale.months && sale.months > 0 ? sale.months : 12;
+      const period = sale.periodStart && sale.periodEnd ? ` (${istDate(new Date(sale.periodStart))} to ${istDate(new Date(sale.periodEnd))})` : '';
+      try {
+        inv = await this.record({
+          kind: 'MEMBERSHIP',
+          membershipId: sale.membershipId,
+          athleteUserId: sale.userId,
+          recipient: this.recipient(null, profile),
+          description:
+            `Athlete membership ${sale.membershipNo} for ${months} months${period}: ` +
+            'university and scholarship visibility, priority support and member benefits.',
+          sac: env.MEMBERSHIP_SAC_CODE?.trim() || env.GST_SAC_CODE,
+          taxable: sale.amountMinor - sale.taxMinor,
+          tax: sale.taxMinor,
+          paymentRef: sale.paymentRef ?? null,
+          paidAt: new Date(sale.paidAt),
+        });
+        this.logger.log(`Tax invoice ${inv.invoiceNo} recorded for membership ${sale.membershipNo}`);
+      } catch (err) {
+        inv = await this.prisma.taxInvoice.findUnique({ where: { membershipId: sale.membershipId } });
+        if (!inv) throw err;
+      }
+    }
+    if (inv.documentId) return inv;
+    const pending = inv;
+    return this.finish(pending).catch((err) => {
+      this.logger.warn(`Tax invoice ${pending.invoiceNo} PDF deferred: ${(err as Error).message}`);
+      return pending;
+    });
+  }
+
+  /** Renders the PDF, stores it with the athlete's documents and sends it (once: only the first stored PDF is sent). */
+  private async finish(inv: TaxInvoice): Promise<TaxInvoice> {
     const bytes = await renderInvoicePdf({
       invoiceNo: inv.invoiceNo,
       invoiceDate: istDate(inv.invoiceDate),
@@ -181,11 +294,13 @@ export class InvoiceService implements OnModuleInit {
       contentBase64: Buffer.from(bytes).toString('base64'),
       sourceService: 'application',
     });
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const u = await tx.taxInvoice.update({ where: { id: inv!.id }, data: { documentId: doc.id, sha256 } });
-      await tx.award.update({ where: { id: inv!.awardId }, data: { agencyFeeInvoiceDocumentId: doc.id } });
-      return u;
+    const { updated, won } = await this.prisma.$transaction(async (tx) => {
+      const w = await tx.taxInvoice.updateMany({ where: { id: inv.id, documentId: null }, data: { documentId: doc.id, sha256 } });
+      const u = await tx.taxInvoice.findUniqueOrThrow({ where: { id: inv.id } });
+      if (w.count && u.awardId) await tx.award.update({ where: { id: u.awardId }, data: { agencyFeeInvoiceDocumentId: doc.id } });
+      return { updated: u, won: w.count > 0 };
     });
+    if (!won) return updated;
     this.logger.log(`Tax invoice ${updated.invoiceNo} PDF stored (${doc.id})`);
     await this.sendToAthlete(updated, fileName).catch((err) => this.logger.warn(`Tax invoice ${updated.invoiceNo} not sent: ${(err as Error).message}`));
     return updated;
@@ -193,17 +308,19 @@ export class InvoiceService implements OnModuleInit {
 
   /** Emails the invoice PDF to the athlete and sends a WhatsApp note (once, when the PDF is first stored). */
   private async sendToAthlete(inv: TaxInvoice, fileName: string) {
-    const a = await this.prisma.award.findUniqueOrThrow({ where: { id: inv.awardId } });
+    const a = inv.awardId ? await this.prisma.award.findUnique({ where: { id: inv.awardId } }) : null;
     const rupees = (p: bigint) => (Number(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const membership = inv.kind === 'MEMBERSHIP';
     await this.clients.notify({
-      templateKey: 'tax_invoice',
+      templateKey: membership ? 'membership_invoice' : 'tax_invoice',
       channels: ['EMAIL', 'WHATSAPP'],
       userId: inv.athleteUserId,
       data: {
         invoiceNo: inv.invoiceNo,
         invoiceDate: istDate(inv.invoiceDate),
-        awardNo: a.awardNo,
-        universityName: a.universityName,
+        ...(membership
+          ? { membershipNo: /MEM-\d{4}-\d+/.exec(inv.description)?.[0] ?? '' }
+          : { awardNo: a?.awardNo ?? '', universityName: a?.universityName ?? '' }),
         taxable: rupees(inv.taxableInr),
         tax: rupees(inv.cgstInr + inv.sgstInr + inv.igstInr),
         total: rupees(inv.totalInr),
@@ -230,8 +347,10 @@ export class InvoiceService implements OnModuleInit {
       id: i.id,
       invoiceNo: i.invoiceNo,
       invoiceDate: i.invoiceDate,
+      kind: i.kind,
       awardId: i.awardId,
       applicationId: i.applicationId,
+      membershipId: i.membershipId,
       recipientName: (i.recipient as { name?: string }).name ?? '',
       placeOfSupply: `${i.placeOfSupply} (${i.placeOfSupplyCode})`,
       supplyType: i.supplyType,

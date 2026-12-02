@@ -16,9 +16,17 @@ export default function DocumentsPage() {
   const { data: me } = useApi<MeResponse>('/athletes/me');
   const { data: envelopes } = useApi<Envelope[]>('/esign/envelopes/mine');
   const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
+  const { data: mem } = useApi<{ invoices: { membershipId: string; membershipNo: string; invoiceNo: string | null; invoiceDocumentId: string | null }[] }>('/marketing/membership');
   if (!me || !envelopes) return <PageLoader />;
   const signed = envelopes.filter((e) => e.signedDocumentId);
-  const invoices = (apps?.items ?? []).filter((a) => a.award?.agencyFeeInvoiceDocumentId);
+  const invoices = [
+    ...(apps?.items ?? [])
+      .filter((a) => a.award?.agencyFeeInvoiceDocumentId)
+      .map((a) => ({ key: a.id, no: a.award!.agencyFeeInvoiceNo, what: `Admin fee · ${a.award!.awardNo}`, doc: a.award!.agencyFeeInvoiceDocumentId! })),
+    ...(mem?.invoices ?? [])
+      .filter((i) => i.invoiceDocumentId)
+      .map((i) => ({ key: i.membershipId, no: i.invoiceNo, what: `Membership · ${i.membershipNo}`, doc: i.invoiceDocumentId! })),
+  ];
 
   return (
     <div className="space-y-8">
@@ -46,14 +54,14 @@ export default function DocumentsPage() {
       {invoices.length > 0 && (
         <Card title={`Tax invoices · ${invoices.length}`} padded={false}>
           <ul className="divide-y divide-dashed divide-ink/15">
-            {invoices.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-4">
+            {invoices.map((i) => (
+              <li key={i.key} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-4">
                 <span className="h-9 w-1 shrink-0 bg-accent-600" aria-hidden />
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">GST tax invoice {a.award!.agencyFeeInvoiceNo}</p>
-                  <p className="eyebrow mt-1 text-[0.62rem] text-slate-500">Admin fee · {a.award!.awardNo}</p>
+                  <p className="font-semibold">GST tax invoice {i.no}</p>
+                  <p className="eyebrow mt-1 text-[0.62rem] text-slate-500">{i.what}</p>
                 </div>
-                <OpenButton id={a.award!.agencyFeeInvoiceDocumentId!} />
+                <OpenButton id={i.doc} />
               </li>
             ))}
           </ul>

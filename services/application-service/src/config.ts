@@ -27,6 +27,8 @@ export const config = loadConfig('application', {
   COMPANY_STATE_CODE: z.string().regex(/^\d{2}$/).default('27'),
   /** SAC for the admin fee on tax invoices (confirm with your CA) */
   GST_SAC_CODE: z.string().regex(/^\d{4,8}$/).default('999299'),
+  /** SAC for athlete memberships; the admin-fee SAC is used when empty (confirm with your CA) */
+  MEMBERSHIP_SAC_CODE: z.string().regex(/^\d{4,8}$/).optional().or(z.literal('')),
   /** Invoice numbers are PREFIX/YY-YY/NNNNN (max 16 characters) */
   INVOICE_PREFIX: z.string().regex(/^[A-Z0-9]{1,5}$/).default('ACI'),
 });
