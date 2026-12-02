@@ -125,7 +125,7 @@ export class OtpService {
   }
 
   /** Verifies the code and returns the (possibly newly created) user. */
-  async verify(input: { challengeId: string; code: string; ip: string }): Promise<{ user: User; isNewUser: boolean; audience: Audience }> {
+  async verify(input: { challengeId: string; code: string; ip: string; referralCode?: string }): Promise<{ user: User; isNewUser: boolean; audience: Audience }> {
     const perIp = await this.redis.hit(`otp:verify-ip:${input.ip}`, 60, 600);
     if (perIp.limited) this.tooMany('Too many attempts. Try again later.', perIp.ttl);
 
@@ -182,6 +182,7 @@ export class OtpService {
         userId: created.id,
         phone: created.phone,
         role: Role.ATHLETE,
+        ...(input.referralCode ? { referralCode: input.referralCode.trim().toUpperCase() } : {}),
       });
       return created;
     });

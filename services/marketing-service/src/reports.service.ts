@@ -210,6 +210,97 @@ export class ReportsService {
     };
   }
 
+  /**
+   * Referral codes with what their athletes went on to do. Cohort view: athletes who registered with the code in the
+   * range, and how many of them have since completed a profile, applied and paid the admin fee (whenever that was).
+   */
+  async referralStats(range: Range) {
+    const [codes, regs, steps, unmatched] = await Promise.all([
+      this.prisma.referralCode.findMany({ orderBy: [{ active: 'desc' }, { createdAt: 'desc' }] }),
+      this.prisma.$queryRaw<{ code_id: string; n: bigint; last_at: Date }[]>`
+        SELECT code_id, count(*) AS n, max(created_at) AS last_at FROM referrals
+        WHERE code_id IS NOT NULL AND created_at >= ${range.from} AND created_at < ${range.to} GROUP BY 1`,
+      this.prisma.$queryRaw<{ code_id: string; type: string; users: bigint; n: bigint; value: bigint | null }[]>`
+        SELECT r.code_id, c.type, count(DISTINCT c.user_id) AS users, count(*) AS n, sum(c.value_minor) AS value
+        FROM referrals r JOIN conversions c ON c.user_id = r.user_id
+        WHERE r.code_id IS NOT NULL AND r.created_at >= ${range.from} AND r.created_at < ${range.to} AND c.type <> 'SIGNUP'
+        GROUP BY 1, 2`,
+      this.prisma.$queryRaw<{ raw_code: string; n: bigint }[]>`
+        SELECT raw_code, count(*) AS n FROM referrals
+        WHERE code_id IS NULL AND created_at >= ${range.from} AND created_at < ${range.to} GROUP BY 1 ORDER BY 2 DESC LIMIT 50`,
+    ]);
+    const regBy = new Map(regs.map((r) => [r.code_id, r]));
+    const stepBy = new Map<string, Record<string, { users: number; n: number; value: number }>>();
+    for (const r of steps) {
+      const m = stepBy.get(r.code_id) ?? {};
+      m[r.type] = { users: n(r.users), n: n(r.n), value: n(r.value) };
+      stepBy.set(r.code_id, m);
+    }
+    const items = codes.map((c) => {
+      const st = stepBy.get(c.id) ?? {};
+      return {
+        ...c,
+        registrations: n(regBy.get(c.id)?.n),
+        lastRegistrationAt: regBy.get(c.id)?.last_at ?? null,
+        profiles: st.PROFILE_COMPLETED?.users ?? 0,
+        applicants: st.APPLICATION_SUBMITTED?.users ?? 0,
+        applications: st.APPLICATION_SUBMITTED?.n ?? 0,
+        feesPaid: st.ADMIN_FEE_PAID?.n ?? 0,
+        feeValueMinor: st.ADMIN_FEE_PAID?.value ?? 0,
+      };
+    });
+    const sum = (k: 'registrations' | 'profiles' | 'applicants' | 'applications' | 'feesPaid' | 'feeValueMinor') => items.reduce((t, i) => t + i[k], 0);
+    return {
+      items,
+      totals: {
+        registrations: sum('registrations'),
+        profiles: sum('profiles'),
+        applicants: sum('applicants'),
+        applications: sum('applications'),
+        feesPaid: sum('feesPaid'),
+        feeValueMinor: sum('feeValueMinor'),
+      },
+      unmatched: unmatched.map((u) => ({ code: u.raw_code, registrations: n(u.n) })),
+    };
+  }
+
+  /** Athletes who registered with one code (or, with `raw`, with an unrecognised code), newest first. */
+  async referredAthletes(range: Range, f: { codeId?: string; raw?: string }, limit = 200) {
+    const where: Prisma.ReferralWhereInput = {
+      createdAt: { gte: range.from, lt: range.to },
+      ...(f.codeId ? { codeId: f.codeId } : f.raw ? { codeId: null, rawCode: f.raw.toUpperCase() } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.referral.findMany({ where, orderBy: { createdAt: 'desc' }, take: Math.min(Math.max(limit, 1), 500), include: { code: true } }),
+      this.prisma.referral.count({ where }),
+    ]);
+    const ids = rows.map((r) => r.userId);
+    const [names, conv] = await Promise.all([
+      this.prisma.athleteName.findMany({ where: { userId: { in: ids } } }),
+      this.prisma.conversion.findMany({ where: { userId: { in: ids } }, select: { userId: true, type: true, occurredAt: true } }),
+    ]);
+    const nameBy = new Map(names.map((x) => [x.userId, x]));
+    return {
+      total,
+      items: rows.map((r) => {
+        const mine = conv.filter((c) => c.userId === r.userId);
+        const has = (t: string) => mine.some((c) => c.type === t);
+        return {
+          userId: r.userId,
+          registeredAt: r.createdAt,
+          code: r.code?.code ?? r.rawCode,
+          ownerName: r.code?.ownerName ?? null,
+          matched: !!r.codeId,
+          athleteName: nameBy.get(r.userId)?.fullName ?? null,
+          athleteCode: nameBy.get(r.userId)?.athleteCode ?? null,
+          profileCompleted: has('PROFILE_COMPLETED'),
+          applications: mine.filter((c) => c.type === 'APPLICATION_SUBMITTED').length,
+          feePaid: has('ADMIN_FEE_PAID'),
+        };
+      }),
+    };
+  }
+
   /** Per short-link conversions (credited by link code) for the links list. */
   async linkConversions(model: Model): Promise<Map<string, Record<string, number>>> {
     const p = Prisma.raw(this.prefix(model));

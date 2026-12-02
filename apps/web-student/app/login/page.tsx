@@ -1,9 +1,10 @@
 'use client';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@aci/web-shared/auth';
 import { OtpLogin } from '@aci/web-shared/otp-login';
+import { clearReferralCode, getReferralCode } from '@aci/web-shared/tracking';
 import { PageLoader } from '@aci/web-shared/ui';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000';
@@ -17,12 +18,15 @@ function LoginInner() {
   const next = params.get('next');
   const signup = params.get('signup') === '1';
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+  // Staff referral code from ?ref= or an earlier ?ref= link on the public site (read after mount: it uses cookies).
+  const [referral, setReferral] = useState<{ initial: string } | null>(null);
+  useEffect(() => setReferral({ initial: getReferralCode() }), []);
 
   useEffect(() => {
     if (status === 'authenticated') router.replace(safeNext ?? '/');
   }, [status, router, safeNext]);
 
-  if (status === 'loading') return <PageLoader />;
+  if (status === 'loading' || !referral) return <PageLoader />;
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="relative hidden flex-col overflow-hidden bg-ink text-paper lg:flex">
@@ -70,7 +74,11 @@ function LoginInner() {
               audience="student"
               title={signup ? 'Create your athlete account' : 'Log in to your athlete account'}
               subtitle={signup ? 'Start with your mobile number. We will verify it with a one-time code.' : 'New here? Just enter your number — we will create your account.'}
-              onSuccess={(_user, isNew) => window.location.replace(isNew ? '/onboarding' : safeNext ?? '/')}
+              referral={{ initial: referral.initial, open: signup }}
+              onSuccess={(_user, isNew) => {
+                if (isNew) clearReferralCode();
+                window.location.replace(isNew ? '/onboarding' : safeNext ?? '/');
+              }}
             />
           </div>
         </div>

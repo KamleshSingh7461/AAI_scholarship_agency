@@ -19,9 +19,29 @@ interface ChallengeResponse {
  * Passwordless login: phone number → 6-digit code by WhatsApp (default) or SMS.
  * `audience="staff"` only lets existing staff in; `audience="student"` also creates new athlete accounts.
  */
-export function OtpLogin({ audience, onSuccess, title, subtitle }: { audience: 'student' | 'staff'; onSuccess: (user: SessionUser, isNewUser: boolean) => void; title?: string; subtitle?: string }) {
+export function OtpLogin({
+  audience,
+  onSuccess,
+  title,
+  subtitle,
+  referral,
+}: {
+  audience: 'student' | 'staff';
+  onSuccess: (user: SessionUser, isNewUser: boolean) => void;
+  title?: string;
+  subtitle?: string;
+  /**
+   * Athlete sign-up only: show the optional staff referral code field. `open` shows it straight away (sign-up page or
+   * a pre-filled code); otherwise it sits behind a "Have a referral code?" link. The code is kept only for new accounts.
+   */
+  referral?: { initial?: string; open?: boolean };
+}) {
   const { setSession } = useAuth();
   const [phone, setPhone] = useState('');
+  const [refCode, setRefCode] = useState(referral?.initial ?? '');
+  const [refOpen, setRefOpen] = useState(!!referral?.open || !!referral?.initial);
+  const [refError, setRefError] = useState<string | null>(null);
+  const [refOk, setRefOk] = useState(false);
   const [channel, setChannel] = useState<'WHATSAPP' | 'SMS'>('WHATSAPP');
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
@@ -36,9 +56,32 @@ export function OtpLogin({ audience, onSuccess, title, subtitle }: { audience: '
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  /** Checks the referral code before sending the OTP. A lookup that fails (offline service) does not block sign-up. */
+  const checkReferral = async (): Promise<boolean> => {
+    const code = refCode.trim().toUpperCase();
+    setRefError(null);
+    if (!referral || !code) return true;
+    if (!/^[A-Z0-9_-]{2,40}$/.test(code)) {
+      setRefError('Use only letters and numbers, as on your referral card.');
+      return false;
+    }
+    try {
+      const r = await api<{ valid: boolean }>(`/marketing/referral/${encodeURIComponent(code)}`);
+      if (!r.valid) {
+        setRefError('We could not find this referral code. Check it, or leave it empty.');
+        return false;
+      }
+      setRefOk(true);
+    } catch {
+      /* lookup unavailable: keep the code and continue */
+    }
+    return true;
+  };
+
   const request = async (e?: FormEvent, ch = channel) => {
     e?.preventDefault();
     setError(null);
+    if (e && !(await checkReferral())) return;
     setLoading(true);
     try {
       const r = await api<ChallengeResponse>('/auth/otp/request', { method: 'POST', body: { phone, channel: ch, audience } });
@@ -59,7 +102,11 @@ export function OtpLogin({ audience, onSuccess, title, subtitle }: { audience: '
     setError(null);
     setLoading(true);
     try {
-      const r = await api<{ accessToken: string; user: SessionUser; isNewUser: boolean }>('/auth/otp/verify', { method: 'POST', body: { challengeId: challenge.challengeId, code } });
+      const referralCode = referral && refCode.trim() && !refError ? refCode.trim().toUpperCase() : undefined;
+      const r = await api<{ accessToken: string; user: SessionUser; isNewUser: boolean }>('/auth/otp/verify', {
+        method: 'POST',
+        body: { challengeId: challenge.challengeId, code, ...(referralCode ? { referralCode } : {}) },
+      });
       setSession(r.accessToken, r.user);
       onSuccess(r.user, r.isNewUser);
     } catch (err) {
@@ -127,6 +174,31 @@ export function OtpLogin({ audience, onSuccess, title, subtitle }: { audience: '
             ))}
           </div>
         </div>
+        {referral &&
+          (refOpen ? (
+            <Field label="Referral code (optional)" hint={refOk ? undefined : 'Got a code from an Alumni Connect India team member? Enter it here.'} error={refError ?? undefined}>
+              <Input
+                value={refCode}
+                onChange={(e) => {
+                  setRefCode(e.target.value.toUpperCase().replace(/\s+/g, ''));
+                  setRefError(null);
+                  setRefOk(false);
+                }}
+                placeholder="e.g. RAHUL245"
+                maxLength={40}
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                data-ui="referral-code"
+                className="font-mono uppercase tracking-wider"
+              />
+              {refOk && <p className="mt-1.5 text-sm font-semibold text-emerald-700">✓ Referral code applied</p>}
+            </Field>
+          ) : (
+            <button type="button" onClick={() => setRefOpen(true)} className="text-sm font-semibold text-brand-700 hover:underline">
+              Have a referral code?
+            </button>
+          ))}
         {error && <Alert tone="error">{error}</Alert>}
         <Button type="submit" block size="lg" loading={loading}>
           Send code

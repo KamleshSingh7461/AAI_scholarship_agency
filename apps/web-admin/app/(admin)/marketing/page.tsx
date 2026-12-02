@@ -111,7 +111,7 @@ async function copy(text: string, toast: ReturnType<typeof useToast>) {
 
 export default function MarketingPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'report' | 'names' | 'links' | 'conversions'>('report');
+  const [tab, setTab] = useState<'report' | 'names' | 'referrals' | 'links' | 'conversions'>('report');
   const today = useMemo(() => istDay(new Date()), []);
   const [from, setFrom] = useState(() => istDay(new Date(Date.now() - 29 * 86_400_000)));
   const [to, setTo] = useState(today);
@@ -165,6 +165,7 @@ export default function MarketingPage() {
           tabs={[
             { value: 'report', label: 'Campaign report' },
             { value: 'names', label: 'Campaign names' },
+            { value: 'referrals', label: 'Referral codes' },
             { value: 'links', label: 'Campaign links' },
             { value: 'conversions', label: 'Recent conversions' },
           ]}
@@ -174,6 +175,7 @@ export default function MarketingPage() {
       </div>
       {tab === 'report' && <Report from={from} to={to} model={model} />}
       {tab === 'names' && <CampaignNames />}
+      {tab === 'referrals' && <Referrals from={from} to={to} />}
       {tab === 'links' && <Links model={model} />}
       {tab === 'conversions' && <Conversions from={from} to={to} model={model} />}
     </div>
@@ -683,6 +685,261 @@ function Conversions({ from, to, model }: { from: string; to: string; model: Mod
                 </tr>
               );
             })}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------ referral codes (staff)
+
+interface ReferralCode {
+  id: string;
+  code: string;
+  ownerName: string;
+  team: string | null;
+  notes: string | null;
+  active: boolean;
+  createdByName: string | null;
+  createdAt: string;
+  registrations: number;
+  lastRegistrationAt: string | null;
+  profiles: number;
+  applicants: number;
+  applications: number;
+  feesPaid: number;
+  feeValueMinor: number;
+}
+interface ReferralTotals {
+  registrations: number;
+  profiles: number;
+  applicants: number;
+  applications: number;
+  feesPaid: number;
+  feeValueMinor: number;
+}
+interface ReferredAthlete {
+  userId: string;
+  registeredAt: string;
+  code: string;
+  ownerName: string | null;
+  matched: boolean;
+  athleteName: string | null;
+  athleteCode: string | null;
+  profileCompleted: boolean;
+  applications: number;
+  feePaid: boolean;
+}
+
+function Referrals({ from, to }: { from: string; to: string }) {
+  const toast = useToast();
+  const { data, error, mutate } = useApi<{ items: ReferralCode[]; totals: ReferralTotals; unmatched: { code: string; registrations: number }[] }>('/marketing/referral-codes', { from, to });
+  const { data: dest } = useApi<Destinations>('/marketing/links/destinations');
+  const [form, setForm] = useState({ ownerName: '', code: '', team: '' });
+  const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState<{ codeId?: string; raw?: string; label: string } | null>(null);
+  const [showOff, setShowOff] = useState(false);
+
+  const publicSite = dest?.sites[0]?.replace(/\/$/, '');
+  const portal = dest?.sites[1]?.replace(/\/$/, '');
+  const signupLink = (code: string) => (portal ? `${portal}/login?signup=1&ref=${code}` : '');
+  const siteLink = (code: string) => (publicSite ? `${publicSite}/?ref=${code}` : '');
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const r = await apiPost<ReferralCode>('/marketing/referral-codes', {
+        ownerName: form.ownerName,
+        ...(form.code.trim() ? { code: form.code.trim() } : {}),
+        ...(form.team.trim() ? { team: form.team.trim() } : {}),
+      });
+      toast.success(`Code ${r.code} created for ${r.ownerName}`);
+      setForm({ ownerName: '', code: '', team: '' });
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggle(c: ReferralCode) {
+    try {
+      await apiPatch(`/marketing/referral-codes/${c.id}`, { active: !c.active });
+      toast.success(c.active ? `${c.code} switched off — new sign-ups with it are no longer credited` : `${c.code} is active again`);
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }
+
+  if (error) return <Alert tone="error" title="Could not load referral codes">{(error as Error).message}</Alert>;
+  if (!data) return <PageLoader />;
+  const t = data.totals;
+  const rows = data.items.filter((c) => showOff || c.active);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label="Registrations with a code" value={num(t.registrations)} sub={`${data.items.filter((c) => c.active).length} active codes`} />
+        <Stat label="Profiles completed" value={num(t.profiles)} sub={t.registrations ? `${pctText(t.profiles / t.registrations)} of registrations` : undefined} />
+        <Stat label="Applied" value={num(t.applicants)} sub={t.applications ? `${num(t.applications)} applications` : undefined} />
+        <Stat label="Admin fees paid" value={num(t.feesPaid)} sub={t.feeValueMinor ? `${money(t.feeValueMinor, 'INR')} excl. GST` : undefined} tone={t.feesPaid ? 'green' : 'default'} />
+      </div>
+
+      <Card title="New referral code" subtitle="One code per employee. Athletes type it on the sign-up form, or open the employee's link and it is filled in for them.">
+        <form onSubmit={create} className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end">
+          <Field label="Employee name" required>
+            <Input value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} placeholder="Rahul Sharma" required minLength={2} maxLength={120} />
+          </Field>
+          <Field label="Code" hint="Leave empty to make one">
+            <Input
+              value={form.code}
+              onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })}
+              placeholder="RAHUL245"
+              maxLength={40}
+              className="font-mono"
+            />
+          </Field>
+          <Field label="Team / branch" hint="Optional">
+            <Input value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} placeholder="Delhi sales" maxLength={80} />
+          </Field>
+          <Button type="submit" loading={saving}>
+            Create code
+          </Button>
+        </form>
+      </Card>
+
+      <Card
+        padded={false}
+        title="Referral codes"
+        subtitle="Counts are athletes who registered with the code in the selected dates, and how far they have got since. Click a row to see the athletes."
+        actions={
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} /> Show switched-off codes
+          </label>
+        }
+      >
+        {rows.length === 0 ? (
+          <EmptyState title="No referral codes yet">Create one for each employee above, then share their code or link.</EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Code</Th>
+                <Th>Employee</Th>
+                <Th className="text-right">Registrations</Th>
+                <Th className="text-right">Profiles</Th>
+                <Th className="text-right">Applied</Th>
+                <Th className="text-right">Fees paid</Th>
+                <Th>Last sign-up</Th>
+                <Th>Share</Th>
+                <Th>Status</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr
+                  key={c.id}
+                  className={`cursor-pointer hover:bg-slate-50 ${selected?.codeId === c.id ? 'bg-brand-50/60' : ''} ${c.active ? '' : 'opacity-60'}`}
+                  onClick={() => setSelected({ codeId: c.id, label: `${c.code} · ${c.ownerName}` })}
+                >
+                  <Td className="font-mono font-bold">{c.code}</Td>
+                  <Td>
+                    {c.ownerName}
+                    {c.team && <span className="block text-xs text-slate-500">{c.team}</span>}
+                  </Td>
+                  <Td className="text-right font-semibold tabular-nums">{num(c.registrations)}</Td>
+                  <Td className="text-right tabular-nums">{num(c.profiles)}</Td>
+                  <Td className="text-right tabular-nums">{num(c.applicants)}</Td>
+                  <Td className="text-right tabular-nums">{c.feesPaid ? `${num(c.feesPaid)} · ${money(c.feeValueMinor, 'INR', { compact: true })}` : '0'}</Td>
+                  <Td className="whitespace-nowrap text-slate-600">{c.lastRegistrationAt ? dateTime(c.lastRegistrationAt) : '—'}</Td>
+                  <Td>
+                    <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                      <Button size="sm" variant="ghost" onClick={() => copy(c.code, toast)}>Code</Button>
+                      <Button size="sm" variant="ghost" disabled={!portal} onClick={() => copy(signupLink(c.code), toast)} title={signupLink(c.code)}>Sign-up link</Button>
+                      <Button size="sm" variant="ghost" disabled={!publicSite} onClick={() => copy(siteLink(c.code), toast)} title={siteLink(c.code)}>Website link</Button>
+                    </div>
+                  </Td>
+                  <Td>
+                    <span onClick={(e) => e.stopPropagation()}>
+                      <Button size="sm" variant="ghost" onClick={() => toggle(c)}>
+                        {c.active ? <Badge tone="green" dot>Active</Badge> : <Badge tone="gray">Off</Badge>}
+                      </Button>
+                    </span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {data.unmatched.length > 0 && (
+          <div className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600">
+            <strong>Codes typed that don’t match an active code:</strong>{' '}
+            {data.unmatched.map((u, i) => (
+              <span key={u.code}>
+                {i > 0 ? ', ' : ''}
+                <button className="font-mono font-semibold text-brand-700 hover:underline" onClick={() => setSelected({ raw: u.code, label: `${u.code} (not matched)` })}>
+                  {u.code}
+                </button>{' '}
+                ({u.registrations})
+              </span>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {selected && <ReferredAthletes from={from} to={to} sel={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}
+
+function ReferredAthletes({ from, to, sel, onClose }: { from: string; to: string; sel: { codeId?: string; raw?: string; label: string }; onClose: () => void }) {
+  const { data, error } = useApi<{ total: number; items: ReferredAthlete[] }>('/marketing/referral-codes/athletes', {
+    from,
+    to,
+    ...(sel.codeId ? { codeId: sel.codeId } : {}),
+    ...(sel.raw ? { raw: sel.raw } : {}),
+  });
+  return (
+    <Card
+      padded={false}
+      title={`Athletes referred by ${sel.label}`}
+      subtitle={data ? `${num(data.total)} registered in the selected dates` : undefined}
+      actions={<Button variant="ghost" size="sm" onClick={onClose}>Close</Button>}
+    >
+      {error ? (
+        <Alert tone="error">{(error as Error).message}</Alert>
+      ) : !data ? (
+        <PageLoader />
+      ) : data.items.length === 0 ? (
+        <EmptyState title="No registrations with this code in these dates" />
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Registered</Th>
+              <Th>Athlete</Th>
+              <Th>Profile</Th>
+              <Th>Applications</Th>
+              <Th>Admin fee</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((a) => (
+              <tr key={a.userId}>
+                <Td className="whitespace-nowrap">{dateTime(a.registeredAt)}</Td>
+                <Td>
+                  {a.athleteName ?? <span className="text-slate-400">Name after profile is submitted</span>}
+                  {a.athleteCode && <span className="block font-mono text-xs text-slate-500">{a.athleteCode}</span>}
+                </Td>
+                <Td>{a.profileCompleted ? <Badge tone="green">Completed</Badge> : <Badge tone="gray">Not yet</Badge>}</Td>
+                <Td className="tabular-nums">{a.applications || '—'}</Td>
+                <Td>{a.feePaid ? <Badge tone="green">Paid</Badge> : '—'}</Td>
+              </tr>
+            ))}
           </tbody>
         </Table>
       )}

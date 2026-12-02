@@ -27,6 +27,12 @@ export class VerifyOtpDto {
   @ApiProperty({ example: '123456' })
   @Matches(/^\d{6}$/, { message: 'Code must be 6 digits' })
   code: string;
+
+  /** Optional staff referral code, kept only when this verification creates a new athlete account. */
+  @ApiPropertyOptional({ example: 'RAHUL24' })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{2,40}$/, { message: 'Referral code: 2–40 letters, digits, dash or underscore' })
+  referralCode?: string;
 }
 
 export class UpdateMeDto {
