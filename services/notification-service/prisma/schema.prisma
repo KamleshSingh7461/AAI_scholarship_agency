@@ -59,9 +59,13 @@ model NotificationLog {
   readAt            DateTime?
   /// Set when this message belongs to a WhatsApp broadcast campaign
   campaignId        String?   @db.Uuid
+  /// Set when the message was sent by a WhatsApp automation
+  automationId      String?   @db.Uuid
   createdAt         DateTime  @default(now())
 
   @@index([campaignId, status])
+  @@index([automationId, status])
+  @@index([recipient, createdAt])
   @@index([userId, createdAt])
   @@index([providerMessageId])
   @@index([status, nextAttemptAt])
@@ -156,4 +160,81 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+/// WhatsApp address book: leads imported or added by staff, athletes staff tagged, and numbers that wrote to us.
+model WaContact {
+  /// E.164, e.g. +919876543210
+  phone         String    @id
+  name          String?
+  sport         String?
+  city          String?
+  state         String?
+  /// import | manual | reply | athlete
+  source        String    @default("manual")
+  note          String?
+  tags          String[]  @default([])
+  /// The signed-up user with this number, once there is one
+  userId        String?   @db.Uuid
+  signedUpAt    DateTime?
+  /// Last time this number wrote to us on WhatsApp
+  lastInboundAt DateTime?
+  createdById   String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tags], type: Gin)
+  @@index([userId])
+  @@index([createdAt])
+  @@map("wa_contacts")
+}
+
+/// Sends an approved template automatically to people who match: athletes at a profile stage, or contacts with tags.
+model WaAutomation {
+  id               String    @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String    @unique
+  enabled          Boolean   @default(false)
+  /// Recipe it was made from (finish_profile, eligible, signup_invite, ...), for the admin screen
+  recipe           String?
+  /// Same shape as a campaign audience
+  audience         Json
+  templateName     String
+  templateLang     String
+  templateCategory String?
+  template         Json
+  params           Json
+  /// Athletes: profile unchanged for this many days. Contacts: added this many days ago.
+  waitDays         Int       @default(1)
+  /// Send again every N days while they still match (0 = once)
+  repeatEveryDays  Int       @default(0)
+  /// Most messages one person gets from this automation
+  maxSends         Int       @default(1)
+  /// Only people with at least one open scholarship that fits them
+  onlyWithMatches  Boolean   @default(false)
+  /// Most messages a day from this automation
+  dailyLimit       Int       @default(500)
+  lastRunAt        DateTime?
+  lastRunSent      Int       @default(0)
+  lastRunNote      String?
+  createdById      String?   @db.Uuid
+  createdByName    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@map("wa_automations")
+}
+
+/// Who an automation has messaged, so nobody gets it more often than it allows.
+model WaAutomationSend {
+  automationId String   @db.Uuid
+  phone        String
+  userId       String?  @db.Uuid
+  count        Int      @default(1)
+  firstSentAt  DateTime @default(now())
+  lastSentAt   DateTime @default(now())
+
+  @@id([automationId, phone])
+  @@index([phone, lastSentAt])
+  @@map("wa_automation_sends")
 }

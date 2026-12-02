@@ -1,12 +1,13 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { maskPhone, normalizePhone } from '@aci/contracts';
-import { APP_CONFIG, AuditService, InternalHttpClient, type AuthUser } from '@aci/nest-common';
+import { APP_CONFIG, AuditService, type AuthUser } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { MetaGraph } from './meta-graph';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
-import { WA_FOOTER, WA_TEMPLATES } from './wa-templates';
+import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_TEMPLATES } from './wa-templates';
+import { AudienceService, hasAudience, type CampaignAudience } from './audience.service';
 import {
   buildComponents,
   checkParams,
@@ -16,25 +17,12 @@ import {
   slugify,
   type CampaignParams,
   type CampaignTemplate,
+  matchPrograms,
+  usesMatchFields,
   type Recipient,
-  splitNumbers,
 } from './campaign-templates';
 
-/** Who a campaign goes to: athletes matching filters, and/or numbers pasted by the admin. */
-export interface CampaignAudience {
-  athletes?: {
-    enabled: boolean;
-    sports?: string[];
-    states?: string[];
-    genders?: string[];
-    statuses?: string[];
-    joinedFrom?: string;
-    joinedTo?: string;
-    adultsOnly?: boolean;
-  };
-  /** Raw numbers, one per line or comma separated */
-  numbers?: string;
-}
+export type { CampaignAudience } from './audience.service';
 
 export interface CampaignInput {
   name: string;
@@ -43,7 +31,6 @@ export interface CampaignInput {
   audience: CampaignAudience;
 }
 
-const MAX_NUMBERS = 10_000;
 const CHUNK = 1000;
 
 @Injectable()
@@ -57,9 +44,9 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   constructor(
     @Inject(APP_CONFIG) private readonly config: NotificationConfig,
     private readonly prisma: PrismaService,
-    private readonly http: InternalHttpClient,
     private readonly notify: NotificationService,
     private readonly audit: AuditService,
+    private readonly audience: AudienceService,
   ) {
     const e = config.env;
     this.meta = new MetaGraph({
@@ -92,7 +79,11 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   async templates(fresh = false): Promise<{ items: CampaignTemplate[]; error: string | null; connected: boolean }> {
     if (!this.onMeta) {
       const e = this.config.env;
-      return { items: localSampleTemplates(WA_TEMPLATES, e.META_WA_TEMPLATE_LANG, this.config.publicWebUrl, WA_FOOTER), error: null, connected: false };
+      return {
+        items: localSampleTemplates(WA_TEMPLATES, e.META_WA_TEMPLATE_LANG, this.config.publicWebUrl, WA_FOOTER, WA_MARKETING_TEMPLATES, this.config.studentWebUrl),
+        error: null,
+        connected: false,
+      };
     }
     if (!fresh && this.cache && Date.now() - this.cache.at < 60_000) return { items: this.cache.list, error: this.cache.error, connected: true };
     try {
@@ -104,7 +95,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     return { items: this.cache.list, error: this.cache.error, connected: true };
   }
 
-  private async template(name: string): Promise<CampaignTemplate> {
+  async template(name: string): Promise<CampaignTemplate> {
     const { items, error } = await this.templates(true);
     const t = items.find((x) => x.name === name);
     if (!t) throw new BadRequestException(error ? `Could not read templates from Meta: ${error}` : `${name} is not an approved template on the WhatsApp account`);
@@ -114,50 +105,11 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   // ---------------------------------------------------------------- audience
 
   audienceOptions() {
-    return this.http.get('athlete', '/internal/athletes/audience/options');
+    return this.audience.options();
   }
 
-  /** Everyone the audience reaches right now: deduplicated by number, opted-out and invalid numbers left out. */
-  async resolve(a: CampaignAudience) {
-    const byPhone = new Map<string, Recipient>();
-    let invalid = 0;
-    let duplicate = 0;
-    let athletes = 0;
-    if (a?.athletes?.enabled) {
-      const { enabled: _e, ...filter } = a.athletes;
-      const res = await this.http.post<{ rows: { userId: string; firstName: string | null; fullName: string | null; whatsapp: string; sport: string | null; city: string | null; state: string | null }[] }>(
-        'athlete',
-        '/internal/athletes/audience',
-        filter,
-        { timeoutMs: 60_000 },
-      );
-      athletes = res.rows.length;
-      for (const r of res.rows) {
-        const phone = normalizePhone(r.whatsapp ?? '');
-        if (!phone) {
-          invalid++;
-          continue;
-        }
-        if (byPhone.has(phone)) duplicate++;
-        else byPhone.set(phone, { phone, userId: r.userId, firstName: r.firstName, fullName: r.fullName, sport: r.sport, city: r.city, state: r.state });
-      }
-    }
-    const raw = splitNumbers(a?.numbers);
-    if (raw.length > MAX_NUMBERS) throw new BadRequestException(`Paste at most ${MAX_NUMBERS.toLocaleString('en-IN')} numbers`);
-    for (const n of raw) {
-      const phone = normalizePhone(n);
-      if (!phone) {
-        invalid++;
-        continue;
-      }
-      if (byPhone.has(phone)) duplicate++;
-      else byPhone.set(phone, { phone });
-    }
-    const optedOut = new Set(
-      (await this.prisma.waOptOut.findMany({ where: { phone: { in: [...byPhone.keys()] } }, select: { phone: true } })).map((o) => o.phone),
-    );
-    const recipients = [...byPhone.values()].filter((r) => !optedOut.has(r.phone));
-    return { recipients, athletes, numbers: raw.length, invalid, duplicate, optedOut: optedOut.size };
+  resolve(a: CampaignAudience, matches = false) {
+    return this.audience.resolve(a, { matches });
   }
 
   async preview(a: CampaignAudience) {
@@ -165,10 +117,12 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     return {
       total: r.recipients.length,
       athletes: r.athletes,
+      contacts: r.contacts,
       numbers: r.numbers,
       invalid: r.invalid,
       duplicate: r.duplicate,
       optedOut: r.optedOut,
+      excluded: r.excluded,
       sample: r.recipients.slice(0, 5).map((x) => ({ name: x.fullName ?? null, phone: maskPhone(x.phone), sport: x.sport ?? null, city: x.city ?? null })),
     };
   }
@@ -188,7 +142,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     if (!c) throw new NotFoundException('Campaign not found');
     const [stats, errors] = await Promise.all([this.statsFor(id), this.topErrors(id)]);
     const t = c.template as unknown as CampaignTemplate;
-    const sample = renderText(t, c.params as unknown as CampaignParams, { phone: '', firstName: 'Aarav', fullName: 'Aarav Sharma', sport: 'Athletics', city: 'Pune', state: 'Maharashtra' }, c.slug);
+    const sample = renderText(t, c.params as unknown as CampaignParams, SAMPLE_RECIPIENT, c.slug);
     return { ...c, stats: stats.get(id) ?? emptyStats(), errors, preview: sample, utmCampaign: `wa-${c.slug}` };
   }
 
@@ -200,7 +154,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     const problems = checkParams(t, input.params);
     if (problems.length) throw new BadRequestException(problems.join('. '));
     const a = input.audience ?? {};
-    if (!a.athletes?.enabled && !(a.numbers ?? '').trim()) throw new BadRequestException('Choose who gets the message');
+    if (!hasAudience(a)) throw new BadRequestException('Choose who gets the message');
     return { name, t };
   }
 
@@ -260,7 +214,12 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     if (!c) throw new NotFoundException('Campaign not found');
     const t = c.template as unknown as CampaignTemplate;
     const p = c.params as unknown as CampaignParams;
-    const r: Recipient = { phone, firstName: u.name?.split(' ')[0] ?? null, fullName: u.name ?? null };
+    const r: Recipient = { phone, firstName: u.name?.split(' ')[0] ?? null, fullName: u.name ?? null, stepsLeft: 2 };
+    if (usesMatchFields(p)) {
+      const m = matchPrograms(r, await this.audience.openPrograms());
+      r.scholarshipCount = m.count || null;
+      r.topScholarship = m.top;
+    }
     await this.prisma.notificationLog.create({
       data: {
         templateKey: 'campaign-test',
@@ -325,7 +284,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     const t = c.template as unknown as CampaignTemplate;
     const p = c.params as unknown as CampaignParams;
     try {
-      const r = await this.resolve(c.audience as unknown as CampaignAudience);
+      const r = await this.resolve(c.audience as unknown as CampaignAudience, usesMatchFields(p));
       for (let i = 0; i < r.recipients.length; i += CHUNK) {
         await this.prisma.notificationLog.createMany({
           data: r.recipients.slice(i, i + CHUNK).map((x) => ({
@@ -342,7 +301,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
       }
       await this.prisma.waCampaign.update({
         where: { id },
-        data: { recipientCount: r.recipients.length, skippedCount: r.invalid + r.duplicate + r.optedOut, ...(r.recipients.length ? {} : { status: 'SENT', finishedAt: new Date() }) },
+        data: { recipientCount: r.recipients.length, skippedCount: r.invalid + r.duplicate + r.optedOut + r.excluded, ...(r.recipients.length ? {} : { status: 'SENT', finishedAt: new Date() }) },
       });
       this.logger.log(`Campaign "${c.name}" queued ${r.recipients.length} message(s)`);
       setTimeout(() => void this.notify.dispatch(), 50);
@@ -376,38 +335,12 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
 
   // ---------------------------------------------------------------- results
 
-  private async statsFor(id?: string) {
-    const rows: { campaignId: string; status: string; delivery: string | null; n: bigint }[] = await this.prisma.$queryRawUnsafe(
-      `SELECT "campaignId", status, "deliveryStatus" AS delivery, count(*) AS n FROM notification_logs
-       WHERE "campaignId" IS NOT NULL ${id ? `AND "campaignId" = $1::uuid` : ''} GROUP BY 1, 2, 3`,
-      ...(id ? [id] : []),
-    );
-    const map = new Map<string, ReturnType<typeof emptyStats>>();
-    for (const r of rows) {
-      const s = map.get(r.campaignId) ?? emptyStats();
-      const n = Number(r.n);
-      if (r.status === 'SENT') s.accepted += n;
-      else if (r.status === 'FAILED') s.failed += n;
-      else if (r.status === 'SKIPPED') s.cancelled += n;
-      else s.queued += n;
-      if (r.delivery === 'delivered') s.delivered += n;
-      if (r.delivery === 'read') {
-        s.read += n;
-        s.delivered += n;
-      }
-      if (r.delivery === 'failed') s.notDelivered += n;
-      map.set(r.campaignId, s);
-    }
-    return map;
+  private statsFor(id?: string) {
+    return logStats(this.prisma, 'campaignId', id);
   }
 
-  private async topErrors(id: string) {
-    const rows: { reason: string; n: bigint }[] = await this.prisma.$queryRawUnsafe(
-      `SELECT coalesce("deliveryError", error) AS reason, count(*) AS n FROM notification_logs
-       WHERE "campaignId" = $1::uuid AND (status = 'FAILED' OR "deliveryStatus" = 'failed') GROUP BY 1 ORDER BY 2 DESC LIMIT 5`,
-      id,
-    );
-    return rows.map((r) => ({ reason: r.reason ?? 'Unknown', count: Number(r.n) }));
+  private topErrors(id: string) {
+    return topErrors(this.prisma, 'campaignId', id);
   }
 
   // ---------------------------------------------------------------- opt-outs
@@ -432,6 +365,66 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   }
 }
 
+/** Shown in previews of a saved campaign or automation */
+export const SAMPLE_RECIPIENT: Recipient = {
+  phone: '',
+  firstName: 'Aarav',
+  fullName: 'Aarav Sharma',
+  sport: 'Athletics',
+  city: 'Pune',
+  state: 'Maharashtra',
+  stepsLeft: 2,
+  scholarshipCount: 6,
+  topScholarship: 'Athletics Excellence Scholarship (LPU)',
+};
+
 export function emptyStats() {
   return { queued: 0, accepted: 0, failed: 0, cancelled: 0, delivered: 0, read: 0, notDelivered: 0 };
+}
+
+type Stats = ReturnType<typeof emptyStats>;
+
+/** Delivery results of campaign or automation messages, by campaign / automation id (optionally only since a time). */
+export async function logStats(prisma: PrismaService, column: 'campaignId' | 'automationId', id?: string, since?: Date): Promise<Map<string, Stats>> {
+  const args: unknown[] = [];
+  const conds = [`"${column}" IS NOT NULL`];
+  if (id) {
+    args.push(id);
+    conds.push(`"${column}" = $${args.length}::uuid`);
+  }
+  if (since) {
+    args.push(since);
+    conds.push(`"createdAt" >= $${args.length}`);
+  }
+  const rows: { key: string; status: string; delivery: string | null; n: bigint }[] = await prisma.$queryRawUnsafe(
+    `SELECT "${column}"::text AS key, status, "deliveryStatus" AS delivery, count(*) AS n FROM notification_logs WHERE ${conds.join(' AND ')} GROUP BY 1, 2, 3`,
+    ...args,
+  );
+  const map = new Map<string, Stats>();
+  for (const r of rows) {
+    const s = map.get(r.key) ?? emptyStats();
+    const n = Number(r.n);
+    if (r.status === 'SENT') s.accepted += n;
+    else if (r.status === 'FAILED') s.failed += n;
+    else if (r.status === 'SKIPPED') s.cancelled += n;
+    else s.queued += n;
+    if (r.delivery === 'delivered') s.delivered += n;
+    if (r.delivery === 'read') {
+      s.read += n;
+      s.delivered += n;
+    }
+    if (r.delivery === 'failed') s.notDelivered += n;
+    map.set(r.key, s);
+  }
+  return map;
+}
+
+/** The most common reasons messages failed. */
+export async function topErrors(prisma: PrismaService, column: 'campaignId' | 'automationId', id: string) {
+  const rows: { reason: string; n: bigint }[] = await prisma.$queryRawUnsafe(
+    `SELECT coalesce("deliveryError", error) AS reason, count(*) AS n FROM notification_logs
+     WHERE "${column}" = $1::uuid AND (status = 'FAILED' OR "deliveryStatus" = 'failed') GROUP BY 1 ORDER BY 2 DESC LIMIT 5`,
+    id,
+  );
+  return rows.map((r) => ({ reason: r.reason ?? 'Unknown', count: Number(r.n) }));
 }

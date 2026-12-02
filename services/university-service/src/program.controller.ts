@@ -216,6 +216,29 @@ export class InternalUniversityController {
     private readonly seats: SeatService,
   ) {}
 
+  /** Programs athletes can apply to right now, with who is eligible (for "you are eligible for…" WhatsApp messages). */
+  @Get('programs/open')
+  async openPrograms() {
+    const rows = await this.prisma.scholarshipProgram.findMany({
+      where: { status: 'PUBLISHED', university: { status: 'ACTIVE' } },
+      include: { university: { select: { name: true, shortName: true } } },
+      orderBy: { publishedAt: 'desc' },
+    });
+    return rows
+      .filter((p) => isOpen(p))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        university: p.university.shortName || p.university.name,
+        eligibleSports: p.eligibleSports,
+        genderEligibility: p.genderEligibility,
+        minAge: p.minAge,
+        maxAge: p.maxAge,
+        seatsLeft: Math.max(0, p.seatsTotal - p.seatsAwarded - p.seatsReserved),
+        closesAt: p.applicationClosesAt,
+      }));
+  }
+
   @Get('programs/:id')
   async program(@Param('id', ParseUUIDPipe) id: string) {
     const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, include: { university: true } });

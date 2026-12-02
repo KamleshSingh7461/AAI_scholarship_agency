@@ -2,8 +2,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  ageOn,
   buildComponents,
   buttonSuffix,
+  defToTemplate,
+  matchPrograms,
+  normalizeTag,
+  normalizeTags,
+  usesMatchFields,
+  type OpenProgram,
   checkParams,
   optWord,
   parseMetaTemplate,
@@ -143,6 +150,61 @@ describe('renderText', () => {
     assert.ok(text.startsWith('New scholarships for Badminton\n\nHi Riya, 34 seats are open for Riya athletes.'));
     assert.ok(text.includes('[See scholarships] https://interested.alumniindia.com/scholarships?sport=athletics&utm_source=whatsapp'));
     assert.ok(text.includes('[Stop promotions]'));
+  });
+});
+
+describe('matchPrograms', () => {
+  const programs: OpenProgram[] = [
+    { name: 'Athletics Excellence', university: 'LPU', eligibleSports: ['Athletics'], genderEligibility: 'ANY', minAge: 16, maxAge: 21, seatsLeft: 5 },
+    { name: 'Women in Sport', university: 'Amity', eligibleSports: [], genderEligibility: 'FEMALE', minAge: null, maxAge: null, seatsLeft: 9 },
+    { name: 'Cricket Scholars', university: 'Chandigarh', eligibleSports: ['Cricket'], genderEligibility: 'ANY', minAge: null, maxAge: null, seatsLeft: 3 },
+    { name: 'Full', university: 'X', eligibleSports: [], genderEligibility: 'ANY', minAge: null, maxAge: null, seatsLeft: 0 },
+  ];
+  const now = new Date('2026-12-02T00:00:00Z');
+  it('matches sport, gender and age, and names the one with most seats', () => {
+    assert.deepEqual(matchPrograms({ phone: '', sport: 'athletics', gender: 'FEMALE', dateOfBirth: '2008-05-01' }, programs, now), { count: 2, top: 'Women in Sport (Amity)' });
+    assert.deepEqual(matchPrograms({ phone: '', sport: 'Athletics', gender: 'MALE', dateOfBirth: '2008-05-01' }, programs, now), { count: 1, top: 'Athletics Excellence (LPU)' });
+    // too old for the age-limited one
+    assert.equal(matchPrograms({ phone: '', sport: 'Athletics', gender: 'MALE', dateOfBirth: '2000-01-01' }, programs, now).count, 0);
+  });
+  it('treats what it does not know as a match (no sport, no gender, no date of birth)', () => {
+    assert.equal(matchPrograms({ phone: '' }, programs, now).count, 3);
+  });
+  it('ageOn counts birthdays correctly', () => {
+    assert.equal(ageOn('2008-12-02', now), 18);
+    assert.equal(ageOn('2008-12-03', now), 17);
+    assert.equal(ageOn(null, now), null);
+  });
+});
+
+describe('tags, local templates and tracking', () => {
+  it('normalizes tags', () => {
+    assert.equal(normalizeTag('  Punjab   Trial Camp! '), 'punjab trial camp');
+    assert.equal(normalizeTag('!!!'), null);
+    assert.deepEqual(normalizeTags(['A', 'a ', '', 'b']), ['a', 'b']);
+  });
+  it('turns our marketing definitions into templates with a URL and a stop button', () => {
+    const t = defToTemplate(
+      { key: 'k', name: 'aci_finish_profile', category: 'MARKETING', header: { text: 'Hi' }, body: 'Hi {{1}}, {{2}} open, {{3}} steps.', params: ['a', 'b', 'c'], button: { text: 'Go', portal: 'student', path: 'onboarding' }, quickReply: 'Stop promotions', samples: {} },
+      'en',
+      'https://app.example.in/',
+      'Footer',
+    );
+    assert.equal(t.category, 'MARKETING');
+    assert.deepEqual(t.bodyParams, ['1', '2', '3']);
+    assert.deepEqual(t.buttons.map((b) => [b.type, b.url, b.dynamic]), [['URL', 'https://app.example.in/{{1}}', true], ['QUICK_REPLY', null, false]]);
+    assert.equal(usesMatchFields({ body: [{ kind: 'field', field: 'scholarshipCount', fallback: 'Many' }], buttons: [] }), true);
+    assert.equal(usesMatchFields({ body: [{ kind: 'field', field: 'firstName', fallback: 'A' }], buttons: [] }), false);
+  });
+  it('tags automation links with utm_medium=automation', () => {
+    assert.ok(buttonSuffix('onboarding', true, 'auto-finish-ab12').includes('utm_medium=automation&utm_campaign=wa-auto-finish-ab12'));
+    assert.ok(buttonSuffix('onboarding', true, 'week-ab12').includes('utm_medium=broadcast'));
+  });
+  it('fills number fields and falls back when they are empty', () => {
+    const t = parseMetaTemplate({ ...META_RAW, components: [{ type: 'BODY', text: 'Hi {{1}}, {{2}} open' }] });
+    const p: CampaignParams = { body: [{ kind: 'field', field: 'firstName', fallback: 'Athlete' }, { kind: 'field', field: 'scholarshipCount', fallback: 'Many' }], buttons: [] };
+    assert.equal(renderText(t, p, { phone: '', firstName: 'Riya', scholarshipCount: 6 }, 's').split('\n')[0], 'Hi Riya, 6 open');
+    assert.equal(renderText(t, p, { phone: '', scholarshipCount: null }, 's').split('\n')[0], 'Hi Athlete, Many open');
   });
 });
 

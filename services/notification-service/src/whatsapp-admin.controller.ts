@@ -7,7 +7,7 @@ import type { NotificationConfig } from './config';
 import { MetaGraph, type MetaTemplateStatus } from './meta-graph';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
-import { WA_FOOTER, WA_OTP_TEMPLATE, WA_TEMPLATES } from './wa-templates';
+import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_OTP_TEMPLATE, WA_TEMPLATES } from './wa-templates';
 import { WHATSAPP_PROVIDER, type WhatsAppProvider } from './providers/provider.types';
 
 class SubmitDto {
@@ -116,11 +116,12 @@ export class WhatsAppAdminController {
     const e = this.config.env;
     const base = (portal: 'student' | 'admin') => (portal === 'student' ? this.config.studentWebUrl : this.config.adminWebUrl).replace(/\/$/, '');
 
-    const ours = WA_TEMPLATES.map((t) => ({
-      kind: 'notification' as const,
+    const marketingNames = new Set(WA_MARKETING_TEMPLATES.map((t) => t.name));
+    const ours = [...WA_TEMPLATES, ...WA_MARKETING_TEMPLATES].map((t) => ({
+      kind: marketingNames.has(t.name) ? ('marketing' as const) : ('notification' as const),
       key: t.key,
       name: t.name,
-      category: 'UTILITY',
+      category: t.category ?? 'UTILITY',
       header: t.header ? ('text' in t.header ? t.header.text : '[PDF document]') : null,
       body: t.body,
       footer: WA_FOOTER,
@@ -129,6 +130,7 @@ export class WhatsAppAdminController {
       buttons: [
         ...(t.button ? [{ text: t.button.text, url: `${base(t.button.portal)}/${t.button.path}` }] : []),
         ...(t.siteButton ? [{ text: t.siteButton.text, url: `${this.config.publicWebUrl.replace(/\/$/, '')}/${t.siteButton.path}` }] : []),
+        ...(t.quickReply ? [{ text: t.quickReply, url: '' }] : []),
       ],
       enabled: byKey.get(t.key)?.active ?? false,
       overriddenBy: byKey.get(t.key)?.providerTemplate || null,
@@ -149,7 +151,7 @@ export class WhatsAppAdminController {
       overriddenBy: null,
       meta: onMeta.get(WA_OTP_TEMPLATE.name) ?? null,
     };
-    const known = new Set([...WA_TEMPLATES.map((t) => t.name), WA_OTP_TEMPLATE.name]);
+    const known = new Set([...WA_TEMPLATES.map((t) => t.name), ...marketingNames, WA_OTP_TEMPLATE.name]);
     const others = [...onMeta.values()]
       .filter((m) => !known.has(m.name))
       .map((m) => ({
@@ -165,7 +167,7 @@ export class WhatsAppAdminController {
   @HttpCode(200)
   async submit(@Body() dto: SubmitDto, @CurrentUser() u: AuthUser) {
     this.requireMeta();
-    const all = [...WA_TEMPLATES.map((t) => t.name), WA_OTP_TEMPLATE.name];
+    const all = [...WA_TEMPLATES.map((t) => t.name), ...WA_MARKETING_TEMPLATES.map((t) => t.name), WA_OTP_TEMPLATE.name];
     if (dto.name && !all.includes(dto.name)) throw new BadRequestException(`${dto.name} is not one of our templates`);
     const have = await this.meta.templates();
     const names = dto.name ? [dto.name] : all.filter((n) => !have.has(n));
