@@ -37,11 +37,13 @@ export async function Header() {
   const [stats, signedIn] = await Promise.all([publicApi<CatalogStats>('/catalog/stats'), athleteSignedIn()]);
   const ticker = [
     'Intake 2026–27 open',
+    'Up to 100% sports scholarship',
+    '45+ partner universities',
+    'Free profile & eligibility check',
     ...(stats
       ? [
           `${stats.openPrograms} program${stats.openPrograms === 1 ? '' : 's'} taking applications`,
           `${stats.seatsLeft} seats left`,
-          `${stats.universities} partner universit${stats.universities === 1 ? 'y' : 'ies'}`,
         ]
       : []),
     'Log in with a WhatsApp or SMS code',

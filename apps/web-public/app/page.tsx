@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
+import { EligibilityCheck, type EligibilityProgram } from '@/components/eligibility-check';
 import { KitList } from '@/components/kit-list';
 import { Odometer } from '@/components/odometer';
 import { Receipt } from '@/components/receipt';
@@ -11,6 +12,9 @@ import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
+
+/** Partner network size used in the headline claims (signed partners, not only those with programs listed online). */
+const PARTNER_UNIVERSITIES = 45;
 
 const LANES = [
   { title: 'Build your profile', text: 'Sign up with your mobile number using a WhatsApp or SMS code. Add your personal, academic and sports details and upload your documents.' },
@@ -63,17 +67,32 @@ const FAQS = [
 export default async function HomePage() {
   const [stats, programs, universities, signedIn] = await Promise.all([
     publicApi<CatalogStats>('/catalog/stats'),
-    publicApi<{ items: CatalogProgram[] }>('/catalog/programs?pageSize=6'),
+    publicApi<{ items: CatalogProgram[] }>('/catalog/programs?pageSize=100'),
     publicApi<CatalogUniversity[]>('/catalog/universities'),
     athleteSignedIn(),
   ]);
-  const featured = programs?.items ?? [];
+  const open = programs?.items ?? [];
+  const featured = open.slice(0, 6);
   const sample = featured[0];
-  const board: [string, string][] = [
-    ['Partner universities', stats ? String(stats.universities) : '—'],
-    ['Programs open', stats ? String(stats.openPrograms) : '—'],
-    ['Seats left', stats ? String(stats.seatsLeft) : '—'],
-    ['Scholarship value open', stats ? inr(stats.availableValueInr, true) : '—'],
+  const sports = stats?.sports ?? [...new Set(open.flatMap((p) => p.eligibleSports))].sort();
+  const eligibility: EligibilityProgram[] = open
+    .filter((p) => p.isOpen)
+    .map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      university: p.university?.shortName ?? p.university?.name ?? null,
+      sports: p.eligibleSports,
+      minAge: p.minAge,
+      maxAge: p.maxAge,
+      gender: p.genderEligibility,
+      tuitionPct: Math.round(p.tuitionCoverageBps / 100),
+    }));
+  const cta = signedIn ? DASHBOARD_URL : SIGNUP_URL;
+  const trust: [string, string, string][] = [
+    [`${PARTNER_UNIVERSITIES}+`, 'Partner universities', 'across India'],
+    ['100%', 'Scholarship', 'up to full tuition covered'],
+    [sports.length ? String(sports.length) : '30', 'Sports', 'from athletics to wushu'],
+    ['₹0', 'To start', 'free profile & eligibility check'],
   ];
 
   return (
@@ -85,65 +104,126 @@ export default async function HomePage() {
           mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
         }}
       />
-      {/* ---------------------------------------------------------------- Hero */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 lg:pb-28 lg:pt-12">
-        <div className="eyebrow flex flex-wrap items-center justify-between gap-3 border-b border-ink/15 pb-4 text-ink/60">
-          <span>Athletic scholarships · India</span>
-          <span className="inline-flex items-center gap-2.5 text-ink">
-            <span className="live-dot" aria-hidden /> Intake 2026–27 open
-          </span>
-        </div>
-
-        <h1 className="display hero-title mt-8 lg:mt-10">
-          <span className="rise" style={{ '--i': 0 } as CSSProperties}>
-            <span>Your sport</span>
-          </span>
-          <span className="rise" style={{ '--i': 1 } as CSSProperties}>
-            <span>can pay for</span>
-          </span>
-          <span className="rise" style={{ '--i': 2 } as CSSProperties}>
-            <span>
-              your <span className="finish-word">degree.</span>
-            </span>
-          </span>
-        </h1>
-
-        <div className="mt-12 grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-end">
-          <div className="lg:col-span-5">
-            <p className="max-w-md text-lg leading-relaxed text-ink/75">
-              Alumni Connect India matches student-athletes with scholarships at partner universities — tuition covered, paperwork handled, and support
-              every year until you graduate.
+      {/* ---------------------------------------------------------------- Hero: the offer + eligibility check */}
+      <section className="hero-x relative overflow-hidden">
+        <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 pb-14 pt-8 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-12 lg:pb-20 lg:pt-14">
+          <div className="lg:col-span-7">
+            <p className="eyebrow inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full bg-ink px-4 py-2 text-[0.68rem] text-paper">
+              <span className="live-dot" aria-hidden /> Intake 2026–27 open
+              <span className="text-brand-400" aria-hidden>/</span>
+              {PARTNER_UNIVERSITIES}+ partner universities
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4">
-              <a href={signedIn ? DASHBOARD_URL : SIGNUP_URL} className="btn btn-ink">
-                {signedIn ? 'Go to my dashboard' : 'Create athlete profile'} <span className="arrow">→</span>
+
+            <h1 className="display offer-title mt-7">
+              <span className="rise" style={{ '--i': 0 } as CSSProperties}>
+                <span>Get up to</span>
+              </span>
+              <span className="rise" style={{ '--i': 1 } as CSSProperties}>
+                <span>
+                  <span className="pct-100">100%</span>
+                </span>
+              </span>
+              <span className="rise" style={{ '--i': 2 } as CSSProperties}>
+                <span>
+                  sports <span className="finish-word">scholarship.</span>
+                </span>
+              </span>
+            </h1>
+
+            <p className="mt-6 flex flex-wrap items-center gap-3">
+              <span className="stamp eyebrow bg-chalk text-[0.8rem] font-semibold text-brand-600">Free profile · Free eligibility check</span>
+            </p>
+
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink/75 sm:text-xl">
+              <strong className="text-ink">Alumni Connect India is partnered with {PARTNER_UNIVERSITIES}+ universities.</strong> Turn your sport into a
+              degree: create your athlete profile in 15 minutes and see which scholarships you qualify for.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+              <a href={cta} className="btn btn-red cta-pulse h-[3.75rem] px-8 text-lg">
+                {signedIn ? 'Go to my dashboard' : 'Create free profile'} <span className="arrow">→</span>
               </a>
-              <Link href="/scholarships" className="link-underline font-semibold">
-                Browse scholarships
-              </Link>
+              <a href="#eligibility" className="btn border-2 border-ink bg-transparent text-ink hover:bg-ink hover:text-paper">
+                Check my eligibility
+              </a>
             </div>
+
+            <ul className="mt-7 grid grid-cols-1 gap-2.5 text-[0.95rem] font-semibold text-ink/80 sm:grid-cols-3">
+              {['Free to create a profile', 'Free to apply', 'Login with WhatsApp OTP'].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <span className="tick-ok" aria-hidden>✓</span>
+                  {t}
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div className="lg:col-span-7">
-            <div className="overflow-hidden rounded-[6px] bg-ink text-paper">
-              <div className="eyebrow flex justify-between border-b border-paper/10 px-5 py-3 text-[0.68rem] text-paper/50">
-                <span>Scoreboard</span>
-                <span>Live catalogue</span>
-              </div>
-              <dl className="grid grid-cols-2 gap-px bg-paper/10 sm:grid-cols-4">
-                {board.map(([label, value]) => (
-                  <div key={label} className="flex min-w-0 flex-col-reverse bg-ink px-5 pb-5 pt-6">
-                    <dt className="mt-3 text-sm text-paper/55">{label}</dt>
-                    <dd className="display text-[clamp(2.5rem,4.2vw,3.75rem)] text-paper">
-                      <Odometer value={value} />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
+          <div className="lg:col-span-5">
+            <EligibilityCheck programs={eligibility} sports={sports} signupUrl={SIGNUP_URL} />
           </div>
         </div>
       </section>
+
+      {/* ---------------------------------------------------------------- Trust band */}
+      <section className="bg-brand-600 text-white" aria-label="Why athletes choose Alumni Connect India">
+        <dl className="mx-auto grid max-w-7xl grid-cols-2 gap-px bg-white/15 lg:grid-cols-4">
+          {trust.map(([value, label, sub]) => (
+            <div key={label} className="reveal flex flex-col-reverse bg-brand-600 px-4 py-7 sm:px-6 lg:py-9">
+              <dt className="mt-2">
+                <span className="block text-base font-extrabold sm:text-lg">{label}</span>
+                <span className="block text-sm text-white/75">{sub}</span>
+              </dt>
+              <dd className="display trust-num">
+                <Odometer value={value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="ticker eyebrow border-t border-white/20 bg-brand-700 py-3 text-[0.72rem] text-white/90" aria-hidden>
+          <div className="sport-run">
+            {[0, 1].map((k) => (
+              <span key={k} className="flex shrink-0 items-center">
+                {sports.map((sp) => (
+                  <span key={sp} className="flex items-center">
+                    <span className="px-5">{sp.split(' (')[0]}</span>
+                    <span className="text-white/45">●</span>
+                  </span>
+                ))}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------------- Live scoreboard */}
+      {stats && (
+        <section className="bg-ink text-paper">
+          <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+            <p className="eyebrow flex items-center gap-2.5 text-paper/60">
+              <span className="live-dot" aria-hidden /> Live right now
+            </p>
+            <dl className="grid grid-cols-3 gap-6 lg:gap-14">
+              {(
+                [
+                  ['Programs open', String(stats.openPrograms)],
+                  ['Seats left', String(stats.seatsLeft)],
+                  ['Scholarship value', inr(stats.availableValueInr, true)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex min-w-0 flex-col-reverse">
+                  <dt className="mt-1 text-xs text-paper/55 sm:text-sm">{label}</dt>
+                  <dd className="display text-[clamp(1.9rem,5vw,3.25rem)]">
+                    <Odometer value={value} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <a href={cta} className="btn btn-paper btn-sm self-start lg:self-auto">
+              Claim your seat <span className="arrow">→</span>
+            </a>
+          </div>
+        </section>
+      )}
 
       {/* ---------------------------------------------------------------- How it works: the track */}
       <section id="how-it-works" className="track overflow-hidden text-white">
@@ -366,6 +446,21 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {!signedIn && (
+        <>
+          <div className="mobile-cta flex items-center gap-3 md:hidden">
+            <p className="min-w-0 flex-1 text-sm leading-tight text-paper">
+              <strong className="block">Up to 100% scholarship</strong>
+              <span className="text-paper/65">Free profile · {PARTNER_UNIVERSITIES}+ universities</span>
+            </p>
+            <a href={SIGNUP_URL} className="btn btn-red btn-sm shrink-0">
+              Create free profile
+            </a>
+          </div>
+          <div className="h-20 md:hidden" aria-hidden />
+        </>
+      )}
     </>
   );
 }
