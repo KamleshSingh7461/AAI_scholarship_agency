@@ -37,6 +37,11 @@ model PaymentOrder {
   paidAt            DateTime?
   failureReason     String?
   refundedAmount    BigInt    @default(0)
+  /// Set when this payment could not be used (the same thing was already paid, or the membership attempt was
+  /// no longer open): the money must be refunded. Shown in admin Payments → Refund due.
+  refundDue         String?
+  /// The earlier order that already paid for the same reference (a second payment for the same thing).
+  duplicateOfId     String?   @db.Uuid
   lastCheckedAt     DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

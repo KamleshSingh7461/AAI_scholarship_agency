@@ -126,7 +126,17 @@ export class MembershipService {
   /** payment.succeeded for a membership: starts the year (after any year already running) and issues the FGSN coupon. */
   async onPaid(tx: Tx, e: PaymentEvent) {
     const m = await tx.membership.findUnique({ where: { id: e.referenceId } });
-    if (!m || m.status !== 'PENDING') return;
+    if (!m) return;
+    if (m.status !== 'PENDING') {
+      // The same payment again (event replay): nothing to do.
+      if (m.paymentOrderId === e.orderId && m.paidAt) return;
+      // Money arrived for an attempt that is closed (another attempt was paid first, or it was refunded):
+      // grant nothing, and flag the payment so finance refunds it.
+      await this.http.post('payment', `/internal/orders/${e.orderId}/refund-due`, {
+        reason: `Membership attempt ${m.membershipNo} was ${m.status.toLowerCase()} when this payment arrived. Refund this payment.`,
+      });
+      return;
+    }
     const s = await this.rewards.settings(tx);
     const paidAt = new Date(e.occurredAt);
     const running = await tx.membership.findFirst({ where: { userId: m.userId, status: 'ACTIVE', endsAt: { gt: paidAt } }, orderBy: { endsAt: 'desc' } });
@@ -145,7 +155,8 @@ export class MembershipService {
   /** payment.refunded for a membership: ends it, takes back the welcome coins still unspent and the employee points. */
   async onRefunded(tx: Tx, e: PaymentEvent) {
     const m = await tx.membership.findUnique({ where: { id: e.referenceId } });
-    if (!m || m.status === 'REFUNDED') return;
+    // Only a payment that started this membership ends it (refunding a stray payment changes nothing).
+    if (!m || m.status === 'REFUNDED' || !m.paidAt || m.paymentOrderId !== e.orderId) return;
     const now = new Date(e.occurredAt);
     await tx.membership.update({ where: { id: m.id }, data: { status: 'REFUNDED', refundedAt: now, endsAt: m.startsAt && m.startsAt > now ? m.startsAt : now } });
     const stillPaid = await tx.membership.count({ where: { userId: m.userId, status: { in: ['ACTIVE', 'EXPIRED'] } } });
