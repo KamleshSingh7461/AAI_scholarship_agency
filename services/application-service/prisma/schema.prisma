@@ -314,8 +314,12 @@ model TaxInvoice {
   financialYear     String
   seq               Int
   invoiceDate       DateTime
-  awardId           String    @unique @db.Uuid
-  applicationId     String    @db.Uuid
+  /// ADMIN_FEE (one per scholarship award) | MEMBERSHIP (one per paid membership year)
+  kind              String    @default("ADMIN_FEE")
+  awardId           String?   @unique @db.Uuid
+  applicationId     String?   @db.Uuid
+  /// Marketing-service membership this invoice is for (kind MEMBERSHIP).
+  membershipId      String?   @unique @db.Uuid
   athleteUserId     String    @db.Uuid
   /// Snapshots at issue: { legalName, address, gstin, pan, cin, stateName, stateCode, email }
   supplier          Json

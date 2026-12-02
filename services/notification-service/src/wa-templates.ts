@@ -221,6 +221,22 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     },
   },
   {
+    key: 'membership_invoice',
+    name: 'aci_membership_invoice',
+    header: { document: true },
+    body: 'Dear {{1}},\n\nThank you for your payment. Please find attached GST tax invoice *{{2}}* dated {{3}}.\n\n*Membership:* {{4}}\n*Taxable value:* ₹{{5}}\n*GST:* ₹{{6}}\n*Invoice total:* ₹{{7}}\n\nPlease keep this invoice for your records.',
+    params: ['name', 'invoiceNo', 'invoiceDate', 'membershipNo', 'taxable', 'tax', 'total'],
+    samples: {
+      name: 'Kamlesh Singh',
+      invoiceNo: 'ACI/26-27/00002',
+      invoiceDate: '3 Dec 2026',
+      membershipNo: 'MEM-2026-000001',
+      taxable: '843.22',
+      tax: '151.78',
+      total: '995.00',
+    },
+  },
+  {
     key: 'agreement_signed',
     name: 'aci_agreement_signed',
     header: { document: true },

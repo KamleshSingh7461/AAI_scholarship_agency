@@ -173,8 +173,13 @@ export function CheckoutSheet({ order, onClose }: { order: PaymentOrderResponse 
 }
 
 /** Asks the server for a payment order, then opens the checkout. */
-export async function createOrder(kind: 'application' | 'service', applicationId: string): Promise<PaymentOrderResponse> {
-  const path = kind === 'application' ? `/applications/mine/${applicationId}/pay` : `/applications/mine/${applicationId}/agency-fee/pay`;
+export async function createOrder(kind: 'application' | 'service' | 'membership', applicationId?: string): Promise<PaymentOrderResponse> {
+  const path =
+    kind === 'membership'
+      ? '/marketing/membership/checkout'
+      : kind === 'application'
+        ? `/applications/mine/${applicationId}/pay`
+        : `/applications/mine/${applicationId}/agency-fee/pay`;
   return api<PaymentOrderResponse>(path, { method: 'POST', body: {} });
 }
 

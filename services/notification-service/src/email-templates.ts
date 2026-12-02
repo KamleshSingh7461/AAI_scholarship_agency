@@ -87,7 +87,7 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
       ['Towards', '{{purposeLabel}}'],
       ['Reference', '{{orderNo}}'],
     ],
-    outro: ['For the scholarship admin fee, your GST tax invoice is sent in a separate email.'],
+    outro: ['For the scholarship admin fee and the athlete membership, your GST tax invoice is sent in a separate email.'],
     cta: { label: 'View your payments', path: 'payments' },
   },
   {
@@ -107,6 +107,23 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
     ],
     outro: ['Please keep this invoice for your records. You can download it again at any time from the Documents section of your athlete portal.'],
     cta: { label: 'Open your documents', path: 'documents' },
+  },
+  {
+    key: 'membership_invoice',
+    tone: 'success',
+    preheader: 'GST tax invoice {{invoiceNo}} for ₹{{total}} is attached.',
+    title: 'Your membership tax invoice',
+    intro: ['Thank you for your payment. Your GST tax invoice for the athlete membership is attached to this email as a PDF.'],
+    rows: [
+      ['Invoice No.', '{{invoiceNo}}'],
+      ['Invoice date', '{{invoiceDate}}'],
+      ['Membership', '{{membershipNo}}'],
+      ['Taxable value', '₹{{taxable}}'],
+      ['GST', '₹{{tax}}'],
+      ['Invoice total', '₹{{total}}', true],
+    ],
+    outro: ['Please keep this invoice for your records. You can download it again at any time from the Membership page of your athlete portal.'],
+    cta: { label: 'Open your membership', path: 'membership' },
   },
   {
     key: 'agreement_signed',

@@ -34,8 +34,15 @@ export default function ReceiptPage() {
   const { data: r } = useApi<Receipt>(`/payments/${id}/receipt`);
   const { data: order } = useApi<{ referenceType: string; referenceId: string }>(`/payments/${id}`);
   const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
+  const { data: mem } = useApi<{ invoices: { membershipId: string; invoiceNo: string | null; invoiceDocumentId: string | null }[] }>('/marketing/membership');
   if (!r) return <PageLoader />;
   const award = order?.referenceType === 'AWARD' ? apps?.items.find((a) => a.award?.id === order.referenceId)?.award : undefined;
+  const memInv = order?.referenceType === 'MEMBERSHIP' ? mem?.invoices.find((i) => i.membershipId === order.referenceId) : undefined;
+  const invoice = award?.agencyFeeInvoiceDocumentId
+    ? { no: award.agencyFeeInvoiceNo, doc: award.agencyFeeInvoiceDocumentId }
+    : memInv?.invoiceDocumentId
+      ? { no: memInv.invoiceNo, doc: memInv.invoiceDocumentId }
+      : null;
   return (
     <div className="mx-auto max-w-xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -44,10 +51,10 @@ export default function ReceiptPage() {
           Print / save as PDF
         </Button>
       </div>
-      {award?.agencyFeeInvoiceDocumentId && (
-        <Alert tone="info" className="mb-6 print:hidden" title={`GST tax invoice ${award.agencyFeeInvoiceNo}`}>
+      {invoice && (
+        <Alert tone="info" className="mb-6 print:hidden" title={`GST tax invoice ${invoice.no}`}>
           <p>This payment is covered by a GST tax invoice. Keep the invoice for your records; this page is only an acknowledgement of payment.</p>
-          <Button className="mt-3" size="sm" onClick={() => openDocument(award.agencyFeeInvoiceDocumentId!)}>
+          <Button className="mt-3" size="sm" onClick={() => openDocument(invoice.doc)}>
             Download tax invoice
           </Button>
         </Alert>

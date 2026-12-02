@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { normalizePhone } from '@aci/contracts';
@@ -20,6 +20,10 @@ export default function LoginScreen() {
   const router = useRouter();
   const toast = useToast();
   const { signIn } = useAuth();
+  // A shared invite link can open the app at /login?ref=CODE.
+  const params = useLocalSearchParams<{ ref?: string }>();
+  const [referral, setReferral] = useState(() => (typeof params.ref === 'string' ? params.ref.toUpperCase().slice(0, 20) : ''));
+  const [showReferral, setShowReferral] = useState(() => !!params.ref);
   const [phone, setPhone] = useState('');
   const [channel, setChannel] = useState<Channel>('WHATSAPP');
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
@@ -67,7 +71,7 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
-      const { isNewUser } = await signIn(challenge.challengeId, value);
+      const { isNewUser } = await signIn(challenge.challengeId, value, referral || undefined);
       toast(isNewUser ? 'Welcome! Your athlete account is ready.' : 'Welcome back!');
       router.dismissTo('/me');
     } catch (err) {
@@ -156,6 +160,27 @@ export default function LoginScreen() {
               </View>
             </View>
 
+            {showReferral ? (
+              <View style={{ gap: 6 }}>
+                <Text style={st.label}>Referral code</Text>
+                <TextInput
+                  style={st.refInput}
+                  value={referral}
+                  onChangeText={(v) => setReferral(v.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20))}
+                  placeholder="e.g. ARJUN4QS9"
+                  placeholderTextColor={colors.slate400}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  accessibilityLabel="Referral code"
+                />
+                <Text style={st.hint}>Only for new accounts: from the athlete or team member who invited you.</Text>
+              </View>
+            ) : (
+              <Pressable onPress={() => setShowReferral(true)} hitSlop={10} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
+                <Text style={[st.link, st.linkStrong]}>Have a referral code?</Text>
+              </Pressable>
+            )}
+
             {error ? <Notice tone="red" title={error} /> : null}
             <Button title="Send code" icon="arrow-forward" onPress={() => send()} loading={loading} disabled={!phone.trim()} />
             <View style={st.safe}>
@@ -243,6 +268,7 @@ const st = StyleSheet.create({
   cc: { fontSize: 19, fontWeight: '700', color: colors.ink },
   ccRule: { width: 1, height: 26, backgroundColor: colors.lineStrong, marginHorizontal: space.md },
   phoneInput: { flex: 1, fontSize: 20, fontWeight: '600', color: colors.ink, letterSpacing: 0.5, height: '100%' },
+  refInput: { height: 52, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md, fontSize: 17, fontWeight: '700', color: colors.ink, letterSpacing: 1 },
   choices: { flexDirection: 'row', gap: space.sm },
   choice: { flex: 1, minHeight: 52, borderRadius: radius.sm, borderWidth: 1.5, borderColor: colors.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   choiceOn: { backgroundColor: colors.ink },

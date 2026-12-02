@@ -317,7 +317,12 @@ model Membership {
   amountMinor    BigInt    @map("amount_minor")
   taxMinor       BigInt    @map("tax_minor")
   paymentOrderId String?   @map("payment_order_id") @db.Uuid
+  /// Gateway reference shown on the tax invoice, e.g. "RAZORPAY pay_123, Order PAY-..."
+  paymentRef     String?   @map("payment_ref")
   paidAt         DateTime? @map("paid_at")
+  /// GST tax invoice issued by application-service (shared ACI/YY-YY/NNNNN series) and its PDF document.
+  invoiceNo         String?   @map("invoice_no")
+  invoiceDocumentId String?   @map("invoice_document_id") @db.Uuid
   startsAt       DateTime? @map("starts_at")
   endsAt         DateTime? @map("ends_at")
   /// FGSN Learn coupon issued to this member (FGSN applies the discount on their side).

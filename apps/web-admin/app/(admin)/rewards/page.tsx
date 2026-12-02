@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGet, apiPost, apiPut, date, dateTime } from '@aci/web-shared';
+import { apiGet, apiPost, apiPut, date, dateTime, openDocument } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
@@ -113,6 +113,8 @@ interface MemberRow {
   startsAt: string | null;
   endsAt: string | null;
   couponCode: string | null;
+  invoiceNo: string | null;
+  invoiceDocumentId: string | null;
 }
 
 function Members() {
@@ -177,6 +179,7 @@ function Members() {
                 <Th>Status</Th>
                 <Th>Valid</Th>
                 <Th>FGSN coupon</Th>
+                <Th>Tax invoice</Th>
                 <Th className="text-right">Paid</Th>
               </tr>
             </thead>
@@ -193,6 +196,17 @@ function Members() {
                   </Td>
                   <Td className="text-xs">{m.startsAt ? `${date(m.startsAt)} – ${m.endsAt ? date(m.endsAt) : ''}` : '—'}</Td>
                   <Td className="font-mono text-xs">{m.couponCode ?? '—'}</Td>
+                  <Td className="text-xs">
+                    {m.invoiceDocumentId ? (
+                      <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => openDocument(m.invoiceDocumentId!)}>
+                        {m.invoiceNo}
+                      </button>
+                    ) : m.paidAt ? (
+                      <span className="text-slate-500">{m.invoiceNo ?? 'Being issued'}</span>
+                    ) : (
+                      '—'
+                    )}
+                  </Td>
                   <Td className="text-right text-xs">
                     {inr(m.amountInr)}
                     <br />

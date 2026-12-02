@@ -154,8 +154,10 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
 export const requestOtp = (phone: string, channel: 'WHATSAPP' | 'SMS') =>
   api<OtpChallenge>('/auth/otp/request', { method: 'POST', body: { phone, channel, audience: 'student' } });
 
-export async function verifyOtp(challengeId: string, code: string): Promise<VerifyOtpResponse> {
-  const r = await api<VerifyOtpResponse>('/auth/otp/verify', { method: 'POST', body: { challengeId, code } });
+/** `referralCode` (a staff or athlete code) only counts when this creates a new account. */
+export async function verifyOtp(challengeId: string, code: string, referralCode?: string): Promise<VerifyOtpResponse> {
+  const ref = referralCode?.trim().toUpperCase();
+  const r = await api<VerifyOtpResponse>('/auth/otp/verify', { method: 'POST', body: { challengeId, code, ...(ref ? { referralCode: ref } : {}) } });
   await adoptTokens(r);
   return r;
 }

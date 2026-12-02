@@ -22,21 +22,24 @@ interface Order {
 export default function PaymentsPage() {
   const { data } = useApi<{ items: Order[] }>('/payments/mine', { pageSize: 50 });
   const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
+  const { data: mem } = useApi<{ invoices: { membershipId: string; invoiceNo: string | null; invoiceDocumentId: string | null }[] }>('/marketing/membership');
   if (!data) return <PageLoader />;
   // Admin fee payments (referenceType AWARD) have a GST tax invoice on the award.
   const invoiceByAward = new Map(
     (apps?.items ?? []).filter((a) => a.award?.agencyFeeInvoiceDocumentId).map((a) => [a.award!.id, { no: a.award!.agencyFeeInvoiceNo!, doc: a.award!.agencyFeeInvoiceDocumentId! }]),
   );
+  // Membership payments (referenceType MEMBERSHIP) have their own GST tax invoice.
+  for (const i of mem?.invoices ?? []) if (i.invoiceDocumentId) invoiceByAward.set(i.membershipId, { no: i.invoiceNo ?? '', doc: i.invoiceDocumentId });
   return (
     <div>
       <PageHeader title="Payments" subtitle="Your payments, receipts and GST tax invoices." />
       {data.items.length === 0 ? (
-        <EmptyState title="No payments yet">Payments you make appear here with a receipt and, for the admin fee, a GST tax invoice.</EmptyState>
+        <EmptyState title="No payments yet">Payments you make appear here with a receipt and, for the admin fee and membership, a GST tax invoice.</EmptyState>
       ) : (
         <ul className="-mt-4">
           {data.items.map((o) => {
             const hasReceipt = ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(o.status);
-            const invoice = o.referenceType === 'AWARD' ? invoiceByAward.get(o.referenceId) : undefined;
+            const invoice = o.referenceType === 'AWARD' || o.referenceType === 'MEMBERSHIP' ? invoiceByAward.get(o.referenceId) : undefined;
             return (
               <li key={o.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-b border-ink/15 py-5 md:grid-cols-[11rem_minmax(0,1fr)_8rem_auto_6rem]">
                 <span className="eyebrow text-[0.66rem] text-slate-500">

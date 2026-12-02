@@ -11,7 +11,7 @@ import { InvoiceService } from './invoice.service';
 import { LifecycleService } from './lifecycle.service';
 import { ApplicationEventHandlers } from './event.handlers';
 import { InternalUniversityScopeController, MyApplicationsController, StaffApplicationsController } from './applications.controller';
-import { InternalAwardsController, MyAwardsController, RenewalsController, StaffAwardsController, TaxInvoicesController } from './awards.controller';
+import { InternalAwardsController, MyAwardsController, RenewalsController, StaffAwardsController, TaxInvoicesController, InternalTaxInvoicesController } from './awards.controller';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService }), ScheduleModule.forRoot()],
@@ -22,6 +22,7 @@ import { InternalAwardsController, MyAwardsController, RenewalsController, Staff
     MyAwardsController,
     RenewalsController,
     TaxInvoicesController,
+    InternalTaxInvoicesController,
     StaffAwardsController,
     InternalAwardsController,
     InternalUniversityScopeController,

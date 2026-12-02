@@ -8,6 +8,8 @@ interface InvoiceRow {
   id: string;
   invoiceNo: string;
   invoiceDate: string;
+  /** ADMIN_FEE | MEMBERSHIP */
+  kind?: string;
   recipientName: string;
   placeOfSupply: string;
   supplyType: 'INTRA' | 'INTER';
@@ -22,9 +24,10 @@ interface InvoiceRow {
 }
 
 const rupees = (paise: number) => (paise / 100).toFixed(2);
+const KIND: Record<string, string> = { ADMIN_FEE: 'Admin fee', MEMBERSHIP: 'Membership' };
 
 function downloadCsv(rows: InvoiceRow[], from: string, to: string) {
-  const head = ['Invoice No', 'Invoice Date', 'Recipient', 'Recipient GSTIN', 'Place of Supply', 'Supply Type', 'SAC', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'Invoice Value', 'Status'];
+  const head = ['Invoice No', 'Invoice Date', 'Recipient', 'Recipient GSTIN', 'Place of Supply', 'Supply Type', 'SAC', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'Invoice Value', 'Status', 'Service'];
   const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const lines = rows.map((r) =>
     [
@@ -41,6 +44,7 @@ function downloadCsv(rows: InvoiceRow[], from: string, to: string) {
       rupees(r.igstInr),
       rupees(r.totalInr),
       r.status,
+      KIND[r.kind ?? 'ADMIN_FEE'] ?? r.kind ?? '',
     ]
       .map((v) => esc(String(v)))
       .join(','),
@@ -104,7 +108,10 @@ export function TaxInvoiceRegister() {
                 <tr key={r.id}>
                   <Td className="font-semibold">{r.invoiceNo}</Td>
                   <Td>{date(r.invoiceDate)}</Td>
-                  <Td>{r.recipientName}</Td>
+                  <Td>
+                    {r.recipientName}
+                    <span className="block text-xs text-slate-500">{KIND[r.kind ?? 'ADMIN_FEE'] ?? r.kind}</span>
+                  </Td>
                   <Td>{r.placeOfSupply}</Td>
                   <Td className="text-right tabular-nums">{money(r.taxableInr, 'INR')}</Td>
                   <Td className="text-right tabular-nums">{money(r.cgstInr, 'INR')}</Td>

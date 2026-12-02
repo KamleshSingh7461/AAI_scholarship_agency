@@ -9,7 +9,7 @@ interface AuthState {
   status: Status;
   user: SessionUser | null;
   /** Finishes an OTP login. Throws if the account is not an athlete account. */
-  signIn: (challengeId: string, code: string) => Promise<{ isNewUser: boolean }>;
+  signIn: (challengeId: string, code: string, referralCode?: string) => Promise<{ isNewUser: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -52,8 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => onSessionLost(null);
   }, []);
 
-  const signIn = useCallback(async (challengeId: string, code: string) => {
-    const r = await verifyOtp(challengeId, code);
+  const signIn = useCallback(async (challengeId: string, code: string, referralCode?: string) => {
+    const r = await verifyOtp(challengeId, code, referralCode);
     if (r.user.role !== Role.ATHLETE) {
       await apiLogout();
       throw new NotAnAthleteError();

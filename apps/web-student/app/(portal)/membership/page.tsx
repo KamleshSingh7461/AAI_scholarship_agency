@@ -2,14 +2,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { apiPost, date } from '@aci/web-shared';
+import { apiPost, date, openDocument } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageLoader, useToast } from '@aci/web-shared/ui';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
 interface MembershipView {
   member: boolean;
-  current: { id: string; membershipNo: string; status: string; startsAt: string | null; endsAt: string | null; couponCode: string | null } | null;
+  current: { id: string; membershipNo: string; status: string; startsAt: string | null; endsAt: string | null; couponCode: string | null; invoiceNo: string | null; invoiceDocumentId: string | null } | null;
   upcoming: { id: string; startsAt: string | null; endsAt: string | null } | null;
   canBuy: boolean;
   buyBlockedReason: string | null;
@@ -18,6 +18,7 @@ interface MembershipView {
   profileComplete: boolean;
   coins: number;
   limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null };
+  invoices: { membershipId: string; membershipNo: string; paidAt: string | null; amountInr: number; status: string; invoiceNo: string | null; invoiceDocumentId: string | null }[];
 }
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -153,8 +154,35 @@ export default function MembershipPage() {
             ) : (
               <p className="mt-4 text-sm text-slate-600">{m.buyBlockedReason}</p>
             )}
-            <p className="mt-3 text-xs text-slate-500">Your receipt is in Payments after you pay. A renewal starts when your current year ends.</p>
+            <p className="mt-3 text-xs text-slate-500">
+              A GST tax invoice is emailed to you after you pay and kept here. A renewal starts when your current year ends.
+            </p>
           </Card>
+
+          {m.invoices.length > 0 && (
+            <Card title="Tax invoices">
+              <ul className="divide-y divide-slate-100 text-sm">
+                {m.invoices.map((i) => (
+                  <li key={i.membershipId} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">{i.invoiceNo ?? i.membershipNo}</p>
+                      <p className="text-xs text-slate-500">
+                        {i.paidAt ? date(i.paidAt) : ''} · {inr(i.amountInr)}
+                        {i.status === 'REFUNDED' ? ' · refunded' : ''}
+                      </p>
+                    </div>
+                    {i.invoiceDocumentId ? (
+                      <button type="button" className="shrink-0 text-xs font-semibold text-brand-600 underline" onClick={() => openDocument(i.invoiceDocumentId!)}>
+                        Download
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-xs text-slate-500">Being prepared</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
         </div>
       </div>
     </div>
