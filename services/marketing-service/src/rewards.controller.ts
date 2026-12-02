@@ -542,7 +542,19 @@ export class RewardsAdminController {
     const perCode = await Promise.all(
       codes.map(async (c) => {
         const one = await employeeReport(this.prisma, this.http, [c.id], month);
-        return { codeId: c.id, code: c.code, ownerName: c.ownerName, team: c.team, active: c.active, portalAccess: !!c.ownerUserId, ...one.period };
+        return {
+          codeId: c.id,
+          code: c.code,
+          ownerName: c.ownerName,
+          team: c.team,
+          active: c.active,
+          portalAccess: !!c.ownerUserId,
+          ownerPhone: c.ownerPhone,
+          ownerEmail: c.ownerEmail,
+          lastSentAt: c.lastSentAt,
+          createdAt: c.createdAt,
+          ...one.period,
+        };
       }),
     );
     return { totals: report.period, allTime: report.allTime, monthly: report.monthly, employees: perCode.sort((a, b) => b.totalPoints - a.totalPoints), history: q.codeId ? report.history : [] };

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGet, apiPost, apiPut, date, dateTime, openDocument } from '@aci/web-shared';
+import { apiGet, apiPost, apiPut, date, dateTime, openDocument, relative } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
@@ -36,7 +36,7 @@ export default function RewardsPage() {
           { value: 'members' as const, label: 'Members & coupons' },
           { value: 'coins' as const, label: 'ACI Coins wallets' },
           { value: 'athletes' as const, label: 'Athlete referrals' },
-          { value: 'employees' as const, label: 'Employee points' },
+          { value: 'employees' as const, label: 'Employees' },
           { value: 'settings' as const, label: 'Settings' },
         ]}
         value={tab}
@@ -549,16 +549,42 @@ interface EmployeeReport {
   totals: PointsSummary;
   allTime: PointsSummary;
   monthly: ({ month: string } & PointsSummary)[];
-  employees: ({ codeId: string; code: string; ownerName: string; team: string | null; active: boolean; portalAccess: boolean } & PointsSummary)[];
+  employees: ({
+    codeId: string;
+    code: string;
+    ownerName: string;
+    team: string | null;
+    active: boolean;
+    portalAccess: boolean;
+    ownerPhone: string | null;
+    ownerEmail: string | null;
+    lastSentAt: string | null;
+  } & PointsSummary)[];
   history: (ReferredRow & { userId: string })[];
 }
 
 function EmployeePoints() {
   const [month, setMonth] = useState(lastMonths()[0]);
   const [codeId, setCodeId] = useState('');
-  const { data: all } = useApi<EmployeeReport>('/marketing/rewards/employee-points', month ? { month } : undefined);
+  const toast = useToast();
+  const { data: all, mutate } = useApi<EmployeeReport>('/marketing/rewards/employee-points', month ? { month } : undefined);
   const { data: one } = useApi<EmployeeReport>(codeId ? '/marketing/rewards/employee-points' : null, { codeId, ...(month ? { month } : {}) });
   const picked = all?.employees.find((e) => e.codeId === codeId);
+  const [sending, setSending] = useState<string | null>(null);
+
+  async function invite(e: EmployeeReport['employees'][number]) {
+    setSending(e.codeId);
+    try {
+      const r = await apiPost<InviteResult & { accessWarning?: string | null }>(`/marketing/referral-codes/${e.codeId}/send`, {});
+      toast.success(inviteText(e.ownerName, r));
+      if (r.accessWarning) toast.error(r.accessWarning);
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSending(null);
+    }
+  }
 
   if (!all) return <PageLoader />;
   return (
@@ -598,8 +624,12 @@ function EmployeePoints() {
         </>
       ) : (
         <>
+          <InviteEmployee onDone={() => void mutate()} />
           <SummaryCards s={all.totals} label={`All employees · ${month ? monthLabel(month) : 'All time'}`} />
-          <Card title="Employees" subtitle="100 points per referred athlete who buys a membership, 500 when they pay the admin fee — once each, after their profile is complete. Click a row for details.">
+          <Card
+            title="Employees"
+            subtitle="100 points per referred athlete who buys a membership, 500 when they pay the admin fee — once each, after their profile is complete. Click a row for details. Change a number or switch a code off in Marketing → Referral codes."
+          >
             <Table>
               <thead>
                 <tr>
@@ -609,6 +639,8 @@ function EmployeePoints() {
                   <Th className="text-right">Memberships</Th>
                   <Th className="text-right">Admin fees</Th>
                   <Th className="text-right">Points</Th>
+                  <Th>Dashboard</Th>
+                  <Th>Invite</Th>
                 </tr>
               </thead>
               <tbody>
@@ -619,17 +651,50 @@ function EmployeePoints() {
                       <p className="text-xs text-slate-500">
                         {e.code}
                         {e.team ? ` · ${e.team}` : ''}
-                        {!e.portalAccess && ' · no dashboard login (add a mobile number)'}
                         {!e.active && ' · switched off'}
                       </p>
+                      {(e.ownerPhone || e.ownerEmail) && <p className="text-xs text-slate-500">{[e.ownerPhone, e.ownerEmail].filter(Boolean).join(' · ')}</p>}
                     </Td>
                     <Td className="text-right tabular-nums">{num(e.referrals)}</Td>
                     <Td className="text-right tabular-nums">{num(e.profilesCompleted)}</Td>
                     <Td className="text-right tabular-nums">{num(e.memberships)}</Td>
                     <Td className="text-right tabular-nums">{num(e.adminFees)}</Td>
                     <Td className="text-right font-semibold tabular-nums">{num(e.totalPoints)}</Td>
+                    <Td>
+                      {e.portalAccess ? (
+                        <Badge tone="green" dot>
+                          Login ready
+                        </Badge>
+                      ) : (
+                        <span title="Add the employee's mobile number in Marketing → Referral codes">
+                          <Badge tone="gray">No login</Badge>
+                        </span>
+                      )}
+                    </Td>
+                    <Td>
+                      <span onClick={(ev) => ev.stopPropagation()}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!e.active || (!e.ownerPhone && !e.ownerEmail)}
+                          loading={sending === e.codeId}
+                          onClick={() => void invite(e)}
+                          title={e.ownerPhone || e.ownerEmail ? 'Send their code, sign-up link and dashboard login' : 'Add a mobile number or email first'}
+                        >
+                          {e.lastSentAt ? 'Send again' : 'Send invite'}
+                        </Button>
+                      </span>
+                      <span className="mt-1 block text-xs text-slate-400">{e.lastSentAt ? `Sent ${relative(e.lastSentAt)}` : 'Not sent yet'}</span>
+                    </Td>
                   </tr>
                 ))}
+                {all.employees.length === 0 && (
+                  <tr>
+                    <Td colSpan={8} className="py-8 text-center text-slate-500">
+                      No employees yet. Invite your first one above.
+                    </Td>
+                  </tr>
+                )}
               </tbody>
             </Table>
           </Card>
@@ -639,6 +704,85 @@ function EmployeePoints() {
         </>
       )}
     </div>
+  );
+}
+
+interface InviteResult {
+  channels: string[];
+  dashboard?: boolean;
+  dashboardSent?: boolean;
+}
+
+const channelText = (channels: string[]) => channels.map((c) => (c === 'WHATSAPP' ? 'WhatsApp' : 'email')).join(' and ');
+const inviteText = (name: string, r: InviteResult) =>
+  `Invite sent to ${name} by ${channelText(r.channels)}${r.dashboard ? ' with their dashboard login' : ''}`;
+
+/** Adds an employee to the referral programme: a code, a staff-portal login (My referrals) on their mobile, and the invite. */
+function InviteEmployee({ onDone }: { onDone: () => void }) {
+  const toast = useToast();
+  const blank = { ownerName: '', ownerPhone: '', ownerEmail: '', team: '', code: '' };
+  const [form, setForm] = useState(blank);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const r = await apiPost<{ code: string; ownerName: string; sent: InviteResult | null; sendError?: string; accessWarning?: string | null }>('/marketing/referral-codes', {
+        ownerName: form.ownerName,
+        ownerPhone: form.ownerPhone.trim(),
+        ...(form.ownerEmail.trim() ? { ownerEmail: form.ownerEmail.trim() } : {}),
+        ...(form.team.trim() ? { team: form.team.trim() } : {}),
+        ...(form.code.trim() ? { code: form.code.trim() } : {}),
+        send: true,
+      });
+      if (r.sent) toast.success(`${r.ownerName} added with code ${r.code}. ${inviteText(r.ownerName, r.sent)}.`);
+      else toast.success(`${r.ownerName} added with code ${r.code}`);
+      if (r.sendError) toast.error(`Invite not sent: ${r.sendError}`);
+      if (r.accessWarning) toast.error(r.accessWarning);
+      setForm(blank);
+      onDone();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card
+      title="Invite an employee"
+      subtitle="Gives them a referral code and a login to the staff portal with their mobile number, where they only see their own referrals and points. The invite goes by WhatsApp, and by email if you add one."
+    >
+      <form onSubmit={submit} className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-start">
+        <Field label="Employee name" required>
+          <Input value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} placeholder="Rahul Sharma" required minLength={2} maxLength={120} />
+        </Field>
+        <Field label="Mobile (WhatsApp)" required hint="They sign in to the dashboard with this number">
+          <Input type="tel" value={form.ownerPhone} onChange={(e) => setForm({ ...form, ownerPhone: e.target.value })} placeholder="98765 43210" required maxLength={20} />
+        </Field>
+        <Field label="Email" hint="Optional">
+          <Input type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} placeholder="rahul@alumniindia.com" maxLength={200} />
+        </Field>
+        <Field label="Team / branch" hint="Optional">
+          <Input value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} placeholder="Delhi sales" maxLength={80} />
+        </Field>
+        <Field label="Code" hint="Leave empty to make one">
+          <Input
+            value={form.code}
+            onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })}
+            placeholder="RAHUL245"
+            maxLength={40}
+            className="font-mono"
+          />
+        </Field>
+        <div className="md:pt-7">
+          <Button type="submit" loading={saving} className="w-full">
+            Add and send invite
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
 

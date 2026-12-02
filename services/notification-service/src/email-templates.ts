@@ -149,6 +149,7 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
       ['Team', '{{team}}'],
       ['Sign-up link', '{{signupLink}}'],
       ['Website link', '{{websiteLink}}'],
+      ['Your dashboard (sign in with your mobile number)', '{{dashboardUrl}}'],
     ],
     outro: ['Athletes can also type the code in the *Referral code* box when they create their account.'],
     cta: { label: 'Open my sign-up link', path: 'login?signup=1&ref={{code}}' },
