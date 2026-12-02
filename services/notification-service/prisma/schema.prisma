@@ -57,13 +57,62 @@ model NotificationLog {
   deliveryError     String?
   deliveredAt       DateTime?
   readAt            DateTime?
+  /// Set when this message belongs to a WhatsApp broadcast campaign
+  campaignId        String?   @db.Uuid
   createdAt         DateTime  @default(now())
 
+  @@index([campaignId, status])
   @@index([userId, createdAt])
   @@index([providerMessageId])
   @@index([status, nextAttemptAt])
   @@index([templateKey])
   @@map("notification_logs")
+}
+
+/// A WhatsApp broadcast: one approved Meta template sent to an audience, now or at a scheduled time.
+model WaCampaign {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  /// Lower-case slug used as utm_campaign (wa-<slug>) on the template's link button
+  slug            String    @unique
+  templateName    String
+  templateLang    String
+  /// MARKETING | UTILITY (from Meta)
+  templateCategory String?
+  /// The template's components as Meta returned them when the campaign was saved
+  template        Json
+  /// How each variable is filled: header, body params, button params (see campaigns.service.ts)
+  params          Json
+  /// Who receives it: athlete filters and/or pasted numbers
+  audience        Json
+  /// DRAFT | SCHEDULED | SENDING | SENT | CANCELLED
+  status          String    @default("DRAFT")
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  /// Filled when sending starts
+  recipientCount  Int       @default(0)
+  /// Left out at send time: opted out, duplicate, invalid number
+  skippedCount    Int       @default(0)
+  createdById     String?   @db.Uuid
+  createdByName   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, scheduledAt])
+  @@map("wa_campaigns")
+}
+
+/// Numbers that asked not to get WhatsApp broadcasts (replied STOP, or Meta reported they blocked marketing).
+/// Transactional notifications (application updates, login codes) are not affected.
+model WaOptOut {
+  phone     String   @id
+  /// reply | meta | admin
+  source    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@map("wa_opt_outs")
 }
 
 // ---------------------------------------------------------------------------

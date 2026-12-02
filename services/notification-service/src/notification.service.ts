@@ -173,7 +173,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       const claimed: { id: string }[] = await this.prisma.$queryRawUnsafe(
         `UPDATE notification_logs SET status = 'SENDING', "nextAttemptAt" = now()
          WHERE id IN (SELECT id FROM notification_logs WHERE status = 'QUEUED' AND "nextAttemptAt" <= now()
-                      ORDER BY "nextAttemptAt" LIMIT 25 FOR UPDATE SKIP LOCKED)
+                      ORDER BY ("campaignId" IS NOT NULL), "nextAttemptAt" LIMIT 25 FOR UPDATE SKIP LOCKED)
          RETURNING id`,
       );
       for (const { id } of claimed) await this.sendOne(id);
@@ -191,9 +191,26 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       dltTemplateId?: string;
       vars?: Record<string, string>;
       attachments?: { documentId: string; fileName: string }[];
+      campaign?: { id: string; template: string; components: unknown[]; test?: boolean };
     };
     try {
       let res;
+      if (meta.campaign) {
+        // Broadcast campaign: the approved template with this recipient's values. Never to a number that opted out
+        // since the campaign was queued.
+        if (!meta.campaign.test && (await this.prisma.waOptOut.findUnique({ where: { phone: log.recipient } }))) {
+          await this.prisma.notificationLog.update({ where: { id }, data: { status: 'SKIPPED', error: 'Opted out of broadcasts' } });
+          return;
+        }
+        res = this.whatsapp.sendTemplate
+          ? await this.whatsapp.sendTemplate(log.recipient, meta.campaign.template, meta.campaign.components)
+          : await this.whatsapp.send(log.recipient, log.body);
+        await this.prisma.notificationLog.update({
+          where: { id },
+          data: { status: 'SENT', provider: res.provider, providerMessageId: res.messageId, attempts: { increment: 1 }, sentAt: new Date(), error: null },
+        });
+        return;
+      }
       if (log.channel === 'EMAIL') {
         const attachments = await Promise.all(
           (meta.attachments ?? []).map(async (a) => {
@@ -230,7 +247,13 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       });
     } catch (err) {
       const attempts = log.attempts + 1;
-      const retryable = (err as any).retryable !== false && attempts < MAX_ATTEMPTS;
+      const msg = (err as Error).message ?? '';
+      // The person has stopped marketing messages from businesses (131050), or Meta limits marketing to them (131049):
+      // retrying does not help. 131050 also means: never broadcast to them again.
+      const noRetry = meta.campaign && /"code":\s*(131050|131049|131026|132000|132001|132012|132015|132016)\b/.test(msg);
+      if (meta.campaign && /"code":\s*131050\b/.test(msg))
+        await this.prisma.waOptOut.upsert({ where: { phone: log.recipient }, create: { phone: log.recipient, source: 'meta', note: 'Stopped marketing messages (Meta 131050)' }, update: {} });
+      const retryable = !noRetry && (err as any).retryable !== false && attempts < MAX_ATTEMPTS;
       await this.prisma.notificationLog.update({
         where: { id },
         data: {
