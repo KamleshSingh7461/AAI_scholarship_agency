@@ -31,9 +31,56 @@ export function parseRange(from?: string, to?: string): Range {
 
 const n = (v: unknown) => Number(v ?? 0);
 
+export type NamedRow = ReportRow & { campaignName: string | null };
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Friendly names super admins gave to raw campaign values, keyed by the raw value. */
+  async campaignNameMap(): Promise<Map<string, string>> {
+    const rows = await this.prisma.campaignName.findMany({ select: { campaign: true, name: true } });
+    return new Map(rows.map((r) => [r.campaign, r.name]));
+  }
+
+  /** Every campaign value seen in visits, conversions or our own links, with its name if one is set. */
+  async campaignList() {
+    const [seen, names] = await Promise.all([
+      this.prisma.$queryRaw<{ campaign: string; sources: string[]; arrivals: bigint; visitors: bigint; first_seen: Date | null; last_seen: Date | null }[]>`
+        SELECT campaign, array_agg(DISTINCT source) AS sources, count(*) AS arrivals, count(DISTINCT visitor_id) AS visitors,
+               min(occurred_at) AS first_seen, max(occurred_at) AS last_seen
+        FROM touches WHERE campaign IS NOT NULL GROUP BY 1
+        UNION ALL
+        SELECT v.campaign, ARRAY[]::text[], 0, 0, NULL, NULL FROM (
+          SELECT utm_campaign AS campaign FROM campaign_links
+          UNION SELECT ft_campaign FROM conversions WHERE ft_campaign IS NOT NULL
+          UNION SELECT lt_campaign FROM conversions WHERE lt_campaign IS NOT NULL
+        ) v WHERE NOT EXISTS (SELECT 1 FROM touches t WHERE t.campaign = v.campaign)`,
+      this.prisma.campaignName.findMany(),
+    ]);
+    const nameBy = new Map(names.map((x) => [x.campaign, x]));
+    const items = seen.map((r) => {
+      const nm = nameBy.get(r.campaign);
+      return {
+        campaign: r.campaign,
+        name: nm?.name ?? null,
+        updatedByName: nm?.updatedByName ?? null,
+        updatedAt: nm?.updatedAt ?? null,
+        sources: r.sources.filter(Boolean).sort(),
+        arrivals: n(r.arrivals),
+        visitors: n(r.visitors),
+        firstSeen: r.first_seen,
+        lastSeen: r.last_seen,
+      };
+    });
+    // Names whose campaign has not been seen yet (set ahead of an ad going live).
+    for (const nm of names) {
+      if (!items.some((i) => i.campaign === nm.campaign)) {
+        items.push({ campaign: nm.campaign, name: nm.name, updatedByName: nm.updatedByName, updatedAt: nm.updatedAt, sources: [], arrivals: 0, visitors: 0, firstSeen: null, lastSeen: null });
+      }
+    }
+    return items.sort((a, b) => b.arrivals - a.arrivals || a.campaign.localeCompare(b.campaign));
+  }
 
   private prefix(model: Model) {
     return model === 'first' ? 'ft' : 'lt';
@@ -55,9 +102,9 @@ export class ReportsService {
     return Prisma.sql`${this.dimCond('source', f.source)} AND ${this.dimCond('medium', f.medium)} AND ${this.dimCond('campaign', f.campaign)}`;
   }
 
-  async campaigns(range: Range, model: Model, groupBy: GroupBy): Promise<{ rows: ReportRow[]; totals: ReportRow }> {
+  async campaigns(range: Range, model: Model, groupBy: GroupBy): Promise<{ rows: NamedRow[]; totals: NamedRow }> {
     const p = Prisma.raw(this.prefix(model));
-    const [clicks, touches, conversions] = await Promise.all([
+    const [clicks, touches, conversions, names] = await Promise.all([
       this.prisma.$queryRaw<{ source: string; medium: string; campaign: string; n: bigint }[]>`
         SELECT l.utm_source AS source, l.utm_medium AS medium, l.utm_campaign AS campaign, count(*) AS n
         FROM link_clicks c JOIN campaign_links l ON l.id = c.link_id
@@ -71,13 +118,14 @@ export class ReportsService {
         SELECT ${p}_source AS source, ${p}_medium AS medium, ${p}_campaign AS campaign, type, count(*) AS n, sum(value_minor) AS value
         FROM conversions WHERE occurred_at >= ${range.from} AND occurred_at < ${range.to}
         GROUP BY 1, 2, 3, 4`,
+      this.campaignNameMap(),
     ]);
     const input = {
       clicks: clicks.map((r) => ({ ...r, n: n(r.n) })),
       touches: touches.map((r) => ({ source: r.source, medium: r.medium, campaign: r.campaign, landings: n(r.landings), visitorIds: r.visitor_ids ?? [] })),
       conversions: conversions.map((r) => ({ source: r.source, medium: r.medium, campaign: r.campaign, type: r.type, n: n(r.n), valueMinor: n(r.value) })),
     };
-    const rows = buildReport(input, groupBy);
+    const rows = buildReport(input, groupBy).map((r) => ({ ...r, campaignName: names.get(r.campaign) ?? null }));
     const all = buildReport(
       {
         clicks: input.clicks.map((c) => ({ ...c, source: '*', medium: '*', campaign: '*' })),
@@ -87,7 +135,7 @@ export class ReportsService {
       'source_medium_campaign',
     );
     const empty: ReportRow = { source: '*', medium: '*', campaign: '*', clicks: 0, landings: 0, visitors: 0, signups: 0, profiles: 0, applications: 0, feesPaid: 0, feeValueMinor: 0, conversionRate: null };
-    return { rows, totals: all[0] ?? empty };
+    return { rows, totals: { ...(all[0] ?? empty), campaignName: null } };
   }
 
   /**
@@ -142,6 +190,8 @@ export class ReportsService {
     ]);
     const names = await this.prisma.athleteName.findMany({ where: { userId: { in: [...new Set(items.map((i) => i.userId))] } } });
     const nameBy = new Map(names.map((x) => [x.userId, x]));
+    const campaignNames = await this.campaignNameMap();
+    const cn = (c: string | null) => (c ? (campaignNames.get(c) ?? null) : null);
     return {
       total,
       items: items.map((c) => ({
@@ -154,8 +204,8 @@ export class ReportsService {
         valueMinor: c.valueMinor != null ? Number(c.valueMinor) : null,
         currency: c.currency,
         attributed: !!c.attributedAt,
-        firstTouch: c.ftSource ? { channel: c.ftChannel, source: c.ftSource, medium: c.ftMedium, campaign: c.ftCampaign, content: c.ftContent, linkCode: c.ftLinkCode, at: c.ftAt } : null,
-        lastTouch: c.ltSource ? { channel: c.ltChannel, source: c.ltSource, medium: c.ltMedium, campaign: c.ltCampaign, content: c.ltContent, linkCode: c.ltLinkCode, at: c.ltAt } : null,
+        firstTouch: c.ftSource ? { channel: c.ftChannel, source: c.ftSource, medium: c.ftMedium, campaign: c.ftCampaign, campaignName: cn(c.ftCampaign), content: c.ftContent, linkCode: c.ftLinkCode, at: c.ftAt } : null,
+        lastTouch: c.ltSource ? { channel: c.ltChannel, source: c.ltSource, medium: c.ltMedium, campaign: c.ltCampaign, campaignName: cn(c.ltCampaign), content: c.ltContent, linkCode: c.ltLinkCode, at: c.ltAt } : null,
       })),
     };
   }

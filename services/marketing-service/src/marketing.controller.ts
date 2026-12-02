@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Put, Headers, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
@@ -264,5 +264,54 @@ export class MarketingReportsController {
   @Get('conversions')
   conversions(@Query() q: ConversionsQuery) {
     return this.reports.recentConversions(parseRange(q.from, q.to), q.type, q.limit ?? 50);
+  }
+}
+
+// ---------------------------------------------------------------- campaign names (super admin)
+
+class CampaignNameDto {
+  /** The raw utm_campaign value exactly as tracked, e.g. a Meta campaign id. */
+  @IsString() @MinLength(1) @MaxLength(300) campaign: string;
+  /** Empty removes the name. */
+  @IsString() @MaxLength(120) name: string;
+}
+
+@ApiTags('marketing')
+@Controller(`${API}/marketing/campaign-names`)
+@Roles(Role.SUPER_ADMIN)
+export class CampaignNamesController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reports: ReportsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Get()
+  list() {
+    return this.reports.campaignList();
+  }
+
+  /** Sets (or with an empty name, removes) the friendly name for one campaign value. Tracked data is not changed. */
+  @Put()
+  async set(@Body() dto: CampaignNameDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
+    const campaign = dto.campaign;
+    const name = dto.name.trim().replace(/\s+/g, ' ');
+    const before = await this.prisma.campaignName.findUnique({ where: { campaign } });
+    return this.prisma.$transaction(async (tx) => {
+      if (!name) {
+        if (before) {
+          await tx.campaignName.delete({ where: { campaign } });
+          await this.audit.log(user, { action: 'marketing.campaign_name.delete', entityType: 'CampaignName', entityId: campaign, before, ip }, tx);
+        }
+        return { campaign, name: null };
+      }
+      const after = await tx.campaignName.upsert({
+        where: { campaign },
+        create: { campaign, name, updatedById: user.id, updatedByName: user.name ?? null },
+        update: { name, updatedById: user.id, updatedByName: user.name ?? null },
+      });
+      await this.audit.log(user, { action: 'marketing.campaign_name.set', entityType: 'CampaignName', entityId: campaign, before, after, ip }, tx);
+      return { campaign, name: after.name };
+    });
   }
 }

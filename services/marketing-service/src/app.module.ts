@@ -7,11 +7,11 @@ import { AttributionService } from './attribution.service';
 import { TrackingService } from './tracking.service';
 import { MarketingEvents } from './marketing.events';
 import { ReportsService } from './reports.service';
-import { LinksController, MarketingReportsController, TrackingController } from './marketing.controller';
+import { CampaignNamesController, LinksController, MarketingReportsController, TrackingController } from './marketing.controller';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService }), ScheduleModule.forRoot()],
-  controllers: [TrackingController, LinksController, MarketingReportsController],
+  controllers: [TrackingController, LinksController, MarketingReportsController, CampaignNamesController],
   providers: [AttributionService, TrackingService, MarketingEvents, ReportsService],
 })
 export class AppModule {}
