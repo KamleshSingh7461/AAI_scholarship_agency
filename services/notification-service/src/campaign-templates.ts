@@ -34,7 +34,7 @@ export interface CampaignTemplate {
 }
 
 /** Fields of the recipient a variable can be filled with. */
-export const FIELDS = ['firstName', 'fullName', 'sport', 'city', 'state'] as const;
+export const FIELDS = ['firstName', 'fullName', 'sport', 'city', 'state', 'scholarshipCount', 'topScholarship', 'stepsLeft'] as const;
 export type Field = (typeof FIELDS)[number];
 export const FIELD_LABEL: Record<Field, string> = {
   firstName: 'First name',
@@ -42,7 +42,12 @@ export const FIELD_LABEL: Record<Field, string> = {
   sport: 'Sport',
   city: 'City',
   state: 'State',
+  scholarshipCount: 'Open scholarships that fit them',
+  topScholarship: 'Best-fitting scholarship',
+  stepsLeft: 'Profile steps left',
 };
+/** Fields that need the open scholarships looked up */
+export const MATCH_FIELDS: readonly Field[] = ['scholarshipCount', 'topScholarship'];
 
 export type Source = { kind: 'fixed'; text: string } | { kind: 'field'; field: Field; fallback: string };
 
@@ -62,6 +67,78 @@ export interface Recipient {
   sport?: string | null;
   city?: string | null;
   state?: string | null;
+  gender?: string | null;
+  /** YYYY-MM-DD */
+  dateOfBirth?: string | null;
+  /** Profile stage (athletes only) */
+  stage?: string | null;
+  stepsLeft?: number | null;
+  /** Filled by matchPrograms; null when nothing fits (so the fallback text is used) */
+  scholarshipCount?: number | null;
+  topScholarship?: string | null;
+}
+
+/** An open scholarship programme with who may apply (from the university service). */
+export interface OpenProgram {
+  name: string;
+  university: string;
+  eligibleSports: string[];
+  /** ANY | MALE | FEMALE */
+  genderEligibility: string;
+  minAge: number | null;
+  maxAge: number | null;
+  seatsLeft: number;
+}
+
+/** Age in whole years on `now`, or null without a valid date of birth. */
+export function ageOn(dob: string | null | undefined, now = new Date()): number | null {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}/.test(dob)) return null;
+  const [y, m, d] = dob.slice(0, 10).split('-').map(Number);
+  let age = now.getUTCFullYear() - y;
+  if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) age--;
+  return age;
+}
+
+/**
+ * Open programmes this person can apply to: sport listed (or the programme takes any sport), gender allowed and age
+ * within range. Whatever we do not know about the person (no sport yet, no date of birth) does not rule a programme
+ * out, so people who have not filled their profile see everything that is open.
+ */
+export function matchPrograms(r: Recipient, programs: OpenProgram[], now = new Date()): { count: number; top: string | null } {
+  const sport = r.sport?.trim().toLowerCase();
+  const age = ageOn(r.dateOfBirth, now);
+  const fits = programs.filter((p) => {
+    if (p.seatsLeft <= 0) return false;
+    if (sport && p.eligibleSports.length && !p.eligibleSports.some((s) => s.trim().toLowerCase() === sport)) return false;
+    if (p.genderEligibility !== 'ANY' && (r.gender === 'MALE' || r.gender === 'FEMALE') && p.genderEligibility !== r.gender) return false;
+    if (age !== null && p.minAge !== null && age < p.minAge) return false;
+    if (age !== null && p.maxAge !== null && age > p.maxAge) return false;
+    return true;
+  });
+  const best = [...fits].sort((a, b) => b.seatsLeft - a.seatsLeft)[0];
+  return { count: fits.length, top: best ? `${best.name} (${best.university})` : null };
+}
+
+/** Whether filling these params needs the open scholarships looked up. */
+export function usesMatchFields(p: CampaignParams | undefined): boolean {
+  const srcs = [...(p?.body ?? []), ...(p?.header?.kind === 'text' ? [p.header.value] : [])];
+  return srcs.some((s) => s?.kind === 'field' && MATCH_FIELDS.includes(s.field));
+}
+
+/** Tags are short labels: trimmed, single spaces, lower case, at most 40 characters. */
+export function normalizeTag(t: unknown): string | null {
+  const s = String(t ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[^\p{L}\p{N} _:.\-]/gu, '')
+    .slice(0, 40)
+    .trim();
+  return s || null;
+}
+
+export function normalizeTags(list: unknown): string[] {
+  return Array.isArray(list) ? [...new Set(list.map(normalizeTag).filter((x): x is string => !!x))].slice(0, 30) : [];
 }
 
 const VAR = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
@@ -102,8 +179,29 @@ export function parseMetaTemplate(raw: any): CampaignTemplate {
   };
 }
 
+/** One of our template definitions as Meta would return it once approved. */
+export function defToTemplate(d: WaTemplateDef, lang: string, baseUrl: string, footer: string, status = 'LOCAL_SAMPLE'): CampaignTemplate {
+  const base = baseUrl.replace(/\/$/, '');
+  const buttons: CampaignTemplate['buttons'] = [];
+  if (d.button) buttons.push({ index: buttons.length, type: 'URL', text: d.button.text, url: `${base}/{{1}}`, dynamic: true });
+  if (d.quickReply) buttons.push({ index: buttons.length, type: 'QUICK_REPLY', text: d.quickReply, url: null, dynamic: false });
+  return {
+    name: d.name,
+    language: lang,
+    category: d.category ?? 'UTILITY',
+    status,
+    paramFormat: 'POSITIONAL',
+    header: d.header && 'text' in d.header ? { format: 'TEXT', text: d.header.text, params: varsOf(d.header.text) } : null,
+    body: d.body,
+    bodyParams: varsOf(d.body),
+    footer,
+    buttons,
+    localSample: status === 'LOCAL_SAMPLE' || undefined,
+  };
+}
+
 /** Our own notification templates shown as campaign templates when the server is not connected to Meta (local dev). */
-export function localSampleTemplates(defs: WaTemplateDef[], lang: string, publicUrl: string, footer: string): CampaignTemplate[] {
+export function localSampleTemplates(defs: WaTemplateDef[], lang: string, publicUrl: string, footer: string, marketing: WaTemplateDef[] = [], studentUrl = publicUrl): CampaignTemplate[] {
   const site = publicUrl.replace(/\/$/, '');
   const sample: CampaignTemplate = {
     name: 'aci_scholarship_alert',
@@ -119,6 +217,7 @@ export function localSampleTemplates(defs: WaTemplateDef[], lang: string, public
     localSample: true,
   };
   return [
+    ...marketing.map((d) => defToTemplate(d, lang, studentUrl, footer)),
     sample,
     ...defs.slice(0, 3).map((d) => ({
       name: d.name,
@@ -170,7 +269,8 @@ export function valueOf(s: Source, r: Recipient): string {
   return v && String(v).trim() ? String(v).trim() : s.fallback;
 }
 
-export const utmQuery = (slug: string) => `utm_source=whatsapp&utm_medium=broadcast&utm_campaign=wa-${slug}`;
+/** Automations' slugs start with "auto-" and are tagged utm_medium=automation; campaigns are "broadcast". */
+export const utmQuery = (slug: string) => `utm_source=whatsapp&utm_medium=${slug.startsWith('auto-') ? 'automation' : 'broadcast'}&utm_campaign=wa-${slug}`;
 
 /** The dynamic part of a URL button for this campaign, with the UTM tags added when asked. */
 export function buttonSuffix(value: string, utm: boolean, slug: string): string {

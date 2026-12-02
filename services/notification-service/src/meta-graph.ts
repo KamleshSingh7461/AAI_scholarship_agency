@@ -2,7 +2,7 @@
  * Meta Graph API calls for managing the WhatsApp Business account: template review status, submitting templates,
  * and the connection health shown in the admin panel. Shared by the admin endpoints and wa-templates.cli.ts.
  */
-import { WA_FOOTER, WA_OTP_TEMPLATE, WA_TEMPLATES, waButtonSuffix, type WaTemplateDef } from './wa-templates';
+import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_OTP_TEMPLATE, WA_TEMPLATES, waButtonSuffix, type WaTemplateDef } from './wa-templates';
 
 export interface MetaGraphOptions {
   token: string;
@@ -114,6 +114,7 @@ export class MetaGraph {
       if (!site) throw new Error('PUBLIC_WEB_URL must be set');
       buttons.push({ type: 'URL', text: t.siteButton.text, url: `${site}/${t.siteButton.path}` });
     }
+    if (t.quickReply) buttons.push({ type: 'QUICK_REPLY', text: t.quickReply });
     if (buttons.length) c.push({ type: 'BUTTONS', buttons });
     return c;
   }
@@ -157,9 +158,9 @@ export class MetaGraph {
         ],
       });
     }
-    const t = WA_TEMPLATES.find((x) => x.name === name);
+    const t = [...WA_TEMPLATES, ...WA_MARKETING_TEMPLATES].find((x) => x.name === name);
     if (!t) throw new Error(`${name} is not one of our templates`);
-    return this.graph('POST', `${this.o.wabaId}/message_templates`, { name: t.name, language: this.o.lang, category: 'UTILITY', components: await this.components(t) });
+    return this.graph('POST', `${this.o.wabaId}/message_templates`, { name: t.name, language: this.o.lang, category: t.category ?? 'UTILITY', components: await this.components(t) });
   }
 
   /**

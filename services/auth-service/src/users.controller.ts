@@ -123,6 +123,16 @@ export class InternalUsersController {
     return users.map(publicUser);
   }
 
+  /** Which of these phone numbers (E.164) belong to a signed-up user. Used to link WhatsApp contacts to athletes. */
+  @Post('by-phones')
+  @HttpCode(200)
+  async byPhones(@Body() body: { phones: string[] }) {
+    const phones = Array.isArray(body?.phones) ? body.phones.filter((p) => typeof p === 'string').slice(0, 2000) : [];
+    if (!phones.length) return [];
+    const users = await this.prisma.user.findMany({ where: { phone: { in: phones } }, select: { id: true, phone: true, role: true, createdAt: true } });
+    return users;
+  }
+
   /** Used when staff invite an athlete who has not signed up yet. */
   @Post('ensure-athlete')
   @HttpCode(200)

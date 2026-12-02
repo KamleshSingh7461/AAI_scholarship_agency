@@ -21,6 +21,10 @@ export interface WaTemplateDef {
   siteButton?: { text: string; path: string };
   /** Example values for Meta's review, by variable name ({{studentWebUrl}} in a value becomes the athlete portal address) */
   samples: Record<string, string>;
+  /** Meta category; notifications are UTILITY */
+  category?: 'UTILITY' | 'MARKETING';
+  /** Quick-reply button, e.g. "Stop promotions" (a tap opts the person out of broadcasts) */
+  quickReply?: string;
 }
 
 export const WA_FOOTER = 'Alumni Connect India Private Limited';
@@ -248,6 +252,79 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
 ];
 
 export const WA_BY_KEY = new Map(WA_TEMPLATES.map((t) => [t.key, t]));
+
+/**
+ * Promotional templates (Meta "Marketing" category) for broadcasts and automations: bringing people to sign up,
+ * finish their profile and apply. Variables are filled per person (first name, open scholarships that fit them, steps
+ * left). The button opens the athlete app at a page chosen when sending (with tracking tags). Every one carries a
+ * "Stop promotions" button, which opts the person out of all broadcasts.
+ */
+export const WA_MARKETING_TEMPLATES: WaTemplateDef[] = [
+  {
+    key: 'mkt_signup_invite',
+    name: 'aci_signup_invite',
+    category: 'MARKETING',
+    header: { text: 'Sports scholarships for athletes' },
+    body:
+      'Hi {{1}},\n\n*{{2}} sports scholarships* at our partner universities are open for athletes right now.\n\n' +
+      'Create your free athlete profile in a few minutes and apply from your phone before the seats fill up.',
+    params: ['name', 'scholarshipCount'],
+    button: { text: 'Create my profile', portal: 'student', path: 'login?signup=1' },
+    quickReply: 'Stop promotions',
+    samples: { name: 'Aarav', scholarshipCount: '24' },
+  },
+  {
+    key: 'mkt_finish_profile',
+    name: 'aci_finish_profile',
+    category: 'MARKETING',
+    header: { text: 'Scholarships are waiting for you' },
+    body:
+      'Hi {{1}},\n\n*{{2}} scholarships* are open right now, and your athlete profile is just *{{3}} step(s)* away from complete.\n\n' +
+      'Finish it today so you can apply before the seats are taken.',
+    params: ['name', 'scholarshipCount', 'stepsLeft'],
+    button: { text: 'Complete my profile', portal: 'student', path: 'onboarding' },
+    quickReply: 'Stop promotions',
+    samples: { name: 'Aarav', scholarshipCount: '24', stepsLeft: '2' },
+  },
+  {
+    key: 'mkt_submit_profile',
+    name: 'aci_submit_profile',
+    category: 'MARKETING',
+    header: { text: 'One tap left: submit your profile' },
+    body:
+      'Hi {{1}},\n\nYour athlete profile is complete but not submitted yet. Submit it for review so you can apply for *{{2}} open scholarships*.\n\n' +
+      'It takes less than a minute.',
+    params: ['name', 'scholarshipCount'],
+    button: { text: 'Submit my profile', portal: 'student', path: 'profile' },
+    quickReply: 'Stop promotions',
+    samples: { name: 'Aarav', scholarshipCount: '24' },
+  },
+  {
+    key: 'mkt_eligible_scholarships',
+    name: 'aci_eligible_scholarships',
+    category: 'MARKETING',
+    header: { text: 'You can apply for scholarships' },
+    body:
+      'Hi {{1}},\n\nGood news! Based on your sport and profile you are eligible for *{{2}} open scholarships*, including *{{3}}*.\n\n' +
+      'Apply from your phone before the seats are filled.',
+    params: ['name', 'scholarshipCount', 'topScholarship'],
+    button: { text: 'See my scholarships', portal: 'student', path: 'programs' },
+    quickReply: 'Stop promotions',
+    samples: { name: 'Aarav', scholarshipCount: '6', topScholarship: 'Athletics Excellence Scholarship (LPU)' },
+  },
+  {
+    key: 'mkt_profile_changes',
+    name: 'aci_profile_changes_reminder',
+    category: 'UTILITY',
+    header: { text: 'Your profile needs a few changes' },
+    body:
+      'Dear {{1}},\n\nOur team asked for a few changes to your athlete profile and it is still waiting for them.\n\n' +
+      'Please update it so we can finish your review and you can start applying.',
+    params: ['name'],
+    button: { text: 'Update my profile', portal: 'student', path: 'profile' },
+    samples: { name: 'Aarav' },
+  },
+];
 
 /**
  * Login code (Meta "Authentication" category). Meta writes the body itself ("<code> is your verification code. For

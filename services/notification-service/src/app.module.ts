@@ -9,6 +9,10 @@ import { WhatsAppWebhookController } from './whatsapp-webhook.controller';
 import { WhatsAppAdminController } from './whatsapp-admin.controller';
 import { CampaignsController, OptOutsController } from './campaigns.controller';
 import { CampaignsService } from './campaigns.service';
+import { AudienceService } from './audience.service';
+import { AutomationsController, ContactsController } from './automations.controller';
+import { AutomationsService } from './automations.service';
+import { ContactsService } from './contacts.service';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
 import {
   ConsoleEmail,
@@ -24,11 +28,14 @@ import { StplSms } from './providers/stpl';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService })],
-  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController, WhatsAppAdminController, CampaignsController, OptOutsController],
+  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController, WhatsAppAdminController, CampaignsController, OptOutsController, AutomationsController, ContactsController],
   providers: [
     NotificationService,
     NotificationEvents,
     CampaignsService,
+    AudienceService,
+    AutomationsService,
+    ContactsService,
     {
       provide: SMS_PROVIDER,
       inject: [APP_CONFIG],

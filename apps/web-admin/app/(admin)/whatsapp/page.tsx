@@ -5,7 +5,9 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { Automations } from './automations';
 import { Campaigns } from './campaigns';
+import { Contacts } from './contacts';
 
 type Tone = 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 type Part<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -49,7 +51,7 @@ interface MetaStatus {
   reason?: string;
 }
 interface WaTemplate {
-  kind: 'notification' | 'login';
+  kind: 'notification' | 'login' | 'marketing';
   key: string;
   name: string;
   category: string;
@@ -120,7 +122,7 @@ function MetaBadge({ m }: { m: MetaStatus | null }) {
 
 export default function WhatsAppPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'connection' | 'campaigns' | 'templates' | 'log'>('connection');
+  const [tab, setTab] = useState<'connection' | 'campaigns' | 'automations' | 'contacts' | 'templates' | 'log'>('connection');
 
   if (user && user.role !== 'SUPER_ADMIN') {
     return (
@@ -136,12 +138,14 @@ export default function WhatsAppPage() {
       <PageHeader
         title="WhatsApp & messages"
         breadcrumb="Home / WhatsApp & messages"
-        subtitle="The Meta WhatsApp Business connection, broadcast campaigns, message templates, and every WhatsApp, SMS and email the platform sends."
+        subtitle="The Meta WhatsApp Business connection, broadcast campaigns, automations, contacts, message templates, and every WhatsApp, SMS and email the platform sends."
       />
       <Tabs
         tabs={[
           { value: 'connection' as const, label: 'Connection' },
           { value: 'campaigns' as const, label: 'Campaigns' },
+          { value: 'automations' as const, label: 'Automations' },
+          { value: 'contacts' as const, label: 'Contacts' },
           { value: 'templates' as const, label: 'Meta templates' },
           { value: 'log' as const, label: 'Message log' },
         ]}
@@ -150,6 +154,8 @@ export default function WhatsAppPage() {
       />
       {tab === 'connection' && <Connection />}
       {tab === 'campaigns' && <Campaigns />}
+      {tab === 'automations' && <Automations />}
+      {tab === 'contacts' && <Contacts />}
       {tab === 'templates' && <Templates />}
       {tab === 'log' && <MessageLog />}
     </div>
@@ -443,7 +449,9 @@ function Templates() {
                   {t.meta?.reason && t.meta.reason !== 'NONE' && <span className="mt-1 block max-w-56 text-xs text-red-600">{t.meta.reason.toLowerCase().replace(/_/g, ' ')}</span>}
                 </Td>
                 <Td className="text-xs">
-                  {t.kind === 'login' ? (
+                  {t.kind === 'marketing' ? (
+                    t.meta?.status === 'APPROVED' ? <Badge tone="green">Ready for campaigns & automations</Badge> : <span className="text-slate-500">Campaigns & automations, once approved</span>
+                  ) : t.kind === 'login' ? (
                     t.enabled ? <Badge tone="green">In use for login codes</Badge> : <span className="text-slate-500">Not in use (login uses {data.loginTemplateInUse})</span>
                   ) : t.overriddenBy ? (
                     <span className="text-slate-500">Overridden by {t.overriddenBy}</span>

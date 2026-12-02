@@ -173,7 +173,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       const claimed: { id: string }[] = await this.prisma.$queryRawUnsafe(
         `UPDATE notification_logs SET status = 'SENDING', "nextAttemptAt" = now()
          WHERE id IN (SELECT id FROM notification_logs WHERE status = 'QUEUED' AND "nextAttemptAt" <= now()
-                      ORDER BY ("campaignId" IS NOT NULL), "nextAttemptAt" LIMIT 25 FOR UPDATE SKIP LOCKED)
+                      ORDER BY ("campaignId" IS NOT NULL OR "automationId" IS NOT NULL), "nextAttemptAt" LIMIT 25 FOR UPDATE SKIP LOCKED)
          RETURNING id`,
       );
       for (const { id } of claimed) await this.sendOne(id);

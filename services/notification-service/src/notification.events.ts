@@ -36,6 +36,8 @@ export class NotificationEvents {
   async onUserRegistered(e: UserRegisteredEvent, { tx, event }: EventContext) {
     if (e.role !== 'ATHLETE') return;
     await this.notify.enqueue({ templateKey: 'welcome', channels: ['WHATSAPP'], userId: e.userId, sourceEventId: event.id }, tx);
+    // A WhatsApp contact (lead) with this number has now signed up: sign-up invites stop reaching them.
+    if (e.phone) await tx.waContact.updateMany({ where: { phone: e.phone, userId: null }, data: { userId: e.userId, signedUpAt: new Date() } });
   }
 
   @OnEvent(Events.ProfileSubmitted)

@@ -199,15 +199,26 @@ export class InternalAthleteController {
     return rows.map(summary);
   }
 
+  /** Current profile stage of these users (for WhatsApp automation results: who moved on after a message). */
+  @Post('stages')
+  @HttpCode(200)
+  async stages(@Body() body: { userIds: string[] }) {
+    const ids = Array.isArray(body?.userIds) ? body.userIds.filter((x) => typeof x === 'string').slice(0, 20_000) : [];
+    if (!ids.length) return [];
+    const rows = await this.prisma.athleteProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, status: true, stepsCompleted: true } });
+    return rows.map((r) => ({ userId: r.userId, stage: stageOf(r.status, r.stepsCompleted) }));
+  }
+
   /** Values to filter a WhatsApp broadcast audience by, with how many athletes have each. */
   @Get('audience/options')
   async audienceOptions() {
-    const [sports, states, genders, statuses, total] = await Promise.all([
+    const [sports, states, genders, statuses, total, stageCounts] = await Promise.all([
       this.prisma.sportsProfile.groupBy({ by: ['primarySport'], _count: { _all: true } }),
       this.prisma.athleteProfile.groupBy({ by: ['state'], _count: { _all: true } }),
       this.prisma.athleteProfile.groupBy({ by: ['gender'], _count: { _all: true } }),
       this.prisma.athleteProfile.groupBy({ by: ['status'], _count: { _all: true } }),
       this.prisma.athleteProfile.count(),
+      Promise.all(PROFILE_STAGES.map(async (st) => ({ value: st, count: await this.prisma.athleteProfile.count({ where: stageWhere(st) }) }))),
     ]);
     const list = <T extends { _count: { _all: number } }>(rows: T[], key: (r: T) => string | null) =>
       rows
@@ -220,6 +231,7 @@ export class InternalAthleteController {
       states: list(states, (r) => r.state),
       genders: list(genders, (r) => r.gender),
       statuses: list(statuses, (r) => r.status),
+      stages: stageCounts,
     };
   }
 
@@ -234,7 +246,7 @@ export class InternalAthleteController {
     if (f?.countOnly) return { count: await this.prisma.athleteProfile.count({ where }) };
     const rows = await this.prisma.athleteProfile.findMany({
       where,
-      select: { userId: true, firstName: true, lastName: true, phone: true, whatsappNumber: true, city: true, state: true, sports: { select: { primarySport: true } } },
+      select: { userId: true, firstName: true, lastName: true, phone: true, whatsappNumber: true, city: true, state: true, gender: true, dateOfBirth: true, status: true, stepsCompleted: true, updatedAt: true, sports: { select: { primarySport: true } } },
       orderBy: { createdAt: 'asc' },
       take: 50_000,
     });
@@ -248,6 +260,11 @@ export class InternalAthleteController {
         sport: r.sports?.primarySport ?? null,
         city: r.city,
         state: r.state,
+        gender: r.gender,
+        dateOfBirth: r.dateOfBirth ? r.dateOfBirth.toISOString().slice(0, 10) : null,
+        stage: stageOf(r.status, r.stepsCompleted),
+        stepsLeft: r.status === 'DRAFT' ? Math.max(0, PROFILE_STEPS - new Set(r.stepsCompleted).size) : 0,
+        updatedAt: r.updatedAt,
       })),
     };
   }
@@ -258,6 +275,10 @@ export interface AudienceFilter {
   states?: string[];
   genders?: string[];
   statuses?: string[];
+  /** Where the athlete is with their profile (see PROFILE_STAGES) */
+  stages?: string[];
+  /** Only athletes whose profile has not changed for at least this many days */
+  idleDays?: number;
   /** ISO dates, inclusive: when the athlete signed up */
   joinedFrom?: string;
   joinedTo?: string;
@@ -272,6 +293,9 @@ export function audienceWhere(f: AudienceFilter): Prisma.AthleteProfileWhereInpu
   const states = strs(f.states);
   const genders = strs(f.genders);
   const statuses = strs(f.statuses);
+  const stages = strs(f.stages).filter((x): x is ProfileStage => (PROFILE_STAGES as readonly string[]).includes(x));
+  const idle = Number(f.idleDays);
+  const idleBefore = Number.isFinite(idle) && idle > 0 ? new Date(Date.now() - Math.min(idle, 3650) * 86_400_000) : undefined;
   const day = (s: string | undefined, end: boolean) => {
     if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
     const d = new Date(`${s}T00:00:00.000Z`);
@@ -288,5 +312,33 @@ export function audienceWhere(f: AudienceFilter): Prisma.AthleteProfileWhereInpu
     ...(statuses.length ? { status: { in: statuses } } : {}),
     ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}),
     ...(f.adultsOnly ? { dateOfBirth: { lte: adultCutoff } } : {}),
+    ...(idleBefore ? { updatedAt: { lte: idleBefore } } : {}),
+    ...(stages.length ? { AND: [{ OR: stages.map(stageWhere) }] } : {}),
   };
+}
+
+/** Profile steps an athlete fills in: personal, academic, sports, documents & reference. */
+export const PROFILE_STEPS = 4;
+
+/**
+ * Where an athlete is with their profile. A profile is created empty the first time they open the app after signing up.
+ * NOT_STARTED: nothing filled · IN_PROGRESS: some steps · READY: every step done but not submitted ·
+ * then the review statuses.
+ */
+export const PROFILE_STAGES = ['NOT_STARTED', 'IN_PROGRESS', 'READY', 'SUBMITTED', 'CHANGES_REQUESTED', 'VERIFIED', 'REJECTED'] as const;
+export type ProfileStage = (typeof PROFILE_STAGES)[number];
+
+const ALL_STEPS = Array.from({ length: PROFILE_STEPS }, (_, i) => i + 1);
+
+export function stageWhere(stage: ProfileStage): Prisma.AthleteProfileWhereInput {
+  if (stage === 'NOT_STARTED') return { status: 'DRAFT', stepsCompleted: { isEmpty: true } };
+  if (stage === 'IN_PROGRESS') return { status: 'DRAFT', NOT: [{ stepsCompleted: { isEmpty: true } }, { stepsCompleted: { hasEvery: ALL_STEPS } }] };
+  if (stage === 'READY') return { status: 'DRAFT', stepsCompleted: { hasEvery: ALL_STEPS } };
+  return { status: stage };
+}
+
+export function stageOf(status: string, steps: number[]): ProfileStage {
+  if (status !== 'DRAFT') return (PROFILE_STAGES as readonly string[]).includes(status) ? (status as ProfileStage) : 'SUBMITTED';
+  if (!steps.length) return 'NOT_STARTED';
+  return ALL_STEPS.every((s) => steps.includes(s)) ? 'READY' : 'IN_PROGRESS';
 }

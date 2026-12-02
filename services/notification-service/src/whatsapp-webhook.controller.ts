@@ -7,6 +7,7 @@ import type { NotificationConfig } from './config';
 import { normalizePhone } from '@aci/contracts';
 import { PrismaService } from './prisma.service';
 import { optWord } from './campaign-templates';
+import { ContactsService } from './contacts.service';
 
 interface MetaStatus {
   id: string;
@@ -40,6 +41,7 @@ export class WhatsAppWebhookController {
   constructor(
     @Inject(APP_CONFIG) private readonly config: NotificationConfig,
     private readonly prisma: PrismaService,
+    private readonly contacts: ContactsService,
   ) {}
 
   @Get()
@@ -62,19 +64,25 @@ export class WhatsAppWebhookController {
     const body = JSON.parse(raw.toString('utf8') || '{}');
     const statuses: MetaStatus[] = [];
     const inbound: MetaInbound[] = [];
+    const names = new Map<string, string>();
     const fields: string[] = [];
     for (const entry of body.entry ?? []) {
       for (const change of entry.changes ?? []) {
         fields.push(`${change.field}${change.value?.messages ? '+inbound' : ''}${change.value?.errors ? '+errors' : ''}`);
         statuses.push(...(change.value?.statuses ?? []));
         inbound.push(...(change.value?.messages ?? []));
+        for (const c of change.value?.contacts ?? []) if (c?.wa_id && c.profile?.name) names.set(String(c.wa_id), String(c.profile.name));
         // Account-level errors (no per-message status), e.g. a problem with the business account itself
         for (const err of change.value?.errors ?? []) this.logger.warn(`WhatsApp webhook error ${err.code}: ${err.title ?? err.message ?? ''}`);
       }
     }
     let matched = 0;
     for (const s of statuses) if (await this.apply(s)) matched++;
-    for (const m of inbound) await this.optInOut(m);
+    for (const m of inbound) {
+      await this.optInOut(m);
+      // Keep whoever writes to us as a contact (tagged "replied") so they can be followed up
+      await this.contacts.inbound(`+${String(m.from ?? '').replace(/\D/g, '')}`, names.get(String(m.from)) ?? null).catch((err) => this.logger.warn(`contact from inbound failed: ${(err as Error).message}`));
+    }
     this.logger.log(
       `WhatsApp webhook: ${fields.join(', ') || body.object || 'empty'}; statuses ${statuses.map((s) => `${s.status}${s.errors?.length ? `(${s.errors[0].code})` : ''}`).join(',') || 'none'}; matched ${matched}/${statuses.length}`,
     );
