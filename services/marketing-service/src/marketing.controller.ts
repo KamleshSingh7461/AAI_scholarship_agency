@@ -408,10 +408,15 @@ export class ReferralCodesController {
     };
   }
 
-  /** Sends the code and links to the employee by WhatsApp and/or email (whichever contact is on the code). */
+  /**
+   * Sends the code and links to the employee by WhatsApp and/or email (whichever contact is on the code).
+   * With `dashboard` (they have a staff-portal login on their mobile number) the email also carries the
+   * dashboard address and WhatsApp gets the staff-portal access message, so they know where to see their points.
+   */
   private async deliver(
     r: { id: string; code: string; ownerName: string; team: string | null; ownerPhone: string | null; ownerEmail: string | null },
     channels?: ('WHATSAPP' | 'EMAIL')[],
+    dashboard = false,
   ) {
     const asked: ('WHATSAPP' | 'EMAIL')[] = channels?.length ? channels : ['WHATSAPP', 'EMAIL'];
     const want = asked.filter((c) => (c === 'WHATSAPP' ? !!r.ownerPhone : !!r.ownerEmail));
@@ -420,11 +425,31 @@ export class ReferralCodesController {
       templateKey: 'referral_code',
       channels: want,
       to: { ...(r.ownerPhone ? { whatsapp: r.ownerPhone, phone: r.ownerPhone } : {}), ...(r.ownerEmail ? { email: r.ownerEmail } : {}) },
-      data: { name: r.ownerName, code: r.code, team: r.team ?? '', ...this.links(r.code) },
+      data: { name: r.ownerName, code: r.code, team: r.team ?? '', ...this.links(r.code), dashboardUrl: dashboard ? this.dashboardUrl() : '' },
     });
     if (!queued) throw new BadRequestException({ message: 'The referral code message is switched off in Settings → Message templates', code: 'TEMPLATE_OFF' });
+    let dashboardSent = false;
+    if (dashboard && r.ownerPhone && want.includes('WHATSAPP')) {
+      // Best effort: the code itself has gone out already.
+      try {
+        const res = await this.http.post<{ queued: number }>('notification', '/internal/notify', {
+          templateKey: 'staff_invite',
+          channels: ['WHATSAPP'],
+          to: { whatsapp: r.ownerPhone, phone: r.ownerPhone },
+          data: { role: 'Employee (my referrals and points)' },
+        });
+        dashboardSent = res.queued > 0;
+      } catch {
+        /* reported as dashboardSent: false */
+      }
+    }
     await this.prisma.referralCode.update({ where: { id: r.id }, data: { lastSentAt: new Date() } });
-    return { queued, channels: want };
+    return { queued, channels: want, dashboard, dashboardSent };
+  }
+
+  /** Where an employee signs in; the portal sends the Employee role straight to My referrals. */
+  private dashboardUrl() {
+    return `${this.config.adminWebUrl.replace(/\/$/, '')}/login`;
   }
 
   /**
@@ -494,7 +519,7 @@ export class ReferralCodesController {
     if (!dto.send) return { ...created, sent: null, accessWarning };
     // The code exists either way; a failed send is reported, not rolled back.
     try {
-      const sent = await this.deliver(created);
+      const sent = await this.deliver(created, undefined, !!created.ownerPhone && !accessWarning);
       await this.audit.log(user, { action: 'marketing.referral_code.send', entityType: 'ReferralCode', entityId: created.id, after: sent, ip });
       return { ...created, sent, accessWarning };
     } catch (err) {
@@ -508,10 +533,10 @@ export class ReferralCodesController {
     const r = await this.prisma.referralCode.findUnique({ where: { id } });
     if (!r) throw new NotFoundException({ message: 'Referral code not found', code: 'NOT_FOUND' });
     if (!r.active) throw new BadRequestException({ message: 'Switch the code on before sending it', code: 'INACTIVE' });
-    await this.portalAccess(r);
-    const sent = await this.deliver(r, dto.channels);
+    const accessWarning = r.ownerType === 'EMPLOYEE' ? await this.portalAccess(r) : 'Not an employee code';
+    const sent = await this.deliver(r, dto.channels, !!r.ownerPhone && !accessWarning);
     await this.audit.log(user, { action: 'marketing.referral_code.send', entityType: 'ReferralCode', entityId: id, after: sent, ip });
-    return sent;
+    return { ...sent, accessWarning: r.ownerType === 'EMPLOYEE' ? accessWarning : null };
   }
 
   @Patch(':id')
