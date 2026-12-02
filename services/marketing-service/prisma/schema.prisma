@@ -239,6 +239,11 @@ model ReferralCode {
   ownerName     String     @map("owner_name")
   /// Optional team, branch or employee id, for grouping.
   team          String?
+  /// Where the code is sent (WhatsApp and email), from Marketing → Referral codes.
+  ownerPhone    String?    @map("owner_phone")
+  ownerEmail    String?    @map("owner_email")
+  /// Last time the code was sent to the employee.
+  lastSentAt    DateTime?  @map("last_sent_at")
   notes         String?
   active        Boolean    @default(true)
   createdById   String?    @map("created_by_id") @db.Uuid

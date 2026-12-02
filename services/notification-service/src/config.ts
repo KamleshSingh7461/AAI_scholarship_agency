@@ -39,6 +39,9 @@ const cfg = loadConfig('notification', {
   META_WA_OTP_TEMPLATE: z.string().default('aci_login_otp'),
   META_WA_NOTIFY_TEMPLATE: z.string().default('aci_notification'),
   META_WA_TEMPLATE_LANG: z.string().default('en'),
+  /** WhatsApp Business account and Meta app: template review and connection health in the admin panel */
+  META_WA_WABA_ID: z.string().optional(),
+  META_APP_ID: z.string().optional(),
   /** Webhook (delivery receipts): the verify token entered in the Meta app, and the app secret that signs each call */
   META_WA_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
   META_APP_SECRET: z.string().optional(),

@@ -1,9 +1,9 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { apiPatch, apiPost, apiPut, dateTime, money } from '@aci/web-shared';
+import { apiPatch, apiPost, apiPut, dateTime, money, relative } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { mutate, useApi } from '@aci/web-shared/hooks';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, PageLoader, Select, Stat, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Select, Stat, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 
 type Model = 'last' | 'first';
 type GroupBy = 'source_medium_campaign' | 'campaign' | 'source' | 'medium' | 'source_medium';
@@ -700,6 +700,9 @@ interface ReferralCode {
   ownerName: string;
   team: string | null;
   notes: string | null;
+  ownerPhone: string | null;
+  ownerEmail: string | null;
+  lastSentAt: string | null;
   active: boolean;
   createdByName: string | null;
   createdAt: string;
@@ -736,8 +739,11 @@ function Referrals({ from, to }: { from: string; to: string }) {
   const toast = useToast();
   const { data, error, mutate } = useApi<{ items: ReferralCode[]; totals: ReferralTotals; unmatched: { code: string; registrations: number }[] }>('/marketing/referral-codes', { from, to });
   const { data: dest } = useApi<Destinations>('/marketing/links/destinations');
-  const [form, setForm] = useState({ ownerName: '', code: '', team: '' });
+  const blank = { ownerName: '', code: '', team: '', ownerPhone: '', ownerEmail: '', send: true };
+  const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ id: string; code: string; ownerName: string; team: string; ownerPhone: string; ownerEmail: string } | null>(null);
   const [selected, setSelected] = useState<{ codeId?: string; raw?: string; label: string } | null>(null);
   const [showOff, setShowOff] = useState(false);
 
@@ -750,18 +756,54 @@ function Referrals({ from, to }: { from: string; to: string }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await apiPost<ReferralCode>('/marketing/referral-codes', {
+      const hasContact = !!(form.ownerPhone.trim() || form.ownerEmail.trim());
+      const r = await apiPost<ReferralCode & { sent: { channels: string[] } | null; sendError?: string }>('/marketing/referral-codes', {
         ownerName: form.ownerName,
         ...(form.code.trim() ? { code: form.code.trim() } : {}),
         ...(form.team.trim() ? { team: form.team.trim() } : {}),
+        ...(form.ownerPhone.trim() ? { ownerPhone: form.ownerPhone.trim() } : {}),
+        ...(form.ownerEmail.trim() ? { ownerEmail: form.ownerEmail.trim() } : {}),
+        send: form.send && hasContact,
       });
-      toast.success(`Code ${r.code} created for ${r.ownerName}`);
-      setForm({ ownerName: '', code: '', team: '' });
+      if (r.sent) toast.success(`Code ${r.code} created and sent to ${r.ownerName} by ${channelText(r.sent.channels)}`);
+      else toast.success(`Code ${r.code} created for ${r.ownerName}`);
+      if (r.sendError) toast.error(`Not sent: ${r.sendError}`);
+      setForm(blank);
       await mutate();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function send(c: ReferralCode) {
+    setSending(c.id);
+    try {
+      const r = await apiPost<{ channels: string[] }>(`/marketing/referral-codes/${c.id}/send`, {});
+      toast.success(`Sent ${c.code} to ${c.ownerName} by ${channelText(r.channels)}`);
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSending(null);
+    }
+  }
+
+  async function saveEdit() {
+    if (!edit) return;
+    try {
+      await apiPatch(`/marketing/referral-codes/${edit.id}`, {
+        ownerName: edit.ownerName,
+        team: edit.team,
+        ownerPhone: edit.ownerPhone,
+        ownerEmail: edit.ownerEmail,
+      });
+      toast.success(`${edit.code} updated`);
+      setEdit(null);
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   }
 
@@ -789,8 +831,8 @@ function Referrals({ from, to }: { from: string; to: string }) {
         <Stat label="Admin fees paid" value={num(t.feesPaid)} sub={t.feeValueMinor ? `${money(t.feeValueMinor, 'INR')} excl. GST` : undefined} tone={t.feesPaid ? 'green' : 'default'} />
       </div>
 
-      <Card title="New referral code" subtitle="One code per employee. Athletes type it on the sign-up form, or open the employee's link and it is filled in for them.">
-        <form onSubmit={create} className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end">
+      <Card title="New referral code" subtitle="One code per employee. Athletes type it on the sign-up form, or open the employee's link and it is filled in for them. Add the employee's WhatsApp number or email to send them their code and links.">
+        <form onSubmit={create} className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-end">
           <Field label="Employee name" required>
             <Input value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} placeholder="Rahul Sharma" required minLength={2} maxLength={120} />
           </Field>
@@ -806,9 +848,23 @@ function Referrals({ from, to }: { from: string; to: string }) {
           <Field label="Team / branch" hint="Optional">
             <Input value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} placeholder="Delhi sales" maxLength={80} />
           </Field>
-          <Button type="submit" loading={saving}>
-            Create code
-          </Button>
+          <Field label="Employee WhatsApp number" hint="Optional">
+            <Input type="tel" value={form.ownerPhone} onChange={(e) => setForm({ ...form, ownerPhone: e.target.value })} placeholder="98765 43210" maxLength={20} />
+          </Field>
+          <Field label="Employee email" hint="Optional">
+            <Input type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} placeholder="rahul@alumniindia.com" maxLength={200} />
+          </Field>
+          <div className="flex flex-col gap-3 md:pb-0.5">
+            <Checkbox
+              checked={form.send && !!(form.ownerPhone.trim() || form.ownerEmail.trim())}
+              disabled={!form.ownerPhone.trim() && !form.ownerEmail.trim()}
+              onChange={(e) => setForm({ ...form, send: e.target.checked })}
+              label="Send the code to the employee now"
+            />
+            <Button type="submit" loading={saving}>
+              Create code
+            </Button>
+          </div>
         </form>
       </Card>
 
@@ -850,6 +906,9 @@ function Referrals({ from, to }: { from: string; to: string }) {
                   <Td>
                     {c.ownerName}
                     {c.team && <span className="block text-xs text-slate-500">{c.team}</span>}
+                    {(c.ownerPhone || c.ownerEmail) && (
+                      <span className="block text-xs text-slate-500">{[c.ownerPhone, c.ownerEmail].filter(Boolean).join(' · ')}</span>
+                    )}
                   </Td>
                   <Td className="text-right font-semibold tabular-nums">{num(c.registrations)}</Td>
                   <Td className="text-right tabular-nums">{num(c.profiles)}</Td>
@@ -861,7 +920,25 @@ function Referrals({ from, to }: { from: string; to: string }) {
                       <Button size="sm" variant="ghost" onClick={() => copy(c.code, toast)}>Code</Button>
                       <Button size="sm" variant="ghost" disabled={!portal} onClick={() => copy(signupLink(c.code), toast)} title={signupLink(c.code)}>Sign-up link</Button>
                       <Button size="sm" variant="ghost" disabled={!publicSite} onClick={() => copy(siteLink(c.code), toast)} title={siteLink(c.code)}>Website link</Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!c.active || (!c.ownerPhone && !c.ownerEmail)}
+                        loading={sending === c.id}
+                        onClick={() => void send(c)}
+                        title={c.ownerPhone || c.ownerEmail ? `Send by ${[c.ownerPhone && 'WhatsApp', c.ownerEmail && 'email'].filter(Boolean).join(' and ')}` : 'Add a WhatsApp number or email first (Edit)'}
+                      >
+                        {c.lastSentAt ? 'Send again' : 'Send'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEdit({ id: c.id, code: c.code, ownerName: c.ownerName, team: c.team ?? '', ownerPhone: c.ownerPhone ?? '', ownerEmail: c.ownerEmail ?? '' })}
+                      >
+                        Edit
+                      </Button>
                     </div>
+                    {c.lastSentAt && <span className="block px-2 text-xs text-slate-400">Sent {relative(c.lastSentAt)}</span>}
                   </Td>
                   <Td>
                     <span onClick={(e) => e.stopPropagation()}>
@@ -892,9 +969,41 @@ function Referrals({ from, to }: { from: string; to: string }) {
       </Card>
 
       {selected && <ReferredAthletes from={from} to={to} sel={selected} onClose={() => setSelected(null)} />}
+
+      <Modal
+        open={!!edit}
+        onClose={() => setEdit(null)}
+        title={edit ? `Edit ${edit.code}` : ''}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEdit(null)}>Cancel</Button>
+            <Button onClick={() => void saveEdit()}>Save</Button>
+          </>
+        }
+      >
+        {edit && (
+          <div className="space-y-4">
+            <Field label="Employee name" required>
+              <Input value={edit.ownerName} onChange={(e) => setEdit({ ...edit, ownerName: e.target.value })} minLength={2} maxLength={120} />
+            </Field>
+            <Field label="Team / branch">
+              <Input value={edit.team} onChange={(e) => setEdit({ ...edit, team: e.target.value })} maxLength={80} />
+            </Field>
+            <Field label="WhatsApp number" hint="Leave empty to remove">
+              <Input type="tel" value={edit.ownerPhone} onChange={(e) => setEdit({ ...edit, ownerPhone: e.target.value })} maxLength={20} />
+            </Field>
+            <Field label="Email" hint="Leave empty to remove">
+              <Input type="email" value={edit.ownerEmail} onChange={(e) => setEdit({ ...edit, ownerEmail: e.target.value })} maxLength={200} />
+            </Field>
+            <p className="text-xs text-slate-500">The code itself cannot change, so links already shared keep working.</p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
+
+const channelText = (channels: string[]) => channels.map((c) => (c === 'WHATSAPP' ? 'WhatsApp' : 'email')).join(' and ');
 
 function ReferredAthletes({ from, to, sel, onClose }: { from: string; to: string; sel: { codeId?: string; raw?: string; label: string }; onClose: () => void }) {
   const { data, error } = useApi<{ total: number; items: ReferredAthlete[] }>('/marketing/referral-codes/athletes', {

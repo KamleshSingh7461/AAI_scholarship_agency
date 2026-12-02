@@ -51,6 +51,10 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   { key: 'agreement_signed', channel: 'EMAIL', subject: 'Signed copy: {{agreementName}}', body: 'Dear {{name}},\n\nYour {{agreementName}} was signed on {{signedOn}}. The signed copy is attached for your records.\n\nYou can also download it any time from {{studentPortalUrl}}/agreements\n\n{{brand}}' },
   { key: 'payment_failed', channel: 'WHATSAPP', body: 'Your payment for {{purpose}} did not go through. You can retry from {{studentPortalUrl}}/applications' },
 
+  // Staff: an employee's referral code, sent from Marketing → Referral codes
+  { key: 'referral_code', channel: 'WHATSAPP', body: 'Hi {{name}}, your {{brand}} referral code is {{code}}. Share it, or your sign-up link, with athletes: {{signupLink}}' },
+  { key: 'referral_code', channel: 'EMAIL', subject: 'Your {{brand}} referral code: {{code}}', body: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}\n\n{{brand}}' },
+
   { key: 'staff_invite', channel: 'WHATSAPP', body: 'You have been added to the {{brand}} admin portal as {{role}}. Log in with this number: {{adminPortalUrl}}' },
 ];
 

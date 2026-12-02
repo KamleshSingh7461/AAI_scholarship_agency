@@ -100,7 +100,7 @@ ${p(`Dear ${esc(name)},`)}
 ${def.intro.map((t) => p(fill(t, v))).join('')}
 ${rows.length ? detailsTable(rows) : ''}
 ${(def.outro ?? []).map((t) => p(fill(t, v))).join('')}
-${def.cta ? button(def.cta.label, `${company.studentPortalUrl}/${def.cta.path}`) : ''}`;
+${def.cta ? button(def.cta.label, `${company.studentPortalUrl}/${def.cta.path.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => encodeURIComponent(String(v[k as keyof typeof v] ?? '')))}`) : ''}`;
   } else {
     preheader = text.split('\n').find((l) => l.trim()) ?? subject;
     inner = `<h1 style="margin:0 0 20px;font-family:${FONT};font-size:22px;line-height:30px;font-weight:700;color:${C.ink};">${esc(subject)}</h1>${textToHtml(text)}`;

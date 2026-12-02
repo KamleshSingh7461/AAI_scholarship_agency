@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { NotificationChannel, OtpChannel, Role } from '@aci/contracts';
 import { API, AuditService, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
@@ -70,6 +70,29 @@ class LogQuery extends PageQuery {
   @IsOptional()
   @IsIn(Object.values(NotificationChannel))
   channel?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  templateKey?: string;
+  /** WhatsApp receipts from Meta: sent | delivered | read | failed, or "none" for no receipt yet */
+  @IsOptional()
+  @IsIn(['sent', 'delivered', 'read', 'failed', 'none'])
+  deliveryStatus?: string;
+  @IsOptional()
+  @IsISO8601()
+  from?: string;
+  @IsOptional()
+  @IsISO8601()
+  to?: string;
+}
+
+class SummaryQuery {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  days?: number;
 }
 
 class AttachmentDto {
@@ -136,6 +159,9 @@ export class NotificationController {
       ...(q.userId ? { userId: q.userId } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.channel ? { channel: q.channel } : {}),
+      ...(q.templateKey ? { templateKey: q.templateKey } : {}),
+      ...(q.deliveryStatus ? { deliveryStatus: q.deliveryStatus === 'none' ? null : q.deliveryStatus } : {}),
+      ...(q.from || q.to ? { createdAt: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(q.to) } : {}) } } : {}),
       ...(q.q ? { OR: [{ recipient: { contains: q.q } }, { templateKey: { contains: q.q } }] } : {}),
     };
     const [items, total] = await Promise.all([
@@ -143,6 +169,34 @@ export class NotificationController {
       this.prisma.notificationLog.count({ where }),
     ]);
     return toPage(items, total, q);
+  }
+
+  /** Messages per channel over the last `days` days: queued, sent, failed, and WhatsApp delivered / read receipts. */
+  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE)
+  @Get('logs/summary')
+  async summary(@Query() q: SummaryQuery) {
+    const days = q.days ?? 7;
+    const rows: { channel: string; status: string; delivery: string | null; n: bigint }[] = await this.prisma.$queryRawUnsafe(
+      `SELECT channel, status, "deliveryStatus" AS delivery, count(*) AS n FROM notification_logs
+       WHERE "createdAt" >= now() - make_interval(days => $1) GROUP BY 1, 2, 3`,
+      days,
+    );
+    const out: Record<string, { total: number; sent: number; failed: number; queued: number; delivered: number; read: number; deliveryFailed: number }> = {};
+    for (const r of rows) {
+      const c = (out[r.channel] ??= { total: 0, sent: 0, failed: 0, queued: 0, delivered: 0, read: 0, deliveryFailed: 0 });
+      const n = Number(r.n);
+      c.total += n;
+      if (r.status === 'SENT') c.sent += n;
+      else if (r.status === 'FAILED') c.failed += n;
+      else c.queued += n;
+      if (r.delivery === 'delivered') c.delivered += n;
+      if (r.delivery === 'read') {
+        c.read += n;
+        c.delivered += n;
+      }
+      if (r.delivery === 'failed') c.deliveryFailed += n;
+    }
+    return { days, channels: out };
   }
 
   /** Staff can manually message an athlete (e.g. "Remind" button on Signed Paperwork). */
