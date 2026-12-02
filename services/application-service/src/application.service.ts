@@ -39,15 +39,42 @@ export class ApplicationService {
     if (problems.length) throw new BadRequestException({ message: problems[0], code: 'NOT_ELIGIBLE', problems });
   }
 
-  private async assertNoDuplicate(athleteUserId: string, programId: string) {
-    const [dup, open] = await Promise.all([
-      this.prisma.application.findFirst({ where: { athleteUserId, programId, status: { notIn: DEAD } } }),
+  /**
+   * One application per scholarship, the platform-wide cap on open applications and, for athletes applying
+   * themselves without a membership, the non-member limits (open applications, different universities).
+   * Returns the member's end date, used to show members' applications first to universities.
+   */
+  private async assertCanApply(athleteUserId: string, program: { id: string; universityId: string }, enforceMembership: boolean): Promise<Date | null> {
+    const [dup, open, ms] = await Promise.all([
+      this.prisma.application.findFirst({ where: { athleteUserId, programId: program.id, status: { notIn: DEAD } } }),
       this.prisma.application.count({ where: { athleteUserId, status: { notIn: TERMINAL } } }),
+      this.clients.membership(athleteUserId),
     ]);
     if (dup) throw new ConflictException({ message: 'You already have an application for this scholarship', code: 'DUPLICATE_APPLICATION', applicationId: dup.id });
     if (open >= this.config.env.MAX_OPEN_APPLICATIONS) {
       throw new ConflictException({ message: `You can have at most ${this.config.env.MAX_OPEN_APPLICATIONS} open applications`, code: 'TOO_MANY_APPLICATIONS' });
     }
+    if (enforceMembership && ms && !ms.member) {
+      const { nonMemberOpenApplications: maxOpen, nonMemberUniversities: maxUnis } = ms.limits;
+      if (maxOpen !== null && open >= maxOpen) {
+        throw new ConflictException({
+          message: `Without a membership you can have ${maxOpen} open application${maxOpen === 1 ? '' : 's'} at a time. Become a member to apply to more.`,
+          code: 'MEMBERSHIP_REQUIRED',
+          limit: 'applications',
+        });
+      }
+      if (maxUnis !== null) {
+        const unis = await this.prisma.application.findMany({ where: { athleteUserId, status: { notIn: DEAD } }, select: { universityId: true }, distinct: ['universityId'] });
+        if (!unis.some((u) => u.universityId === program.universityId) && unis.length >= maxUnis) {
+          throw new ConflictException({
+            message: `Without a membership your profile can go to ${maxUnis} universit${maxUnis === 1 ? 'y' : 'ies'}. Become a member to reach unlimited universities.`,
+            code: 'MEMBERSHIP_REQUIRED',
+            limit: 'universities',
+          });
+        }
+      }
+    }
+    return ms?.member && ms.endsAt ? new Date(ms.endsAt) : null;
   }
 
   private baseData(athlete: AthleteSummary, program: ProgramView) {
@@ -103,13 +130,14 @@ export class ApplicationService {
     const terms = consentTerms(this.feeTerms(), athlete, program, dto.consent.guardianName);
     const consent = consentRecord(terms, athlete.fullName ?? 'Athlete', meta);
 
-    await this.assertNoDuplicate(user.id, program.id);
+    const memberUntil = await this.assertCanApply(user.id, program, true);
 
     const needsPayment = program.fee.totalInr > 0;
     return this.prisma.$transaction(async (tx) => {
       const app = await tx.application.create({
         data: {
           ...this.baseData(athlete, program),
+          memberUntil,
           applicationNo: refNo('APP'),
           statement: dto.statement,
           preferredCourse: dto.preferredCourse,
@@ -142,12 +170,14 @@ export class ApplicationService {
   async staffCreate(actor: AuthUser, dto: StaffCreateApplicationDto) {
     const [athlete, program] = await Promise.all([this.clients.athleteByUser(dto.athleteUserId), this.clients.program(dto.programId)]);
     if (program.status !== 'PUBLISHED') throw new ConflictException({ message: 'Program is not published', code: 'PROGRAM_CLOSED' });
-    await this.assertNoDuplicate(dto.athleteUserId, program.id);
+    // Staff awarding on an athlete's behalf are not held to the non-member limits.
+    const memberUntil = await this.assertCanApply(dto.athleteUserId, program, false);
     const waive = dto.waiveFee || program.fee.totalInr === 0;
     const app = await this.prisma.$transaction(async (tx) => {
       const created = await tx.application.create({
         data: {
           ...this.baseData(athlete, program),
+          memberUntil,
           applicationNo: refNo('APP'),
           feeBaseInr: BigInt(waive ? 0 : program.fee.baseInr),
           feeTaxInr: BigInt(waive ? 0 : program.fee.taxInr),

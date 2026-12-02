@@ -232,40 +232,154 @@ model CampaignName {
 
 /// A staff member's referral code. Athletes type it (or arrive with ?ref=CODE) when they sign up.
 model ReferralCode {
-  id            String     @id @default(uuid()) @db.Uuid
+  id            String           @id @default(uuid()) @db.Uuid
   /// Upper-case, unique, 2–40 of A–Z 0–9 - _.
-  code          String     @unique
+  code          String           @unique
   /// The employee (or partner) the code belongs to.
-  ownerName     String     @map("owner_name")
+  ownerName     String           @map("owner_name")
   /// Optional team, branch or employee id, for grouping.
   team          String?
   /// Where the code is sent (WhatsApp and email), from Marketing → Referral codes.
-  ownerPhone    String?    @map("owner_phone")
-  ownerEmail    String?    @map("owner_email")
+  ownerPhone    String?          @map("owner_phone")
+  ownerEmail    String?          @map("owner_email")
   /// Last time the code was sent to the employee.
-  lastSentAt    DateTime?  @map("last_sent_at")
+  lastSentAt    DateTime?        @map("last_sent_at")
   notes         String?
-  active        Boolean    @default(true)
-  createdById   String?    @map("created_by_id") @db.Uuid
-  createdByName String?    @map("created_by_name")
-  createdAt     DateTime   @default(now()) @map("created_at")
-  updatedAt     DateTime   @updatedAt @map("updated_at")
+  active        Boolean          @default(true)
+  /// EMPLOYEE (staff, earns employee points) | ATHLETE (earns ACI Coins).
+  ownerType     String           @default("EMPLOYEE") @map("owner_type")
+  /// The owner's login: the athlete, or the employee's staff-portal account.
+  ownerUserId   String?          @map("owner_user_id") @db.Uuid
+  createdById   String?          @map("created_by_id") @db.Uuid
+  createdByName String?          @map("created_by_name")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
   referrals     Referral[]
+  points        EmployeePoints[]
 
+  @@index([ownerUserId])
+  @@index([ownerType])
   @@map("referral_codes")
 }
 
 /// The referral code a new athlete account signed up with (one per athlete; set once at registration).
 model Referral {
   /// The athlete's user id.
-  userId    String        @id @map("user_id") @db.Uuid
+  userId     String        @id @map("user_id") @db.Uuid
   /// The matched code, or null when the code typed did not exist or was switched off at the time.
-  codeId    String?       @map("code_id") @db.Uuid
-  code      ReferralCode? @relation(fields: [codeId], references: [id])
+  codeId     String?       @map("code_id") @db.Uuid
+  code       ReferralCode? @relation(fields: [codeId], references: [id])
   /// Exactly what was entered (upper-cased), kept for codes that did not match.
-  rawCode   String        @map("raw_code")
-  createdAt DateTime      @default(now()) @map("created_at")
+  rawCode    String        @map("raw_code")
+  /// Admin review of athlete referrals: OK | HELD (paused, not counted) | REJECTED (never counted).
+  review     String        @default("OK")
+  reviewNote String?       @map("review_note")
+  createdAt  DateTime      @default(now()) @map("created_at")
 
   @@index([codeId, createdAt])
   @@map("referrals")
+}
+
+// ================================================================ membership & rewards
+// Two separate reward systems live here, next to the referral codes they depend on:
+//   * ACI Coins  — athletes' reward currency (membership welcome, athlete referrals). Redeemable later.
+//   * Employee points — internal performance score for staff referrals. Never coins, never redeemable.
+// Every reward waits for the athlete it depends on to complete (submit) their profile.
+
+/// Super-admin settings for the programme (price, rewards, limits). One row per key; defaults live in code.
+model ProgramSetting {
+  key           String   @id
+  value         Json
+  updatedById   String?  @map("updated_by_id") @db.Uuid
+  updatedByName String?  @map("updated_by_name")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("program_settings")
+}
+
+/// When each athlete first completed (submitted) their profile — the gate for every reward.
+model ProfileCompletion {
+  userId      String   @id @map("user_id") @db.Uuid
+  completedAt DateTime @map("completed_at")
+
+  @@map("profile_completions")
+}
+
+/// One year of paid athlete membership.
+model Membership {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// Human reference shown on receipts, e.g. MEM-2026-000123.
+  membershipNo   String    @unique @map("membership_no")
+  userId         String    @map("user_id") @db.Uuid
+  /// PENDING (awaiting payment) | ACTIVE | EXPIRED | REFUNDED | CANCELLED
+  status         String    @default("PENDING")
+  /// Price charged, GST included, in paise; and the GST inside it.
+  amountMinor    BigInt    @map("amount_minor")
+  taxMinor       BigInt    @map("tax_minor")
+  paymentOrderId String?   @map("payment_order_id") @db.Uuid
+  paidAt         DateTime? @map("paid_at")
+  startsAt       DateTime? @map("starts_at")
+  endsAt         DateTime? @map("ends_at")
+  /// FGSN Learn coupon issued to this member (FGSN applies the discount on their side).
+  couponCode     String?   @unique @map("coupon_code")
+  refundedAt     DateTime? @map("refunded_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId, status])
+  @@index([status, endsAt])
+  @@index([paidAt])
+  @@map("memberships")
+}
+
+/// ACI Coins ledger. The balance is the sum of `amount`; nothing is ever edited except `remaining` on credits.
+model CoinEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// MEMBERSHIP_WELCOME | REFERRAL | REFERRAL_BONUS | ADMIN_CREDIT | ADMIN_DEBIT | EXPIRED | REDEEMED | REVERSAL
+  kind          String
+  /// Positive = credit, negative = debit.
+  amount        Int
+  /// Credits only: coins of this credit not yet spent or expired (spent oldest-expiry first).
+  remaining     Int       @default(0)
+  expiresAt     DateTime? @map("expires_at")
+  /// Makes each reward once-only, e.g. welcome:<userId>, ref:<userId>:<n>, bonus:<childId>:<n>.
+  dedupeKey     String    @unique @map("dedupe_key")
+  /// What it is for: the membership, the referred athlete, the child athlete…
+  refType       String?   @map("ref_type")
+  refId         String?   @map("ref_id")
+  note          String?
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdByName String?   @map("created_by_name")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
+  @@index([expiresAt, remaining])
+  @@map("coin_entries")
+}
+
+/// Employee referral points (internal performance only).
+model EmployeePoints {
+  id            String       @id @default(uuid()) @db.Uuid
+  codeId        String       @map("code_id") @db.Uuid
+  code          ReferralCode @relation(fields: [codeId], references: [id])
+  /// The referred athlete.
+  athleteUserId String       @map("athlete_user_id") @db.Uuid
+  /// MEMBERSHIP | ADMIN_FEE
+  kind          String
+  points        Int
+  /// Membership id or admin-fee payment order id that earned it.
+  sourceId      String       @map("source_id")
+  /// When it was earned: the payment, or the profile completion if that came later.
+  earnedAt      DateTime     @map("earned_at")
+  reversedAt    DateTime?    @map("reversed_at")
+  reverseReason String?      @map("reverse_reason")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  /// Once per athlete for each kind.
+  @@unique([kind, athleteUserId])
+  @@index([codeId, earnedAt])
+  @@index([earnedAt])
+  @@map("employee_points")
 }

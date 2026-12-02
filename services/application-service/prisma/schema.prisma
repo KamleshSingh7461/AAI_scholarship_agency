@@ -12,71 +12,74 @@ datasource db {
 }
 
 model Application {
-  id                           String                     @id @default(uuid()) @db.Uuid
-  applicationNo                String                     @unique
-  athleteUserId                String                     @db.Uuid
-  athleteProfileId             String                     @db.Uuid
-  athleteCode                  String
-  athleteName                  String
-  athletePhone                 String
-  whatsappNumber               String
-  athleteEmail                 String?
-  sport                        String?
-  isMinor                      Boolean                    @default(false)
-  guardian                     Json?
+  id               String  @id @default(uuid()) @db.Uuid
+  applicationNo    String  @unique
+  athleteUserId    String  @db.Uuid
+  athleteProfileId String  @db.Uuid
+  athleteCode      String
+  athleteName      String
+  athletePhone     String
+  whatsappNumber   String
+  athleteEmail     String?
+  sport            String?
+  isMinor          Boolean @default(false)
+  guardian         Json?
 
-  programId                    String                     @db.Uuid
-  programName                  String
-  universityId                 String                     @db.Uuid
-  universityName               String
-  academicYear                 String
-  durationYears                Int
-  currency                     String
-  annualValue                  BigInt
-  totalValue                   BigInt
+  /// End of the athlete's paid membership (kept current from membership.changed). Members' applications are listed first.
+  memberUntil     DateTime?
+  programId       String    @db.Uuid
+  programName     String
+  universityId    String    @db.Uuid
+  universityName  String
+  academicYear    String
+  durationYears   Int
+  currency        String
+  annualValue     BigInt
+  totalValue      BigInt
   /// USD→INR ×10000 at application time (display only; the award re-snapshots at grant)
-  usdInrRate4                  Int                        @default(830000)
+  usdInrRate4     Int       @default(830000)
   /// Full program terms at application time (values, fee, bearers) — immutable evidence
-  programSnapshot              Json
+  programSnapshot Json
 
-  statement                    String?
-  preferredCourse              String?
+  statement       String?
+  preferredCourse String?
 
   /// Agency-fee consent accepted before applying: exact text + sha256, rate, estimate, who accepted, IP, user agent.
   /// Null for applications created by staff or before the consent step existed.
-  agencyConsent                Json?
-  agencyConsentAt              DateTime?
+  agencyConsent   Json?
+  agencyConsentAt DateTime?
 
-  status                       String                     @default("DRAFT")
-  feeBaseInr                   BigInt                     @default(0)
-  feeTaxInr                    BigInt                     @default(0)
-  feeTotalInr                  BigInt                     @default(0)
-  feeExplanation               String?
-  feeWaived                    Boolean                    @default(false)
+  status         String    @default("DRAFT")
+  feeBaseInr     BigInt    @default(0)
+  feeTaxInr      BigInt    @default(0)
+  feeTotalInr    BigInt    @default(0)
+  feeExplanation String?
+  feeWaived      Boolean   @default(false)
   /// NOT_REQUIRED | PENDING | PAID | REFUND_REQUESTED | REFUNDED
-  paymentStatus                String                     @default("NOT_REQUIRED")
-  paymentOrderId               String?                    @db.Uuid
-  paidAt                       DateTime?
+  paymentStatus  String    @default("NOT_REQUIRED")
+  paymentOrderId String?   @db.Uuid
+  paidAt         DateTime?
 
   submittedAt                  DateTime?
-  reviewerId                   String?                    @db.Uuid
+  reviewerId                   String?   @db.Uuid
   forwardedAt                  DateTime?
   universityDecisionAt         DateTime?
-  universityDecisionById       String?                    @db.Uuid
+  universityDecisionById       String?   @db.Uuid
   universityDecisionNote       String?
-  universityApprovalDocumentId String?                    @db.Uuid
+  universityApprovalDocumentId String?   @db.Uuid
   rejectionReason              String?
-  createdByStaffId             String?                    @db.Uuid
+  createdByStaffId             String?   @db.Uuid
 
-  createdAt                    DateTime                   @default(now())
-  updatedAt                    DateTime                   @updatedAt
-  history                      ApplicationStatusHistory[]
-  notes                        ApplicationNote[]
-  award                        Award?
+  createdAt DateTime                   @default(now())
+  updatedAt DateTime                   @updatedAt
+  history   ApplicationStatusHistory[]
+  notes     ApplicationNote[]
+  award     Award?
 
   @@index([athleteUserId, status])
   @@index([programId, status])
   @@index([universityId, status])
+  @@index([universityId, memberUntil])
   @@index([status, updatedAt])
   @@map("applications")
 }
@@ -115,93 +118,93 @@ model ApplicationNote {
 /// who it went to, WhatsApp #, student id, date passed out, sport, school, 2/3/4-year,
 /// quantified tuition/room/food, and the signed agency agreement.
 model Award {
-  id                               String      @id @default(uuid()) @db.Uuid
-  awardNo                          String      @unique
-  applicationId                    String      @unique @db.Uuid
-  application                      Application @relation(fields: [applicationId], references: [id])
-  athleteUserId                    String      @db.Uuid
-  athleteCode                      String
-  athleteName                      String
-  whatsappNumber                   String
-  athleteEmail                     String?
-  sport                            String?
-  isMinor                          Boolean     @default(false)
-  guardian                         Json?
+  id             String      @id @default(uuid()) @db.Uuid
+  awardNo        String      @unique
+  applicationId  String      @unique @db.Uuid
+  application    Application @relation(fields: [applicationId], references: [id])
+  athleteUserId  String      @db.Uuid
+  athleteCode    String
+  athleteName    String
+  whatsappNumber String
+  athleteEmail   String?
+  sport          String?
+  isMinor        Boolean     @default(false)
+  guardian       Json?
 
-  universityId                     String      @db.Uuid
-  universityName                   String
-  programId                        String      @db.Uuid
-  programName                      String
-  academicYear                     String
+  universityId   String @db.Uuid
+  universityName String
+  programId      String @db.Uuid
+  programName    String
+  academicYear   String
 
-  durationYears                    Int
-  currency                         String
-  tuitionPerYear                   BigInt
-  roomPerYear                      BigInt
-  foodPerYear                      BigInt
-  otherPerYear                     BigInt
-  annualValue                      BigInt
-  totalValue                       BigInt
-  universityFundedAnnual           BigInt      @default(0)
-  companyFundedAnnual              BigInt      @default(0)
+  durationYears                Int
+  currency                     String
+  tuitionPerYear               BigInt
+  roomPerYear                  BigInt
+  foodPerYear                  BigInt
+  otherPerYear                 BigInt
+  annualValue                  BigInt
+  totalValue                   BigInt
+  universityFundedAnnual       BigInt @default(0)
+  companyFundedAnnual          BigInt @default(0)
   /// 1 USD = usdInrRate4 / 10000 INR, snapshotted when offered and re-snapshotted at grant
-  usdInrRate4                      Int
-  commissionBps                    Int
-  universityCommissionShareBps     Int
+  usdInrRate4                  Int
+  commissionBps                Int
+  universityCommissionShareBps Int
 
   /// PENDING_SIGNATURE | ACTIVE | RENEWAL_DUE | SUSPENDED | COMPLETED | EXPIRED | REVOKED
-  status                           String      @default("PENDING_SIGNATURE")
-  currentYear                      Int         @default(0)
-  offeredAt                        DateTime    @default(now())
-  agreementsDeadline               DateTime
+  status             String    @default("PENDING_SIGNATURE")
+  currentYear        Int       @default(0)
+  offeredAt          DateTime  @default(now())
+  agreementsDeadline DateTime
   /// "Date passed out": when both agreements were signed. Revenue is booked on this date.
-  grantDate                        DateTime?
-  startDate                        DateTime?   @db.Date
-  endDate                          DateTime?   @db.Date
+  grantDate          DateTime?
+  startDate          DateTime? @db.Date
+  endDate            DateTime? @db.Date
 
-  scholarshipEnvelopeId            String?     @db.Uuid
-  scholarshipSignedAt              DateTime?
-  scholarshipSignedDocumentId      String?     @db.Uuid
-  agencyEnvelopeId                 String?     @db.Uuid
-  agencySignedAt                   DateTime?
-  agencySignedDocumentId           String?     @db.Uuid
-  lastReminderAt                   DateTime?
+  scholarshipEnvelopeId       String?   @db.Uuid
+  scholarshipSignedAt         DateTime?
+  scholarshipSignedDocumentId String?   @db.Uuid
+  agencyEnvelopeId            String?   @db.Uuid
+  agencySignedAt              DateTime?
+  agencySignedDocumentId      String?   @db.Uuid
+  lastReminderAt              DateTime?
 
   /// Agency fee the athlete agreed to before applying (consent), due once the university approves.
   /// The award only activates when both agreements are signed AND this is PAID / WAIVED / NOT_REQUIRED.
-  agencyFeeBps                     Int         @default(0)
-  agencyFeeBaseInr                 BigInt      @default(0)
-  agencyFeeTaxInr                  BigInt      @default(0)
-  agencyFeeTotalInr                BigInt      @default(0)
+  agencyFeeBps               Int       @default(0)
+  agencyFeeBaseInr           BigInt    @default(0)
+  agencyFeeTaxInr            BigInt    @default(0)
+  agencyFeeTotalInr          BigInt    @default(0)
   /// NOT_REQUIRED | PENDING | PAID | WAIVED
-  agencyFeeStatus                  String      @default("NOT_REQUIRED")
-  agencyFeeOrderId                 String?     @db.Uuid
-  agencyFeePaidAt                  DateTime?
+  agencyFeeStatus            String    @default("NOT_REQUIRED")
+  agencyFeeOrderId           String?   @db.Uuid
+  agencyFeePaidAt            DateTime?
   /// How it was settled when not paid online: offline reference or waiver reason, and by whom
-  agencyFeeNote                    String?
-  agencyFeeSettledById             String?     @db.Uuid
+  agencyFeeNote              String?
+  agencyFeeSettledById       String?   @db.Uuid
   /// How the fee was received (gateway payment id / order no.), printed on the tax invoice
-  agencyFeePaymentRef              String?
+  agencyFeePaymentRef        String?
   /// GST tax invoice issued for the admin fee once it is paid
-  agencyFeeInvoiceId               String?     @db.Uuid
-  agencyFeeInvoiceNo               String?
-  agencyFeeInvoiceDocumentId       String?     @db.Uuid
+  agencyFeeInvoiceId         String?   @db.Uuid
+  agencyFeeInvoiceNo         String?
+  agencyFeeInvoiceDocumentId String?   @db.Uuid
 
   /// University's own confirmation of the booked value (audit trail for the auditors)
-  universityConfirmationStatus     String      @default("PENDING")
+  universityConfirmationStatus     String    @default("PENDING")
   universityConfirmedAt            DateTime?
-  universityConfirmedById          String?     @db.Uuid
-  universityConfirmationDocumentId String?     @db.Uuid
+  universityConfirmedById          String?   @db.Uuid
+  universityConfirmationDocumentId String?   @db.Uuid
   universityConfirmationNote       String?
 
-  suspendedAt                      DateTime?
-  suspensionReason                 String?
-  revokedAt                        DateTime?
-  revokeReason                     String?
-  completedAt                      DateTime?
-  createdAt                        DateTime    @default(now())
-  updatedAt                        DateTime    @updatedAt
-  years                            AwardYear[]
+  suspendedAt      DateTime?
+  suspensionReason String?
+  revokedAt        DateTime?
+  revokeReason     String?
+  completedAt      DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  years            AwardYear[]
 
   @@index([athleteUserId])
   @@index([universityId, status])
@@ -213,45 +216,45 @@ model Award {
 /// One row per scholarship year. Year 1 is renewed by the initial signing; every later
 /// year requires the athlete to register (confirm enrolment + policy) and re-sign both agreements.
 model AwardYear {
-  id                       String    @id @default(uuid()) @db.Uuid
-  awardId                  String    @db.Uuid
-  award                    Award     @relation(fields: [awardId], references: [id], onDelete: Cascade)
-  yearNumber               Int
-  academicYear             String
-  periodStart              DateTime  @db.Date
-  periodEnd                DateTime  @db.Date
+  id            String   @id @default(uuid()) @db.Uuid
+  awardId       String   @db.Uuid
+  award         Award    @relation(fields: [awardId], references: [id], onDelete: Cascade)
+  yearNumber    Int
+  academicYear  String
+  periodStart   DateTime @db.Date
+  periodEnd     DateTime @db.Date
   /// The anniversary on which this year must be renewed
-  dueDate                  DateTime  @db.Date
+  dueDate       DateTime @db.Date
   /// UPCOMING | DUE | OVERDUE | RENEWED | SUSPENDED | CANCELLED
-  status                   String    @default("UPCOMING")
-  tuitionAmount            BigInt
-  roomAmount               BigInt
-  foodAmount               BigInt
-  otherAmount              BigInt
-  amount                   BigInt
+  status        String   @default("UPCOMING")
+  tuitionAmount BigInt
+  roomAmount    BigInt
+  foodAmount    BigInt
+  otherAmount   BigInt
+  amount        BigInt
 
   // Annual registration
-  enrollmentConfirmed      Boolean   @default(false)
-  currentCourse            String?
-  currentSemester          String?
-  academicScore            String?
-  policyAcknowledged       Boolean   @default(false)
-  registrationDocumentId   String?   @db.Uuid
-  registrationSubmittedAt  DateTime?
+  enrollmentConfirmed     Boolean   @default(false)
+  currentCourse           String?
+  currentSemester         String?
+  academicScore           String?
+  policyAcknowledged      Boolean   @default(false)
+  registrationDocumentId  String?   @db.Uuid
+  registrationSubmittedAt DateTime?
 
   // Annual signatures
-  scholarshipEnvelopeId    String?   @db.Uuid
-  scholarshipSignedAt      DateTime?
-  agencyEnvelopeId         String?   @db.Uuid
-  agencySignedAt           DateTime?
+  scholarshipEnvelopeId String?   @db.Uuid
+  scholarshipSignedAt   DateTime?
+  agencyEnvelopeId      String?   @db.Uuid
+  agencySignedAt        DateTime?
 
-  reminderSentAt           DateTime?
-  openedAt                 DateTime?
-  overdueAt                DateTime?
-  renewedAt                DateTime?
-  suspendedAt              DateTime?
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  reminderSentAt DateTime?
+  openedAt       DateTime?
+  overdueAt      DateTime?
+  renewedAt      DateTime?
+  suspendedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@unique([awardId, yearNumber])
   @@index([status, dueDate])

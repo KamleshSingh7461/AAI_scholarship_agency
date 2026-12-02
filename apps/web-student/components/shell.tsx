@@ -43,6 +43,8 @@ const NAV = [
   { href: '/renewals', label: 'Yearly renewals' },
   { href: '/documents', label: 'Documents' },
   { href: '/payments', label: 'Payments' },
+  { href: '/membership', label: 'Membership' },
+  { href: '/rewards', label: 'Rewards & referrals' },
   { href: '/profile', label: 'My profile' },
 ];
 

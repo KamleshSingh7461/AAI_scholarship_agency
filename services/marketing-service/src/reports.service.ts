@@ -216,7 +216,8 @@ export class ReportsService {
    */
   async referralStats(range: Range) {
     const [codes, regs, steps, unmatched] = await Promise.all([
-      this.prisma.referralCode.findMany({ orderBy: [{ active: 'desc' }, { createdAt: 'desc' }] }),
+      // Employee codes only; athletes' own codes are in Membership & rewards.
+      this.prisma.referralCode.findMany({ where: { ownerType: 'EMPLOYEE' }, orderBy: [{ active: 'desc' }, { createdAt: 'desc' }] }),
       this.prisma.$queryRaw<{ code_id: string; n: bigint; last_at: Date }[]>`
         SELECT code_id, count(*) AS n, max(created_at) AS last_at FROM referrals
         WHERE code_id IS NOT NULL AND created_at >= ${range.from} AND created_at < ${range.to} GROUP BY 1`,

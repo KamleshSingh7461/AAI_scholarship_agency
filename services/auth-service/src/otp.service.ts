@@ -63,7 +63,7 @@ export class OtpService {
     let allowed = true;
     if (input.audience === 'staff') {
       const user = await this.prisma.user.findUnique({ where: { phone } });
-      allowed = !!user && user.status === 'ACTIVE' && STAFF_ROLES.concat(Role.UNIVERSITY_REP).includes(user.role as Role);
+      allowed = !!user && user.status === 'ACTIVE' && STAFF_ROLES.concat(Role.UNIVERSITY_REP, Role.EMPLOYEE).includes(user.role as Role);
     } else {
       const user = await this.prisma.user.findUnique({ where: { phone } });
       if (user && user.status !== 'ACTIVE') allowed = false;

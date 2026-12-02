@@ -59,8 +59,11 @@ function ReturnInner() {
         actions={
           <>
             {order && (
-              <Link href={order.referenceType === 'AWARD' ? '/applications' : `/applications/${order.referenceId}`} className={paid ? primary : secondary}>
-                {order.referenceType === 'AWARD' ? 'My applications' : 'View application'} <span className="arrow">→</span>
+              <Link
+                href={order.referenceType === 'MEMBERSHIP' ? '/membership' : order.referenceType === 'AWARD' ? '/applications' : `/applications/${order.referenceId}`}
+                className={paid ? primary : secondary}
+              >
+                {order.referenceType === 'MEMBERSHIP' ? 'My membership' : order.referenceType === 'AWARD' ? 'My applications' : 'View application'} <span className="arrow">→</span>
               </Link>
             )}
             {paid && (
@@ -72,7 +75,9 @@ function ReturnInner() {
         }
       >
         {paid
-          ? `We received ${money(order!.amount, 'INR')}. Your application is now submitted for review.`
+          ? order!.referenceType === 'MEMBERSHIP'
+            ? `We received ${money(order!.amount, 'INR')}. Your membership is active — your FGSN Learn coupon is on the Membership page.`
+            : `We received ${money(order!.amount, 'INR')}. Your application is now submitted for review.`
           : failed
             ? error ?? order?.failureReason ?? 'No money was taken. You can try again.'
             : 'Your bank has not confirmed yet. This page will update, or check My applications in a few minutes.'}

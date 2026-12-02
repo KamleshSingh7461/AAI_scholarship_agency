@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import clsx from 'clsx';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@aci/web-shared/auth';
 import { Avatar, PortalFooter } from '@aci/web-shared/ui';
@@ -11,7 +11,7 @@ import { CurrencyToggle } from './money';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
 
-type Role = 'SUPER_ADMIN' | 'ADMIN' | 'FINANCE' | 'REVIEWER' | 'UNIVERSITY_REP';
+type Role = 'SUPER_ADMIN' | 'ADMIN' | 'FINANCE' | 'REVIEWER' | 'UNIVERSITY_REP' | 'EMPLOYEE';
 const ALL: Role[] = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'UNIVERSITY_REP'];
 
 export const NAV: { section: string; href: string; label: string; roles: Role[] }[] = [
@@ -25,6 +25,8 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
   { section: 'Finance', href: '/payments', label: 'Payments', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
   { section: 'Finance', href: '/reports', label: 'Reports', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
   { section: 'Growth', href: '/marketing', label: 'Marketing', roles: ['SUPER_ADMIN'] },
+  { section: 'Growth', href: '/rewards', label: 'Membership & rewards', roles: ['SUPER_ADMIN'] },
+  { section: 'Growth', href: '/my-referrals', label: 'My referrals', roles: ['EMPLOYEE'] },
   { section: 'Setup', href: '/university-profile', label: 'University profile', roles: ['UNIVERSITY_REP'] },
   { section: 'Setup', href: '/universities', label: 'Universities', roles: ALL },
   { section: 'Setup', href: '/programs', label: 'Programs', roles: ALL },
@@ -34,11 +36,17 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const role = (user?.role ?? 'REVIEWER') as Role;
   const items = NAV.filter((n) => n.roles.includes(role));
   const portal = role === 'UNIVERSITY_REP' ? 'University portal' : 'Staff portal';
+
+  // Employees only have their referral dashboard.
+  useEffect(() => {
+    if (role === 'EMPLOYEE' && !pathname.startsWith('/my-referrals')) router.replace('/my-referrals');
+  }, [role, pathname, router]);
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -124,7 +132,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
-        {children}
+        {role === 'EMPLOYEE' && !pathname.startsWith('/my-referrals') ? null : children}
         <PortalFooter siteUrl={PUBLIC_SITE} />
       </main>
     </div>

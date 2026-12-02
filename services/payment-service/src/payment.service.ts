@@ -7,7 +7,7 @@ import { PAYMENT_GATEWAY, type PaymentGateway, type WebhookResult } from './gate
 import type { PaymentOrder, Prisma } from './generated/prisma';
 
 export interface CreateOrderInput {
-  purpose: 'APPLICATION_FEE' | 'RENEWAL_FEE' | 'AGENCY_FEE';
+  purpose: 'APPLICATION_FEE' | 'RENEWAL_FEE' | 'AGENCY_FEE' | 'MEMBERSHIP';
   referenceType: string;
   referenceId: string;
   userId: string;

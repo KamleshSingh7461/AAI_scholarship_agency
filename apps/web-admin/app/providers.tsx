@@ -4,7 +4,8 @@ import { ToastProvider } from '@aci/web-shared/ui';
 import type { ReactNode } from 'react';
 import { CurrencyProvider } from '@/components/money';
 
-const STAFF = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'UNIVERSITY_REP'];
+// EMPLOYEE: referral-code owners, who only see /my-referrals.
+const STAFF = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'UNIVERSITY_REP', 'EMPLOYEE'];
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
