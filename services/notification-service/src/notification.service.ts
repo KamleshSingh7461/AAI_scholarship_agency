@@ -4,7 +4,7 @@ import { APP_CONFIG, InternalHttpClient } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { DEFAULT_TEMPLATES, render } from './templates';
-import { WA_BY_KEY, waParam } from './wa-templates';
+import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
 import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
 
@@ -280,7 +280,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
             parameters: def.params.map((p) => ({ type: 'text', text: waParam(p === 'name' && (!vars.name || vars.name === 'there') ? 'Athlete' : vars[p]) })),
           });
         }
-        if (def.button) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: def.button.path }] });
+        if (def.button) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: waButtonSuffix(def, vars) }] });
         try {
           return await this.whatsapp.sendTemplate(to, def.name, components);
         } catch (err) {

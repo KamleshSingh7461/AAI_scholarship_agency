@@ -29,6 +29,7 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
   { section: 'Setup', href: '/universities', label: 'Universities', roles: ALL },
   { section: 'Setup', href: '/programs', label: 'Programs', roles: ALL },
   { section: 'Setup', href: '/settings', label: 'Settings', roles: ['SUPER_ADMIN', 'ADMIN'] },
+  { section: 'Setup', href: '/whatsapp', label: 'WhatsApp & messages', roles: ['SUPER_ADMIN'] },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {

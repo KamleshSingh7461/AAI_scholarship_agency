@@ -15,11 +15,11 @@ export interface WaTemplateDef {
   body: string;
   /** Notification variables that fill {{1}}, {{2}}, ... in order */
   params: string[];
-  /** Button opening a portal page: base URL + path (the dynamic suffix) */
+  /** Button opening a portal page: base URL + path (the dynamic suffix; `{{var}}` in it is filled from the notification data) */
   button?: { text: string; portal: 'student' | 'admin'; path: string };
   /** Optional second button to a fixed page of the public website (no parameter at send time) */
   siteButton?: { text: string; path: string };
-  /** Example values for Meta's review, by variable name */
+  /** Example values for Meta's review, by variable name ({{studentWebUrl}} in a value becomes the athlete portal address) */
   samples: Record<string, string>;
 }
 
@@ -233,6 +233,18 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     button: { text: 'Open staff portal', portal: 'admin', path: 'login' },
     samples: { role: 'Reviewer' },
   },
+  {
+    key: 'referral_code',
+    name: 'aci_staff_referral_code',
+    header: { text: 'Your referral code' },
+    body:
+      'Dear {{1}},\n\nYour *Alumni Connect India* referral code is *{{2}}*.\n\n' +
+      'Share the code, or your sign-up link below, with athletes. Every athlete who signs up with it is credited to you.\n\n' +
+      'Your sign-up link: {{3}}\n\nThank you for helping athletes find their scholarship.',
+    params: ['name', 'code', 'signupLink'],
+    button: { text: 'Open my sign-up link', portal: 'student', path: 'login?signup=1&ref={{code}}' },
+    samples: { name: 'Rahul Sharma', code: 'RAHUL245', signupLink: '{{studentWebUrl}}/login?signup=1&ref=RAHUL245' },
+  },
 ];
 
 export const WA_BY_KEY = new Map(WA_TEMPLATES.map((t) => [t.key, t]));
@@ -244,6 +256,11 @@ export const WA_BY_KEY = new Map(WA_TEMPLATES.map((t) => [t.key, t]));
  * only once Meta has approved it.
  */
 export const WA_OTP_TEMPLATE = { name: 'aci_login_code', expiryMinutes: 5, buttonText: 'Copy code' };
+
+/** The URL button's dynamic suffix with any `{{var}}` filled (URL-encoded) from `vars`. */
+export function waButtonSuffix(t: WaTemplateDef, vars: Record<string, unknown>): string {
+  return (t.button?.path ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => encodeURIComponent(String(vars[k] ?? '')));
+}
 
 /** Meta rejects parameters with new lines, tabs, more than 4 spaces in a row, or empty text. */
 export function waParam(v: unknown): string {

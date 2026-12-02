@@ -1,11 +1,11 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Put, Headers, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import type { Response } from 'express';
 import { randomBytes } from 'node:crypto';
-import { Role } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, ClientIp, CurrentUser, Public, Roles, type AuthUser } from '@aci/nest-common';
+import { normalizePhone, Role } from '@aci/contracts';
+import { API, APP_CONFIG, AuditService, ClientIp, CurrentUser, InternalHttpClient, Public, Roles, type AuthUser } from '@aci/nest-common';
 import type { MarketingConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { TrackingService } from './tracking.service';
@@ -340,6 +340,11 @@ class CreateReferralDto {
   @IsOptional() @IsString() @MaxLength(40) code?: string;
   @IsOptional() @IsString() @MaxLength(80) team?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  /** Employee's WhatsApp number and email, to send them the code. */
+  @IsOptional() @IsString() @MaxLength(20) ownerPhone?: string;
+  @IsOptional() @IsString() @MaxLength(200) ownerEmail?: string;
+  /** Send the code to the employee straight away. */
+  @IsOptional() @IsBoolean() send?: boolean;
 }
 
 class UpdateReferralDto {
@@ -347,6 +352,35 @@ class UpdateReferralDto {
   @IsOptional() @IsString() @MaxLength(80) team?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   @IsOptional() @IsBoolean() active?: boolean;
+  /** Empty string clears it. */
+  @IsOptional() @IsString() @MaxLength(20) ownerPhone?: string;
+  @IsOptional() @IsString() @MaxLength(200) ownerEmail?: string;
+}
+
+class SendReferralDto {
+  @IsOptional() @IsArray() @IsIn(['WHATSAPP', 'EMAIL'], { each: true }) channels?: ('WHATSAPP' | 'EMAIL')[];
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Validated contact fields: undefined = unchanged, null = cleared. */
+function contactFields(dto: { ownerPhone?: string; ownerEmail?: string }) {
+  const out: { ownerPhone?: string | null; ownerEmail?: string | null } = {};
+  if (dto.ownerPhone !== undefined) {
+    const raw = dto.ownerPhone.trim();
+    if (!raw) out.ownerPhone = null;
+    else {
+      const phone = normalizePhone(raw);
+      if (!phone) throw new BadRequestException({ message: 'Enter a valid mobile number for the employee', code: 'BAD_PHONE' });
+      out.ownerPhone = phone;
+    }
+  }
+  if (dto.ownerEmail !== undefined) {
+    const email = dto.ownerEmail.trim().toLowerCase();
+    if (email && !EMAIL_RE.test(email)) throw new BadRequestException({ message: 'Enter a valid email for the employee', code: 'BAD_EMAIL' });
+    out.ownerEmail = email || null;
+  }
+  return out;
 }
 
 class ReferredQuery extends RangeQuery {
@@ -359,10 +393,39 @@ class ReferredQuery extends RangeQuery {
 @Roles(Role.SUPER_ADMIN)
 export class ReferralCodesController {
   constructor(
+    @Inject(APP_CONFIG) private readonly config: MarketingConfig,
     private readonly prisma: PrismaService,
     private readonly reports: ReportsService,
     private readonly audit: AuditService,
+    private readonly http: InternalHttpClient,
   ) {}
+
+  private links(code: string) {
+    const enc = encodeURIComponent(code);
+    return {
+      signupLink: `${this.config.studentWebUrl.replace(/\/$/, '')}/login?signup=1&ref=${enc}`,
+      websiteLink: `${this.config.publicWebUrl.replace(/\/$/, '')}/?ref=${enc}`,
+    };
+  }
+
+  /** Sends the code and links to the employee by WhatsApp and/or email (whichever contact is on the code). */
+  private async deliver(
+    r: { id: string; code: string; ownerName: string; team: string | null; ownerPhone: string | null; ownerEmail: string | null },
+    channels?: ('WHATSAPP' | 'EMAIL')[],
+  ) {
+    const asked: ('WHATSAPP' | 'EMAIL')[] = channels?.length ? channels : ['WHATSAPP', 'EMAIL'];
+    const want = asked.filter((c) => (c === 'WHATSAPP' ? !!r.ownerPhone : !!r.ownerEmail));
+    if (!want.length) throw new BadRequestException({ message: 'Add the employee’s WhatsApp number or email first', code: 'NO_CONTACT' });
+    const { queued } = await this.http.post<{ queued: number }>('notification', '/internal/notify', {
+      templateKey: 'referral_code',
+      channels: want,
+      to: { ...(r.ownerPhone ? { whatsapp: r.ownerPhone, phone: r.ownerPhone } : {}), ...(r.ownerEmail ? { email: r.ownerEmail } : {}) },
+      data: { name: r.ownerName, code: r.code, team: r.team ?? '', ...this.links(r.code) },
+    });
+    if (!queued) throw new BadRequestException({ message: 'The referral code message is switched off in Settings → Message templates', code: 'TEMPLATE_OFF' });
+    await this.prisma.referralCode.update({ where: { id: r.id }, data: { lastSentAt: new Date() } });
+    return { queued, channels: want };
+  }
 
   @Get()
   list(@Query() q: RangeQuery) {
@@ -389,13 +452,42 @@ export class ReferralCodesController {
       }
       if (!code) throw new ConflictException({ message: 'Could not pick a code, try again or type one', code: 'CODE_TAKEN' });
     }
-    return this.prisma.$transaction(async (tx) => {
+    const contact = contactFields(dto);
+    const created = await this.prisma.$transaction(async (tx) => {
       const r = await tx.referralCode.create({
-        data: { code: code!, ownerName, team: dto.team?.trim() || null, notes: dto.notes?.trim() || null, createdById: user.id, createdByName: user.name ?? null },
+        data: {
+          code: code!,
+          ownerName,
+          team: dto.team?.trim() || null,
+          notes: dto.notes?.trim() || null,
+          ...contact,
+          createdById: user.id,
+          createdByName: user.name ?? null,
+        },
       });
       await this.audit.log(user, { action: 'marketing.referral_code.create', entityType: 'ReferralCode', entityId: r.id, after: r, ip }, tx);
       return r;
     });
+    if (!dto.send) return { ...created, sent: null };
+    // The code exists either way; a failed send is reported, not rolled back.
+    try {
+      const sent = await this.deliver(created);
+      await this.audit.log(user, { action: 'marketing.referral_code.send', entityType: 'ReferralCode', entityId: created.id, after: sent, ip });
+      return { ...created, sent };
+    } catch (err) {
+      return { ...created, sent: null, sendError: (err as Error).message };
+    }
+  }
+
+  @Post(':id/send')
+  @HttpCode(200)
+  async send(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SendReferralDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
+    const r = await this.prisma.referralCode.findUnique({ where: { id } });
+    if (!r) throw new NotFoundException({ message: 'Referral code not found', code: 'NOT_FOUND' });
+    if (!r.active) throw new BadRequestException({ message: 'Switch the code on before sending it', code: 'INACTIVE' });
+    const sent = await this.deliver(r, dto.channels);
+    await this.audit.log(user, { action: 'marketing.referral_code.send', entityType: 'ReferralCode', entityId: id, after: sent, ip });
+    return sent;
   }
 
   @Patch(':id')
@@ -410,6 +502,7 @@ export class ReferralCodesController {
           ...(dto.team !== undefined ? { team: dto.team.trim() || null } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
           ...(dto.active !== undefined ? { active: dto.active } : {}),
+          ...contactFields(dto),
         },
       });
       await this.audit.log(user, { action: 'marketing.referral_code.update', entityType: 'ReferralCode', entityId: id, before, after: r, ip }, tx);

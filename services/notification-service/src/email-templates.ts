@@ -121,6 +121,21 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
     outro: ['You can download all your signed agreements at any time from your athlete portal.'],
     cta: { label: 'View your agreements', path: 'agreements' },
   },
+  {
+    key: 'referral_code',
+    tone: 'success',
+    preheader: 'Your referral code is {{code}}. Share it with athletes and every sign-up is credited to you.',
+    title: 'Your referral code',
+    intro: ['Here is your personal *Alumni Connect India* referral code. Share the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.'],
+    rows: [
+      ['Referral code', '{{code}}', true],
+      ['Team', '{{team}}'],
+      ['Sign-up link', '{{signupLink}}'],
+      ['Website link', '{{websiteLink}}'],
+    ],
+    outro: ['Athletes can also type the code in the *Referral code* box when they create their account.'],
+    cta: { label: 'Open my sign-up link', path: 'login?signup=1&ref={{code}}' },
+  },
 ];
 
 export const EMAIL_BY_KEY = new Map(EMAIL_TEMPLATES.map((t) => [t.key, t]));
