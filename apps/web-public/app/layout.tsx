@@ -3,6 +3,7 @@ import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 import { Footer, Header } from '@/components/site';
 import { JsonLd } from '@/components/json-ld';
+import { Tracker } from '@/components/tracker';
 import { DEFAULT_DESCRIPTION, KEYWORDS, organizationLd, SITE_NAME, SITE_URL, websiteLd } from '@/lib/seo';
 
 const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo', display: 'swap' });
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="main">{children}</main>
         <Footer />
         <JsonLd data={[organizationLd(), websiteLd()]} />
+        <Tracker />
       </body>
     </html>
   );

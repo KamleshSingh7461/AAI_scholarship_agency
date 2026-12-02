@@ -3,6 +3,7 @@ import { AuthProvider } from '@aci/web-shared/auth';
 import { ToastProvider } from '@aci/web-shared/ui';
 import type { ReactNode } from 'react';
 import { SessionHint } from '@/components/session-hint';
+import { Tracker } from '@/components/tracker';
 
 const ROLES = ['ATHLETE'];
 
@@ -11,6 +12,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <ToastProvider>
       <AuthProvider allowedRoles={ROLES}>
         <SessionHint />
+        <Tracker />
         {children}
       </AuthProvider>
     </ToastProvider>

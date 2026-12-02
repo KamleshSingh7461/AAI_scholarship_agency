@@ -45,6 +45,7 @@ const ROUTES: [string, string][] = [
   ['/api/v1/notifications', svc('notification', 4008)],
   ['/api/v1/finance', svc('finance', 4009)],
   ['/api/v1/reports', svc('finance', 4009)],
+  ['/api/v1/marketing', svc('marketing', 4010)],
 ];
 
 const SERVICES = Object.fromEntries(

@@ -1,8 +1,11 @@
 import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import { COMPANY } from '@aci/web-shared';
-import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
+import { CompanyContact } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
+import { TrackingOptOut } from '@/components/tracking-opt-out';
+
+const PRIVACY_UPDATED = '2 December 2026';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
@@ -13,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <ProsePage eyebrow="Legal" title="Privacy policy" updated={LEGAL_UPDATED}>
+    <ProsePage eyebrow="Legal" title="Privacy policy" updated={PRIVACY_UPDATED}>
       <p>
         This policy explains how <strong>{COMPANY.legalName}</strong> (“we”, “us”), the operator of the Alumni Connect India website and athlete portal,
         collects, uses and protects the personal data of athletes, parents and guardians, references and partner-university staff. We process personal data in
@@ -29,6 +32,11 @@ export default function PrivacyPage() {
         <li>Payment records: amount, date, status and transaction reference. Card, UPI and bank details are handled only by our payment partner; we never see or store them.</li>
         <li>Signed agreements and their electronic-signature audit trail (time, IP address and device).</li>
         <li>Technical data needed to run the service securely: login sessions, IP address and browser type.</li>
+        <li>
+          Website visit data: a random visitor ID, the pages you view, the links you click, the website or advert that brought you (for example a search
+          engine, or the campaign tags and ad-click IDs in the link you followed) and whether you went on to sign up, complete your profile, apply or pay
+          the admin fee. We do not store your IP address for this. See section 4.
+        </li>
       </ul>
 
       <h2>2. Why we use it</h2>
@@ -38,6 +46,7 @@ export default function PrivacyPage() {
         <li>To collect the admin fee, issue GST tax invoices and process refunds.</li>
         <li>To send one-time login codes and service messages by WhatsApp, SMS and email.</li>
         <li>To meet legal, tax, audit and accounting obligations and to prevent fraud.</li>
+        <li>To understand which of our adverts, posts and links bring athletes to us, so we can spend our marketing budget well.</li>
       </ul>
       <p>We process your data on the basis of your consent, given when you create your account and apply, and where required to comply with the law.</p>
 
@@ -51,14 +60,25 @@ export default function PrivacyPage() {
 
       <h2>4. Cookies</h2>
       <p>
-        We use only essential cookies: one keeps you logged in to the athlete portal and one lets the website show “My dashboard” when you are logged in. We do
-        not use advertising or tracking cookies.
+        Essential cookies keep you logged in to the athlete portal and let the website show “My dashboard” when you are logged in.
       </p>
+      <p>
+        We also use our own first-party measurement cookies on this website and the athlete portal: <code>aci_vid</code> (a random visitor ID),{' '}
+        <code>aci_ft</code> and <code>aci_lt</code> (the first and the latest website, advert or campaign link that brought you). They tell us which of our
+        campaigns bring athletes who sign up and apply. The data stays with us: we do not use third-party advertising or analytics cookies, we do not share it
+        with advertisers, and we do not store your IP address for this. When you log in, your visits are linked to your account so that your sign-up is
+        credited to the right campaign. These cookies last up to 13 months.
+      </p>
+      <p>
+        We do not set them if your browser sends a “Do Not Track” or Global Privacy Control signal. You can also opt out here at any time:
+      </p>
+      <TrackingOptOut />
 
       <h2>5. How long we keep it</h2>
       <p>
         We keep your profile while your account is active. Signed agreements, payment records and tax invoices are kept for at least 8 years, as required by
-        tax and company law. When data is no longer needed, it is deleted or anonymised.
+        tax and company law. Page-view and click records are deleted after 13 months; when you have signed up, the record of which campaign brought you is kept
+        with your account. When data is no longer needed, it is deleted or anonymised.
       </p>
 
       <h2>6. Security</h2>

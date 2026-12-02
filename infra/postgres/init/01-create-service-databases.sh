@@ -3,7 +3,7 @@
 # Runs automatically on the first start of the Postgres container (docker-entrypoint-initdb.d).
 set -eu
 
-SERVICES="${ACI_SERVICES:-auth athlete university application payment esign document notification finance}"
+SERVICES="${ACI_SERVICES:-auth athlete university application payment esign document notification finance marketing}"
 PASSWORD="${ACI_SERVICE_DB_PASSWORD:?ACI_SERVICE_DB_PASSWORD is required}"
 
 for svc in $SERVICES; do

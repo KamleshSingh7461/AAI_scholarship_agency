@@ -21,7 +21,11 @@ const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   async rewrites() {
-    return [{ source: '/api/:path*', destination: `${API_GATEWAY_URL}/api/:path*` }];
+    return [
+      { source: '/api/:path*', destination: `${API_GATEWAY_URL}/api/:path*` },
+      // Short campaign links built in the admin: counted by the marketing service, then redirected with UTM params.
+      { source: '/go/:code', destination: `${API_GATEWAY_URL}/api/v1/marketing/r/:code` },
+    ];
   },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

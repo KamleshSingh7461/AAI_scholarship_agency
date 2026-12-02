@@ -24,6 +24,7 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
   { section: 'Finance', href: '/finance', label: 'Money & Value', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE'] },
   { section: 'Finance', href: '/payments', label: 'Payments', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
   { section: 'Finance', href: '/reports', label: 'Reports', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
+  { section: 'Growth', href: '/marketing', label: 'Marketing', roles: ['SUPER_ADMIN'] },
   { section: 'Setup', href: '/university-profile', label: 'University profile', roles: ['UNIVERSITY_REP'] },
   { section: 'Setup', href: '/universities', label: 'Universities', roles: ALL },
   { section: 'Setup', href: '/programs', label: 'Programs', roles: ALL },
