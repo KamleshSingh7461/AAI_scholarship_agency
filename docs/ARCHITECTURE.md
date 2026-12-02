@@ -31,15 +31,16 @@
 | document | 4007 | document metadata (bytes in S3) |
 | notification | 4008 | templates, delivery log/queue |
 | finance | 4009 | FX rates, award ledger projection, journal, expense schedule, disbursements, report runs |
+| marketing | 4010 | website campaign links, link clicks, anonymous visitors, touches, page views/clicks, visitor↔athlete links, attributed conversions |
 
 ## Event catalogue (topic exchange `aci.events`)
 
 | Event | Producer | Consumers |
 | --- | --- | --- |
-| `auth.user.registered` | auth | notification (welcome) |
-| `athlete.profile.submitted` / `.reviewed` | athlete | notification |
-| `application.submitted` / `.status_changed` | application | notification |
-| `payment.succeeded` / `.failed` / `.refunded` | payment | application (submit), finance (fee income), notification |
+| `auth.user.registered` | auth | notification (welcome), marketing (signup conversion) |
+| `athlete.profile.submitted` / `.reviewed` | athlete | notification, marketing (profile-completed conversion) |
+| `application.submitted` / `.status_changed` | application | notification, marketing (application conversion) |
+| `payment.succeeded` / `.failed` / `.refunded` | payment | application (submit), finance (fee income), notification, marketing (admin-fee conversion) |
 | `award.offered` | application | notification (sign agreements) |
 | `esign.envelope.signed` / `.declined` / `.viewed` / `.expired` | esign | application (activate / renew) |
 | `award.activated` | application | finance (book revenue, schedule, commission), notification |
@@ -91,3 +92,24 @@
 All services are stateless and can run multiple replicas behind the gateway; cron-style work is guarded by Redis locks
 and row claiming uses `FOR UPDATE SKIP LOCKED`. Move to Kubernetes by turning each compose service into a Deployment
 (the images, health endpoints `/health` and `/health/ready`, and env contract are already container-ready).
+
+## Website campaign tracking (marketing service)
+
+First-party only; no third-party pixels. The public site (`web-public`) and athlete portal (`web-student`) mount
+`SiteTracker` (`packages/web-shared/src/tracking.tsx`), which keeps three cookies on the shared parent domain:
+`aci_vid` (random visitor id), `aci_ft` / `aci_lt` (first / last touch: UTM params, gclid, fbclid, referrer, landing page),
+and posts page views and tracked clicks to `POST /api/v1/marketing/ingest`. Nothing is collected with Do Not Track, Global
+Privacy Control or the privacy-page opt-out (`aci_optout=1`). No IP addresses are stored.
+
+- **Touches**: a page view becomes a touch when it carries campaign params / an ad click id, comes from another site, or is
+  the visitor's first visit (direct). Same-campaign reloads within 30 min are ignored.
+- **Identity**: after sign-in the portal calls `POST /api/v1/marketing/identify` (athlete token) to link the visitor id to
+  the athlete; earlier page views are back-filled with the user id.
+- **Conversions** come from the bus (signup, profile submitted, application submitted, admin fee paid) and get first-touch
+  and last-touch (last non-direct) attribution from the touches of every visitor linked to the athlete before the
+  conversion. A new link re-attributes; a 5-minute sweep covers the signup/identify race. Rules: `services/marketing-service/src/attribution.ts` (unit-tested).
+- **Short links**: `https://<public site>/go/<code>` → Next rewrite → `GET /api/v1/marketing/r/:code` counts the click
+  (bots and link-preview fetchers excluded) and 302s to the page with its UTM params plus `aci_link=<code>`.
+- **Admin**: `/marketing` in the staff portal (SUPER_ADMIN): link builder, campaign report with funnel, recent conversions.
+- **Retention**: page views, link clicks and never-signed-in visitors/touches older than `MARKETING_RETENTION_DAYS` (395) are deleted daily.
+

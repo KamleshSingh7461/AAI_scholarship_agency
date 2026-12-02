@@ -13,6 +13,7 @@ COPY services/esign-service/prisma ./esign/prisma
 COPY services/document-service/prisma ./document/prisma
 COPY services/notification-service/prisma ./notification/prisma
 COPY services/finance-service/prisma ./finance/prisma
+COPY services/marketing-service/prisma ./marketing/prisma
 COPY infra/docker/migrate-all.sh ./migrate-all.sh
 USER node
 CMD ["sh", "./migrate-all.sh"]

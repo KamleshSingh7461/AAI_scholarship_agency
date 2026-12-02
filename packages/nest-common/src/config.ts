@@ -63,6 +63,7 @@ export const SERVICE_NAMES = [
   'document',
   'notification',
   'finance',
+  'marketing',
 ] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
@@ -114,6 +115,7 @@ const DEFAULT_PORTS: Record<ServiceName, number> = {
   document: 4007,
   notification: 4008,
   finance: 4009,
+  marketing: 4010,
 };
 
 /**

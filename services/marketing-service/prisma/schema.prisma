@@ -1,0 +1,218 @@
+// marketing-service: first-party website campaign tracking (UTM links, visits, attribution of conversions).
+// Privacy: no IP addresses, phone numbers or emails are stored here. Visitors are random ids from a first-party cookie.
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("MARKETING_DATABASE_URL")
+}
+
+/// A named, saved campaign link built in the admin panel.
+model CampaignLink {
+  id             String      @id @default(uuid()) @db.Uuid
+  /// Short code used by the redirect link /go/<code>.
+  code           String      @unique
+  name           String
+  /// Page on our own website the link lands on, without UTM parameters.
+  destinationUrl String      @map("destination_url")
+  utmSource      String      @map("utm_source")
+  utmMedium      String      @map("utm_medium")
+  utmCampaign    String      @map("utm_campaign")
+  utmContent     String?     @map("utm_content")
+  utmTerm        String?     @map("utm_term")
+  notes          String?
+  /// Redirect hits by humans (bots excluded), denormalised for the list view.
+  clickCount     Int         @default(0) @map("click_count")
+  createdById    String?     @map("created_by_id") @db.Uuid
+  createdByName  String?     @map("created_by_name")
+  archivedAt     DateTime?   @map("archived_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  clicks         LinkClick[]
+
+  @@index([utmCampaign])
+  @@map("campaign_links")
+}
+
+/// One hit on a short redirect link. No IP is stored.
+model LinkClick {
+  id           String       @id @default(uuid()) @db.Uuid
+  linkId       String       @map("link_id") @db.Uuid
+  link         CampaignLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  occurredAt   DateTime     @default(now()) @map("occurred_at")
+  referrerHost String?      @map("referrer_host")
+  /// mobile | tablet | desktop
+  device       String?
+  isBot        Boolean      @default(false) @map("is_bot")
+
+  @@index([linkId, occurredAt])
+  @@index([occurredAt])
+  @@map("link_clicks")
+}
+
+/// An anonymous browser, identified by the random id in the first-party cookie aci_vid.
+model Visitor {
+  id          String   @id @db.Uuid
+  firstSeenAt DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at")
+  device      String?
+
+  @@index([lastSeenAt])
+  @@map("visitors")
+}
+
+/// An arrival that can take credit for a conversion: a campaign link, an ad click, a search engine,
+/// another website, or the visitor's very first (direct) visit.
+model Touch {
+  id           String   @id @default(uuid()) @db.Uuid
+  visitorId    String   @map("visitor_id") @db.Uuid
+  occurredAt   DateTime @default(now()) @map("occurred_at")
+  /// paid_search | paid_social | display | email | messaging | affiliate | organic_search | organic_social | referral | campaign | direct
+  channel      String
+  source       String
+  medium       String
+  campaign     String?
+  content      String?
+  term         String?
+  gclid        String?
+  fbclid       String?
+  referrerHost String?  @map("referrer_host")
+  landingPath  String   @map("landing_path")
+  /// public (interested.) | portal (athlete.)
+  site         String
+  /// Short code of the CampaignLink when the visit came through /go/<code>.
+  linkCode     String?  @map("link_code")
+
+  @@index([visitorId, occurredAt])
+  @@index([occurredAt])
+  @@index([campaign])
+  @@map("touches")
+}
+
+/// Page views and tracked link clicks on the website.
+model WebEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  visitorId  String   @map("visitor_id") @db.Uuid
+  /// Filled once the visitor signs in (see visitor_identities).
+  userId     String?  @map("user_id") @db.Uuid
+  /// page_view | click
+  type       String
+  occurredAt DateTime @default(now()) @map("occurred_at")
+  site       String
+  path       String
+  href       String?
+  label      String?
+
+  @@index([occurredAt])
+  @@index([visitorId, occurredAt])
+  @@index([type, occurredAt])
+  @@map("web_events")
+}
+
+/// Links an anonymous visitor to an athlete account (written when the athlete signs in on the website).
+model VisitorIdentity {
+  visitorId String   @map("visitor_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  linkedAt  DateTime @default(now()) @map("linked_at")
+
+  @@id([visitorId, userId])
+  @@index([userId])
+  @@map("visitor_identities")
+}
+
+/// A business outcome (from the event bus) with the campaign credited for it.
+model Conversion {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// SIGNUP | PROFILE_COMPLETED | APPLICATION_SUBMITTED | ADMIN_FEE_PAID
+  type         String
+  /// userId (signup, profile), applicationId, or payment orderId — one conversion per reference.
+  referenceId  String    @map("reference_id")
+  userId       String    @map("user_id") @db.Uuid
+  occurredAt   DateTime  @map("occurred_at")
+  /// Minor units (paise) for ADMIN_FEE_PAID.
+  valueMinor   BigInt?   @map("value_minor")
+  currency     String?
+  /// Set once attribution ran with at least one linked visitor.
+  attributedAt DateTime? @map("attributed_at")
+  ftChannel    String?   @map("ft_channel")
+  ftSource     String?   @map("ft_source")
+  ftMedium     String?   @map("ft_medium")
+  ftCampaign   String?   @map("ft_campaign")
+  ftContent    String?   @map("ft_content")
+  ftTerm       String?   @map("ft_term")
+  ftLinkCode   String?   @map("ft_link_code")
+  ftAt         DateTime? @map("ft_at")
+  ltChannel    String?   @map("lt_channel")
+  ltSource     String?   @map("lt_source")
+  ltMedium     String?   @map("lt_medium")
+  ltCampaign   String?   @map("lt_campaign")
+  ltContent    String?   @map("lt_content")
+  ltTerm       String?   @map("lt_term")
+  ltLinkCode   String?   @map("lt_link_code")
+  ltAt         DateTime? @map("lt_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([type, referenceId])
+  @@index([userId])
+  @@index([occurredAt])
+  @@map("conversions")
+}
+
+/// Display name for the conversions table, from athlete.profile.submitted.
+model AthleteName {
+  userId      String   @id @map("user_id") @db.Uuid
+  athleteCode String?  @map("athlete_code")
+  fullName    String?  @map("full_name")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("athlete_names")
+}
+
+// ---------------------------------------------------------------------------
+// Common tables required by @aci/nest-common (outbox, inbox, audit).
+// ---------------------------------------------------------------------------
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at")
+  publishedAt DateTime? @map("published_at")
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  eventId     String   @map("event_id") @db.Uuid
+  handler     String
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@id([eventId, handler])
+  @@map("processed_events")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id")
+  actorRole  String?  @map("actor_role")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

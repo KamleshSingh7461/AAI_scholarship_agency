@@ -31,6 +31,7 @@ x-internal-env: &internal-env
   DOCUMENT_SERVICE_URL: http://document-service:4007
   NOTIFICATION_SERVICE_URL: http://notification-service:4008
   FINANCE_SERVICE_URL: http://finance-service:4009
+  MARKETING_SERVICE_URL: http://marketing-service:4010
   SMTP_HOST: mailpit
 
 
@@ -50,6 +51,7 @@ services:
       DOCUMENT_DATABASE_URL: postgresql://aci_document:${SERVICE_DB_PASSWORD:-aci_local_pw}@postgres:5432/aci_document?schema=public
       NOTIFICATION_DATABASE_URL: postgresql://aci_notification:${SERVICE_DB_PASSWORD:-aci_local_pw}@postgres:5432/aci_notification?schema=public
       FINANCE_DATABASE_URL: postgresql://aci_finance:${SERVICE_DB_PASSWORD:-aci_local_pw}@postgres:5432/aci_finance?schema=public
+      MARKETING_DATABASE_URL: postgresql://aci_marketing:${SERVICE_DB_PASSWORD:-aci_local_pw}@postgres:5432/aci_marketing?schema=public
     restart: "no"
 
   auth-service:
@@ -127,6 +129,14 @@ services:
       FINANCE_DATABASE_URL: postgresql://aci_finance:${SERVICE_DB_PASSWORD:-aci_local_pw}@postgres:5432/aci_finance?schema=public
     volumes: ["../../env/keys/jwt-public.pem:/run/keys/jwt-public.pem:ro"]
 
+  marketing-service:
+    <<: *service
+    build: { context: ../.., dockerfile: services/marketing-service/Dockerfile }
+    environment:
+      <<: *internal-env
+      MARKETING_DATABASE_URL: postgresql://aci_marketing:${SERVICE_DB_PASSWORD:-aci_local_pw}@postgres:5432/aci_marketing?schema=public
+    volumes: ["../../env/keys/jwt-public.pem:/run/keys/jwt-public.pem:ro"]
+
   api-gateway:
     build: { context: ../.., dockerfile: services/api-gateway/Dockerfile }
     restart: unless-stopped
@@ -134,7 +144,7 @@ services:
     environment:
       <<: *internal-env
     ports: ["${GATEWAY_PORT:-8080}:8080"]
-    depends_on: [auth-service, athlete-service, university-service, application-service, payment-service, esign-service, document-service, notification-service, finance-service]
+    depends_on: [auth-service, athlete-service, university-service, application-service, payment-service, esign-service, document-service, notification-service, finance-service, marketing-service]
 
   web-public:
     build: { context: ../.., dockerfile: apps/web-public/Dockerfile }

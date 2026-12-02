@@ -1,0 +1,268 @@
+import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import type { Response } from 'express';
+import { randomBytes } from 'node:crypto';
+import { Role } from '@aci/contracts';
+import { API, APP_CONFIG, AuditService, ClientIp, CurrentUser, Public, Roles, type AuthUser } from '@aci/nest-common';
+import type { MarketingConfig } from './config';
+import { PrismaService } from './prisma.service';
+import { TrackingService } from './tracking.service';
+import { parseRange, ReportsService, type Model } from './reports.service';
+import { buildCampaignUrl, hostOf, isOwnHost, LINK_CODE_RE, slugify, type CampaignParams, type ConversionType, type GroupBy } from './attribution';
+
+// ---------------------------------------------------------------- website collection (public)
+
+class ParamsDto implements CampaignParams {
+  @IsOptional() @IsString() @MaxLength(300) utm_source?: string;
+  @IsOptional() @IsString() @MaxLength(300) utm_medium?: string;
+  @IsOptional() @IsString() @MaxLength(300) utm_campaign?: string;
+  @IsOptional() @IsString() @MaxLength(300) utm_content?: string;
+  @IsOptional() @IsString() @MaxLength(300) utm_term?: string;
+  @IsOptional() @IsString() @MaxLength(300) gclid?: string;
+  @IsOptional() @IsString() @MaxLength(300) fbclid?: string;
+  @IsOptional() @IsString() @MaxLength(60) aci_link?: string;
+}
+
+class IngestDto {
+  @IsUUID() visitorId: string;
+  @IsIn(['page_view', 'click']) type: 'page_view' | 'click';
+  @IsIn(['public', 'portal']) site: 'public' | 'portal';
+  @IsString() @MaxLength(500) path: string;
+  @IsOptional() @IsString() @MaxLength(1000) referrer?: string;
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => ParamsDto) params?: ParamsDto;
+  @IsOptional() @IsString() @MaxLength(1000) href?: string;
+  @IsOptional() @IsString() @MaxLength(200) label?: string;
+}
+
+class IdentifyDto {
+  @IsUUID() visitorId: string;
+}
+
+@ApiTags('marketing')
+@Controller(`${API}/marketing`)
+export class TrackingController {
+  constructor(private readonly tracking: TrackingService) {}
+
+  /** Page views and tracked clicks from the website. No IP is stored; bots are dropped. */
+  @Public()
+  @Post('ingest')
+  @HttpCode(204)
+  async ingest(@Body() dto: IngestDto, @Headers('user-agent') ua?: string): Promise<void> {
+    const path = dto.path.split('#')[0].split('?')[0] || '/';
+    await this.tracking.ingest({ ...dto, path }, ua);
+  }
+
+  /** Links the browser's anonymous visitor id to the signed-in athlete. */
+  @Post('identify')
+  @HttpCode(200)
+  async identify(@Body() dto: IdentifyDto, @CurrentUser() user: AuthUser) {
+    if (user.role !== Role.ATHLETE) return { linked: false };
+    return this.tracking.identify(dto.visitorId, user.id);
+  }
+
+  /** Short campaign link: counts the click and redirects to the page with its UTM parameters. */
+  @Public()
+  @Get('r/:code')
+  async redirect(@Param('code') code: string, @Res() res: Response, @Headers('user-agent') ua?: string, @Headers('referer') referer?: string) {
+    const target = /^[a-z0-9-]{1,40}$/i.test(code) ? await this.tracking.resolveShortLink(code, ua, referer) : this.tracking.shortLinkBase;
+    res.setHeader('cache-control', 'no-store');
+    res.setHeader('x-robots-tag', 'noindex');
+    res.redirect(302, target);
+  }
+}
+
+// ---------------------------------------------------------------- campaign links (super admin)
+
+/** UTM values: lower-case, trimmed, spaces → underscores (reports group case-insensitively). */
+const UTM_RE = /^[a-z0-9][a-z0-9._+\-]{0,99}$/;
+const normUtm = (v?: string | null) => (v ? v.trim().toLowerCase().replace(/\s+/g, '_') : '');
+
+class CreateLinkDto {
+  @IsString() @MinLength(2) @MaxLength(120) name: string;
+  @IsString() @MaxLength(500) destinationUrl: string;
+  @IsString() @MinLength(1) @MaxLength(100) utmSource: string;
+  @IsString() @MinLength(1) @MaxLength(100) utmMedium: string;
+  @IsString() @MinLength(1) @MaxLength(100) utmCampaign: string;
+  @IsOptional() @IsString() @MaxLength(100) utmContent?: string;
+  @IsOptional() @IsString() @MaxLength(100) utmTerm?: string;
+  @IsOptional() @IsString() @Matches(LINK_CODE_RE, { message: 'code: 3–40 lower-case letters, digits or dashes' }) code?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+}
+
+class UpdateLinkDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsOptional() @IsBoolean() archived?: boolean;
+}
+
+class LinksQuery {
+  @IsOptional() @IsIn(['true', 'false']) archived?: string;
+  @IsOptional() @IsIn(['first', 'last']) model?: Model;
+}
+
+@ApiTags('marketing')
+@Controller(`${API}/marketing/links`)
+@Roles(Role.SUPER_ADMIN)
+export class LinksController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tracking: TrackingService,
+    private readonly reports: ReportsService,
+    private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: MarketingConfig,
+  ) {}
+
+  private siteHosts() {
+    return [this.config.publicWebUrl, this.config.studentWebUrl].map((u) => hostOf(u)).filter((h): h is string => !!h);
+  }
+
+  private view(l: { code: string; destinationUrl: string; utmSource: string; utmMedium: string; utmCampaign: string; utmContent: string | null; utmTerm: string | null }) {
+    return { fullUrl: buildCampaignUrl(l), shortUrl: `${this.tracking.shortLinkBase}/${l.code}` };
+  }
+
+  /** Pages a link can point to. Any other page on the same sites can be typed in. */
+  @Get('destinations')
+  destinations() {
+    const pub = this.config.publicWebUrl.replace(/\/$/, '');
+    const portal = this.config.studentWebUrl.replace(/\/$/, '');
+    return {
+      sites: [pub, portal],
+      pages: [
+        { label: 'Home', url: `${pub}/` },
+        { label: 'Scholarships', url: `${pub}/scholarships` },
+        { label: 'Universities', url: `${pub}/universities` },
+        { label: 'Pricing', url: `${pub}/pricing` },
+        { label: 'About', url: `${pub}/about` },
+        { label: 'Guides', url: `${pub}/guides` },
+        { label: 'Contact', url: `${pub}/contact` },
+        { label: 'Athlete sign-up / sign-in (portal)', url: `${portal}/login` },
+      ],
+    };
+  }
+
+  @Get()
+  async list(@Query() q: LinksQuery) {
+    const items = await this.prisma.campaignLink.findMany({
+      where: q.archived === 'true' ? { archivedAt: { not: null } } : { archivedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const conv = await this.reports.linkConversions(q.model ?? 'last');
+    return items.map((l) => ({ ...l, ...this.view(l), conversions: conv.get(l.code) ?? {} }));
+  }
+
+  @Post()
+  async create(@Body() dto: CreateLinkDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
+    let url: URL;
+    try {
+      url = new URL(dto.destinationUrl.trim());
+    } catch {
+      throw new BadRequestException({ message: 'Destination must be a full URL on our website', code: 'BAD_DESTINATION' });
+    }
+    if (!['http:', 'https:'].includes(url.protocol) || !isOwnHost(url.hostname.toLowerCase().replace(/^www\./, ''), this.siteHosts())) {
+      throw new BadRequestException({ message: 'Destination must be a page on the public site or the athlete portal', code: 'BAD_DESTINATION' });
+    }
+    for (const k of [...url.searchParams.keys()]) if (k.startsWith('utm_') || k === 'aci_link') url.searchParams.delete(k);
+    url.hash = '';
+
+    const utm = {
+      utmSource: normUtm(dto.utmSource),
+      utmMedium: normUtm(dto.utmMedium),
+      utmCampaign: normUtm(dto.utmCampaign),
+      utmContent: normUtm(dto.utmContent) || null,
+      utmTerm: normUtm(dto.utmTerm) || null,
+    };
+    for (const [k, v] of Object.entries(utm)) {
+      if (v && !UTM_RE.test(v)) throw new BadRequestException({ message: `${k}: use letters, digits, dot, dash, underscore or plus`, code: 'BAD_UTM' });
+    }
+
+    let code = dto.code?.toLowerCase();
+    if (code) {
+      if (await this.prisma.campaignLink.findUnique({ where: { code } })) throw new ConflictException({ message: 'That short code is taken', code: 'CODE_TAKEN' });
+    } else {
+      const base = slugify(utm.utmCampaign, 28) || 'link';
+      for (let i = 0; i < 5 && !code; i++) {
+        const candidate = `${base}-${randomBytes(3).toString('hex').slice(0, 4)}`;
+        if (!(await this.prisma.campaignLink.findUnique({ where: { code: candidate } }))) code = candidate;
+      }
+      if (!code) throw new ConflictException({ message: 'Could not pick a short code, try again', code: 'CODE_TAKEN' });
+    }
+
+    const link = await this.prisma.$transaction(async (tx) => {
+      const l = await tx.campaignLink.create({
+        data: { ...utm, code: code!, name: dto.name.trim(), destinationUrl: url.toString(), notes: dto.notes?.trim() || null, createdById: user.id, createdByName: user.name ?? null },
+      });
+      await this.audit.log(user, { action: 'marketing.link.create', entityType: 'CampaignLink', entityId: l.id, after: l, ip }, tx);
+      return l;
+    });
+    return { ...link, ...this.view(link), conversions: {} };
+  }
+
+  @Patch(':id')
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLinkDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
+    const before = await this.prisma.campaignLink.findUnique({ where: { id } });
+    if (!before) throw new NotFoundException({ message: 'Link not found', code: 'NOT_FOUND' });
+    const link = await this.prisma.$transaction(async (tx) => {
+      const l = await tx.campaignLink.update({
+        where: { id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
+          ...(dto.archived !== undefined ? { archivedAt: dto.archived ? (before.archivedAt ?? new Date()) : null } : {}),
+        },
+      });
+      await this.audit.log(user, { action: 'marketing.link.update', entityType: 'CampaignLink', entityId: id, before, after: l, ip }, tx);
+      return l;
+    });
+    return { ...link, ...this.view(link) };
+  }
+}
+
+// ---------------------------------------------------------------- reports (super admin)
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+class RangeQuery {
+  @IsOptional() @Matches(DATE) from?: string;
+  @IsOptional() @Matches(DATE) to?: string;
+  @IsOptional() @IsIn(['first', 'last']) model?: Model;
+}
+
+class CampaignQuery extends RangeQuery {
+  @IsOptional() @IsIn(['campaign', 'source', 'medium', 'source_medium', 'source_medium_campaign']) groupBy?: GroupBy;
+}
+
+class FunnelQuery extends RangeQuery {
+  @IsOptional() @IsString() @MaxLength(100) source?: string;
+  @IsOptional() @IsString() @MaxLength(100) medium?: string;
+  @IsOptional() @IsString() @MaxLength(100) campaign?: string;
+}
+
+class ConversionsQuery extends RangeQuery {
+  @IsOptional() @IsIn(['SIGNUP', 'PROFILE_COMPLETED', 'APPLICATION_SUBMITTED', 'ADMIN_FEE_PAID']) type?: ConversionType;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+}
+
+@ApiTags('marketing')
+@Controller(`${API}/marketing/reports`)
+@Roles(Role.SUPER_ADMIN)
+export class MarketingReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  @Get('campaigns')
+  campaigns(@Query() q: CampaignQuery) {
+    return this.reports.campaigns(parseRange(q.from, q.to), q.model ?? 'last', q.groupBy ?? 'source_medium_campaign');
+  }
+
+  @Get('funnel')
+  funnel(@Query() q: FunnelQuery) {
+    return this.reports.funnel(parseRange(q.from, q.to), q.model ?? 'last', { source: q.source, medium: q.medium, campaign: q.campaign });
+  }
+
+  @Get('conversions')
+  conversions(@Query() q: ConversionsQuery) {
+    return this.reports.recentConversions(parseRange(q.from, q.to), q.type, q.limit ?? 50);
+  }
+}

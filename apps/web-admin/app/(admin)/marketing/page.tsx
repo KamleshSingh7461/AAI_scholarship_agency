@@ -1,0 +1,557 @@
+'use client';
+import { useMemo, useState } from 'react';
+import { apiPatch, apiPost, dateTime, money } from '@aci/web-shared';
+import { useAuth } from '@aci/web-shared/auth';
+import { useApi } from '@aci/web-shared/hooks';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, PageLoader, Select, Stat, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+
+type Model = 'last' | 'first';
+type GroupBy = 'source_medium_campaign' | 'campaign' | 'source' | 'medium' | 'source_medium';
+
+interface Row {
+  source: string;
+  medium: string;
+  campaign: string;
+  clicks: number;
+  landings: number;
+  visitors: number;
+  signups: number;
+  profiles: number;
+  applications: number;
+  feesPaid: number;
+  feeValueMinor: number;
+  conversionRate: number | null;
+}
+interface FunnelStep {
+  key: string;
+  label: string;
+  count: number;
+  fromWebsite: number;
+  valueMinor?: number;
+  rateFromPrevious: number | null;
+}
+interface Link {
+  id: string;
+  code: string;
+  name: string;
+  destinationUrl: string;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  utmContent: string | null;
+  utmTerm: string | null;
+  notes: string | null;
+  clickCount: number;
+  createdByName: string | null;
+  createdAt: string;
+  archivedAt: string | null;
+  fullUrl: string;
+  shortUrl: string;
+  conversions: Record<string, number>;
+}
+interface Touch {
+  channel: string | null;
+  source: string | null;
+  medium: string | null;
+  campaign: string | null;
+  content: string | null;
+  linkCode: string | null;
+  at: string | null;
+}
+interface Conversion {
+  id: string;
+  type: string;
+  occurredAt: string;
+  athleteName: string | null;
+  athleteCode: string | null;
+  valueMinor: number | null;
+  currency: string | null;
+  attributed: boolean;
+  firstTouch: Touch | null;
+  lastTouch: Touch | null;
+}
+
+const CONVERSION_LABEL: Record<string, string> = {
+  SIGNUP: 'Signed up',
+  PROFILE_COMPLETED: 'Profile completed',
+  APPLICATION_SUBMITTED: 'Application submitted',
+  ADMIN_FEE_PAID: 'Admin fee paid',
+};
+
+const istDay = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+const pctText = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
+const num = (v: number) => v.toLocaleString('en-IN');
+
+async function copy(text: string, toast: ReturnType<typeof useToast>) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success('Copied');
+  } catch {
+    toast.error('Copy failed — select the text and copy it by hand');
+  }
+}
+
+export default function MarketingPage() {
+  const { user } = useAuth();
+  const [tab, setTab] = useState<'report' | 'links' | 'conversions'>('report');
+  const today = useMemo(() => istDay(new Date()), []);
+  const [from, setFrom] = useState(() => istDay(new Date(Date.now() - 29 * 86_400_000)));
+  const [to, setTo] = useState(today);
+  const [model, setModel] = useState<Model>('last');
+
+  if (user && user.role !== 'SUPER_ADMIN') {
+    return (
+      <div>
+        <PageHeader title="Marketing" breadcrumb="Home / Marketing" />
+        <Alert tone="warning" title="Super admin only">Campaign tracking is available to super admins.</Alert>
+      </div>
+    );
+  }
+
+  const presets: [string, number][] = [
+    ['7 days', 6],
+    ['30 days', 29],
+    ['90 days', 89],
+  ];
+
+  return (
+    <div>
+      <PageHeader
+        title="Marketing"
+        breadcrumb="Home / Marketing"
+        subtitle="Website campaign links and what they bring in: visits, signups, applications and admin fees. First-party only; the mobile app is not tracked."
+      />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Field label="From">
+          <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+        </Field>
+        <Field label="To">
+          <Input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
+        </Field>
+        <div className="flex gap-1 pb-1">
+          {presets.map(([label, days]) => (
+            <Button key={label} variant="ghost" size="sm" onClick={() => (setFrom(istDay(new Date(Date.now() - days * 86_400_000))), setTo(today))}>
+              {label}
+            </Button>
+          ))}
+        </div>
+        <Field label="Credit conversions to" hint={model === 'last' ? 'The last campaign, ad or site before the conversion' : 'The very first visit'}>
+          <Select value={model} onChange={(e) => setModel(e.target.value as Model)}>
+            <option value="last">Last touch</option>
+            <option value="first">First touch</option>
+          </Select>
+        </Field>
+      </div>
+      <div className="mb-4">
+        <Tabs
+          tabs={[
+            { value: 'report', label: 'Campaign report' },
+            { value: 'links', label: 'Campaign links' },
+            { value: 'conversions', label: 'Recent conversions' },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      </div>
+      {tab === 'report' && <Report from={from} to={to} model={model} />}
+      {tab === 'links' && <Links model={model} />}
+      {tab === 'conversions' && <Conversions from={from} to={to} model={model} />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ report + funnel
+
+function Report({ from, to, model }: { from: string; to: string; model: Model }) {
+  const [groupBy, setGroupBy] = useState<GroupBy>('source_medium_campaign');
+  const [focus, setFocus] = useState<{ source?: string; medium?: string; campaign?: string } | null>(null);
+  const { data, error } = useApi<{ rows: Row[]; totals: Row }>('/marketing/reports/campaigns', { from, to, model, groupBy });
+  const fq = { from, to, model, ...(focus ?? {}) };
+  const { data: funnel } = useApi<{ steps: FunnelStep[] }>('/marketing/reports/funnel', fq);
+
+  if (error) return <Alert tone="error" title="Could not load the report">{(error as Error).message}</Alert>;
+  if (!data) return <PageLoader />;
+  const t = data.totals;
+  const dimOf = (r: Row) => ({
+    ...(r.source !== '*' ? { source: r.source } : {}),
+    ...(r.medium !== '*' ? { medium: r.medium } : {}),
+    ...(r.campaign !== '*' ? { campaign: r.campaign } : {}),
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <Stat label="Short-link clicks" value={num(t.clicks)} />
+        <Stat label="Website visitors" value={num(funnel?.steps[0]?.count ?? 0)} sub={`${num(t.landings)} tracked arrivals`} />
+        <Stat label="Signups" value={num(t.signups)} sub={`${pctText(t.conversionRate)} of tracked visitors`} />
+        <Stat label="Applications" value={num(t.applications)} />
+        <Stat label="Admin fees paid" value={num(t.feesPaid)} sub={t.feeValueMinor ? `${money(t.feeValueMinor, 'INR')} excl. GST` : undefined} tone={t.feesPaid ? 'green' : 'default'} />
+      </div>
+
+      <Card
+        title="Funnel"
+        subtitle={
+          focus
+            ? `Only ${Object.values(focus).join(' / ')} — visitors who arrived through it and conversions credited to it`
+            : 'All website visitors in the period. Counts are events in the date range, not one cohort followed over time.'
+        }
+        actions={focus && <Button variant="ghost" size="sm" onClick={() => setFocus(null)}>Show all</Button>}
+      >
+        {funnel ? <Funnel steps={funnel.steps} /> : <PageLoader />}
+      </Card>
+
+      <Card
+        padded={false}
+        title="By campaign"
+        subtitle="Clicks: hits on our short links. Arrivals: visits that came from a campaign, an ad, a search engine or another site (first visits count as direct). Click a row to filter the funnel."
+        actions={
+          <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} aria-label="Group by">
+            <option value="source_medium_campaign">Source / medium / campaign</option>
+            <option value="campaign">Campaign</option>
+            <option value="source_medium">Source / medium</option>
+            <option value="source">Source</option>
+            <option value="medium">Medium</option>
+          </Select>
+        }
+      >
+        {data.rows.length === 0 ? (
+          <EmptyState title="No tracked visits yet">Create a campaign link, share it, and visits will show up here.</EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                {groupBy.includes('source') && <Th>Source</Th>}
+                {groupBy.includes('medium') && <Th>Medium</Th>}
+                {groupBy.includes('campaign') && <Th>Campaign</Th>}
+                <Th className="text-right">Clicks</Th>
+                <Th className="text-right">Arrivals</Th>
+                <Th className="text-right">Visitors</Th>
+                <Th className="text-right">Signups</Th>
+                <Th className="text-right">Conv. rate</Th>
+                <Th className="text-right">Profiles</Th>
+                <Th className="text-right">Applications</Th>
+                <Th className="text-right">Fees paid</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr key={`${r.source}|${r.medium}|${r.campaign}`} className="cursor-pointer hover:bg-slate-50" onClick={() => setFocus(dimOf(r))}>
+                  {groupBy.includes('source') && <Td className="font-medium">{r.source}</Td>}
+                  {groupBy.includes('medium') && <Td>{r.medium}</Td>}
+                  {groupBy.includes('campaign') && <Td>{r.campaign}</Td>}
+                  <Td className="text-right tabular-nums">{num(r.clicks)}</Td>
+                  <Td className="text-right tabular-nums">{num(r.landings)}</Td>
+                  <Td className="text-right tabular-nums">{num(r.visitors)}</Td>
+                  <Td className="text-right font-semibold tabular-nums">{num(r.signups)}</Td>
+                  <Td className="text-right tabular-nums">{pctText(r.conversionRate)}</Td>
+                  <Td className="text-right tabular-nums">{num(r.profiles)}</Td>
+                  <Td className="text-right tabular-nums">{num(r.applications)}</Td>
+                  <Td className="text-right tabular-nums">{r.feesPaid ? `${num(r.feesPaid)} · ${money(r.feeValueMinor, 'INR', { compact: true })}` : '0'}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+          “(none)” = conversions with no website visit linked (for example signups in the mobile app, or before the athlete signed in on the website).
+        </p>
+      </Card>
+    </div>
+  );
+}
+
+/** Single-series horizontal bars; each step is labelled with its count and the share of the previous step. */
+function Funnel({ steps }: { steps: FunnelStep[] }) {
+  const max = Math.max(1, ...steps.map((s) => s.count));
+  return (
+    <ol className="space-y-3" aria-label="Funnel">
+      {steps.map((s) => (
+        <li key={s.key} className="grid grid-cols-[10rem_1fr_9rem] items-center gap-3 text-sm">
+          <span className="text-slate-600">{s.label}</span>
+          <span className="group relative h-6 rounded-[4px] bg-slate-100" title={`${s.label}: ${num(s.count)}${s.rateFromPrevious != null ? ` (${pctText(s.rateFromPrevious)} of previous step)` : ''}`}>
+            <span className="absolute inset-y-0 left-0 rounded-[4px] bg-brand-600 transition-[width] group-hover:bg-brand-700" style={{ width: `${s.count ? Math.max(1, (s.count / max) * 100) : 0}%` }} />
+          </span>
+          <span className="tabular-nums">
+            <strong>{num(s.count)}</strong>
+            {s.rateFromPrevious != null && <span className="ml-2 text-slate-500">{pctText(s.rateFromPrevious)}</span>}
+            {s.valueMinor ? <span className="block text-xs text-slate-500">{money(s.valueMinor, 'INR')} excl. GST</span> : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// ------------------------------------------------------------------ links
+
+interface Destinations {
+  sites: string[];
+  pages: { label: string; url: string }[];
+}
+
+const SOURCE_PRESETS = ['google', 'facebook', 'instagram', 'whatsapp', 'youtube', 'linkedin', 'newsletter', 'school', 'academy'];
+const MEDIUM_PRESETS = ['cpc', 'paid_social', 'social', 'messaging', 'email', 'display', 'referral', 'poster', 'qr'];
+
+function Links({ model }: { model: Model }) {
+  const toast = useToast();
+  const [archived, setArchived] = useState(false);
+  const { data, mutate, error } = useApi<Link[]>('/marketing/links', { archived: archived ? 'true' : 'false', model });
+  const { data: dest } = useApi<Destinations>('/marketing/links/destinations');
+  const [form, setForm] = useState({ name: '', page: '', customUrl: '', utmSource: '', utmMedium: '', utmCampaign: '', utmContent: '', utmTerm: '', code: '', notes: '' });
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const destinationUrl = form.page === 'custom' ? form.customUrl : form.page;
+
+  const preview = useMemo(() => {
+    try {
+      if (!destinationUrl || !form.utmSource || !form.utmMedium || !form.utmCampaign) return '';
+      const u = new URL(destinationUrl);
+      const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '_');
+      u.searchParams.set('utm_source', norm(form.utmSource));
+      u.searchParams.set('utm_medium', norm(form.utmMedium));
+      u.searchParams.set('utm_campaign', norm(form.utmCampaign));
+      if (form.utmContent) u.searchParams.set('utm_content', norm(form.utmContent));
+      if (form.utmTerm) u.searchParams.set('utm_term', norm(form.utmTerm));
+      return u.toString();
+    } catch {
+      return '';
+    }
+  }, [destinationUrl, form]);
+
+  const create = async () => {
+    setSaving(true);
+    try {
+      const link = await apiPost<Link>('/marketing/links', {
+        name: form.name,
+        destinationUrl,
+        utmSource: form.utmSource,
+        utmMedium: form.utmMedium,
+        utmCampaign: form.utmCampaign,
+        ...(form.utmContent ? { utmContent: form.utmContent } : {}),
+        ...(form.utmTerm ? { utmTerm: form.utmTerm } : {}),
+        ...(form.code ? { code: form.code.trim().toLowerCase() } : {}),
+        ...(form.notes ? { notes: form.notes } : {}),
+      });
+      toast.success(`Saved “${link.name}”`);
+      setForm((f) => ({ ...f, name: '', utmContent: '', utmTerm: '', code: '', notes: '' }));
+      setArchived(false);
+      void mutate();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleArchive = async (l: Link) => {
+    try {
+      await apiPatch(`/marketing/links/${l.id}`, { archived: !l.archivedAt });
+      toast.success(l.archivedAt ? 'Link restored' : 'Link archived — its short link now goes to the home page');
+      void mutate();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const ready = form.name.trim().length >= 2 && destinationUrl && form.utmSource && form.utmMedium && form.utmCampaign;
+
+  return (
+    <div className="space-y-6">
+      <Card title="New campaign link" subtitle="Pick a page on the website, tag it, save it, then copy the link into your ad, post or message.">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Name" required hint="For your own reference, e.g. “Instagram reels — Dec trials”">
+            <Input value={form.name} onChange={set('name')} maxLength={120} />
+          </Field>
+          <Field label="Destination page" required>
+            <Select value={form.page} onChange={set('page')}>
+              <option value="">Choose a page…</option>
+              {dest?.pages.map((p) => (
+                <option key={p.url} value={p.url}>
+                  {p.label} — {p.url.replace(/^https?:\/\//, '')}
+                </option>
+              ))}
+              <option value="custom">Another page on our website…</option>
+            </Select>
+          </Field>
+          {form.page === 'custom' && (
+            <Field label="Page URL" required hint={dest ? `Must be on ${dest.sites.map((s) => s.replace(/^https?:\/\//, '')).join(' or ')}` : undefined} className="md:col-span-2">
+              <Input value={form.customUrl} onChange={set('customUrl')} placeholder={`${dest?.sites[0] ?? 'https://'}/scholarships`} />
+            </Field>
+          )}
+          <Field label="Source (utm_source)" required hint="Where the link is posted: google, facebook, instagram, whatsapp…">
+            <Input value={form.utmSource} onChange={set('utmSource')} list="utm-sources" maxLength={100} />
+          </Field>
+          <Field label="Medium (utm_medium)" required hint="The type of traffic: cpc (paid ads), paid_social, social, messaging, email…">
+            <Input value={form.utmMedium} onChange={set('utmMedium')} list="utm-mediums" maxLength={100} />
+          </Field>
+          <Field label="Campaign (utm_campaign)" required hint="The campaign name, e.g. dec_trials_2026">
+            <Input value={form.utmCampaign} onChange={set('utmCampaign')} maxLength={100} />
+          </Field>
+          <Field label="Content (utm_content)" hint="Optional: which ad or creative, e.g. video_1">
+            <Input value={form.utmContent} onChange={set('utmContent')} maxLength={100} />
+          </Field>
+          <Field label="Term (utm_term)" hint="Optional: the search keyword for search ads">
+            <Input value={form.utmTerm} onChange={set('utmTerm')} maxLength={100} />
+          </Field>
+          <Field label="Short code" hint="Optional: for the short link …/go/<code>. Left empty, one is made from the campaign name.">
+            <Input value={form.code} onChange={set('code')} placeholder="dec-trials" maxLength={40} />
+          </Field>
+          <Field label="Notes" className="md:col-span-2">
+            <Textarea rows={2} value={form.notes} onChange={set('notes')} maxLength={1000} />
+          </Field>
+        </div>
+        <datalist id="utm-sources">{SOURCE_PRESETS.map((s) => <option key={s} value={s} />)}</datalist>
+        <datalist id="utm-mediums">{MEDIUM_PRESETS.map((s) => <option key={s} value={s} />)}</datalist>
+        {preview && (
+          <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs">
+            <p className="mb-1 font-medium text-slate-600">Full URL preview</p>
+            <code className="break-all">{preview}</code>
+          </div>
+        )}
+        <div className="mt-4 flex gap-2">
+          <Button onClick={create} loading={saving} disabled={!ready}>Save link</Button>
+          {preview && <Button variant="secondary" onClick={() => copy(preview, toast)}>Copy full URL</Button>}
+        </div>
+      </Card>
+
+      <Card
+        padded={false}
+        title={archived ? 'Archived links' : 'Saved links'}
+        subtitle={`Clicks count hits on the short link (bots and link previews excluded). Signups and applications are credited by ${model} touch.`}
+        actions={<Button variant="ghost" size="sm" onClick={() => setArchived((a) => !a)}>{archived ? 'Show active' : 'Show archived'}</Button>}
+      >
+        {error ? (
+          <div className="p-4"><Alert tone="error">{(error as Error).message}</Alert></div>
+        ) : !data ? (
+          <PageLoader />
+        ) : data.length === 0 ? (
+          <EmptyState title={archived ? 'No archived links' : 'No campaign links yet'}>{archived ? null : 'Create one above.'}</EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Link</Th>
+                <Th>Source / medium / campaign</Th>
+                <Th className="text-right">Clicks</Th>
+                <Th className="text-right">Signups</Th>
+                <Th className="text-right">Applications</Th>
+                <Th>Copy</Th>
+                <Th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((l) => (
+                <tr key={l.id}>
+                  <Td>
+                    <p className="font-medium">{l.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {l.destinationUrl.replace(/^https?:\/\//, '')} · {dateTime(l.createdAt)}
+                      {l.createdByName ? ` · ${l.createdByName}` : ''}
+                    </p>
+                    {l.notes && <p className="text-xs text-slate-500">{l.notes}</p>}
+                  </Td>
+                  <Td>
+                    <span className="font-mono text-xs">
+                      {l.utmSource} / {l.utmMedium} / {l.utmCampaign}
+                      {l.utmContent ? ` / ${l.utmContent}` : ''}
+                      {l.utmTerm ? ` / ${l.utmTerm}` : ''}
+                    </span>
+                  </Td>
+                  <Td className="text-right tabular-nums">{num(l.clickCount)}</Td>
+                  <Td className="text-right tabular-nums">{num(l.conversions.SIGNUP ?? 0)}</Td>
+                  <Td className="text-right tabular-nums">{num(l.conversions.APPLICATION_SUBMITTED ?? 0)}</Td>
+                  <Td>
+                    <div className="flex flex-col items-start gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => copy(l.shortUrl, toast)} title={l.shortUrl}>Short link</Button>
+                      <Button variant="ghost" size="sm" onClick={() => copy(l.fullUrl, toast)} title={l.fullUrl}>Full URL</Button>
+                    </div>
+                  </Td>
+                  <Td>
+                    <Button variant="ghost" size="sm" onClick={() => toggleArchive(l)}>{l.archivedAt ? 'Restore' : 'Archive'}</Button>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ conversions
+
+function touchText(t: Touch | null) {
+  if (!t) return null;
+  return [t.source, t.medium, t.campaign].filter(Boolean).join(' / ');
+}
+
+function Conversions({ from, to, model }: { from: string; to: string; model: Model }) {
+  const [type, setType] = useState('');
+  const { data, error } = useApi<{ total: number; items: Conversion[] }>('/marketing/reports/conversions', { from, to, type, limit: 100 });
+  if (error) return <Alert tone="error">{(error as Error).message}</Alert>;
+  return (
+    <Card
+      padded={false}
+      title="Recent conversions"
+      subtitle={data ? `${num(data.total)} in the period${data.total > data.items.length ? `, latest ${data.items.length} shown` : ''}` : undefined}
+      actions={
+        <Select value={type} onChange={(e) => setType(e.target.value)} aria-label="Conversion type">
+          <option value="">All types</option>
+          {Object.entries(CONVERSION_LABEL).map(([k, v]) => (
+            <option key={k} value={k}>{v}</option>
+          ))}
+        </Select>
+      }
+    >
+      {!data ? (
+        <PageLoader />
+      ) : data.items.length === 0 ? (
+        <EmptyState title="No conversions in this period" />
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>When</Th>
+              <Th>What</Th>
+              <Th>Athlete</Th>
+              <Th>{model === 'last' ? 'Credited to (last touch)' : 'Credited to (first touch)'}</Th>
+              <Th>{model === 'last' ? 'First touch' : 'Last touch'}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((c) => {
+              const main = model === 'last' ? c.lastTouch : c.firstTouch;
+              const other = model === 'last' ? c.firstTouch : c.lastTouch;
+              return (
+                <tr key={c.id}>
+                  <Td className="whitespace-nowrap">{dateTime(c.occurredAt)}</Td>
+                  <Td>
+                    {CONVERSION_LABEL[c.type] ?? c.type}
+                    {c.valueMinor ? <span className="block text-xs text-slate-500">{money(c.valueMinor, c.currency ?? 'INR')} excl. GST</span> : null}
+                  </Td>
+                  <Td>
+                    {c.athleteName ?? <span className="text-slate-400">Name after profile is submitted</span>}
+                    {c.athleteCode && <span className="block font-mono text-xs text-slate-500">{c.athleteCode}</span>}
+                  </Td>
+                  <Td>
+                    {main ? (
+                      <>
+                        <span className="font-medium">{touchText(main)}</span>
+                        <span className="ml-2"><Badge tone="gray">{main.channel?.replace(/_/g, ' ')}</Badge></span>
+                        {main.linkCode && <span className="block font-mono text-xs text-slate-500">/go/{main.linkCode}</span>}
+                      </>
+                    ) : (
+                      <span className="text-slate-400">{c.attributed ? 'No visit before this' : 'No website visit linked'}</span>
+                    )}
+                  </Td>
+                  <Td className="text-slate-600">{touchText(other) ?? '—'}</Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}

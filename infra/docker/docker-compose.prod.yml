@@ -58,6 +58,9 @@ services:
     deploy:
       resources:
         limits: { memory: 1G }
+  marketing-service:
+    <<: *service
+    image: ${IMAGE_REGISTRY}/aci-marketing-service:${IMAGE_TAG}
 
   api-gateway:
     <<: *service
