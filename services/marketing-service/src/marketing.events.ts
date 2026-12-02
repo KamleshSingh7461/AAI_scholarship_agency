@@ -18,6 +18,16 @@ export class MarketingEvents {
   async onRegistered(e: UserRegisteredEvent, { tx, event }: EventContext) {
     if (e.role !== Role.ATHLETE) return;
     await this.attribution.recordConversion(tx, { type: 'SIGNUP', referenceId: e.userId, userId: e.userId, occurredAt: new Date(event.occurredAt) });
+    const raw = e.referralCode?.trim().toUpperCase().slice(0, 40);
+    if (raw) {
+      // Only active codes are credited; anything else is kept as typed so it can be reviewed.
+      const code = await tx.referralCode.findUnique({ where: { code: raw } });
+      await tx.referral.upsert({
+        where: { userId: e.userId },
+        update: {},
+        create: { userId: e.userId, codeId: code?.active ? code.id : null, rawCode: raw, createdAt: new Date(event.occurredAt) },
+      });
+    }
   }
 
   @OnEvent(Events.ProfileSubmitted)

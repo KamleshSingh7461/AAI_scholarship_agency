@@ -43,7 +43,20 @@ class IdentifyDto {
 @ApiTags('marketing')
 @Controller(`${API}/marketing`)
 export class TrackingController {
-  constructor(private readonly tracking: TrackingService) {}
+  constructor(
+    private readonly tracking: TrackingService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** Sign-up form check: is this referral code live? Only says yes or no (never whose code it is). */
+  @Public()
+  @Get('referral/:code')
+  async checkReferral(@Param('code') code: string) {
+    const c = code.trim().toUpperCase();
+    if (!REFERRAL_RE.test(c)) return { valid: false };
+    const found = await this.prisma.referralCode.findUnique({ where: { code: c }, select: { active: true } });
+    return { valid: !!found?.active, code: c };
+  }
 
   /** Page views and tracked clicks from the website. No IP is stored; bots are dropped. */
   @Public()
@@ -77,6 +90,8 @@ export class TrackingController {
 
 /** UTM values: lower-case, trimmed, spaces → underscores (reports group case-insensitively). */
 const UTM_RE = /^[a-z0-9][a-z0-9._+\-]{0,99}$/;
+/** Referral codes: upper-case letters, digits, dash, underscore; 2–40 long. */
+const REFERRAL_RE = /^[A-Z0-9_-]{2,40}$/;
 const normUtm = (v?: string | null) => (v ? v.trim().toLowerCase().replace(/\s+/g, '_') : '');
 
 class CreateLinkDto {
@@ -312,6 +327,93 @@ export class CampaignNamesController {
       });
       await this.audit.log(user, { action: 'marketing.campaign_name.set', entityType: 'CampaignName', entityId: campaign, before, after, ip }, tx);
       return { campaign, name: after.name };
+    });
+  }
+}
+
+// ---------------------------------------------------------------- referral codes (super admin)
+
+class CreateReferralDto {
+  /** Employee (or partner) the code belongs to. */
+  @IsString() @MinLength(2) @MaxLength(120) ownerName: string;
+  /** Leave empty to make one from the name. */
+  @IsOptional() @IsString() @MaxLength(40) code?: string;
+  @IsOptional() @IsString() @MaxLength(80) team?: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+class UpdateReferralDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(120) ownerName?: string;
+  @IsOptional() @IsString() @MaxLength(80) team?: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+class ReferredQuery extends RangeQuery {
+  @IsOptional() @IsUUID() codeId?: string;
+  @IsOptional() @IsString() @MaxLength(40) raw?: string;
+}
+
+@ApiTags('marketing')
+@Controller(`${API}/marketing/referral-codes`)
+@Roles(Role.SUPER_ADMIN)
+export class ReferralCodesController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reports: ReportsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Get()
+  list(@Query() q: RangeQuery) {
+    return this.reports.referralStats(parseRange(q.from, q.to));
+  }
+
+  @Get('athletes')
+  athletes(@Query() q: ReferredQuery) {
+    return this.reports.referredAthletes(parseRange(q.from, q.to), { codeId: q.codeId, raw: q.raw });
+  }
+
+  @Post()
+  async create(@Body() dto: CreateReferralDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
+    const ownerName = dto.ownerName.trim().replace(/\s+/g, ' ');
+    let code = dto.code?.trim().toUpperCase();
+    if (code) {
+      if (!REFERRAL_RE.test(code)) throw new BadRequestException({ message: 'Code: 2–40 letters, digits, dash or underscore', code: 'BAD_CODE' });
+      if (await this.prisma.referralCode.findUnique({ where: { code } })) throw new ConflictException({ message: 'That code is already taken', code: 'CODE_TAKEN' });
+    } else {
+      const base = (slugify(ownerName.split(' ')[0] ?? '', 12) || 'ACI').toUpperCase().replace(/-/g, '');
+      for (let i = 0; i < 8 && !code; i++) {
+        const candidate = `${base}${100 + Math.floor(Math.random() * 900)}`;
+        if (!(await this.prisma.referralCode.findUnique({ where: { code: candidate } }))) code = candidate;
+      }
+      if (!code) throw new ConflictException({ message: 'Could not pick a code, try again or type one', code: 'CODE_TAKEN' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.referralCode.create({
+        data: { code: code!, ownerName, team: dto.team?.trim() || null, notes: dto.notes?.trim() || null, createdById: user.id, createdByName: user.name ?? null },
+      });
+      await this.audit.log(user, { action: 'marketing.referral_code.create', entityType: 'ReferralCode', entityId: r.id, after: r, ip }, tx);
+      return r;
+    });
+  }
+
+  @Patch(':id')
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateReferralDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
+    const before = await this.prisma.referralCode.findUnique({ where: { id } });
+    if (!before) throw new NotFoundException({ message: 'Referral code not found', code: 'NOT_FOUND' });
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.referralCode.update({
+        where: { id },
+        data: {
+          ...(dto.ownerName !== undefined ? { ownerName: dto.ownerName.trim().replace(/\s+/g, ' ') } : {}),
+          ...(dto.team !== undefined ? { team: dto.team.trim() || null } : {}),
+          ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
+          ...(dto.active !== undefined ? { active: dto.active } : {}),
+        },
+      });
+      await this.audit.log(user, { action: 'marketing.referral_code.update', entityType: 'ReferralCode', entityId: id, before, after: r, ip }, tx);
+      return r;
     });
   }
 }

@@ -229,3 +229,38 @@ model CampaignName {
 
   @@map("campaign_names")
 }
+
+/// A staff member's referral code. Athletes type it (or arrive with ?ref=CODE) when they sign up.
+model ReferralCode {
+  id            String     @id @default(uuid()) @db.Uuid
+  /// Upper-case, unique, 2–40 of A–Z 0–9 - _.
+  code          String     @unique
+  /// The employee (or partner) the code belongs to.
+  ownerName     String     @map("owner_name")
+  /// Optional team, branch or employee id, for grouping.
+  team          String?
+  notes         String?
+  active        Boolean    @default(true)
+  createdById   String?    @map("created_by_id") @db.Uuid
+  createdByName String?    @map("created_by_name")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  referrals     Referral[]
+
+  @@map("referral_codes")
+}
+
+/// The referral code a new athlete account signed up with (one per athlete; set once at registration).
+model Referral {
+  /// The athlete's user id.
+  userId    String        @id @map("user_id") @db.Uuid
+  /// The matched code, or null when the code typed did not exist or was switched off at the time.
+  codeId    String?       @map("code_id") @db.Uuid
+  code      ReferralCode? @relation(fields: [codeId], references: [id])
+  /// Exactly what was entered (upper-cased), kept for codes that did not match.
+  rawCode   String        @map("raw_code")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@index([codeId, createdAt])
+  @@map("referrals")
+}

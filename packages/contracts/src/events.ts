@@ -64,6 +64,8 @@ export interface UserRegisteredEvent {
   userId: string;
   phone: string;
   role: Role;
+  /** Staff referral code the athlete entered when signing up (upper-case, unvalidated; marketing-service matches it). */
+  referralCode?: string;
 }
 
 export interface ProfileSubmittedEvent {

@@ -6,6 +6,7 @@
  *  - aci_vid  random anonymous visitor id
  *  - aci_ft   first touch: UTM params, gclid/fbclid, referrer host, landing page (set once)
  *  - aci_lt   last touch: same, replaced on each new campaign/external arrival
+ *  - aci_ref  staff referral code from a ?ref=CODE link, only to pre-fill the sign-up form (30 days)
  * Nothing is collected when the browser sends Do Not Track / Global Privacy Control or the visitor opted out
  * (aci_optout=1, toggle on the privacy page). The server stores no IP addresses.
  */
@@ -19,6 +20,9 @@ const VID = 'aci_vid';
 const FT = 'aci_ft';
 const LT = 'aci_lt';
 const OPTOUT = 'aci_optout';
+const REF = 'aci_ref';
+const REF_TTL = 30 * 86_400;
+const REF_RE = /^[A-Z0-9_-]{2,40}$/;
 const YEAR = 395 * 86_400;
 const LAST_TOUCH_TTL = 90 * 86_400;
 const ENDPOINT = '/api/v1/marketing/ingest';
@@ -185,6 +189,29 @@ function trackableClick(target: EventTarget | null): { href?: string; label: str
   return { href: safeHref?.slice(0, 500), label };
 }
 
+/** Remembers a ?ref=CODE from the address bar (so a link to any page carries the code to sign-up). */
+function rememberReferral() {
+  const ref = new URLSearchParams(location.search).get('ref')?.trim().toUpperCase();
+  if (ref && REF_RE.test(ref)) writeCookie(REF, ref, REF_TTL);
+}
+
+/**
+ * Referral code to pre-fill on the sign-up form: ?ref= in the address first, then one remembered from an earlier
+ * ?ref= link on the public site. This is not tracking: it only fills a field the athlete can see and change.
+ */
+export function getReferralCode(): string {
+  if (typeof window === 'undefined') return '';
+  const fromUrl = new URLSearchParams(location.search).get('ref')?.trim().toUpperCase();
+  if (fromUrl && REF_RE.test(fromUrl)) return fromUrl;
+  const saved = readCookie(REF)?.toUpperCase();
+  return saved && REF_RE.test(saved) ? saved : '';
+}
+
+/** Forget the remembered code once an account has been created with it. */
+export function clearReferralCode() {
+  if (typeof document !== 'undefined') deleteCookie(REF);
+}
+
 /**
  * Mount once per app (in the root layout). Records page views on every route change and tracked clicks.
  * `siteUrls`: the public site and portal URLs, used to share the cookies across both subdomains.
@@ -195,6 +222,7 @@ export function SiteTracker({ site, siteUrls }: { site: TrackingSite; siteUrls: 
 
   useEffect(() => {
     cookieDomain = sharedCookieDomain(siteUrls, location.hostname);
+    rememberReferral();
     const visitorId = getVisitorId();
     if (!visitorId) return;
     const params = campaignParams();
