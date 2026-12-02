@@ -10,6 +10,8 @@ export const Role = {
   REVIEWER: 'REVIEWER',
   UNIVERSITY_REP: 'UNIVERSITY_REP',
   ATHLETE: 'ATHLETE',
+  /** Employee with a referral code: signs in to the staff portal only to see their own referrals and points. */
+  EMPLOYEE: 'EMPLOYEE',
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 
@@ -165,7 +167,7 @@ export type EnvelopeStatus = (typeof EnvelopeStatus)[keyof typeof EnvelopeStatus
 export const PaymentProvider = { RAZORPAY: 'RAZORPAY', CASHFREE: 'CASHFREE', PAYU: 'PAYU', MOCK: 'MOCK' } as const;
 export type PaymentProvider = (typeof PaymentProvider)[keyof typeof PaymentProvider];
 
-export const PaymentPurpose = { APPLICATION_FEE: 'APPLICATION_FEE', RENEWAL_FEE: 'RENEWAL_FEE', AGENCY_FEE: 'AGENCY_FEE' } as const;
+export const PaymentPurpose = { APPLICATION_FEE: 'APPLICATION_FEE', RENEWAL_FEE: 'RENEWAL_FEE', AGENCY_FEE: 'AGENCY_FEE', MEMBERSHIP: 'MEMBERSHIP' } as const;
 export type PaymentPurpose = (typeof PaymentPurpose)[keyof typeof PaymentPurpose];
 
 export const PaymentStatus = {

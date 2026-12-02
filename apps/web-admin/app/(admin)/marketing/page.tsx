@@ -757,7 +757,7 @@ function Referrals({ from, to }: { from: string; to: string }) {
     setSaving(true);
     try {
       const hasContact = !!(form.ownerPhone.trim() || form.ownerEmail.trim());
-      const r = await apiPost<ReferralCode & { sent: { channels: string[] } | null; sendError?: string }>('/marketing/referral-codes', {
+      const r = await apiPost<ReferralCode & { sent: { channels: string[] } | null; sendError?: string; accessWarning?: string | null }>('/marketing/referral-codes', {
         ownerName: form.ownerName,
         ...(form.code.trim() ? { code: form.code.trim() } : {}),
         ...(form.team.trim() ? { team: form.team.trim() } : {}),
@@ -768,6 +768,7 @@ function Referrals({ from, to }: { from: string; to: string }) {
       if (r.sent) toast.success(`Code ${r.code} created and sent to ${r.ownerName} by ${channelText(r.sent.channels)}`);
       else toast.success(`Code ${r.code} created for ${r.ownerName}`);
       if (r.sendError) toast.error(`Not sent: ${r.sendError}`);
+      if (r.accessWarning) toast.error(r.accessWarning);
       setForm(blank);
       await mutate();
     } catch (err) {
@@ -793,13 +794,14 @@ function Referrals({ from, to }: { from: string; to: string }) {
   async function saveEdit() {
     if (!edit) return;
     try {
-      await apiPatch(`/marketing/referral-codes/${edit.id}`, {
+      const r = await apiPatch<{ accessWarning?: string | null }>(`/marketing/referral-codes/${edit.id}`, {
         ownerName: edit.ownerName,
         team: edit.team,
         ownerPhone: edit.ownerPhone,
         ownerEmail: edit.ownerEmail,
       });
       toast.success(`${edit.code} updated`);
+      if (r?.accessWarning) toast.error(r.accessWarning);
       setEdit(null);
       await mutate();
     } catch (err) {
@@ -848,7 +850,7 @@ function Referrals({ from, to }: { from: string; to: string }) {
           <Field label="Team / branch" hint="Optional">
             <Input value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} placeholder="Delhi sales" maxLength={80} />
           </Field>
-          <Field label="Employee WhatsApp number" hint="Optional">
+          <Field label="Employee WhatsApp number" hint="Optional. Also their login to the staff portal, where they see their own referrals and points.">
             <Input type="tel" value={form.ownerPhone} onChange={(e) => setForm({ ...form, ownerPhone: e.target.value })} placeholder="98765 43210" maxLength={20} />
           </Field>
           <Field label="Employee email" hint="Optional">

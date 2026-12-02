@@ -116,7 +116,14 @@ export class StaffApplicationsController {
         : {}),
     };
     const [items, total, counts] = await Promise.all([
-      this.prisma.application.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: q.skip, take: q.pageSize, omit: { programSnapshot: true } }),
+      this.prisma.application.findMany({
+        where,
+        // Universities see members' applications first (membership perk); staff keep newest activity first.
+        orderBy: u.role === Role.UNIVERSITY_REP ? [{ memberUntil: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }] : { updatedAt: 'desc' },
+        skip: q.skip,
+        take: q.pageSize,
+        omit: { programSnapshot: true },
+      }),
       this.prisma.application.count({ where }),
       this.prisma.application.groupBy({
         by: ['status'],

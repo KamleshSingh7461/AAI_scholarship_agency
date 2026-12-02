@@ -50,6 +50,9 @@ export const Events = {
   PaymentFailed: 'payment.failed',
   PaymentRefunded: 'payment.refunded',
 
+  /** An athlete's paid membership started, was refunded or ran out. */
+  MembershipChanged: 'membership.changed',
+
   EnvelopeSent: 'esign.envelope.sent',
   EnvelopeViewed: 'esign.envelope.viewed',
   EnvelopeSigned: 'esign.envelope.signed',
@@ -66,6 +69,15 @@ export interface UserRegisteredEvent {
   role: Role;
   /** Staff referral code the athlete entered when signing up (upper-case, unvalidated; marketing-service matches it). */
   referralCode?: string;
+}
+
+export interface MembershipChangedEvent {
+  userId: string;
+  membershipId: string;
+  /** True while the membership is ACTIVE. */
+  active: boolean;
+  /** End of the paid year (ISO), or null when it ended early (refund). */
+  endsAt: string | null;
 }
 
 export interface ProfileSubmittedEvent {

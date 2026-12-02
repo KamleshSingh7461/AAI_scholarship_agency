@@ -1,0 +1,757 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { apiGet, apiPost, apiPut, date, dateTime } from '@aci/web-shared';
+import { useApi } from '@aci/web-shared/hooks';
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+import { HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
+
+type Tab = 'overview' | 'members' | 'coins' | 'athletes' | 'employees' | 'settings';
+
+const num = (n: number) => n.toLocaleString('en-IN');
+const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+const COIN_KIND: Record<string, string> = {
+  MEMBERSHIP_WELCOME: 'Membership welcome',
+  REFERRAL: 'Athlete referral',
+  REFERRAL_BONUS: 'Referral bonus (share)',
+  ADMIN_CREDIT: 'Added by admin',
+  ADMIN_DEBIT: 'Removed by admin',
+  EXPIRED: 'Expired',
+  REDEEMED: 'Redeemed',
+  REVERSAL: 'Reversed (refund)',
+};
+
+export default function RewardsPage() {
+  const [tab, setTab] = useState<Tab>('overview');
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Membership & rewards"
+        breadcrumb="Home / Membership & rewards"
+        subtitle="Athlete membership, ACI Coins (athletes' rewards) and employee referral points (internal performance only — never coins). Every reward waits until the athlete's profile is complete."
+      />
+      <Tabs
+        tabs={[
+          { value: 'overview' as const, label: 'Overview' },
+          { value: 'members' as const, label: 'Members & coupons' },
+          { value: 'coins' as const, label: 'ACI Coins wallets' },
+          { value: 'athletes' as const, label: 'Athlete referrals' },
+          { value: 'employees' as const, label: 'Employee points' },
+          { value: 'settings' as const, label: 'Settings' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'overview' && <Overview />}
+      {tab === 'members' && <Members />}
+      {tab === 'coins' && <Coins />}
+      {tab === 'athletes' && <AthleteReferrals />}
+      {tab === 'employees' && <EmployeePoints />}
+      {tab === 'settings' && <SettingsTab />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- overview
+
+interface Overview {
+  members: { active: number; sold: number; revenueInr: number; gstInr: number };
+  coins: { outstanding: number; byKind: { kind: string; coins: number; entries: number }[] };
+  employeePoints: { kind: string; points: number; conversions: number }[];
+}
+
+function Overview() {
+  const { data, error } = useApi<Overview>('/marketing/rewards/overview');
+  if (error) return <Alert tone="error" title="Could not load">{(error as Error).message}</Alert>;
+  if (!data) return <PageLoader />;
+  const k = (kind: string) => data.coins.byKind.find((x) => x.kind === kind)?.coins ?? 0;
+  const p = (kind: string) => data.employeePoints.find((x) => x.kind === kind);
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-slate-500">Last 30 days, except members now and coins outstanding.</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Members now" value={num(data.members.active)} />
+        <Stat label="Memberships sold" value={num(data.members.sold)} sub={`${inr(data.members.revenueInr)} incl. ${inr(data.members.gstInr)} GST`} />
+        <Stat label="ACI Coins outstanding" value={num(data.coins.outstanding)} sub="unspent, not expired" />
+        <Stat label="Employee points" value={num((p('MEMBERSHIP')?.points ?? 0) + (p('ADMIN_FEE')?.points ?? 0))} sub={`${p('MEMBERSHIP')?.conversions ?? 0} memberships · ${p('ADMIN_FEE')?.conversions ?? 0} admin fees`} />
+      </div>
+      <Card title="ACI Coins by source" subtitle="Membership welcome rewards and athlete referral rewards are reported separately.">
+        <Table>
+          <thead>
+            <tr>
+              <Th>Source</Th>
+              <Th className="text-right">Coins</Th>
+              <Th className="text-right">Entries</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {['MEMBERSHIP_WELCOME', 'REFERRAL', 'REFERRAL_BONUS', 'ADMIN_CREDIT', 'ADMIN_DEBIT', 'REVERSAL', 'EXPIRED', 'REDEEMED'].map((kind) => (
+              <tr key={kind}>
+                <Td>{COIN_KIND[kind]}</Td>
+                <Td className="text-right tabular-nums">{num(k(kind))}</Td>
+                <Td className="text-right tabular-nums">{num(data.coins.byKind.find((x) => x.kind === kind)?.entries ?? 0)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- members & FGSN coupons
+
+interface MemberRow {
+  id: string;
+  membershipNo: string;
+  userId: string;
+  name: string | null;
+  athleteCode: string | null;
+  status: string;
+  amountInr: number;
+  paidAt: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  couponCode: string | null;
+}
+
+function Members() {
+  const toast = useToast();
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const { data } = useApi<{ items: MemberRow[]; total: number; pageSize: number }>('/marketing/rewards/members', { page, pageSize: 25, ...(status ? { status } : {}) });
+  const [busy, setBusy] = useState(false);
+
+  const exportCoupons = async () => {
+    setBusy(true);
+    try {
+      const rows = await apiGet<Record<string, string | null>[]>('/marketing/rewards/coupons');
+      if (!rows.length) {
+        toast.error('No coupons issued yet');
+        return;
+      }
+      const cols = ['couponCode', 'membershipNo', 'status', 'name', 'athleteCode', 'email', 'phone', 'startsAt', 'endsAt'];
+      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `fgsn-coupons-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Members"
+      subtitle="Each paid membership gets its own FGSN Learn coupon code. Download the list to send to FGSN — they set the discount."
+      actions={
+        <div className="flex gap-2">
+          <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status">
+            <option value="">All paid</option>
+            <option value="ACTIVE">Active</option>
+            <option value="EXPIRED">Expired</option>
+            <option value="REFUNDED">Refunded</option>
+            <option value="PENDING">Unpaid attempts</option>
+          </Select>
+          <Button variant="secondary" loading={busy} onClick={exportCoupons}>
+            Download coupons (CSV)
+          </Button>
+        </div>
+      }
+    >
+      {!data ? (
+        <PageLoader />
+      ) : data.items.length === 0 ? (
+        <EmptyState title="No members yet">Athletes buy membership from the Membership page of their portal.</EmptyState>
+      ) : (
+        <>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Athlete</Th>
+                <Th>Membership</Th>
+                <Th>Status</Th>
+                <Th>Valid</Th>
+                <Th>FGSN coupon</Th>
+                <Th className="text-right">Paid</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((m) => (
+                <tr key={m.id}>
+                  <Td>
+                    <p className="font-medium">{m.name ?? '—'}</p>
+                    <p className="text-xs text-slate-500">{m.athleteCode ?? ''}</p>
+                  </Td>
+                  <Td className="font-mono text-xs">{m.membershipNo}</Td>
+                  <Td>
+                    <StatusBadge status={m.status} />
+                  </Td>
+                  <Td className="text-xs">{m.startsAt ? `${date(m.startsAt)} – ${m.endsAt ? date(m.endsAt) : ''}` : '—'}</Td>
+                  <Td className="font-mono text-xs">{m.couponCode ?? '—'}</Td>
+                  <Td className="text-right text-xs">
+                    {inr(m.amountInr)}
+                    <br />
+                    <span className="text-slate-500">{m.paidAt ? dateTime(m.paidAt) : 'not paid'}</span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <Pagination page={page} totalPages={Math.ceil(data.total / data.pageSize)} total={data.total} onPage={setPage} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- ACI Coins wallets
+
+interface Wallet {
+  userId: string;
+  name: string | null;
+  athleteCode: string | null;
+  phone: string | null;
+  profileCompletedAt: string | null;
+  membership: { membershipNo: string; status: string; endsAt: string | null; couponCode: string | null } | null;
+  referralCode: string | null;
+  referredBy: { code: string; type: string; owner: string } | null;
+  balance: number;
+  nextExpiry: { at: string; coins: number } | null;
+  items: { id: string; kind: string; amount: number; remaining: number; expiresAt: string | null; note: string | null; createdByName: string | null; createdAt: string }[];
+  total: number;
+  pageSize: number;
+}
+
+function Coins({ initialUser }: { initialUser?: string }) {
+  const toast = useToast();
+  const [phone, setPhone] = useState('');
+  const [userId, setUserId] = useState<string | null>(initialUser ?? null);
+  const [page, setPage] = useState(1);
+  const { data: w, mutate } = useApi<Wallet>(userId ? `/marketing/rewards/coins/wallet/${userId}` : null, { page, pageSize: 20 });
+  const [adjust, setAdjust] = useState<{ sign: 1 | -1; amount: string; reason: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const find = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await apiGet<{ userId: string }>('/marketing/rewards/coins/lookup', { phone });
+      setUserId(r.userId);
+      setPage(1);
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  const save = async () => {
+    if (!adjust || !userId) return;
+    const n = Math.round(Number(adjust.amount));
+    if (!n || n < 1) return toast.error('Enter a whole number of coins');
+    setBusy(true);
+    try {
+      await apiPost('/marketing/rewards/coins/adjust', { userId, amount: adjust.sign * n, reason: adjust.reason });
+      toast.success(adjust.sign > 0 ? `Added ${num(n)} coins` : `Removed ${num(n)} coins`);
+      setAdjust(null);
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const recheck = async () => {
+    if (!userId) return;
+    try {
+      await apiPost(`/marketing/rewards/settle/${userId}`, {});
+      toast.success('Rewards rechecked — anything owed has been credited');
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card title="Find an athlete's wallet">
+        <form onSubmit={find} className="flex max-w-md gap-2">
+          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Athlete's mobile number" required />
+          <Button type="submit">Open</Button>
+        </form>
+      </Card>
+
+      {w && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Balance" value={num(w.balance)} sub={w.nextExpiry ? `${num(w.nextExpiry.coins)} expire ${date(w.nextExpiry.at)}` : 'nothing expiring'} />
+            <Stat label="Athlete" value={<span className="text-lg">{w.name ?? '—'}</span>} sub={`${w.athleteCode ?? ''} ${w.phone ?? ''}`} />
+            <Stat label="Profile" value={<span className="text-lg">{w.profileCompletedAt ? 'Complete' : 'Not complete'}</span>} sub={w.profileCompletedAt ? date(w.profileCompletedAt) : 'rewards wait for this'} />
+            <Stat
+              label="Membership"
+              value={<span className="text-lg">{w.membership ? w.membership.status.toLowerCase() : 'none'}</span>}
+              sub={w.membership?.endsAt ? `until ${date(w.membership.endsAt)}` : undefined}
+            />
+          </div>
+          <p className="text-sm text-slate-600">
+            Referral code <strong>{w.referralCode ?? '— (created when they open Rewards)'}</strong>
+            {w.referredBy && (
+              <>
+                {' '}
+                · referred by <strong>{w.referredBy.owner}</strong> ({w.referredBy.type === 'EMPLOYEE' ? 'employee' : 'athlete'} code {w.referredBy.code})
+              </>
+            )}
+          </p>
+          <Card
+            title="Coin history"
+            actions={
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => setAdjust({ sign: 1, amount: '', reason: '' })}>
+                  Add coins
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setAdjust({ sign: -1, amount: '', reason: '' })}>
+                  Remove coins
+                </Button>
+                <Button size="sm" variant="secondary" onClick={recheck}>
+                  Recheck rewards
+                </Button>
+              </div>
+            }
+          >
+            {w.items.length === 0 ? (
+              <EmptyState title="No coins yet" />
+            ) : (
+              <>
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>When</Th>
+                      <Th>What</Th>
+                      <Th className="text-right">Coins</Th>
+                      <Th className="text-right">Left</Th>
+                      <Th>Expires</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {w.items.map((e) => (
+                      <tr key={e.id}>
+                        <Td className="text-xs">{dateTime(e.createdAt)}</Td>
+                        <Td>
+                          <p className="font-medium">{COIN_KIND[e.kind] ?? e.kind}</p>
+                          <p className="text-xs text-slate-500">
+                            {e.note}
+                            {e.createdByName ? ` · by ${e.createdByName}` : ''}
+                          </p>
+                        </Td>
+                        <Td className={`text-right font-semibold tabular-nums ${e.amount > 0 ? 'text-green-700' : 'text-slate-600'}`}>
+                          {e.amount > 0 ? '+' : ''}
+                          {num(e.amount)}
+                        </Td>
+                        <Td className="text-right tabular-nums text-slate-500">{e.amount > 0 ? num(e.remaining) : ''}</Td>
+                        <Td className="text-xs">{e.expiresAt ? date(e.expiresAt) : ''}</Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+                <Pagination page={page} totalPages={Math.ceil(w.total / w.pageSize)} total={w.total} onPage={setPage} />
+              </>
+            )}
+          </Card>
+        </>
+      )}
+
+      <Modal
+        open={!!adjust}
+        onClose={() => setAdjust(null)}
+        title={adjust?.sign === 1 ? 'Add coins' : 'Remove coins'}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAdjust(null)}>
+              Cancel
+            </Button>
+            <Button loading={busy} onClick={save} disabled={!adjust?.reason.trim() || !adjust?.amount}>
+              {adjust?.sign === 1 ? 'Add' : 'Remove'}
+            </Button>
+          </>
+        }
+      >
+        {adjust && (
+          <div className="space-y-4">
+            <Field label="Coins" required>
+              <Input type="number" min={1} value={adjust.amount} onChange={(e) => setAdjust({ ...adjust, amount: e.target.value })} />
+            </Field>
+            <Field label="Reason" required hint="Kept in the athlete's history and the audit log.">
+              <Textarea value={adjust.reason} onChange={(e) => setAdjust({ ...adjust, reason: e.target.value })} rows={2} />
+            </Field>
+            {adjust.sign === -1 && <p className="text-xs text-slate-500">Coins closest to expiry are taken first. You cannot take more than the balance.</p>}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- athlete referrals
+
+interface AthleteRefs {
+  leaders: { code: string; userId: string | null; name: string | null; invited: number; counted: number; held: number; coins: number; burst: boolean }[];
+  items: { userId: string; name: string | null; athleteCode: string | null; referrerName: string | null; code: string; signedUpAt: string; profileComplete: boolean; review: string; reviewNote: string | null }[];
+  total: number;
+  pageSize: number;
+}
+
+function AthleteReferrals() {
+  const toast = useToast();
+  const [review, setReview] = useState('');
+  const [page, setPage] = useState(1);
+  const { data, mutate } = useApi<AthleteRefs>('/marketing/rewards/athlete-referrals', { page, pageSize: 25, ...(review ? { review } : {}) });
+
+  const setState = async (userId: string, r: 'OK' | 'HELD' | 'REJECTED') => {
+    const note = r === 'OK' ? undefined : window.prompt(r === 'HELD' ? 'Why put this on hold?' : 'Why is this referral not counted?') ?? undefined;
+    if (r !== 'OK' && note === undefined) return;
+    try {
+      await apiPost(`/marketing/rewards/athlete-referrals/${userId}/review`, { review: r, ...(note ? { note } : {}) });
+      toast.success(r === 'OK' ? 'Counted again' : r === 'HELD' ? 'On hold' : 'Not counted');
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  if (!data) return <PageLoader />;
+  return (
+    <div className="space-y-6">
+      <Card title="Top referring athletes" subtitle="A referral counts when the invited athlete completes their profile. Flagged: 5 or more sign-ups within 24 hours — check before they count.">
+        {data.leaders.length === 0 ? (
+          <EmptyState title="No athlete referrals yet" />
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Athlete</Th>
+                <Th>Code</Th>
+                <Th className="text-right">Invited</Th>
+                <Th className="text-right">Counted</Th>
+                <Th className="text-right">On hold</Th>
+                <Th className="text-right">Coins earned</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.leaders.map((l) => (
+                <tr key={l.code}>
+                  <Td>
+                    {l.name ?? '—'} {l.burst && <Badge tone="red">Many sign-ups in a day</Badge>}
+                  </Td>
+                  <Td className="font-mono text-xs">{l.code}</Td>
+                  <Td className="text-right tabular-nums">{num(l.invited)}</Td>
+                  <Td className="text-right tabular-nums">{num(l.counted)}</Td>
+                  <Td className="text-right tabular-nums">{num(l.held)}</Td>
+                  <Td className="text-right font-semibold tabular-nums">{num(l.coins)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+
+      <Card
+        title="Every athlete-to-athlete referral"
+        actions={
+          <Select value={review} onChange={(e) => { setReview(e.target.value); setPage(1); }} aria-label="Review state">
+            <option value="">All</option>
+            <option value="OK">Counted / waiting</option>
+            <option value="HELD">On hold</option>
+            <option value="REJECTED">Not counted</option>
+          </Select>
+        }
+      >
+        {data.items.length === 0 ? (
+          <EmptyState title="Nothing here" />
+        ) : (
+          <>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Invited athlete</Th>
+                  <Th>Invited by</Th>
+                  <Th>Signed up</Th>
+                  <Th>Profile</Th>
+                  <Th>Review</Th>
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((r) => (
+                  <tr key={r.userId}>
+                    <Td>
+                      <p className="font-medium">{r.name ?? 'Profile not started'}</p>
+                      <p className="text-xs text-slate-500">{r.athleteCode ?? ''}</p>
+                    </Td>
+                    <Td>
+                      {r.referrerName ?? '—'} <span className="font-mono text-xs text-slate-500">{r.code}</span>
+                    </Td>
+                    <Td className="text-xs">{date(r.signedUpAt)}</Td>
+                    <Td>{r.profileComplete ? <Badge tone="green">Complete</Badge> : <Badge>Not yet</Badge>}</Td>
+                    <Td>
+                      {r.review === 'OK' ? <Badge tone="green">OK</Badge> : <Badge tone={r.review === 'HELD' ? 'amber' : 'red'}>{r.review === 'HELD' ? 'On hold' : 'Not counted'}</Badge>}
+                      {r.reviewNote && <p className="mt-1 text-xs text-slate-500">{r.reviewNote}</p>}
+                    </Td>
+                    <Td className="whitespace-nowrap text-right">
+                      {r.review !== 'OK' && (
+                        <Button size="sm" variant="secondary" onClick={() => setState(r.userId, 'OK')}>
+                          Count it
+                        </Button>
+                      )}
+                      {r.review === 'OK' && (
+                        <Button size="sm" variant="secondary" onClick={() => setState(r.userId, 'HELD')}>
+                          Hold
+                        </Button>
+                      )}
+                      {r.review !== 'REJECTED' && (
+                        <Button size="sm" variant="secondary" className="ml-1" onClick={() => setState(r.userId, 'REJECTED')}>
+                          Don't count
+                        </Button>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            <Pagination page={page} totalPages={Math.ceil(data.total / data.pageSize)} total={data.total} onPage={setPage} />
+          </>
+        )}
+      </Card>
+      <p className="text-xs text-slate-500">Holding or not counting a referral stops future rewards from it. Coins already credited stay; remove them from the wallet if needed.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- employee points
+
+interface EmployeeReport {
+  totals: PointsSummary;
+  allTime: PointsSummary;
+  monthly: ({ month: string } & PointsSummary)[];
+  employees: ({ codeId: string; code: string; ownerName: string; team: string | null; active: boolean; portalAccess: boolean } & PointsSummary)[];
+  history: (ReferredRow & { userId: string })[];
+}
+
+function EmployeePoints() {
+  const [month, setMonth] = useState(lastMonths()[0]);
+  const [codeId, setCodeId] = useState('');
+  const { data: all } = useApi<EmployeeReport>('/marketing/rewards/employee-points', month ? { month } : undefined);
+  const { data: one } = useApi<EmployeeReport>(codeId ? '/marketing/rewards/employee-points' : null, { codeId, ...(month ? { month } : {}) });
+  const picked = all?.employees.find((e) => e.codeId === codeId);
+
+  if (!all) return <PageLoader />;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-3">
+        <div className="w-56">
+          <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+            <option value="">All time</option>
+            {lastMonths().map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="w-72">
+          <Select value={codeId} onChange={(e) => setCodeId(e.target.value)} aria-label="Employee">
+            <option value="">All employees</option>
+            {all.employees.map((e) => (
+              <option key={e.codeId} value={e.codeId}>
+                {e.ownerName} ({e.code})
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+
+      {codeId && one ? (
+        <>
+          <SummaryCards s={one.totals} label={`${picked?.ownerName ?? ''} · ${month ? monthLabel(month) : 'All time'}`} />
+          <Card title="Month by month">
+            <MonthlyTable rows={one.monthly} onPick={setMonth} />
+          </Card>
+          <Card title="Referral history">
+            <HistoryTable rows={one.history} />
+          </Card>
+        </>
+      ) : (
+        <>
+          <SummaryCards s={all.totals} label={`All employees · ${month ? monthLabel(month) : 'All time'}`} />
+          <Card title="Employees" subtitle="100 points per referred athlete who buys a membership, 500 when they pay the admin fee — once each, after their profile is complete. Click a row for details.">
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Employee</Th>
+                  <Th className="text-right">Referrals</Th>
+                  <Th className="text-right">Profiles</Th>
+                  <Th className="text-right">Memberships</Th>
+                  <Th className="text-right">Admin fees</Th>
+                  <Th className="text-right">Points</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {all.employees.map((e) => (
+                  <tr key={e.codeId} className="cursor-pointer hover:bg-slate-50" onClick={() => setCodeId(e.codeId)}>
+                    <Td>
+                      <p className="font-medium">{e.ownerName}</p>
+                      <p className="text-xs text-slate-500">
+                        {e.code}
+                        {e.team ? ` · ${e.team}` : ''}
+                        {!e.portalAccess && ' · no dashboard login (add a mobile number)'}
+                        {!e.active && ' · switched off'}
+                      </p>
+                    </Td>
+                    <Td className="text-right tabular-nums">{num(e.referrals)}</Td>
+                    <Td className="text-right tabular-nums">{num(e.profilesCompleted)}</Td>
+                    <Td className="text-right tabular-nums">{num(e.memberships)}</Td>
+                    <Td className="text-right tabular-nums">{num(e.adminFees)}</Td>
+                    <Td className="text-right font-semibold tabular-nums">{num(e.totalPoints)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+          <Card title="All employees, month by month">
+            <MonthlyTable rows={all.monthly} onPick={setMonth} />
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- settings
+
+interface Settings {
+  membership: { enabled: boolean; priceInr: number; gstBps: number; durationMonths: number; welcomeCoins: number; couponPrefix: string };
+  limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null };
+  athleteReferral: { enabled: boolean; tiers: { at: number; coins: number }[]; afterLastTier: number; parentBonusPct: number };
+  employeePoints: { membership: number; adminFee: number };
+  coins: { expiryDays: number };
+}
+
+function SettingsTab() {
+  const toast = useToast();
+  const { data, mutate } = useApi<Settings>('/marketing/rewards/settings');
+  const [s, setS] = useState<Settings | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (data) setS(structuredClone(data));
+  }, [data]);
+  if (!s) return <PageLoader />;
+
+  const n = (v: string) => (v === '' ? 0 : Number(v));
+  const lim = (v: string) => (v.trim() === '' ? null : Number(v));
+  const save = async () => {
+    setBusy(true);
+    try {
+      await apiPut('/marketing/rewards/settings', { settings: s });
+      toast.success('Saved. Changes apply from now on; rewards already credited stay as they are.');
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card title="Membership">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Price (₹, GST included)">
+            <Input type="number" min={1} value={s.membership.priceInr} onChange={(e) => setS({ ...s, membership: { ...s.membership, priceInr: n(e.target.value) } })} />
+          </Field>
+          <Field label="GST inside the price (%)">
+            <Input type="number" min={0} step="0.01" value={s.membership.gstBps / 100} onChange={(e) => setS({ ...s, membership: { ...s.membership, gstBps: Math.round(n(e.target.value) * 100) } })} />
+          </Field>
+          <Field label="Length (months)">
+            <Input type="number" min={1} value={s.membership.durationMonths} onChange={(e) => setS({ ...s, membership: { ...s.membership, durationMonths: n(e.target.value) } })} />
+          </Field>
+          <Field label="Welcome ACI Coins">
+            <Input type="number" min={0} value={s.membership.welcomeCoins} onChange={(e) => setS({ ...s, membership: { ...s.membership, welcomeCoins: n(e.target.value) } })} />
+          </Field>
+          <Field label="FGSN coupon starts with">
+            <Input value={s.membership.couponPrefix} onChange={(e) => setS({ ...s, membership: { ...s.membership, couponPrefix: e.target.value } })} maxLength={10} />
+          </Field>
+        </div>
+        <Checkbox className="mt-4" label="Athletes can buy membership" checked={s.membership.enabled} onChange={(e) => setS({ ...s, membership: { ...s.membership, enabled: e.target.checked } })} />
+      </Card>
+
+      <Card title="Without a membership" subtitle="Leave empty for no limit. Staff awarding scholarships on an athlete's behalf are not limited.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Universities an athlete can apply to">
+            <Input type="number" min={0} value={s.limits.nonMemberUniversities ?? ''} onChange={(e) => setS({ ...s, limits: { ...s.limits, nonMemberUniversities: lim(e.target.value) } })} />
+          </Field>
+          <Field label="Open applications at a time">
+            <Input type="number" min={0} value={s.limits.nonMemberOpenApplications ?? ''} onChange={(e) => setS({ ...s, limits: { ...s.limits, nonMemberOpenApplications: lim(e.target.value) } })} />
+          </Field>
+        </div>
+      </Card>
+
+      <Card title="Athlete referral rewards (ACI Coins)" subtitle="An invited athlete counts once they complete their profile. The athlete who invited them must have a complete profile too.">
+        <div className="space-y-3">
+          {s.athleteReferral.tiers.map((t, i) => (
+            <div key={i} className="flex flex-wrap items-end gap-3">
+              <Field label="At this many athletes">
+                <Input type="number" min={1} value={t.at} onChange={(e) => setS({ ...s, athleteReferral: { ...s.athleteReferral, tiers: s.athleteReferral.tiers.map((x, j) => (j === i ? { ...x, at: n(e.target.value) } : x)) } })} />
+              </Field>
+              <Field label="Coins">
+                <Input type="number" min={0} value={t.coins} onChange={(e) => setS({ ...s, athleteReferral: { ...s.athleteReferral, tiers: s.athleteReferral.tiers.map((x, j) => (j === i ? { ...x, coins: n(e.target.value) } : x)) } })} />
+              </Field>
+              <Button variant="secondary" size="sm" onClick={() => setS({ ...s, athleteReferral: { ...s.athleteReferral, tiers: s.athleteReferral.tiers.filter((_, j) => j !== i) } })}>
+                Remove
+              </Button>
+            </div>
+          ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setS({ ...s, athleteReferral: { ...s.athleteReferral, tiers: [...s.athleteReferral.tiers, { at: (s.athleteReferral.tiers.at(-1)?.at ?? 0) + 1, coins: 0 }] } })}
+          >
+            Add a milestone
+          </Button>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="Coins for every athlete after the last milestone">
+            <Input type="number" min={0} value={s.athleteReferral.afterLastTier} onChange={(e) => setS({ ...s, athleteReferral: { ...s.athleteReferral, afterLastTier: n(e.target.value) } })} />
+          </Field>
+          <Field label="Bonus share for the first inviter (%)" hint="A invites B, B invites others: A gets this share of the referral coins B earns.">
+            <Input type="number" min={0} max={100} value={s.athleteReferral.parentBonusPct} onChange={(e) => setS({ ...s, athleteReferral: { ...s.athleteReferral, parentBonusPct: n(e.target.value) } })} />
+          </Field>
+        </div>
+        <Checkbox className="mt-4" label="Athlete referral rewards are on" checked={s.athleteReferral.enabled} onChange={(e) => setS({ ...s, athleteReferral: { ...s.athleteReferral, enabled: e.target.checked } })} />
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Employee points" subtitle="Internal performance only. Once per referred athlete for each.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Membership bought">
+              <Input type="number" min={0} value={s.employeePoints.membership} onChange={(e) => setS({ ...s, employeePoints: { ...s.employeePoints, membership: n(e.target.value) } })} />
+            </Field>
+            <Field label="Admin fee paid">
+              <Input type="number" min={0} value={s.employeePoints.adminFee} onChange={(e) => setS({ ...s, employeePoints: { ...s.employeePoints, adminFee: n(e.target.value) } })} />
+            </Field>
+          </div>
+        </Card>
+        <Card title="ACI Coins">
+          <Field label="Coins expire after (days)" hint="0 = never. Applies to coins credited from now on.">
+            <Input type="number" min={0} value={s.coins.expiryDays} onChange={(e) => setS({ ...s, coins: { expiryDays: n(e.target.value) } })} />
+          </Field>
+        </Card>
+      </div>
+
+      <Button loading={busy} onClick={save}>
+        Save settings
+      </Button>
+    </div>
+  );
+}

@@ -133,6 +133,23 @@ export class InternalUsersController {
     return users;
   }
 
+  /**
+   * Staff-portal login for an employee who owns a referral code (Employee role: sees only their own referrals).
+   * A number that already has an account keeps it as it is; the caller decides what to do with an athlete's number.
+   */
+  @Post('ensure-employee')
+  @HttpCode(200)
+  async ensureEmployee(@Body() dto: EnsureAthleteDto) {
+    const phone = normalizePhone(dto.phone);
+    if (!phone) throw new BadRequestException({ message: 'Invalid phone number', code: 'INVALID_PHONE' });
+    const user = await this.prisma.user.upsert({
+      where: { phone },
+      update: {},
+      create: { phone, fullName: dto.fullName, role: Role.EMPLOYEE },
+    });
+    return publicUser(user);
+  }
+
   /** Used when staff invite an athlete who has not signed up yet. */
   @Post('ensure-athlete')
   @HttpCode(200)

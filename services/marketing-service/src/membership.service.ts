@@ -1,0 +1,179 @@
+import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { Events, type MembershipChangedEvent, type PaymentEvent } from '@aci/contracts';
+import { InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-common';
+import { Prisma } from './generated/prisma';
+import { PrismaService } from './prisma.service';
+import { addMonths, priceWithGst, randomCode } from './rewards';
+import { COIN, RewardsService } from './rewards.service';
+
+type Tx = Prisma.TransactionClient;
+
+/** A membership can be renewed this close to its end (the new year starts when the current one ends). */
+const RENEW_WINDOW_DAYS = 30;
+
+export interface MembershipView {
+  member: boolean;
+  /** The year in force now (or the latest one). */
+  current: { id: string; membershipNo: string; status: string; startsAt: Date | null; endsAt: Date | null; couponCode: string | null } | null;
+  /** A paid year that starts after the current one. */
+  upcoming: { id: string; startsAt: Date | null; endsAt: Date | null } | null;
+  canBuy: boolean;
+  /** Why buying is not possible now. */
+  buyBlockedReason: string | null;
+  price: { amountInr: number; gstInr: number; gstPercent: number; durationMonths: number };
+}
+
+@Injectable()
+export class MembershipService {
+  private readonly logger = new Logger(MembershipService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rewards: RewardsService,
+    private readonly outbox: OutboxService,
+    private readonly http: InternalHttpClient,
+  ) {}
+
+  /** Membership in force at `at` (ACTIVE, started, not ended). */
+  activeAt(db: Tx | PrismaService, userId: string, at = new Date()) {
+    return db.membership.findFirst({ where: { userId, status: 'ACTIVE', startsAt: { lte: at }, endsAt: { gt: at } }, orderBy: { endsAt: 'desc' } });
+  }
+
+  async view(userId: string): Promise<MembershipView> {
+    const s = await this.rewards.settings();
+    const now = new Date();
+    const [active, latest, upcoming] = await Promise.all([
+      this.activeAt(this.prisma, userId, now),
+      this.prisma.membership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'EXPIRED', 'REFUNDED'] } }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.membership.findFirst({ where: { userId, status: 'ACTIVE', startsAt: { gt: now } }, orderBy: { startsAt: 'asc' } }),
+    ]);
+    const cur = active ?? latest;
+    const { amountMinor, taxMinor } = priceWithGst(s.membership.priceInr, s.membership.gstBps);
+    let blocked: string | null = null;
+    if (!s.membership.enabled) blocked = 'Membership is not available right now.';
+    else if (upcoming) blocked = 'Your next year is already paid for.';
+    else if (active?.endsAt && active.endsAt.getTime() - now.getTime() > RENEW_WINDOW_DAYS * 86_400_000) {
+      blocked = `You are a member until ${active.endsAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}. You can renew in the last ${RENEW_WINDOW_DAYS} days.`;
+    }
+    return {
+      member: !!active,
+      current: cur ? { id: cur.id, membershipNo: cur.membershipNo, status: active ? 'ACTIVE' : cur.status, startsAt: cur.startsAt, endsAt: cur.endsAt, couponCode: cur.couponCode } : null,
+      upcoming: upcoming ? { id: upcoming.id, startsAt: upcoming.startsAt, endsAt: upcoming.endsAt } : null,
+      canBuy: !blocked,
+      buyBlockedReason: blocked,
+      price: { amountInr: amountMinor / 100, gstInr: taxMinor / 100, gstPercent: s.membership.gstBps / 100, durationMonths: s.membership.durationMonths },
+    };
+  }
+
+  /** Creates (or reuses) a pending membership and its payment order; returns the gateway checkout. */
+  async checkout(user: AuthUser) {
+    const v = await this.view(user.id);
+    if (!v.canBuy) throw new ConflictException({ message: v.buyBlockedReason ?? 'Membership cannot be bought now', code: 'MEMBERSHIP_NOT_AVAILABLE' });
+    const s = await this.rewards.settings();
+    const { amountMinor, taxMinor } = priceWithGst(s.membership.priceInr, s.membership.gstBps);
+    const customer = await this.customer(user);
+
+    let m = await this.prisma.membership.findFirst({
+      where: { userId: user.id, status: 'PENDING', amountMinor: BigInt(amountMinor), createdAt: { gt: new Date(Date.now() - 86_400_000) } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!m) {
+      const [{ n }] = await this.prisma.$queryRaw<{ n: bigint }[]>`SELECT nextval('membership_no_seq') AS n`;
+      const year = new Date().toLocaleString('en-IN', { year: 'numeric', timeZone: 'Asia/Kolkata' });
+      m = await this.prisma.membership.create({
+        data: { membershipNo: `MEM-${year}-${String(n).padStart(6, '0')}`, userId: user.id, amountMinor: BigInt(amountMinor), taxMinor: BigInt(taxMinor) },
+      });
+    }
+    const order = await this.http.post<{ orderId: string } & Record<string, unknown>>(
+      'payment',
+      '/internal/orders',
+      {
+        purpose: 'MEMBERSHIP',
+        referenceType: 'MEMBERSHIP',
+        referenceId: m.id,
+        userId: user.id,
+        amount: amountMinor,
+        taxAmount: taxMinor,
+        description: `Athlete membership ${m.membershipNo} — ${s.membership.durationMonths} months`,
+        customer,
+      },
+      { retry: true },
+    );
+    await this.prisma.membership.update({ where: { id: m.id }, data: { paymentOrderId: order.orderId } });
+    return { membershipId: m.id, membershipNo: m.membershipNo, ...order };
+  }
+
+  private async customer(user: AuthUser) {
+    const u = await this.http.get<{ phone: string; email?: string | null; fullName?: string | null; role: string }>('auth', `/internal/users/${user.id}`);
+    if (u.role !== 'ATHLETE') throw new ForbiddenException({ message: 'Only athletes can buy a membership', code: 'FORBIDDEN' });
+    const a = await this.http.get<{ email?: string | null; fullName?: string | null }>('athlete', `/internal/athletes/by-user/${user.id}`).catch(() => null);
+    return { name: a?.fullName ?? u.fullName ?? 'Athlete', phone: u.phone, email: a?.email ?? u.email ?? undefined };
+  }
+
+  /** payment.succeeded for a membership: starts the year (after any year already running) and issues the FGSN coupon. */
+  async onPaid(tx: Tx, e: PaymentEvent) {
+    const m = await tx.membership.findUnique({ where: { id: e.referenceId } });
+    if (!m || m.status !== 'PENDING') return;
+    const s = await this.rewards.settings(tx);
+    const paidAt = new Date(e.occurredAt);
+    const running = await tx.membership.findFirst({ where: { userId: m.userId, status: 'ACTIVE', endsAt: { gt: paidAt } }, orderBy: { endsAt: 'desc' } });
+    const startsAt = running?.endsAt ?? paidAt;
+    const endsAt = addMonths(startsAt, s.membership.durationMonths);
+    const couponCode = await this.newCoupon(tx, s.membership.couponPrefix);
+    await tx.membership.update({ where: { id: m.id }, data: { status: 'ACTIVE', paidAt, startsAt, endsAt, couponCode, paymentOrderId: e.orderId } });
+    // Other unpaid attempts are no longer needed.
+    await tx.membership.updateMany({ where: { userId: m.userId, status: 'PENDING', id: { not: m.id } }, data: { status: 'CANCELLED' } });
+    await this.announce(tx, m.userId, m.id);
+    await this.rewards.settleAthlete(tx, m.userId);
+    await this.rewards.settleEmployeePoints(tx, m.userId);
+  }
+
+  /** payment.refunded for a membership: ends it, takes back the welcome coins still unspent and the employee points. */
+  async onRefunded(tx: Tx, e: PaymentEvent) {
+    const m = await tx.membership.findUnique({ where: { id: e.referenceId } });
+    if (!m || m.status === 'REFUNDED') return;
+    const now = new Date(e.occurredAt);
+    await tx.membership.update({ where: { id: m.id }, data: { status: 'REFUNDED', refundedAt: now, endsAt: m.startsAt && m.startsAt > now ? m.startsAt : now } });
+    const stillPaid = await tx.membership.count({ where: { userId: m.userId, status: { in: ['ACTIVE', 'EXPIRED'] } } });
+    if (!stillPaid) {
+      const welcome = await tx.coinEntry.findUnique({ where: { dedupeKey: `welcome:${m.userId}` } });
+      if (welcome) {
+        await this.rewards.debit(tx, { userId: m.userId, kind: COIN.REVERSAL, amount: welcome.amount, dedupeKey: `reverse:welcome:${m.userId}`, refType: 'MEMBERSHIP', refId: m.id, note: 'Membership refunded', partial: true });
+      }
+      await tx.employeePoints.updateMany({ where: { kind: 'MEMBERSHIP', athleteUserId: m.userId, reversedAt: null }, data: { reversedAt: now, reverseReason: 'Membership refunded' } });
+    }
+    await this.announce(tx, m.userId, m.id);
+  }
+
+  private async newCoupon(tx: Tx, prefix: string) {
+    for (let i = 0; i < 10; i++) {
+      const code = `${prefix}-${randomCode(8)}`;
+      if (!(await tx.membership.findUnique({ where: { couponCode: code } }))) return code;
+    }
+    throw new Error('Could not pick a unique coupon code');
+  }
+
+  /** Tells other services (application priority and limits) where the athlete stands now. */
+  private async announce(tx: Tx, userId: string, membershipId: string) {
+    const now = new Date();
+    const latest = await tx.membership.findFirst({ where: { userId, status: 'ACTIVE', endsAt: { gt: now } }, orderBy: { endsAt: 'desc' } });
+    const active = !!(await this.activeAt(tx, userId, now));
+    const data: MembershipChangedEvent = { userId, membershipId, active, endsAt: active && latest?.endsAt ? latest.endsAt.toISOString() : null };
+    await this.outbox.add(tx, Events.MembershipChanged, data);
+  }
+
+  /** Years that ran out become EXPIRED (every 10 minutes). */
+  @Cron('0 */10 * * * *')
+  async expireEnded() {
+    const ended = await this.prisma.membership.findMany({ where: { status: 'ACTIVE', endsAt: { lte: new Date() } }, take: 200 });
+    for (const m of ended) {
+      await this.prisma
+        .$transaction(async (tx) => {
+          const n = await tx.membership.updateMany({ where: { id: m.id, status: 'ACTIVE' }, data: { status: 'EXPIRED' } });
+          if (n.count) await this.announce(tx, m.userId, m.id);
+        })
+        .catch((err) => this.logger.warn(`membership expiry ${m.id} failed: ${(err as Error).message}`));
+    }
+  }
+}

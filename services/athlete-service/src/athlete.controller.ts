@@ -184,6 +184,13 @@ export class AthleteAdminController {
 export class InternalAthleteController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Athletes who have submitted their profile, and when (marketing-service gates rewards on this). */
+  @Get('completions')
+  async completions() {
+    const rows = await this.prisma.athleteProfile.findMany({ where: { submittedAt: { not: null } }, select: { userId: true, submittedAt: true } });
+    return rows.map((r) => ({ userId: r.userId, submittedAt: r.submittedAt!.toISOString() }));
+  }
+
   @Get('by-user/:userId')
   async byUser(@Param('userId', ParseUUIDPipe) userId: string) {
     const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: { sports: true } });

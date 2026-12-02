@@ -60,6 +60,10 @@ const MAP: Record<string, [string, Tone]> = {
   SENDING: ['Sending', 'blue'],
   INACTIVE: ['Inactive', 'gray'],
   DISABLED: ['Disabled', 'red'],
+  // Payment purposes and roles that read badly when generated from the code.
+  AGENCY_FEE: ['Admin fee', 'gray'],
+  MEMBERSHIP: ['Membership', 'gray'],
+  EMPLOYEE: ['Employee', 'gray'],
 };
 
 export function statusLabel(s: string | null | undefined): string {

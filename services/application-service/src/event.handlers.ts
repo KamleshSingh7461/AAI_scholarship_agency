@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Events, type EnvelopeEvent, type PaymentEvent } from '@aci/contracts';
+import { Events, type EnvelopeEvent, type MembershipChangedEvent, type PaymentEvent } from '@aci/contracts';
 import { OnEvent, type EventContext } from '@aci/nest-common';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
@@ -22,6 +22,12 @@ export class ApplicationEventHandlers {
     }
     if (e.purpose !== 'APPLICATION_FEE' || e.referenceType !== 'APPLICATION') return;
     await this.applications.markPaid(tx, e.referenceId, e.orderId, new Date(e.occurredAt));
+  }
+
+  /** Keeps "member" on the athlete's applications current, so universities see members' applications first. */
+  @OnEvent(Events.MembershipChanged)
+  async onMembershipChanged(e: MembershipChangedEvent, { tx }: EventContext) {
+    await tx.application.updateMany({ where: { athleteUserId: e.userId }, data: { memberUntil: e.active && e.endsAt ? new Date(e.endsAt) : null } });
   }
 
   @OnEvent(Events.PaymentRefunded)

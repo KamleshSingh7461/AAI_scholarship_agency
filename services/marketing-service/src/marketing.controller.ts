@@ -427,6 +427,28 @@ export class ReferralCodesController {
     return { queued, channels: want };
   }
 
+  /**
+   * Gives the employee a staff-portal login (Employee role: only "My referrals") on the code's mobile number.
+   * A number that already has a staff login is linked to it; an athlete's number is not (they would lose their portal).
+   */
+  private async portalAccess(r: { id: string; ownerName: string; ownerPhone: string | null; ownerUserId: string | null }): Promise<string | null> {
+    if (!r.ownerPhone) {
+      if (r.ownerUserId) await this.prisma.referralCode.update({ where: { id: r.id }, data: { ownerUserId: null } });
+      return null;
+    }
+    try {
+      const u = await this.http.post<{ id: string; role: string }>('auth', '/internal/users/ensure-employee', { phone: r.ownerPhone, fullName: r.ownerName });
+      if (u.role === 'ATHLETE') {
+        if (r.ownerUserId) await this.prisma.referralCode.update({ where: { id: r.id }, data: { ownerUserId: null } });
+        return 'This number belongs to an athlete account, so it cannot also open the employee referral dashboard. Use another number.';
+      }
+      if (u.id !== r.ownerUserId) await this.prisma.referralCode.update({ where: { id: r.id }, data: { ownerUserId: u.id } });
+      return null;
+    } catch (err) {
+      return `Dashboard login not set up: ${(err as Error).message}`;
+    }
+  }
+
   @Get()
   list(@Query() q: RangeQuery) {
     return this.reports.referralStats(parseRange(q.from, q.to));
@@ -468,14 +490,15 @@ export class ReferralCodesController {
       await this.audit.log(user, { action: 'marketing.referral_code.create', entityType: 'ReferralCode', entityId: r.id, after: r, ip }, tx);
       return r;
     });
-    if (!dto.send) return { ...created, sent: null };
+    const accessWarning = await this.portalAccess(created);
+    if (!dto.send) return { ...created, sent: null, accessWarning };
     // The code exists either way; a failed send is reported, not rolled back.
     try {
       const sent = await this.deliver(created);
       await this.audit.log(user, { action: 'marketing.referral_code.send', entityType: 'ReferralCode', entityId: created.id, after: sent, ip });
-      return { ...created, sent };
+      return { ...created, sent, accessWarning };
     } catch (err) {
-      return { ...created, sent: null, sendError: (err as Error).message };
+      return { ...created, sent: null, sendError: (err as Error).message, accessWarning };
     }
   }
 
@@ -485,6 +508,7 @@ export class ReferralCodesController {
     const r = await this.prisma.referralCode.findUnique({ where: { id } });
     if (!r) throw new NotFoundException({ message: 'Referral code not found', code: 'NOT_FOUND' });
     if (!r.active) throw new BadRequestException({ message: 'Switch the code on before sending it', code: 'INACTIVE' });
+    await this.portalAccess(r);
     const sent = await this.deliver(r, dto.channels);
     await this.audit.log(user, { action: 'marketing.referral_code.send', entityType: 'ReferralCode', entityId: id, after: sent, ip });
     return sent;
@@ -494,7 +518,7 @@ export class ReferralCodesController {
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateReferralDto, @CurrentUser() user: AuthUser, @ClientIp() ip: string) {
     const before = await this.prisma.referralCode.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ message: 'Referral code not found', code: 'NOT_FOUND' });
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const r = await tx.referralCode.update({
         where: { id },
         data: {
@@ -508,5 +532,7 @@ export class ReferralCodesController {
       await this.audit.log(user, { action: 'marketing.referral_code.update', entityType: 'ReferralCode', entityId: id, before, after: r, ip }, tx);
       return r;
     });
+    const accessWarning = before.ownerType === 'EMPLOYEE' ? await this.portalAccess(updated) : null;
+    return { ...updated, accessWarning };
   }
 }
