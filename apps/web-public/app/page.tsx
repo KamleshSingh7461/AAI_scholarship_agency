@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import type { CSSProperties } from 'react';
-import { EligibilityCheck, type EligibilityProgram } from '@/components/eligibility-check';
+import type { ReactNode } from 'react';
+import { AppProgramCard, HeroDeck } from '@/components/app-cards';
+import { HomeHero, type EligibilityProgram } from '@/components/home-hero';
+import { Icon, type IconName } from '@/components/icons';
 import { KitList } from '@/components/kit-list';
-import { Odometer } from '@/components/odometer';
 import { Receipt } from '@/components/receipt';
-import { DASHBOARD_URL, ProgramCard, SectionHeading, SIGNUP_URL } from '@/components/site';
+import { DASHBOARD_URL, SIGNUP_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
 import { GUIDES } from '@/lib/guides';
@@ -15,6 +16,52 @@ export const dynamic = 'force-dynamic';
 
 /** Partner network size used in the headline claims (signed partners, not only those with programs listed online). */
 const PARTNER_UNIVERSITIES = 45;
+
+/** Section title in the app's style: small red kicker, sentence-case title, short red rule. */
+function AppHeading({ kicker, title, sub, light = false, children }: { kicker: string; title: ReactNode; sub?: ReactNode; light?: boolean; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="max-w-2xl">
+        <p className={`app-kicker ${light ? 'text-gold' : 'text-brand-600'}`}>{kicker}</p>
+        <h2 className={`mt-2 text-[clamp(1.75rem,3.6vw,2.6rem)] font-extrabold leading-[1.1] tracking-[-0.03em] ${light ? 'text-chalk' : ''}`}>{title}</h2>
+        <span className="mt-3 block h-1 w-10 rounded-full bg-brand-600" aria-hidden />
+        {sub && <p className={`mt-4 text-lg ${light ? 'text-chalk/75' : 'text-ink/65'}`}>{sub}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function MoreLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1.5 font-bold text-brand-600 hover:text-brand-700">
+      {children} <Icon name="arrow-right" className="size-[18px]" />
+    </Link>
+  );
+}
+
+/** Gradient shortcut tile, as on the app's Home. */
+function Tile({ href, icon, title, value, sub, from, to }: { href: string; icon: IconName; title: string; value?: string; sub: string; from: string; to: string }) {
+  return (
+    <a
+      href={href}
+      className="group relative flex min-h-[8.5rem] flex-col justify-between overflow-hidden rounded-[22px] p-4 text-white shadow-[0_16px_34px_-22px_rgba(18,17,16,0.7)] transition-transform hover:-translate-y-1 sm:p-5"
+      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
+    >
+      <Icon name={icon} className="absolute -bottom-3 -right-3 size-24 text-white/10 transition-transform group-hover:scale-110" />
+      <span className="grid size-10 place-items-center rounded-xl bg-white/15">
+        <Icon name={icon} className="size-6" />
+      </span>
+      <span>
+        <span className="block font-extrabold leading-tight">
+          {value && <span className="mr-1.5 text-2xl">{value}</span>}
+          {title}
+        </span>
+        <span className="block text-sm text-white/75">{sub}</span>
+      </span>
+    </a>
+  );
+}
 
 const LANES = [
   { title: 'Build your profile', text: 'Sign up with your mobile number using a WhatsApp or SMS code. Add your personal, academic and sports details and upload your documents.' },
@@ -88,11 +135,12 @@ export default async function HomePage() {
       tuitionPct: Math.round(p.tuitionCoverageBps / 100),
     }));
   const cta = signedIn ? DASHBOARD_URL : SIGNUP_URL;
-  const trust: [string, string, string][] = [
-    [`${PARTNER_UNIVERSITIES}+`, 'Partner universities', 'across India'],
-    ['100%', 'Scholarship', 'up to full tuition covered'],
-    [sports.length ? String(sports.length) : '30', 'Sports', 'from athletics to wushu'],
-    ['₹0', 'To start', 'free profile & eligibility check'],
+  const heroUni = universities?.find((u) => u.featured && u.coverImageUrl) ?? universities?.find((u) => u.coverImageUrl);
+  const heroStats: [string, string][] = [
+    [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
+    [stats ? String(stats.openPrograms) : '–', 'Open now'],
+    [stats ? String(stats.seatsLeft) : '–', 'Seats left'],
+    [stats ? inr(stats.availableValueInr, true) : '–', 'On offer'],
   ];
 
   return (
@@ -104,218 +152,102 @@ export default async function HomePage() {
           mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
         }}
       />
-      {/* ---------------------------------------------------------------- Hero: the offer + eligibility check */}
-      <section className="hero-x relative overflow-hidden">
-        <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 pb-14 pt-8 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-12 lg:pb-20 lg:pt-14">
+
+      {/* ---------------------------------------------------------------- Hero: crimson header over a campus photo, as in the app */}
+      <section className="app-hero relative overflow-hidden text-chalk">
+        {heroUni?.coverImageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={heroUni.coverImageUrl} alt="" className="app-hero-photo absolute inset-0 h-full w-full object-cover" fetchPriority="high" />
+        )}
+        <div className="app-hero-shade absolute inset-0" aria-hidden />
+        <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-12 px-4 pb-20 pt-10 sm:px-6 lg:grid-cols-12 lg:items-center lg:pb-28 lg:pt-16">
           <div className="lg:col-span-7">
-            <p className="eyebrow inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full bg-ink px-4 py-2 text-[0.68rem] text-paper">
-              <span className="live-dot" aria-hidden /> Intake 2026–27 open
-              <span className="text-brand-400" aria-hidden>/</span>
-              {PARTNER_UNIVERSITIES}+ partner universities
-            </p>
-
-            <h1 className="display offer-title mt-7">
-              <span className="rise" style={{ '--i': 0 } as CSSProperties}>
-                <span>Get up to</span>
-              </span>
-              <span className="rise" style={{ '--i': 1 } as CSSProperties}>
-                <span>
-                  <span className="pct-100">100%</span>
-                </span>
-              </span>
-              <span className="rise" style={{ '--i': 2 } as CSSProperties}>
-                <span>
-                  sports <span className="finish-word">scholarship.</span>
-                </span>
-              </span>
-            </h1>
-
-            <p className="mt-6 flex flex-wrap items-center gap-3">
-              <span className="stamp eyebrow bg-chalk text-[0.8rem] font-semibold text-brand-600">Free profile · Free eligibility check</span>
-            </p>
-
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink/75 sm:text-xl">
-              <strong className="text-ink">Alumni Connect India is partnered with {PARTNER_UNIVERSITIES}+ universities.</strong> Turn your sport into a
-              degree: create your athlete profile in 15 minutes and see which scholarships you qualify for.
-            </p>
-
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-              <a href={cta} className="btn btn-red cta-pulse h-[3.75rem] px-8 text-lg">
-                {signedIn ? 'Go to my dashboard' : 'Create free profile'} <span className="arrow">→</span>
-              </a>
-              <a href="#eligibility" className="btn border-2 border-ink bg-transparent text-ink hover:bg-ink hover:text-paper">
-                Check my eligibility
-              </a>
-            </div>
-
-            <ul className="mt-7 grid grid-cols-1 gap-2.5 text-[0.95rem] font-semibold text-ink/80 sm:grid-cols-3">
-              {['Free to create a profile', 'Free to apply', 'Login with WhatsApp OTP'].map((t) => (
-                <li key={t} className="flex items-center gap-2">
-                  <span className="tick-ok" aria-hidden>✓</span>
-                  {t}
-                </li>
-              ))}
-            </ul>
+            <HomeHero
+              sports={sports}
+              programs={eligibility}
+              stats={heroStats}
+              ctaUrl={cta}
+              ctaLabel={signedIn ? 'Go to my dashboard' : 'Create free profile'}
+              signupUrl={SIGNUP_URL}
+              partners={PARTNER_UNIVERSITIES}
+            />
           </div>
-
-          <div className="lg:col-span-5">
-            <EligibilityCheck programs={eligibility} sports={sports} signupUrl={SIGNUP_URL} />
+          <div className="hidden lg:col-span-5 lg:block">
+            <HeroDeck items={open} />
           </div>
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- Trust band */}
-      <section className="bg-brand-600 text-white" aria-label="Why athletes choose Alumni Connect India">
-        <dl className="mx-auto grid max-w-7xl grid-cols-2 gap-px bg-white/15 lg:grid-cols-4">
-          {trust.map(([value, label, sub]) => (
-            <div key={label} className="reveal flex flex-col-reverse bg-brand-600 px-4 py-7 sm:px-6 lg:py-9">
-              <dt className="mt-2">
-                <span className="block text-base font-extrabold sm:text-lg">{label}</span>
-                <span className="block text-sm text-white/75">{sub}</span>
-              </dt>
-              <dd className="display trust-num">
-                <Odometer value={value} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <div className="ticker eyebrow border-t border-white/20 bg-brand-700 py-3 text-[0.72rem] text-white/90" aria-hidden>
-          <div className="sport-run">
-            {[0, 1].map((k) => (
-              <span key={k} className="flex shrink-0 items-center">
-                {sports.map((sp) => (
-                  <span key={sp} className="flex items-center">
-                    <span className="px-5">{sp.split(' (')[0]}</span>
-                    <span className="text-white/45">●</span>
-                  </span>
-                ))}
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ---------------------------------------------------------------- Live scoreboard */}
-      {stats && (
-        <section className="bg-ink text-paper">
-          <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-            <p className="eyebrow flex items-center gap-2.5 text-paper/60">
-              <span className="live-dot" aria-hidden /> Live right now
-            </p>
-            <dl className="grid grid-cols-3 gap-6 lg:gap-14">
-              {(
-                [
-                  ['Programs open', String(stats.openPrograms)],
-                  ['Seats left', String(stats.seatsLeft)],
-                  ['Scholarship value', inr(stats.availableValueInr, true)],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="flex min-w-0 flex-col-reverse">
-                  <dt className="mt-1 text-xs text-paper/55 sm:text-sm">{label}</dt>
-                  <dd className="display text-[clamp(1.9rem,5vw,3.25rem)]">
-                    <Odometer value={value} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <a href={cta} className="btn btn-paper btn-sm self-start lg:self-auto">
-              Claim your seat <span className="arrow">→</span>
-            </a>
+      {/* ---------------------------------------------------------------- Sheet: shortcuts + open scholarships */}
+      <div className="relative -mt-8 rounded-t-[28px] bg-paper">
+        <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:pt-10">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <Tile href="/scholarships" icon="trophy-outline" value={stats ? String(stats.openPrograms) : undefined} title="Scholarships" sub="open now" from="#d0262e" to="#7f1218" />
+            <Tile href="/universities" icon="school" value={`${PARTNER_UNIVERSITIES}+`} title="Universities" sub="partners across India" from="#4c1d95" to="#1e2540" />
+            <Tile href={cta} icon="whatsapp" title={signedIn ? 'My dashboard' : 'Create profile'} sub="Mobile + one-time code" from="#16913c" to="#0b5e2a" />
+            <Tile href="/pricing" icon="currency-inr" title="Free to apply" sub="Pay only after approval" from="#e08a00" to="#b4400b" />
           </div>
         </section>
-      )}
 
-      {/* ---------------------------------------------------------------- How it works: the track */}
-      <section id="how-it-works" className="track overflow-hidden text-white">
-        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-8 px-4 pb-14 pt-20 sm:px-6 lg:grid-cols-12 lg:items-end lg:pt-24">
-          <div className="lg:col-span-8">
-            <p className="eyebrow text-white/75">How it works</p>
-            <h2 className="display mt-3 text-[clamp(3rem,8.5vw,7rem)]">
-              Five lanes
-              <br />
-              to campus.
-            </h2>
-          </div>
-          <p className="text-lg text-white/85 lg:col-span-4">
-            Everything happens online, from your phone or laptop. Run one lane at a time — the portal tells you exactly what comes next.
-          </p>
-        </div>
-        <div className="relative">
-        <ol className="lanes">
-          {LANES.map((l, i) => (
-            <li key={l.title} className="lane">
-              <div className="reveal mx-auto grid grid-cols-1 max-w-7xl items-center gap-x-10 gap-y-3 px-4 pb-10 pt-8 sm:px-6 md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1.3fr)] md:pr-16">
-                <span className="display lane-no" aria-hidden>
-                  {i + 1}
-                </span>
-                <h3 className="display text-[clamp(2.25rem,4vw,3.25rem)]">
-                  <span className="sr-only">Step {i + 1}: </span>
-                  {l.title}
-                </h3>
-                <p className="max-w-xl text-white/85">{l.text}</p>
-              </div>
-              <span className="lane-run" aria-hidden />
-            </li>
-          ))}
-        </ol>
-          <span className="finish-strip" aria-hidden />
-        </div>
-        <div className="h-16" />
-      </section>
-
-      {/* ---------------------------------------------------------------- Scholarships: race bibs */}
-      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:py-28">
-        <SectionHeading eyebrow="On the start line" title="Scholarships open now">
-          <Link href="/scholarships" className="link-underline font-semibold">
-            All scholarships <span className="arrow">→</span>
-          </Link>
-        </SectionHeading>
-        {featured.length ? (
-          <div className="mt-14 grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
-            {featured.map((p) => (
-              <div key={p.id} className="reveal">
-                <ProgramCard p={p} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-14 grid grid-cols-1 items-center gap-8 rounded-[10px] border-2 border-dashed border-ink/25 p-10 md:grid-cols-[auto_1fr_auto]">
-            <p className="display text-[7rem] leading-[0.8] text-ink/15">000</p>
-            <div>
-              <p className="text-xl font-semibold">Your number’s being printed.</p>
-              <p className="mt-1 text-ink/65">New scholarships are being added. Create your profile now so you are ready to apply the day they open.</p>
+        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
+          <AppHeading kicker="Open now" title="Scholarships you can apply for" sub="Real seats at partner universities, with the full value shown up front.">
+            <MoreLink href="/scholarships">All scholarships</MoreLink>
+          </AppHeading>
+          {featured.length ? (
+            <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {featured.map((p) => (
+                <div key={p.id} className="reveal">
+                  <AppProgramCard p={p} />
+                </div>
+              ))}
             </div>
-            <a href={SIGNUP_URL} className="btn btn-ink btn-sm">
-              Create profile <span className="arrow">→</span>
-            </a>
-          </div>
-        )}
+          ) : (
+            <div className="mt-10 flex flex-col items-start gap-4 rounded-[22px] bg-chalk p-6 ring-1 ring-ink/10 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <p className="text-xl font-extrabold">New scholarships are being added.</p>
+                <p className="mt-1 text-ink/65">Create your profile now so you are ready to apply the day they open.</p>
+              </div>
+              <a href={SIGNUP_URL} className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand-600 px-5 font-bold text-white hover:bg-brand-700">
+                Create free profile <Icon name="arrow-right" className="size-5" />
+              </a>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* ---------------------------------------------------------------- How it works */}
+      <section id="how-it-works" className="bg-chalk">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
+          <AppHeading kicker="How it works" title="From your phone to campus in five steps" sub="Everything happens online. The portal always tells you what comes next." />
+          <ol className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {LANES.map((l, i) => (
+              <li key={l.title} className="reveal relative rounded-[22px] bg-paper p-5 ring-1 ring-ink/[0.06]">
+                <span className="grid size-10 place-items-center rounded-full bg-brand-600 text-lg font-extrabold text-white">{i + 1}</span>
+                <h3 className="mt-4 text-lg font-extrabold tracking-tight">{l.title}</h3>
+                <p className="mt-2 text-[0.95rem] leading-relaxed text-ink/65">{l.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
       {/* ---------------------------------------------------------------- Transparency: the receipt */}
       {sample && (
-        <section className="bg-ink text-paper">
-          <div className="mx-auto grid grid-cols-1 max-w-7xl gap-16 px-4 py-24 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-28">
+        <section className="app-hero-flat text-chalk">
+          <div className="mx-auto grid grid-cols-1 max-w-7xl gap-14 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-24">
             <div className="lg:col-span-6">
-              <p className="eyebrow text-brand-400">No small print</p>
-              <h2 className="display mt-3 text-[clamp(3rem,7.5vw,6.25rem)]">
-                Every rupee,
-                <br />
-                on the record.
-              </h2>
-              <p className="mt-6 max-w-lg text-lg text-paper/70">
+              <AppHeading kicker="No small print" title={<>Every rupee, <span className="text-gold">on the record.</span></>} light />
+              <p className="mt-6 max-w-lg text-lg text-chalk/75">
                 Before you apply, each scholarship shows what it covers every year, who pays for each part, and the admin fee you pay only if you are awarded.
                 This one is straight from today’s catalogue.
               </p>
-              <ul className="mt-10 border-t border-paper/15">
-                {[
-                  'Tuition, room, food and other costs listed separately',
-                  'Free to apply; admin fee only if you are awarded',
-                  'Signed agreements you can download any time',
-                ].map((t, i) => (
-                  <li key={t} className="flex items-baseline gap-5 border-b border-paper/15 py-4">
-                    <span className="eyebrow text-brand-400">0{i + 1}</span>
-                    <span>{t}</span>
+              <ul className="mt-8 space-y-3">
+                {['Tuition, room, food and other costs listed separately', 'Free to apply; admin fee only if you are awarded', 'Signed agreements you can download any time'].map((t) => (
+                  <li key={t} className="flex items-center gap-3 font-semibold">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-chalk text-accent-600">
+                      <Icon name="shield-check" className="size-4" />
+                    </span>
+                    {t}
                   </li>
                 ))}
               </ul>
@@ -328,25 +260,27 @@ export default async function HomePage() {
       )}
 
       {/* ---------------------------------------------------------------- Rulebook */}
-      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:py-28">
-        <SectionHeading eyebrow="Our rulebook" title="Six rules we play by." />
-        <ol className="mt-14 grid grid-cols-1 gap-px border-y-2 border-ink bg-ink/15 md:grid-cols-2 lg:grid-cols-3">
-          {RULES.map((r, i) => (
-            <li key={r.title} className="reveal bg-paper px-1 py-8 md:p-8">
-              <p className="eyebrow text-brand-600">Rule {String(i + 1).padStart(2, '0')}</p>
-              <h3 className="mt-5 text-2xl font-extrabold leading-tight tracking-tight">{r.title}</h3>
-              <p className="mt-3 text-ink/70">{r.text}</p>
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
+        <AppHeading kicker="Our promise" title="Six rules we play by" />
+        <ul className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {RULES.map((r) => (
+            <li key={r.title} className="reveal rounded-[22px] bg-chalk p-6 ring-1 ring-ink/[0.07]">
+              <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-600">
+                <Icon name="shield-check" className="size-6" />
+              </span>
+              <h3 className="mt-4 text-lg font-extrabold leading-snug tracking-tight">{r.title}</h3>
+              <p className="mt-2 text-ink/65">{r.text}</p>
             </li>
           ))}
-        </ol>
+        </ul>
       </section>
 
       {/* ---------------------------------------------------------------- Kit list */}
-      <section className="bg-paper-2/70">
-        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-14 px-4 py-24 sm:px-6 lg:grid-cols-12 lg:py-28">
+      <section className="bg-paper-2/60">
+        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-20">
           <div className="lg:col-span-5">
             <div className="lg:sticky lg:top-28">
-              <SectionHeading eyebrow="Before you start" title={<>Pack your<br />kit bag.</>} />
+              <AppHeading kicker="Before you start" title="Keep these documents ready" />
               <p className="mt-6 max-w-md text-lg text-ink/70">
                 Your profile takes about 15 minutes. These are the documents the athlete portal asks for — tick them off as you find them.
               </p>
@@ -360,14 +294,12 @@ export default async function HomePage() {
 
       {/* ---------------------------------------------------------------- Partner universities */}
       {!!universities?.length && (
-        <section className="mx-auto max-w-7xl px-4 pt-24 sm:px-6 lg:pt-28">
-          <SectionHeading eyebrow="Partner universities" title="Where you could play next.">
-            <Link href="/universities" className="link-underline font-semibold">
-              All universities <span className="arrow">→</span>
-            </Link>
-          </SectionHeading>
+        <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:pt-20">
+          <AppHeading kicker="Partner universities" title={`${PARTNER_UNIVERSITIES}+ universities, one profile`}>
+            <MoreLink href="/universities">All universities</MoreLink>
+          </AppHeading>
           {/* Featured partners first (the API sorts them to the top), up to six. */}
-          <ul className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {universities.slice(0, 6).map((u) => (
               <li key={u.id} className="flex">
                 <UniversityCard u={u} />
@@ -378,87 +310,91 @@ export default async function HomePage() {
       )}
 
       {/* ---------------------------------------------------------------- Guides */}
-      <section className="border-t border-ink/15">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:py-28">
-          <SectionHeading eyebrow="Guides" title="Know the game off the field.">
-            <Link href="/guides" className="link-underline font-semibold">
-              All guides <span className="arrow">→</span>
-            </Link>
-          </SectionHeading>
-          <ul className="mt-12 grid grid-cols-1 gap-x-10 border-t-2 border-ink md:grid-cols-3">
-            {GUIDES.slice(0, 3).map((g) => (
-              <li key={g.slug} className="border-b border-ink/15">
-                <Link href={`/guides/${g.slug}`} className="group block py-8">
-                  <p className="eyebrow text-[0.68rem] text-ink/55">
-                    {g.category} · {g.minutes} min read
-                  </p>
-                  <h3 className="mt-3 text-xl font-extrabold leading-snug transition-colors group-hover:text-brand-600">{g.title}</h3>
-                  <p className="mt-3 text-sm text-ink/65">{g.description}</p>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
+        <AppHeading kicker="Guides" title="Know the game off the field">
+          <MoreLink href="/guides">All guides</MoreLink>
+        </AppHeading>
+        <ul className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {GUIDES.slice(0, 3).map((g) => (
+            <li key={g.slug}>
+              <Link href={`/guides/${g.slug}`} className="group block h-full rounded-[22px] bg-chalk p-6 ring-1 ring-ink/[0.07] transition-transform hover:-translate-y-1">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/50">
+                  {g.category} · {g.minutes} min read
+                </p>
+                <h3 className="mt-3 text-lg font-extrabold leading-snug transition-colors group-hover:text-brand-600">{g.title}</h3>
+                <p className="mt-2 text-sm text-ink/65">{g.description}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {/* ---------------------------------------------------------------- FAQ */}
-      <section className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-4 py-24 sm:px-6 lg:grid-cols-12 lg:py-28">
-        <div className="lg:col-span-4">
-          <SectionHeading eyebrow="FAQ" title={<>Questions,<br />answered.</>} />
-          <p className="mt-6 text-ink/70">
-            Still unsure?{' '}
-            <Link href="/contact" className="link-underline font-semibold text-ink">
-              Talk to our athlete support team
-            </Link>
-            .
-          </p>
-        </div>
-        <div className="border-t-2 border-ink lg:col-span-8">
-          {FAQS.map((f) => (
-            <details key={f.q} className="faq border-b border-ink/15">
-              <summary className="flex items-center justify-between gap-6 py-6 text-lg font-semibold sm:text-xl">
-                {f.q}
-                <span className="plus" aria-hidden />
-              </summary>
-              <p className="max-w-2xl pb-7 pr-10 text-ink/70">{f.a}</p>
-            </details>
-          ))}
+      <section className="bg-chalk">
+        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-20">
+          <div className="lg:col-span-4">
+            <AppHeading kicker="FAQ" title="Questions, answered" />
+            <p className="mt-6 text-ink/70">
+              Still unsure?{' '}
+              <Link href="/contact" className="font-bold text-brand-600 hover:text-brand-700">
+                Talk to our athlete support team
+              </Link>
+              .
+            </p>
+          </div>
+          <div className="space-y-3 lg:col-span-8">
+            {FAQS.map((f) => (
+              <details key={f.q} className="faq rounded-2xl bg-paper px-5 ring-1 ring-ink/[0.06]">
+                <summary className="flex items-center justify-between gap-6 py-5 text-lg font-bold">
+                  {f.q}
+                  <span className="plus" aria-hidden />
+                </summary>
+                <p className="max-w-2xl pb-6 pr-10 text-ink/70">{f.a}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- Finish line */}
-      <section className="bg-ink text-paper">
-        <div className="checker h-5" aria-hidden />
-        <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-4 py-24 sm:px-6 lg:grid-cols-12 lg:items-end lg:py-28">
-          <h2 className="display text-[clamp(3rem,10vw,9rem)] lg:col-span-12">
-            Fifteen minutes
-            <br />
-            to your <span className="text-brand-500">start line.</span>
+      {/* ---------------------------------------------------------------- Final call */}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
+        <div className="app-hero-flat relative overflow-hidden rounded-[28px] px-6 py-12 text-chalk sm:px-12 lg:py-16">
+          <Icon name="trophy-outline" className="absolute -right-6 -top-6 size-56 text-white/[0.06]" />
+          <p className="hero-kicker flex items-center gap-3">
+            <span className="h-[2px] w-7 bg-gold" aria-hidden />
+            15 minutes to start
+          </p>
+          <h2 className="mt-4 max-w-3xl text-[clamp(2rem,4.6vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em]">
+            Your sport can pay for <span className="text-gold">your degree.</span>
           </h2>
-          <div className="lg:col-span-5 lg:col-start-8">
-            <p className="text-lg text-paper/70">
-              Create one athlete profile and apply to any scholarship you are eligible for. Secure OTP login, documents stored encrypted, agreements signed
-              online.
-            </p>
-            <a href={SIGNUP_URL} className="btn btn-paper mt-8">
-              Create athlete profile <span className="arrow">→</span>
+          <p className="mt-4 max-w-xl text-lg text-chalk/75">
+            One free athlete profile, {PARTNER_UNIVERSITIES}+ partner universities. Log in with a WhatsApp or SMS code — no passwords.
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <a href={cta} className="hero-cta">
+              {signedIn ? 'Go to my dashboard' : 'Create free profile'} <Icon name="arrow-right" className="size-5" />
+            </a>
+            <a href="#eligibility" className="hero-ghost">
+              Check eligibility
             </a>
           </div>
         </div>
       </section>
 
+      {/* Floating sign-up bar on phones, like the app's */}
       {!signedIn && (
         <>
-          <div className="mobile-cta flex items-center gap-3 md:hidden">
-            <p className="min-w-0 flex-1 text-sm leading-tight text-paper">
-              <strong className="block">Up to 100% scholarship</strong>
-              <span className="text-paper/65">Free profile · {PARTNER_UNIVERSITIES}+ universities</span>
-            </p>
-            <a href={SIGNUP_URL} className="btn btn-red btn-sm shrink-0">
-              Create free profile
-            </a>
-          </div>
-          <div className="h-20 md:hidden" aria-hidden />
+          <a href={SIGNUP_URL} className="mobile-cta md:hidden">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white">
+              <Icon name="whatsapp" className="size-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-extrabold text-ink">Create your free athlete profile</span>
+              <span className="block truncate text-xs text-ink/60">Up to 100% scholarship · {PARTNER_UNIVERSITIES}+ universities</span>
+            </span>
+            <Icon name="arrow-right" className="size-5 shrink-0 text-brand-600" />
+          </a>
+          <div className="h-24 md:hidden" aria-hidden />
         </>
       )}
     </>
