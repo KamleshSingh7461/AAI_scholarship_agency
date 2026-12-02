@@ -216,3 +216,16 @@ model AuditLog {
   @@index([createdAt])
   @@map("audit_logs")
 }
+
+/// Friendly name a super admin gives a utm_campaign value (for example a Meta ad campaign id) so reports read well.
+/// Keyed by the raw value exactly as it arrives; the tracked data itself is never changed.
+model CampaignName {
+  campaign      String   @id
+  name          String
+  updatedById   String?  @map("updated_by_id") @db.Uuid
+  updatedByName String?  @map("updated_by_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("campaign_names")
+}

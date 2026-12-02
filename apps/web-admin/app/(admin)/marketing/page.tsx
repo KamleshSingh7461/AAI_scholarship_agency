@@ -1,8 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { apiPatch, apiPost, dateTime, money } from '@aci/web-shared';
+import { apiPatch, apiPost, apiPut, dateTime, money } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
-import { useApi } from '@aci/web-shared/hooks';
+import { mutate, useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, PageLoader, Select, Stat, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 
 type Model = 'last' | 'first';
@@ -12,6 +12,8 @@ interface Row {
   source: string;
   medium: string;
   campaign: string;
+  /** Friendly name a super admin gave this campaign value, if any. */
+  campaignName: string | null;
   clicks: number;
   landings: number;
   visitors: number;
@@ -54,9 +56,21 @@ interface Touch {
   source: string | null;
   medium: string | null;
   campaign: string | null;
+  campaignName: string | null;
   content: string | null;
   linkCode: string | null;
   at: string | null;
+}
+interface CampaignEntry {
+  campaign: string;
+  name: string | null;
+  updatedByName: string | null;
+  updatedAt: string | null;
+  sources: string[];
+  arrivals: number;
+  visitors: number;
+  firstSeen: string | null;
+  lastSeen: string | null;
 }
 interface Conversion {
   id: string;
@@ -78,6 +92,10 @@ const CONVERSION_LABEL: Record<string, string> = {
   ADMIN_FEE_PAID: 'Admin fee paid',
 };
 
+/** Refreshes every marketing view that shows campaign names. */
+const refreshNamed = () =>
+  mutate((key) => Array.isArray(key) && typeof key[0] === 'string' && /^\/marketing\/(reports|campaign-names)/.test(key[0]));
+
 const istDay = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const pctText = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
 const num = (v: number) => v.toLocaleString('en-IN');
@@ -93,7 +111,7 @@ async function copy(text: string, toast: ReturnType<typeof useToast>) {
 
 export default function MarketingPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'report' | 'links' | 'conversions'>('report');
+  const [tab, setTab] = useState<'report' | 'names' | 'links' | 'conversions'>('report');
   const today = useMemo(() => istDay(new Date()), []);
   const [from, setFrom] = useState(() => istDay(new Date(Date.now() - 29 * 86_400_000)));
   const [to, setTo] = useState(today);
@@ -146,6 +164,7 @@ export default function MarketingPage() {
         <Tabs
           tabs={[
             { value: 'report', label: 'Campaign report' },
+            { value: 'names', label: 'Campaign names' },
             { value: 'links', label: 'Campaign links' },
             { value: 'conversions', label: 'Recent conversions' },
           ]}
@@ -154,6 +173,7 @@ export default function MarketingPage() {
         />
       </div>
       {tab === 'report' && <Report from={from} to={to} model={model} />}
+      {tab === 'names' && <CampaignNames />}
       {tab === 'links' && <Links model={model} />}
       {tab === 'conversions' && <Conversions from={from} to={to} model={model} />}
     </div>
@@ -165,6 +185,7 @@ export default function MarketingPage() {
 function Report({ from, to, model }: { from: string; to: string; model: Model }) {
   const [groupBy, setGroupBy] = useState<GroupBy>('source_medium_campaign');
   const [focus, setFocus] = useState<{ source?: string; medium?: string; campaign?: string } | null>(null);
+  const [focusLabel, setFocusLabel] = useState('');
   const { data, error } = useApi<{ rows: Row[]; totals: Row }>('/marketing/reports/campaigns', { from, to, model, groupBy });
   const fq = { from, to, model, ...(focus ?? {}) };
   const { data: funnel } = useApi<{ steps: FunnelStep[] }>('/marketing/reports/funnel', fq);
@@ -192,7 +213,7 @@ function Report({ from, to, model }: { from: string; to: string; model: Model })
         title="Funnel"
         subtitle={
           focus
-            ? `Only ${Object.values(focus).join(' / ')} — visitors who arrived through it and conversions credited to it`
+            ? `Only ${focusLabel} — visitors who arrived through it and conversions credited to it`
             : 'All website visitors in the period. Counts are events in the date range, not one cohort followed over time.'
         }
         actions={focus && <Button variant="ghost" size="sm" onClick={() => setFocus(null)}>Show all</Button>}
@@ -235,10 +256,14 @@ function Report({ from, to, model }: { from: string; to: string; model: Model })
             </thead>
             <tbody>
               {data.rows.map((r) => (
-                <tr key={`${r.source}|${r.medium}|${r.campaign}`} className="cursor-pointer hover:bg-slate-50" onClick={() => setFocus(dimOf(r))}>
+                <tr key={`${r.source}|${r.medium}|${r.campaign}`} className="cursor-pointer hover:bg-slate-50" onClick={() => (setFocus(dimOf(r)), setFocusLabel([r.source, r.medium, r.campaignName ?? r.campaign].filter((v) => v !== '*').join(' / ')))}>
                   {groupBy.includes('source') && <Td className="font-medium">{r.source}</Td>}
                   {groupBy.includes('medium') && <Td>{r.medium}</Td>}
-                  {groupBy.includes('campaign') && <Td>{r.campaign}</Td>}
+                  {groupBy.includes('campaign') && (
+                    <Td>
+                      <CampaignCell campaign={r.campaign} name={r.campaignName} />
+                    </Td>
+                  )}
                   <Td className="text-right tabular-nums">{num(r.clicks)}</Td>
                   <Td className="text-right tabular-nums">{num(r.landings)}</Td>
                   <Td className="text-right tabular-nums">{num(r.visitors)}</Td>
@@ -257,6 +282,115 @@ function Report({ from, to, model }: { from: string; to: string; model: Model })
         </p>
       </Card>
     </div>
+  );
+}
+
+/** Campaign column: the friendly name with the raw value under it, and an inline way to set or change the name. */
+function CampaignCell({ campaign, name }: { campaign: string; name: string | null }) {
+  const [editing, setEditing] = useState(false);
+  if (campaign === '(none)') return <span className="text-slate-500">{campaign}</span>;
+  if (editing) return <NameEditor campaign={campaign} name={name} onDone={() => setEditing(false)} />;
+  return (
+    <div className="flex items-start gap-2">
+      <div className="min-w-0">
+        {name ? <span className="font-medium">{name}</span> : <span className="font-mono text-xs">{campaign}</span>}
+        {name && <span className="block font-mono text-xs text-slate-500">{campaign}</span>}
+      </div>
+      <button
+        type="button"
+        className="shrink-0 text-xs font-medium text-brand-700 hover:underline"
+        onClick={(e) => (e.stopPropagation(), setEditing(true))}
+      >
+        {name ? 'Rename' : 'Name it'}
+      </button>
+    </div>
+  );
+}
+
+/** Small inline form that saves (or, when emptied, removes) a campaign's friendly name. */
+function NameEditor({ campaign, name, onDone }: { campaign: string; name: string | null; onDone?: () => void }) {
+  const toast = useToast();
+  const [value, setValue] = useState(name ?? '');
+  const [saving, setSaving] = useState(false);
+  const dirty = value.trim() !== (name ?? '');
+  async function save() {
+    setSaving(true);
+    try {
+      await apiPut('/marketing/campaign-names', { campaign, name: value.trim() });
+      toast.success(value.trim() ? 'Name saved' : 'Name removed');
+      await refreshNamed();
+      onDone?.();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <form
+      className="flex items-center gap-2"
+      onClick={(e) => e.stopPropagation()}
+      onSubmit={(e) => (e.preventDefault(), dirty && void save())}
+    >
+      <Input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="e.g. December trials – Delhi"
+        maxLength={120}
+        aria-label={`Name for campaign ${campaign}`}
+        autoFocus={!!onDone}
+        onKeyDown={(e) => e.key === 'Escape' && onDone?.()}
+      />
+      <Button type="submit" size="sm" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      {onDone && <Button type="button" variant="ghost" size="sm" onClick={onDone}>Cancel</Button>}
+    </form>
+  );
+}
+
+// ------------------------------------------------------------------ campaign names
+
+function CampaignNames() {
+  const { data, error } = useApi<CampaignEntry[]>('/marketing/campaign-names');
+  if (error) return <Alert tone="error" title="Could not load campaigns">{(error as Error).message}</Alert>;
+  if (!data) return <PageLoader />;
+  return (
+    <Card
+      padded={false}
+      title="Campaign names"
+      subtitle="Ads from Facebook, Instagram or Google often arrive with a number instead of a name. Give each one a name and the reports show it. The tracked visits are not changed; clear a name to go back to the raw value."
+    >
+      {data.length === 0 ? (
+        <EmptyState title="No campaigns seen yet">Campaigns appear here as soon as someone arrives through an ad or a campaign link.</EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Campaign value</Th>
+              <Th>Seen from</Th>
+              <Th className="text-right">Arrivals</Th>
+              <Th className="text-right">Visitors</Th>
+              <Th>Last seen</Th>
+              <Th>Name</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((c) => (
+              <tr key={c.campaign}>
+                <Td className="font-mono text-xs">{c.campaign}</Td>
+                <Td>{c.sources.length ? c.sources.join(', ') : <span className="text-slate-400">—</span>}</Td>
+                <Td className="text-right tabular-nums">{num(c.arrivals)}</Td>
+                <Td className="text-right tabular-nums">{num(c.visitors)}</Td>
+                <Td className="whitespace-nowrap text-slate-600">{c.lastSeen ? dateTime(c.lastSeen) : '—'}</Td>
+                <Td className="min-w-[18rem]">
+                  <NameEditor key={c.name ?? ''} campaign={c.campaign} name={c.name} />
+                  {c.updatedByName && <span className="mt-1 block text-xs text-slate-500">Named by {c.updatedByName}</span>}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
   );
 }
 
@@ -483,7 +617,7 @@ function Links({ model }: { model: Model }) {
 
 function touchText(t: Touch | null) {
   if (!t) return null;
-  return [t.source, t.medium, t.campaign].filter(Boolean).join(' / ');
+  return [t.source, t.medium, t.campaignName ?? t.campaign].filter(Boolean).join(' / ');
 }
 
 function Conversions({ from, to, model }: { from: string; to: string; model: Model }) {
