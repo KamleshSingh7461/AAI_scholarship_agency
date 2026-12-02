@@ -20,6 +20,7 @@ interface Order {
   createdAt: string;
   paidAt: string | null;
   failureReason: string | null;
+  refundDue: string | null;
 }
 
 export default function PaymentsPage() {
@@ -29,7 +30,8 @@ export default function PaymentsPage() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [refund, setRefund] = useState<{ order: Order; reason: string; amount: string } | null>(null);
-  const { data, mutate } = useApi<Paged<Order>>('/payments', { status, q, page, pageSize: 25 });
+  const { data, mutate } = useApi<Paged<Order>>('/payments', status === 'REFUND_DUE' ? { refundDue: '1', q, page, pageSize: 25 } : { status, q, page, pageSize: 25 });
+  const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', pageSize: 1 });
   const canSummary = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(user?.role ?? '');
   const { data: summary } = useApi<{ collectedInr: number; taxInr: number; refundedInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null);
 
@@ -56,12 +58,21 @@ export default function PaymentsPage() {
           <Stat label="Active gateway" value={summary.activeProvider} />
         </div>
       )}
+      {!!due?.total && status !== 'REFUND_DUE' && (
+        <button
+          type="button"
+          onClick={() => (setStatus('REFUND_DUE'), setPage(1))}
+          className="mb-4 block w-full rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <strong>{due.total} payment{due.total === 1 ? '' : 's'} to refund</strong> — paid twice, or for something that was already closed. Nothing was given for {due.total === 1 ? 'it' : 'them'}. Open the list
+        </button>
+      )}
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
           <label className="relative block max-w-md">
             <Input placeholder="Receipt no, transaction id, description" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
           </label>
-          <Tabs tabs={['PAID', 'PENDING', 'FAILED', 'REFUNDED', 'EXPIRED', ''].map((s) => ({ value: s, label: s || 'All' }))} value={status} onChange={(v) => (setStatus(v), setPage(1))} />
+          <Tabs tabs={['PAID', 'REFUND_DUE', 'PENDING', 'FAILED', 'REFUNDED', 'EXPIRED', ''].map((s) => ({ value: s, label: s === 'REFUND_DUE' ? `Refund due${due?.total ? ` (${due.total})` : ''}` : s || 'All' }))} value={status} onChange={(v) => (setStatus(v), setPage(1))} />
         </div>
         {!data ? (
           <PageLoader />
@@ -101,6 +112,7 @@ export default function PaymentsPage() {
                     <Td>
                       <StatusBadge status={o.status} />
                       {o.failureReason && <span className="block text-[11px] text-red-600">{o.failureReason}</span>}
+                      {o.refundDue && ['PAID', 'PARTIALLY_REFUNDED'].includes(o.status) && <span className="block text-[11px] font-semibold text-amber-700">{o.refundDue}</span>}
                     </Td>
                     <Td>
                       {canSummary && ['PAID', 'PARTIALLY_REFUNDED'].includes(o.status) && (

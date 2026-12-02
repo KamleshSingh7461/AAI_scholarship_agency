@@ -38,6 +38,8 @@ class PaymentQuery extends PageQuery {
   @IsOptional() @IsIn(['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDED', 'PARTIALLY_REFUNDED']) status?: string;
   @IsOptional() @IsUUID() userId?: string;
   @IsOptional() @IsUUID() referenceId?: string;
+  /** Only payments that must be refunded (paid twice, or not usable). */
+  @IsOptional() @IsIn(['1']) refundDue?: string;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -71,7 +73,7 @@ export class PaymentController {
   @Get()
   async list(@Query() q: PaymentQuery) {
     const where: Prisma.PaymentOrderWhereInput = {
-      ...(q.status ? { status: q.status } : { status: { not: 'CREATED' } }),
+      ...(q.refundDue ? { refundDue: { not: null }, status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } } : q.status ? { status: q.status } : { status: { not: 'CREATED' } }),
       ...(q.userId ? { userId: q.userId } : {}),
       ...(q.referenceId ? { referenceId: q.referenceId } : {}),
       ...(q.q ? { OR: [{ orderNo: { contains: q.q, mode: 'insensitive' } }, { providerPaymentId: { contains: q.q } }, { description: { contains: q.q, mode: 'insensitive' } }] } : {}),
@@ -202,6 +204,12 @@ export class InternalPaymentController {
   @HttpCode(200)
   async refund(@Param('id', ParseUUIDPipe) id: string, @Body() body: { reason: string; amount?: number }) {
     return this.svc.view(await this.svc.refund(id, body.reason ?? 'refund', null, body.amount));
+  }
+
+  @Post(':id/refund-due')
+  @HttpCode(200)
+  async refundDue(@Param('id', ParseUUIDPipe) id: string, @Body() body: { reason?: string }) {
+    return this.svc.view(await this.svc.flagRefundDue(id, body.reason?.trim() || 'This payment could not be used. Refund it.'));
   }
 }
 

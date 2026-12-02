@@ -57,6 +57,8 @@ export class PaymentService {
       paidAt: o.paidAt,
       failureReason: o.failureReason,
       refundedAmount: o.refundedAmount,
+      refundDue: o.refundDue,
+      duplicateOfId: o.duplicateOfId,
       createdAt: o.createdAt,
     };
   }
@@ -137,10 +139,16 @@ export class PaymentService {
     };
   }
 
-  /** Single path to PAID. The conditional update guarantees one payment.succeeded event per order. */
+  /**
+   * Single path to PAID. The conditional update guarantees one payment.succeeded event per order.
+   * A second payment for something already paid (two checkout windows, a late UPI approval) is kept as PAID
+   * but flagged "refund due" and announced to nobody, so nothing is granted twice and finance can refund it.
+   */
   async markPaid(orderId: string, providerPaymentId?: string, reportedAmount?: number): Promise<PaymentOrder> {
     return this.prisma.$transaction(async (tx) => {
       const o = await tx.paymentOrder.findUniqueOrThrow({ where: { id: orderId } });
+      // One payment at a time per reference, so two simultaneous payments cannot both count as the first.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${o.purpose}:${o.referenceType}:${o.referenceId}`}))`;
       if (o.status === 'PAID' || o.status === 'REFUNDED' || o.status === 'PARTIALLY_REFUNDED') return o;
       if (reportedAmount !== undefined && reportedAmount !== Number(o.amount)) {
         this.logger.error(`Amount mismatch on ${o.orderNo}: gateway ${reportedAmount}, expected ${o.amount}`);
@@ -151,8 +159,23 @@ export class PaymentService {
         where: { id: o.id, status: { in: ['CREATED', 'PENDING', 'FAILED', 'EXPIRED'] } },
         data: { status: 'PAID', paidAt: new Date(), providerPaymentId: providerPaymentId ?? o.providerPaymentId, failureReason: null },
       });
-      const updated = await tx.paymentOrder.findUniqueOrThrow({ where: { id: o.id } });
-      if (res.count === 1) await this.outbox.add<PaymentEvent>(tx, Events.PaymentSucceeded, this.event(updated));
+      let updated = await tx.paymentOrder.findUniqueOrThrow({ where: { id: o.id } });
+      if (res.count === 1) {
+        const first = await tx.paymentOrder.findFirst({
+          where: { id: { not: o.id }, purpose: o.purpose, referenceType: o.referenceType, referenceId: o.referenceId, status: { in: ['PAID', 'PARTIALLY_REFUNDED'] }, duplicateOfId: null },
+          orderBy: { paidAt: 'asc' },
+        });
+        if (first) {
+          updated = await tx.paymentOrder.update({
+            where: { id: o.id },
+            data: { duplicateOfId: first.id, refundDue: `Paid twice: ${first.orderNo} already paid for this. Refund this payment.` },
+          });
+          this.logger.warn(`Duplicate payment ${o.orderNo} (already paid by ${first.orderNo}) flagged for refund`);
+          await this.audit.log(undefined, { action: 'payment.duplicate', entityType: 'PaymentOrder', entityId: o.id, after: { duplicateOf: first.orderNo } }, tx);
+        } else {
+          await this.outbox.add<PaymentEvent>(tx, Events.PaymentSucceeded, this.event(updated));
+        }
+      }
       return updated;
     });
   }
@@ -167,6 +190,14 @@ export class PaymentService {
       if (res.count === 1) await this.outbox.add<PaymentEvent>(tx, Events.PaymentFailed, this.event(o, reason));
       return o;
     });
+  }
+
+  /** Another service could not use this payment (e.g. the membership attempt was no longer open): flag it for a refund. */
+  async flagRefundDue(orderId: string, reason: string) {
+    const o = await this.prisma.paymentOrder.findUniqueOrThrow({ where: { id: orderId } });
+    if (o.refundDue) return o;
+    this.logger.warn(`Payment ${o.orderNo} flagged for refund: ${reason}`);
+    return this.prisma.paymentOrder.update({ where: { id: orderId }, data: { refundDue: reason.slice(0, 300) } });
   }
 
   async getForUser(id: string, u: AuthUser, staff: boolean) {
@@ -245,7 +276,8 @@ export class PaymentService {
           where: { id: orderId },
           data: { refundedAmount: BigInt(refunded), status: refunded >= Number(o.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED' },
         });
-        await this.outbox.add<PaymentEvent>(tx, Events.PaymentRefunded, { ...this.event(updated, reason), amount: amt, occurredAt: new Date().toISOString() });
+        // A duplicate payment was never announced, so its refund is not either (nothing to take back).
+        if (!o.duplicateOfId) await this.outbox.add<PaymentEvent>(tx, Events.PaymentRefunded, { ...this.event(updated, reason), amount: amt, occurredAt: new Date().toISOString() });
         await this.audit.log(actor ?? undefined, { action: 'payment.refund', entityType: 'PaymentOrder', entityId: orderId, after: { amount: amt, reason, refundNo: refund.refundNo } }, tx);
         return updated;
       });
