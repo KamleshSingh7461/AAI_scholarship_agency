@@ -5,6 +5,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { Campaigns } from './campaigns';
 
 type Tone = 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 type Part<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -119,7 +120,7 @@ function MetaBadge({ m }: { m: MetaStatus | null }) {
 
 export default function WhatsAppPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'connection' | 'templates' | 'log'>('connection');
+  const [tab, setTab] = useState<'connection' | 'campaigns' | 'templates' | 'log'>('connection');
 
   if (user && user.role !== 'SUPER_ADMIN') {
     return (
@@ -135,11 +136,12 @@ export default function WhatsAppPage() {
       <PageHeader
         title="WhatsApp & messages"
         breadcrumb="Home / WhatsApp & messages"
-        subtitle="The Meta WhatsApp Business connection, its message templates, and every WhatsApp, SMS and email the platform sends."
+        subtitle="The Meta WhatsApp Business connection, broadcast campaigns, message templates, and every WhatsApp, SMS and email the platform sends."
       />
       <Tabs
         tabs={[
           { value: 'connection' as const, label: 'Connection' },
+          { value: 'campaigns' as const, label: 'Campaigns' },
           { value: 'templates' as const, label: 'Meta templates' },
           { value: 'log' as const, label: 'Message log' },
         ]}
@@ -147,6 +149,7 @@ export default function WhatsAppPage() {
         onChange={setTab}
       />
       {tab === 'connection' && <Connection />}
+      {tab === 'campaigns' && <Campaigns />}
       {tab === 'templates' && <Templates />}
       {tab === 'log' && <MessageLog />}
     </div>

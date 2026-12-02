@@ -198,4 +198,95 @@ export class InternalAthleteController {
     const rows = await this.prisma.athleteProfile.findMany({ where: { userId: { in: ids } }, include: { sports: true } });
     return rows.map(summary);
   }
+
+  /** Values to filter a WhatsApp broadcast audience by, with how many athletes have each. */
+  @Get('audience/options')
+  async audienceOptions() {
+    const [sports, states, genders, statuses, total] = await Promise.all([
+      this.prisma.sportsProfile.groupBy({ by: ['primarySport'], _count: { _all: true } }),
+      this.prisma.athleteProfile.groupBy({ by: ['state'], _count: { _all: true } }),
+      this.prisma.athleteProfile.groupBy({ by: ['gender'], _count: { _all: true } }),
+      this.prisma.athleteProfile.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.athleteProfile.count(),
+    ]);
+    const list = <T extends { _count: { _all: number } }>(rows: T[], key: (r: T) => string | null) =>
+      rows
+        .filter((r) => key(r))
+        .map((r) => ({ value: key(r) as string, count: r._count._all }))
+        .sort((a, b) => b.count - a.count);
+    return {
+      total,
+      sports: list(sports, (r) => r.primarySport),
+      states: list(states, (r) => r.state),
+      genders: list(genders, (r) => r.gender),
+      statuses: list(statuses, (r) => r.status),
+    };
+  }
+
+  /**
+   * Athletes matching a broadcast audience filter, with the fields a message can be personalised with.
+   * `countOnly` returns just the count. At most 50,000 rows.
+   */
+  @Post('audience')
+  @HttpCode(200)
+  async audience(@Body() f: AudienceFilter & { countOnly?: boolean }) {
+    const where = audienceWhere(f ?? {});
+    if (f?.countOnly) return { count: await this.prisma.athleteProfile.count({ where }) };
+    const rows = await this.prisma.athleteProfile.findMany({
+      where,
+      select: { userId: true, firstName: true, lastName: true, phone: true, whatsappNumber: true, city: true, state: true, sports: { select: { primarySport: true } } },
+      orderBy: { createdAt: 'asc' },
+      take: 50_000,
+    });
+    return {
+      count: rows.length,
+      rows: rows.map((r) => ({
+        userId: r.userId,
+        firstName: r.firstName,
+        fullName: [r.firstName, r.lastName].filter(Boolean).join(' ') || null,
+        whatsapp: r.whatsappNumber || r.phone,
+        sport: r.sports?.primarySport ?? null,
+        city: r.city,
+        state: r.state,
+      })),
+    };
+  }
+}
+
+export interface AudienceFilter {
+  sports?: string[];
+  states?: string[];
+  genders?: string[];
+  statuses?: string[];
+  /** ISO dates, inclusive: when the athlete signed up */
+  joinedFrom?: string;
+  joinedTo?: string;
+  /** Only athletes with a date of birth showing they are 18 or older today */
+  adultsOnly?: boolean;
+}
+
+const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 200) : []);
+
+export function audienceWhere(f: AudienceFilter): Prisma.AthleteProfileWhereInput {
+  const sports = strs(f.sports);
+  const states = strs(f.states);
+  const genders = strs(f.genders);
+  const statuses = strs(f.statuses);
+  const day = (s: string | undefined, end: boolean) => {
+    if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
+    const d = new Date(`${s}T00:00:00.000Z`);
+    return end ? new Date(d.getTime() + 86_400_000) : d;
+  };
+  const from = day(f.joinedFrom, false);
+  const to = day(f.joinedTo, true);
+  const adultCutoff = new Date();
+  adultCutoff.setUTCFullYear(adultCutoff.getUTCFullYear() - 18);
+  return {
+    ...(sports.length ? { sports: { primarySport: { in: sports } } } : {}),
+    ...(states.length ? { state: { in: states } } : {}),
+    ...(genders.length ? { gender: { in: genders } } : {}),
+    ...(statuses.length ? { status: { in: statuses } } : {}),
+    ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}),
+    ...(f.adultsOnly ? { dateOfBirth: { lte: adultCutoff } } : {}),
+  };
 }

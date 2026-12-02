@@ -263,10 +263,4 @@ export function waButtonSuffix(t: WaTemplateDef, vars: Record<string, unknown>):
 }
 
 /** Meta rejects parameters with new lines, tabs, more than 4 spaces in a row, or empty text. */
-export function waParam(v: unknown): string {
-  const s = String(v ?? '')
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/ {4,}/g, '   ')
-    .trim();
-  return (s || '-').slice(0, 900);
-}
+export { waParam } from './campaign-templates';

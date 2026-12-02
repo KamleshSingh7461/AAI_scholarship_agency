@@ -4,7 +4,9 @@ import type { Request, Response } from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { API, APP_CONFIG, Public } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
+import { normalizePhone } from '@aci/contracts';
 import { PrismaService } from './prisma.service';
+import { optWord } from './campaign-templates';
 
 interface MetaStatus {
   id: string;
@@ -12,6 +14,14 @@ interface MetaStatus {
   timestamp?: string;
   recipient_id?: string;
   errors?: { code: number; title?: string; message?: string; error_data?: { details?: string } }[];
+}
+
+interface MetaInbound {
+  from: string;
+  type: string;
+  text?: { body?: string };
+  button?: { text?: string; payload?: string };
+  interactive?: { button_reply?: { title?: string } };
 }
 
 const RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
@@ -51,17 +61,20 @@ export class WhatsAppWebhookController {
 
     const body = JSON.parse(raw.toString('utf8') || '{}');
     const statuses: MetaStatus[] = [];
+    const inbound: MetaInbound[] = [];
     const fields: string[] = [];
     for (const entry of body.entry ?? []) {
       for (const change of entry.changes ?? []) {
         fields.push(`${change.field}${change.value?.messages ? '+inbound' : ''}${change.value?.errors ? '+errors' : ''}`);
         statuses.push(...(change.value?.statuses ?? []));
+        inbound.push(...(change.value?.messages ?? []));
         // Account-level errors (no per-message status), e.g. a problem with the business account itself
         for (const err of change.value?.errors ?? []) this.logger.warn(`WhatsApp webhook error ${err.code}: ${err.title ?? err.message ?? ''}`);
       }
     }
     let matched = 0;
     for (const s of statuses) if (await this.apply(s)) matched++;
+    for (const m of inbound) await this.optInOut(m);
     this.logger.log(
       `WhatsApp webhook: ${fields.join(', ') || body.object || 'empty'}; statuses ${statuses.map((s) => `${s.status}${s.errors?.length ? `(${s.errors[0].code})` : ''}`).join(',') || 'none'}; matched ${matched}/${statuses.length}`,
     );
@@ -85,8 +98,22 @@ export class WhatsAppWebhookController {
         ...(s.status === 'failed' ? { deliveryError } : {}),
       },
     });
+    // 131050: the person has stopped marketing messages from businesses; leave them out of future broadcasts.
+    if (s.status === 'failed' && err?.code === 131050 && log.campaignId)
+      await this.prisma.waOptOut.upsert({ where: { phone: log.recipient }, create: { phone: log.recipient, source: 'meta', note: 'Stopped marketing messages (Meta 131050)' }, update: {} });
     if (s.status === 'failed') this.logger.warn(`WhatsApp ${log.templateKey} to …${log.recipient.slice(-4)} failed: ${deliveryError}`);
     return true;
+  }
+
+  /** A reply of STOP (or Meta's "Stop promotions" button) leaves the number out of broadcasts; START brings it back. */
+  private async optInOut(m: MetaInbound) {
+    const word = optWord(m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title);
+    if (!word) return;
+    const phone = normalizePhone(`+${String(m.from ?? '').replace(/\D/g, '')}`);
+    if (!phone) return;
+    if (word === 'stop') await this.prisma.waOptOut.upsert({ where: { phone }, create: { phone, source: 'reply', note: 'Replied STOP' }, update: {} });
+    else await this.prisma.waOptOut.deleteMany({ where: { phone } });
+    this.logger.log(`WhatsApp ${word === 'stop' ? 'opt-out' : 'opt-in'} from …${phone.slice(-4)}`);
   }
 }
 

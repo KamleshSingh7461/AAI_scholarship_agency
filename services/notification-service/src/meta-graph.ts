@@ -131,6 +131,18 @@ export class MetaGraph {
     return map;
   }
 
+  /** Approved templates in our language with their full components, for broadcast campaigns (login-code templates left out). */
+  async approvedTemplatesRaw(): Promise<any[]> {
+    const out: any[] = [];
+    let next: string | null = `${this.o.wabaId}/message_templates?fields=name,status,category,language,parameter_format,components&status=APPROVED&limit=200`;
+    while (next) {
+      const page: any = await this.graph('GET', next);
+      for (const t of page.data ?? []) if (t.language === this.o.lang && t.status === 'APPROVED' && t.category !== 'AUTHENTICATION') out.push(t);
+      next = page.paging?.next ? String(page.paging.next).replace(`${this.G}/`, '') : null;
+    }
+    return out;
+  }
+
   /** Submits one of our templates (or the login-code template) for Meta's review. */
   async submit(name: string): Promise<{ status?: string; category?: string }> {
     if (name === WA_OTP_TEMPLATE.name) {
