@@ -5,6 +5,7 @@ import { InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-comm
 import { Prisma } from './generated/prisma';
 import { PrismaService } from './prisma.service';
 import { addMonths, priceWithGst, randomCode } from './rewards';
+import { PartnerService } from './partner.service';
 import { COIN, RewardsService } from './rewards.service';
 
 type Tx = Prisma.TransactionClient;
@@ -35,6 +36,7 @@ export class MembershipService {
     private readonly rewards: RewardsService,
     private readonly outbox: OutboxService,
     private readonly http: InternalHttpClient,
+    private readonly partners: PartnerService,
   ) {}
 
   /** Membership in force at `at` (ACTIVE, started, not ended). */
@@ -184,13 +186,14 @@ export class MembershipService {
     throw new Error('Could not pick a unique coupon code');
   }
 
-  /** Tells other services (application priority and limits) where the athlete stands now. */
+  /** Tells other services (application priority and limits) and FGSN (signed webhook) where the athlete stands now. */
   private async announce(tx: Tx, userId: string, membershipId: string) {
     const now = new Date();
     const latest = await tx.membership.findFirst({ where: { userId, status: 'ACTIVE', endsAt: { gt: now } }, orderBy: { endsAt: 'desc' } });
     const active = !!(await this.activeAt(tx, userId, now));
     const data: MembershipChangedEvent = { userId, membershipId, active, endsAt: active && latest?.endsAt ? latest.endsAt.toISOString() : null };
     await this.outbox.add(tx, Events.MembershipChanged, data);
+    await this.partners.enqueueMembership(tx, membershipId);
   }
 
   /**

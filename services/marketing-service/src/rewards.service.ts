@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, OnApplicationBootstrap } from 
 import { Cron } from '@nestjs/schedule';
 import { AuditService, InternalHttpClient, type AuthUser } from '@aci/nest-common';
 import { Prisma } from './generated/prisma';
+import { PartnerService } from './partner.service';
 import { PrismaService } from './prisma.service';
 import { boostCredits, coinsForReferral, normalizeSettings, parentBonus, planSpend, randomCode, unlockedPerks, type ProgramSettings } from './rewards';
 
@@ -43,6 +44,7 @@ export class RewardsService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly http: InternalHttpClient,
+    private readonly partners: PartnerService,
   ) {}
 
   // ---------------------------------------------------------------- settings
@@ -370,6 +372,8 @@ export class RewardsService implements OnApplicationBootstrap {
     const want = unlockedPerks(members, s.athleteReferral);
     const have = await tx.athletePerk.findMany({ where: { userId } });
     const now = new Date();
+    // Masterclass coupons that changed go to FGSN as signed webhooks.
+    const changed: string[] = [];
     for (const w of want) {
       const ex = have.find((h) => h.milestone === w.milestone && h.kind === w.kind);
       const badge = w.kind === 'ELITE_BADGE';
@@ -379,15 +383,24 @@ export class RewardsService implements OnApplicationBootstrap {
           data: [{ userId, kind: w.kind, milestone: w.milestone, couponCode, status: badge ? 'DELIVERED' : 'UNLOCKED', deliveredAt: badge ? now : null }],
           skipDuplicates: true,
         });
+        if (couponCode) {
+          const made = await tx.athletePerk.findUnique({ where: { couponCode } });
+          if (made) changed.push(made.id);
+        }
       } else if (ex.status === 'REVOKED') {
         await tx.athletePerk.update({ where: { id: ex.id }, data: { status: badge ? 'DELIVERED' : 'UNLOCKED', revokedAt: null, unlockedAt: now, deliveredAt: badge ? now : null } });
+        changed.push(ex.id);
       }
     }
     for (const h of have) {
       if (h.status === 'REVOKED' || want.some((w) => w.milestone === h.milestone && w.kind === h.kind)) continue;
       // A used coupon or a sent goodie bag stays; the badge reflects where they stand now.
-      if (h.status === 'UNLOCKED' || h.kind === 'ELITE_BADGE') await tx.athletePerk.update({ where: { id: h.id }, data: { status: 'REVOKED', revokedAt: now } });
+      if (h.status === 'UNLOCKED' || h.kind === 'ELITE_BADGE') {
+        await tx.athletePerk.update({ where: { id: h.id }, data: { status: 'REVOKED', revokedAt: now } });
+        changed.push(h.id);
+      }
     }
+    for (const id of changed) await this.partners.enqueuePerk(tx, id);
   }
 
   private async newPerkCoupon(tx: Tx, prefix: string) {
