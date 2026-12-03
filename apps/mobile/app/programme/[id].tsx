@@ -11,6 +11,7 @@ import { absoluteApiUrl, PUBLIC_SITE_URL } from '@/lib/config';
 import { date, daysUntil, money } from '@/lib/format';
 import type { Application, CatalogProgram, Page, UniversityDetail } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { LimitPitch } from '@/membership/limit-pitch';
 import { Button, ErrorState, Loader } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { EligibilityPanel, HeartButton, ReminderButton } from '@/ui/shortlist-ui';
@@ -230,6 +231,8 @@ ${PUBLIC_SITE_URL}/scholarships/${p.slug}`,
               ))}
             </View>
           </Section>
+
+          {!existing && p.isOpen ? <LimitPitch /> : null}
 
           {/* Fees */}
           <Section eyebrow="No surprises" title="What you pay">

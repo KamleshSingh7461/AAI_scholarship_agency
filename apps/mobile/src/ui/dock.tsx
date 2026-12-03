@@ -10,16 +10,26 @@ import { haptic } from './toast';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-/** The four main sections. "My scholarship" is the athlete's applications and awards; the profile lives behind the avatar. */
-export const DOCK_ITEMS: { key: 'index' | 'scholarships' | 'universities' | 'me'; label: string; on: IconName; off: IconName }[] = [
+/**
+ * The five main sections. "Member" (membership, rewards & coupons) sits in the middle as a raised gold button;
+ * "My scholarship" is the athlete's applications and awards; the profile lives behind the avatar.
+ */
+export const DOCK_ITEMS: { key: 'index' | 'scholarships' | 'member' | 'universities' | 'me'; label: string; on: IconName; off: IconName }[] = [
   { key: 'index', label: 'Home', on: 'home', off: 'home-outline' },
   { key: 'scholarships', label: 'Scholarships', on: 'trophy', off: 'trophy-outline' },
+  { key: 'member', label: 'Member', on: 'star', off: 'star' },
   { key: 'universities', label: 'Universities', on: 'school', off: 'school-outline' },
   { key: 'me', label: 'My scholarship', on: 'ribbon', off: 'ribbon-outline' },
 ];
 
 /** Where each dock section lives. */
-export const DOCK_HREF: Record<(typeof DOCK_ITEMS)[number]['key'], Href> = { index: '/', scholarships: '/scholarships', universities: '/universities', me: '/me' };
+export const DOCK_HREF: Record<(typeof DOCK_ITEMS)[number]['key'], Href> = {
+  index: '/',
+  scholarships: '/scholarships',
+  member: '/member',
+  universities: '/universities',
+  me: '/me',
+};
 
 /**
  * Bottom dock: a raised chalk bar with rounded top corners; the active section gets a red pill behind its icon and a
@@ -49,13 +59,25 @@ function DockItem({ item, on, onPress }: { item: (typeof DOCK_ITEMS)[number]; on
     opacity: withSpring(on ? 1 : 0, { damping: 20, stiffness: 260 }),
     transform: [{ scaleX: withSpring(on ? 1 : 0.4, { damping: 16, stiffness: 260 }) }],
   }));
+  if (item.key === 'member') {
+    return (
+      <Pressable onPress={onPress} style={st.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel="Member: membership and rewards" hitSlop={4}>
+        <View style={[st.medal, on && st.medalOn]}>
+          <Ionicons name="star" size={24} color={on ? colors.gold : colors.ink} />
+        </View>
+        <Text style={[st.label, st.memberLabel]} numberOfLines={1}>
+          {item.label}
+        </Text>
+      </Pressable>
+    );
+  }
   return (
     <Pressable onPress={onPress} style={st.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={item.label} hitSlop={4}>
       <View style={st.iconBox}>
         <Animated.View style={[st.pill, pill]} />
         <Ionicons name={on ? item.on : item.off} size={22} color={on ? colors.chalk : colors.slate500} />
       </View>
-      <Text style={[st.label, on && st.labelOn]} numberOfLines={1}>
+      <Text style={[st.label, on && st.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
         {item.label}
       </Text>
     </Pressable>
@@ -81,4 +103,23 @@ const st = StyleSheet.create({
   pill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 16, backgroundColor: colors.brand600 },
   label: { fontFamily: fonts.semibold, fontSize: 11, color: colors.slate500 },
   labelOn: { fontFamily: fonts.extrabold, color: colors.brand600 },
+  medal: {
+    width: 54,
+    height: 54,
+    marginTop: -26,
+    marginBottom: -2,
+    borderRadius: 27,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: colors.chalk,
+    shadowColor: '#121110',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
+  medalOn: { backgroundColor: colors.ink },
+  memberLabel: { fontFamily: fonts.extrabold, color: '#8a5a00' },
 });

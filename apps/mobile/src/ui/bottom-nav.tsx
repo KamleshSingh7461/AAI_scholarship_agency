@@ -12,6 +12,8 @@ const OWNER: Record<string, string> = {
   payments: 'me',
   receipt: 'me',
   renewals: 'me',
+  membership: 'member',
+  rewards: 'member',
 };
 
 /**

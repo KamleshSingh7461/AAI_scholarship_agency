@@ -6,6 +6,7 @@ import { Eyebrow, Text, TextInput } from '@/ui/text';
 import { haptic } from '@/ui/toast';
 import type { CatalogProgram, CatalogStats, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { LimitPitch } from '@/membership/limit-pitch';
 import { useAthlete } from '@/lib/athlete-context';
 import { eligibilityFor } from '@/lib/eligibility';
 import { useShortlist } from '@/lib/shortlist';
@@ -69,6 +70,7 @@ export default function ScholarshipsScreen() {
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => (list.refresh(), stats.refresh())} tintColor={colors.brand600} />}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
+          <LimitPitch />
           <View style={st.searchBox}>
             <Ionicons name="search" size={20} color={colors.slate500} />
             <TextInput

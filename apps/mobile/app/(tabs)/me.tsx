@@ -108,8 +108,6 @@ function Dashboard() {
     { icon: 'create-outline', title: 'Agreements', sub: pendingSign.length ? 'Waiting for you' : 'Signed copies', href: '/agreements', tint: ['#fde3e4', colors.brand700], badge: pendingSign.length },
     { icon: 'document-text-outline', title: 'Documents', sub: 'Uploads and invoices', href: '/profile/documents', tint: ['#e6ecf7', '#2b4a86'] },
     { icon: 'card-outline', title: 'Payments', sub: 'Receipts and history', href: '/payments', tint: ['#e3f4e8', colors.accent700] },
-    { icon: ms.data?.member ? 'star' : 'star-outline', title: 'Membership', sub: ms.data?.member ? 'Member · perks' : ms.data?.canBuy ? `Join · ${inr(ms.data.price.amountInr)}/yr` : 'Perks and invoices', href: '/membership', tint: ['#fdf0cf', '#8a5a00'] },
-    { icon: 'gift-outline', title: 'Rewards', sub: ms.data ? `${num(ms.data.coins)} coins · coupons` : 'Coins and coupons', href: '/rewards', tint: ['#e3f4e8', colors.accent700] },
     award
       ? { icon: 'refresh', title: 'Renewals', sub: next ? `Year ${next.yearNumber} · ${date(next.dueDate)}` : 'All renewed', href: '/renewals', tint: ['#fdf0cf', '#8a5a00'] }
       : { icon: 'trophy-outline', title: 'Scholarships', sub: 'Find one to apply', href: '/scholarships', tint: ['#fdf0cf', '#8a5a00'] },
