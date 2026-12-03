@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
 import { exportJWK, importPKCS8, SignJWT, type JWK, type KeyLike } from 'jose';
-import { APP_CONFIG } from '@aci/nest-common';
+import { APP_CONFIG, RedisService, revokedSessionKey, revokedUserKey } from '@aci/nest-common';
 import type { AuthConfig } from './config';
 import { PrismaService } from './prisma.service';
 import type { User } from './generated/prisma';
@@ -26,6 +26,7 @@ export class TokenService {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AuthConfig,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
   ) {
     this.keyPromise = importPKCS8(config.jwtPrivateKey, 'RS256');
     this.kid = sha256(config.jwtPublicKey).slice(0, 16);
@@ -90,10 +91,12 @@ export class TokenService {
     if (session.revokedAt) {
       if (session.revokedReason === 'ROTATED') {
         this.logger.warn(`Refresh token reuse detected for user ${session.userId}; revoking family ${session.family}`);
+        const live = await this.prisma.session.findMany({ where: { family: session.family, revokedAt: null }, select: { id: true } });
         await this.prisma.session.updateMany({
           where: { family: session.family, revokedAt: null },
           data: { revokedAt: new Date(), revokedReason: 'REUSE_DETECTED' },
         });
+        await this.endAccessTokens(live.map((s) => s.id));
       }
       throw new UnauthorizedException({ message: 'Session expired, please log in again', code: 'SESSION_INVALID' });
     }
@@ -134,7 +137,18 @@ export class TokenService {
     };
   }
 
+  /** Access tokens of these sessions stop working now, not when they expire (checked by every service's AuthGuard). */
+  private async endAccessTokens(sessionIds: string[]): Promise<void> {
+    if (!sessionIds.length) return;
+    const ttl = this.config.env.AUTH_ACCESS_TOKEN_TTL_SECONDS + 60;
+    const m = this.redis.client.multi();
+    for (const id of sessionIds) m.set(revokedSessionKey(id), '1', 'EX', ttl);
+    await m.exec().catch((e: Error) => this.logger.warn(`Could not end access tokens: ${e.message}`));
+  }
+
   async revokeByToken(refreshToken: string): Promise<void> {
+    const live = await this.prisma.session.findMany({ where: { refreshTokenHash: sha256(refreshToken), revokedAt: null }, select: { id: true } });
+    await this.endAccessTokens(live.map((s) => s.id));
     await this.prisma.session.updateMany({
       where: { refreshTokenHash: sha256(refreshToken), revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: 'LOGOUT' },
@@ -146,6 +160,10 @@ export class TokenService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
+    // Every access token issued up to now stops working at once (sign out everywhere, staff disabled, role changed).
+    await this.redis.client
+      .set(revokedUserKey(userId), String(Math.floor(Date.now() / 1000)), 'EX', this.config.env.AUTH_ACCESS_TOKEN_TTL_SECONDS + 60)
+      .catch((e: Error) => this.logger.warn(`Could not end access tokens for ${userId}: ${e.message}`));
     return r.count;
   }
 }

@@ -226,18 +226,37 @@ export class RewardsService implements OnApplicationBootstrap {
 
   /**
    * Everything this athlete is owed in ACI Coins, inserted if missing:
-   *   - membership welcome (once per athlete),
+   *   - membership welcome (once per athlete, again after a refunded membership is bought anew),
    *   - referral milestones for athletes they referred,
    *   - the bonus share of the referral coins earned by athletes they referred.
    * Nothing is paid while their own profile is incomplete. Also settles their referrer's bonus.
    */
+  /**
+   * The athlete's membership welcome credits (welcome:<user>, then welcome:<user>#2, ...) and whether each was taken
+   * back by a refund (a reverse:<key> entry, written even when the coins were already used or expired).
+   */
+  async welcomeCredits(tx: Tx, userId: string): Promise<{ dedupeKey: string; amount: number; reversed: boolean }[]> {
+    const base = `welcome:${userId}`;
+    const rows = await tx.coinEntry.findMany({
+      where: { userId, OR: [{ dedupeKey: base }, { dedupeKey: { startsWith: `${base}#` } }, { dedupeKey: `reverse:${base}` }, { dedupeKey: { startsWith: `reverse:${base}#` } }] },
+      select: { dedupeKey: true, amount: true },
+    });
+    const reversed = new Set(rows.filter((r) => r.dedupeKey.startsWith('reverse:')).map((r) => r.dedupeKey.slice('reverse:'.length)));
+    return rows.filter((r) => !r.dedupeKey.startsWith('reverse:')).map((r) => ({ dedupeKey: r.dedupeKey, amount: r.amount, reversed: reversed.has(r.dedupeKey) }));
+  }
+
   async settleAthlete(tx: Tx, userId: string, depth = 0): Promise<void> {
     const s = await this.settings(tx);
     if (await this.completedAt(tx, userId)) {
       // Membership welcome.
-      const paid = await tx.membership.findFirst({ where: { userId, status: { in: PAID_MEMBERSHIP } }, orderBy: { paidAt: 'asc' } });
+      const paid = await tx.membership.findFirst({ where: { userId, status: { in: PAID_MEMBERSHIP } }, orderBy: { paidAt: 'desc' } });
       if (paid && s.membership.welcomeCoins > 0) {
-        await this.credit(tx, { userId, kind: COIN.WELCOME, amount: s.membership.welcomeCoins, dedupeKey: `welcome:${userId}`, refType: 'MEMBERSHIP', refId: paid.id, note: 'Membership welcome reward' });
+        const welcomes = await this.welcomeCredits(tx, userId);
+        // Owed when they have none, or every earlier one was taken back by a refund (bought again after a refund).
+        if (welcomes.every((w) => w.reversed)) {
+          const dedupeKey = welcomes.length ? `welcome:${userId}#${welcomes.length + 1}` : `welcome:${userId}`;
+          await this.credit(tx, { userId, kind: COIN.WELCOME, amount: s.membership.welcomeCoins, dedupeKey, refType: 'MEMBERSHIP', refId: paid.id, note: 'Membership welcome reward' });
+        }
       }
 
       // Their own referral milestones.
@@ -390,10 +409,19 @@ export class RewardsService implements OnApplicationBootstrap {
 
     const m = await tx.membership.findFirst({ where: { userId: athleteUserId, status: { in: PAID_MEMBERSHIP } }, orderBy: { paidAt: 'asc' } });
     if (m?.paidAt && s.employeePoints.membership > 0) {
-      await tx.employeePoints.createMany({
-        data: [{ codeId: ref.code.id, athleteUserId, kind: 'MEMBERSHIP', points: s.employeePoints.membership, sourceId: m.id, earnedAt: later(m.paidAt) }],
-        skipDuplicates: true,
-      });
+      const prev = await tx.employeePoints.findUnique({ where: { kind_athleteUserId: { kind: 'MEMBERSHIP', athleteUserId } } });
+      if (!prev) {
+        await tx.employeePoints.createMany({
+          data: [{ codeId: ref.code.id, athleteUserId, kind: 'MEMBERSHIP', points: s.employeePoints.membership, sourceId: m.id, earnedAt: later(m.paidAt) }],
+          skipDuplicates: true,
+        });
+      } else if (prev.reversedAt && prev.sourceId !== m.id) {
+        // Refunded earlier and bought again: the employee earns the points again, in the month of the new purchase.
+        await tx.employeePoints.update({
+          where: { id: prev.id },
+          data: { codeId: ref.code.id, points: s.employeePoints.membership, sourceId: m.id, earnedAt: later(m.paidAt), reversedAt: null, reverseReason: null },
+        });
+      }
     }
     const fee = await tx.conversion.findFirst({ where: { userId: athleteUserId, type: 'ADMIN_FEE_PAID' }, orderBy: { occurredAt: 'asc' } });
     if (fee && s.employeePoints.adminFee > 0) {

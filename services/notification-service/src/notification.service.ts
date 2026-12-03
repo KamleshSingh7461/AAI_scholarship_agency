@@ -3,7 +3,7 @@ import { maskPhone, NotificationChannel, OtpChannel } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
-import { DEFAULT_TEMPLATES, render } from './templates';
+import { DEFAULT_TEMPLATES, TEMPLATE_UPGRADES, render } from './templates';
 import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
 import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
@@ -57,6 +57,9 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       data: DEFAULT_TEMPLATES.map((t) => ({ key: t.key, channel: t.channel, subject: t.subject, body: t.body })),
       skipDuplicates: true,
     });
+    for (const u of TEMPLATE_UPGRADES) {
+      await this.prisma.notificationTemplate.updateMany({ where: { key: u.key, channel: u.channel, body: u.from }, data: { body: u.to } });
+    }
     this.timer = setInterval(() => void this.dispatch(), 2000);
   }
 

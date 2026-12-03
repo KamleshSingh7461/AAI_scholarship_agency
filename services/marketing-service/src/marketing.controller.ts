@@ -425,7 +425,15 @@ export class ReferralCodesController {
       templateKey: 'referral_code',
       channels: want,
       to: { ...(r.ownerPhone ? { whatsapp: r.ownerPhone, phone: r.ownerPhone } : {}), ...(r.ownerEmail ? { email: r.ownerEmail } : {}) },
-      data: { name: r.ownerName, code: r.code, team: r.team ?? '', ...this.links(r.code), dashboardUrl: dashboard ? this.dashboardUrl() : '' },
+      data: {
+        name: r.ownerName,
+        code: r.code,
+        team: r.team ?? '',
+        ...this.links(r.code),
+        dashboardUrl: dashboard ? this.dashboardUrl() : '',
+        // Plain-text email line (the HTML email shows dashboardUrl as a row).
+        dashboardLine: dashboard ? `\nYour dashboard (sign in with your mobile number): ${this.dashboardUrl()}` : '',
+      },
     });
     if (!queued) throw new BadRequestException({ message: 'The referral code message is switched off in Settings → Message templates', code: 'TEMPLATE_OFF' });
     let dashboardSent = false;
