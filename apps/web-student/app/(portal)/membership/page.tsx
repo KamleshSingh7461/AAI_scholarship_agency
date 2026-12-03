@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiPost, date, openDocument } from '@aci/web-shared';
 import { Alert, Button, Card, PageLoader, useToast } from '@aci/web-shared/ui';
-import { MemberBadge, inr, limitText, num, useMembership } from '@/components/membership-promo';
+import { Coin, MemberBadge, inr, limitText, num, useMembership } from '@/components/membership-promo';
 import { BenefitCards, type IconName } from '@/components/reward-art';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
@@ -83,7 +83,11 @@ export default function MembershipPage() {
                 <tr className="bg-ink text-paper">
                   <th className="px-4 py-3 text-left font-semibold">What you get</th>
                   <th className="w-[22%] px-4 py-3 text-center font-semibold text-paper/60">Free</th>
-                  <th className="w-[26%] bg-gold px-4 py-3 text-center font-bold text-ink">★ Member</th>
+                  <th className="w-[26%] bg-brand-600 px-4 py-3 text-center font-bold text-white">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Coin size={18} /> Member
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dashed divide-ink/15 bg-white">
@@ -91,7 +95,7 @@ export default function MembershipPage() {
                   <tr key={label}>
                     <td className="px-4 py-3 text-ink">{label}</td>
                     <td className="px-4 py-3 text-center text-slate-500">{free}</td>
-                    <td className="bg-gold/10 px-4 py-3 text-center font-bold text-ink">{member}</td>
+                    <td className="bg-brand-600/5 px-4 py-3 text-center font-bold text-ink">{member}</td>
                   </tr>
                 ))}
               </tbody>

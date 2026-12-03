@@ -1,6 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
+import { Coin } from './membership-promo';
 
 /** Simple line icons for rewards and membership (24×24, currentColor). */
 const PATHS: Record<string, ReactNode> = {
@@ -88,6 +89,12 @@ export function Icon({ name, className }: { name: IconName; className?: string }
 
 /** Round red medallion that sits on the top edge of a benefit card. */
 export function Medallion({ icon, className }: { icon: IconName; className?: string }) {
+  if (icon === 'coin')
+    return (
+      <span className={clsx('grid size-12 place-items-center rounded-full shadow-[0_0_0_4px_var(--color-ink),0_6px_18px_rgb(208_38_46/0.45)]', className)}>
+        <Coin size={48} />
+      </span>
+    );
   return (
     <span className={clsx('grid size-12 place-items-center rounded-full bg-brand-600 text-white shadow-[0_0_0_4px_var(--color-ink),0_6px_18px_rgb(208_38_46/0.45)]', className)}>
       <Icon name={icon} className="size-6" />
@@ -123,7 +130,7 @@ function Benefit({ icon, title, body, tag, wide }: { icon: IconName; title: stri
     <div className={clsx('relative', wide && 'sm:col-span-2')}>
       <div className="relative flex h-full flex-col items-center rounded-[14px] border border-paper/25 bg-ink px-5 pb-6 pt-10 text-center">
         <Medallion icon={icon} className="absolute -top-6 left-1/2 -translate-x-1/2" />
-        <p className={clsx('display text-gold', wide ? 'text-[clamp(1.6rem,3.5vw,2.25rem)]' : 'text-2xl')}>{title}</p>
+        <p className={clsx('display text-paper', wide ? 'text-[clamp(1.6rem,3.5vw,2.25rem)]' : 'text-2xl')}>{title}</p>
         <p className="mt-2 max-w-sm text-[15px] text-paper/80">{body}</p>
       </div>
       {tag && <p className="eyebrow -mt-2 rounded-b-[14px] bg-paper/15 px-3 pb-1.5 pt-3 text-center text-[0.6rem] text-paper/70">{tag}</p>}
@@ -133,7 +140,7 @@ function Benefit({ icon, title, body, tag, wide }: { icon: IconName; title: stri
 
 /**
  * Milestone tracker (dots on a line, like a progress road): each stop shows what a sign-up pays and what it pays when
- * the athletes are members. Two fills: sign-ups (red) and members (gold).
+ * the athletes are members. Two fills: sign-ups (ink) and members (brand red).
  */
 export function MilestoneTrack({
   stops,
@@ -159,8 +166,8 @@ export function MilestoneTrack({
     <div className="relative">
       {/* line + fills */}
       <div className="absolute left-0 right-0 top-[7px] h-1.5 rounded-full bg-ink/10" aria-hidden>
-        <span className="absolute inset-y-0 left-0 rounded-full bg-brand-600/40 transition-[width] duration-700" style={{ width: `${fill(signups)}%` }} />
-        <span className="absolute inset-y-0 left-0 rounded-full bg-gold transition-[width] duration-700" style={{ width: `${fill(members)}%` }} />
+        <span className="absolute inset-y-0 left-0 rounded-full bg-ink/35 transition-[width] duration-700" style={{ width: `${fill(signups)}%` }} />
+        <span className="absolute inset-y-0 left-0 rounded-full bg-brand-600 transition-[width] duration-700" style={{ width: `${fill(members)}%` }} />
       </div>
       <ol className="relative grid" style={{ gridTemplateColumns: `repeat(${stops.length}, minmax(0, 1fr))` }}>
         {stops.map((s) => {
@@ -171,13 +178,16 @@ export function MilestoneTrack({
               <span
                 className={clsx(
                   'size-5 rounded-full border-[3px]',
-                  doneM ? 'border-gold bg-ink' : doneS ? 'border-brand-600 bg-chalk' : 'border-ink/25 bg-chalk',
+                  doneM ? 'border-brand-600 bg-brand-600' : doneS ? 'border-ink bg-chalk' : 'border-ink/25 bg-chalk',
                 )}
                 aria-hidden
               />
               <p className="mt-3 text-[13px] text-slate-500">{s.at} athletes</p>
-              <p className="display text-xl tabular-nums text-ink sm:text-2xl">{s.signup}</p>
-              <p className="mt-1 text-[12px] font-semibold leading-tight text-[#8a5a00] sm:text-[13px]">
+              <p className="display flex items-center gap-1.5 text-xl tabular-nums text-ink sm:text-2xl">
+                <Coin size={18} className="hidden sm:inline-block" />
+                {s.signup}
+              </p>
+              <p className="mt-1 text-[12px] font-semibold leading-tight text-brand-700 sm:text-[13px]">
                 Members: {s.member}
               </p>
               {s.extra && <p className="mt-0.5 text-[11px] leading-tight text-slate-500 sm:text-[12px]">{s.extra}</p>}
@@ -199,13 +209,13 @@ export function PrizeTile({
   locked,
 }: {
   icon: IconName;
-  stub: 'gold' | 'red' | 'ink' | 'green';
+  stub: 'red' | 'ink';
   title: string;
   children?: ReactNode;
   action?: ReactNode;
   locked?: boolean;
 }) {
-  const stubCls = { gold: 'bg-gold text-ink', red: 'bg-brand-600 text-white', ink: 'bg-ink text-gold', green: 'bg-[#16913c] text-white' }[stub];
+  const stubCls = { red: 'bg-brand-600 text-white', ink: 'bg-ink text-paper' }[stub];
   return (
     <div className={clsx('relative flex min-h-[7.5rem] overflow-hidden rounded-[14px] border bg-chalk', locked ? 'border-dashed border-ink/25' : 'border-ink/15')}>
       <div className={clsx('relative grid w-20 shrink-0 place-items-center sm:w-24', locked ? 'bg-paper-2 text-slate-400' : stubCls)}>
