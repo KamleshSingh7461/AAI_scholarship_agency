@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   addMonths,
+  boostCredits,
   coinsForReferral,
   DEFAULT_SETTINGS,
   nextReferralReward,
@@ -11,6 +12,7 @@ import {
   planSpend,
   priceWithGst,
   referralCoinsTotal,
+  unlockedPerks,
 } from '../src/rewards.ts';
 
 const ref = DEFAULT_SETTINGS.athleteReferral;
@@ -82,5 +84,40 @@ describe('spending coins', () => {
   });
   it('reports a shortfall', () => {
     assert.equal(planSpend(lots, 500).short, 320);
+  });
+});
+
+describe('member referral boosts', () => {
+  const total = (signups: number, members: number) => boostCredits(signups, members, ref).reduce((a, b) => a + b.coins, 0);
+  it('pays nothing extra until 3 referrals are members', () => {
+    assert.equal(total(6, 2), 0);
+  });
+  it('3 members: the 1,000 step becomes 3,000 (+2,000)', () => {
+    assert.deepEqual(boostCredits(4, 3, ref).map((b) => [b.key, b.coins]), [['3', 2000]]);
+  });
+  it('5 members: the 500 step becomes 2,500 (+2,000 more)', () => {
+    assert.equal(total(5, 5), 4000);
+  });
+  it('10 members: every referral after the 5th pays 2,000 instead of 200', () => {
+    // 10 sign-ups, all members: +2,000 (3) +2,000 (5) + 5 x 1,800 (6..10)
+    assert.equal(total(10, 10), 2000 + 2000 + 5 * 1800);
+    assert.equal(boostCredits(12, 10, ref).filter((b) => Number(b.key) > 5).length, 7);
+  });
+  it('base coins plus boosts match the advertised amounts', () => {
+    assert.equal(referralCoinsTotal(3, ref) + total(3, 3), 3000);
+    assert.equal(referralCoinsTotal(5, ref) + total(5, 5), 3000 + 2500);
+  });
+  it('unlocks the perks at 3, 5 and 10 members', () => {
+    assert.deepEqual(unlockedPerks(2, ref), []);
+    assert.deepEqual(unlockedPerks(5, ref), [
+      { milestone: 3, kind: 'MASTERCLASS' },
+      { milestone: 5, kind: 'MASTERCLASS' },
+    ]);
+    assert.deepEqual(unlockedPerks(10, ref).map((p) => p.kind), ['MASTERCLASS', 'MASTERCLASS', 'GOODIE_BAG', 'ELITE_BADGE']);
+  });
+  it('settings without boosts get the defaults; bad rules are dropped', () => {
+    assert.equal(normalizeSettings({ athleteReferral: { tiers: ref.tiers } }).athleteReferral.memberBoosts.length, 3);
+    const n = normalizeSettings({ athleteReferral: { memberBoosts: [{ members: 3, step: 4, multiplier: 3, perks: ['MASTERCLASS', 'CAR'] }, { members: 2, step: 3, multiplier: 2, perks: ['CAR'] }] } });
+    assert.deepEqual(n.athleteReferral.memberBoosts, [{ members: 2, step: 3, multiplier: 2, perks: [] }]);
   });
 });

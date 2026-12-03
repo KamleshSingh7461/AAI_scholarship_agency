@@ -5,7 +5,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
 
-type Tab = 'overview' | 'members' | 'coins' | 'athletes' | 'employees' | 'settings';
+type Tab = 'overview' | 'members' | 'perks' | 'coins' | 'athletes' | 'employees' | 'settings';
 
 const num = (n: number) => n.toLocaleString('en-IN');
 const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -14,6 +14,7 @@ const COIN_KIND: Record<string, string> = {
   MEMBERSHIP_WELCOME: 'Membership welcome',
   REFERRAL: 'Athlete referral',
   REFERRAL_BONUS: 'Referral bonus (share)',
+  REFERRAL_BOOST: 'Member referral boost',
   ADMIN_CREDIT: 'Added by admin',
   ADMIN_DEBIT: 'Removed by admin',
   EXPIRED: 'Expired',
@@ -34,6 +35,7 @@ export default function RewardsPage() {
         tabs={[
           { value: 'overview' as const, label: 'Overview' },
           { value: 'members' as const, label: 'Members & coupons' },
+          { value: 'perks' as const, label: 'Perks to deliver' },
           { value: 'coins' as const, label: 'ACI Coins wallets' },
           { value: 'athletes' as const, label: 'Athlete referrals' },
           { value: 'employees' as const, label: 'Employees' },
@@ -44,6 +46,7 @@ export default function RewardsPage() {
       />
       {tab === 'overview' && <Overview />}
       {tab === 'members' && <Members />}
+      {tab === 'perks' && <Perks />}
       {tab === 'coins' && <Coins />}
       {tab === 'athletes' && <AthleteReferrals />}
       {tab === 'employees' && <EmployeePoints />}
@@ -219,6 +222,181 @@ function Members() {
           <Pagination page={page} totalPages={Math.ceil(data.total / data.pageSize)} total={data.total} onPage={setPage} />
         </>
       )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- member-referral perks
+
+const PERK: Record<string, string> = { MASTERCLASS: 'FGSN masterclass coupon', GOODIE_BAG: 'Goodie bag', ELITE_BADGE: 'Elite badge' };
+
+interface PerkRow {
+  id: string;
+  userId: string;
+  kind: string;
+  milestone: number;
+  couponCode: string | null;
+  status: string;
+  unlockedAt: string;
+  deliveredAt: string | null;
+  deliveredByName: string | null;
+  note: string | null;
+  name: string | null;
+  athleteCode: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+}
+
+function Perks() {
+  const toast = useToast();
+  const [status, setStatus] = useState('UNLOCKED');
+  const [kind, setKind] = useState('');
+  const [page, setPage] = useState(1);
+  const { data, mutate } = useApi<{ items: PerkRow[]; total: number; pageSize: number; goodieBagsToSend: number }>('/marketing/rewards/perks', {
+    page,
+    pageSize: 25,
+    ...(status ? { status } : {}),
+    ...(kind ? { kind } : {}),
+  });
+  const [open, setOpen] = useState<PerkRow | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const deliver = async () => {
+    if (!open) return;
+    setBusy(true);
+    try {
+      await apiPost(`/marketing/rewards/perks/${open.id}/deliver`, { note: note.trim() || undefined });
+      toast.success(open.kind === 'GOODIE_BAG' ? 'Marked as sent' : 'Marked as used');
+      setOpen(null);
+      setNote('');
+      await mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportCsv = () => {
+    if (!data?.items.length) return;
+    const cols: (keyof PerkRow)[] = ['kind', 'couponCode', 'status', 'milestone', 'name', 'athleteCode', 'phone', 'email', 'address', 'unlockedAt', 'deliveredAt', 'note'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [cols.join(','), ...data.items.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `athlete-perks-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  };
+
+  return (
+    <Card
+      title="Perks to deliver"
+      subtitle="Unlocked when athletes an athlete referred buy the membership: a free FGSN masterclass coupon at 3 and at 5 members, a goodie bag and the Elite badge at 10. Send the goodie bag to the address shown and mark it sent; mark a masterclass coupon used once FGSN redeems it. If members are refunded before delivery the perk is withdrawn automatically."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Select value={kind} onChange={(e) => { setKind(e.target.value); setPage(1); }} aria-label="Perk">
+            <option value="">All perks</option>
+            <option value="GOODIE_BAG">Goodie bags</option>
+            <option value="MASTERCLASS">Masterclass coupons</option>
+            <option value="ELITE_BADGE">Elite badges</option>
+          </Select>
+          <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status">
+            <option value="UNLOCKED">To deliver</option>
+            <option value="DELIVERED">Delivered / used</option>
+            <option value="REVOKED">Withdrawn</option>
+            <option value="">All</option>
+          </Select>
+          <Button variant="secondary" onClick={exportCsv} disabled={!data?.items.length}>
+            Download (CSV)
+          </Button>
+        </div>
+      }
+    >
+      {data && data.goodieBagsToSend > 0 && (
+        <Alert tone="warning" className="mb-4">
+          {data.goodieBagsToSend} goodie bag{data.goodieBagsToSend === 1 ? '' : 's'} waiting to be sent.
+        </Alert>
+      )}
+      {!data ? (
+        <PageLoader />
+      ) : data.items.length === 0 ? (
+        <EmptyState title="Nothing here">Perks appear when an athlete's referrals buy the membership.</EmptyState>
+      ) : (
+        <>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Athlete</Th>
+                <Th>Perk</Th>
+                <Th>Send to</Th>
+                <Th>Status</Th>
+                <Th className="text-right">Action</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((p) => (
+                <tr key={p.id}>
+                  <Td>
+                    <p className="font-medium">{p.name ?? '—'}</p>
+                    <p className="text-xs text-slate-500">
+                      {p.athleteCode ?? ''} {p.phone ? `· ${p.phone}` : ''}
+                    </p>
+                  </Td>
+                  <Td>
+                    <p className="font-medium">{PERK[p.kind] ?? p.kind}</p>
+                    <p className="text-xs text-slate-500">
+                      {p.milestone} referred members · {relative(p.unlockedAt)}
+                    </p>
+                    {p.couponCode && <p className="font-mono text-xs">{p.couponCode}</p>}
+                  </Td>
+                  <Td className="max-w-xs text-xs">{p.kind === 'GOODIE_BAG' ? (p.address ?? <span className="text-amber-700">No address on the profile — call the athlete</span>) : p.email ?? '—'}</Td>
+                  <Td>
+                    <Badge tone={p.status === 'UNLOCKED' ? 'amber' : p.status === 'DELIVERED' ? 'green' : 'gray'}>
+                      {p.status === 'UNLOCKED' ? 'To deliver' : p.status === 'DELIVERED' ? (p.kind === 'MASTERCLASS' ? 'Used' : p.kind === 'ELITE_BADGE' ? 'Shown' : 'Sent') : 'Withdrawn'}
+                    </Badge>
+                    {p.deliveredAt && p.kind !== 'ELITE_BADGE' && (
+                      <p className="mt-1 text-xs text-slate-500">
+                        {date(p.deliveredAt)}
+                        {p.deliveredByName ? ` · ${p.deliveredByName}` : ''}
+                        {p.note ? ` · ${p.note}` : ''}
+                      </p>
+                    )}
+                  </Td>
+                  <Td className="text-right">
+                    {p.status === 'UNLOCKED' && p.kind !== 'ELITE_BADGE' && (
+                      <Button size="sm" variant="secondary" onClick={() => setOpen(p)}>
+                        {p.kind === 'GOODIE_BAG' ? 'Mark sent' : 'Mark used'}
+                      </Button>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <Pagination page={page} totalPages={Math.ceil(data.total / data.pageSize)} total={data.total} onPage={setPage} />
+        </>
+      )}
+      <Modal
+        open={!!open}
+        onClose={() => setOpen(null)}
+        title={open?.kind === 'GOODIE_BAG' ? `Goodie bag sent to ${open?.name ?? 'athlete'}?` : `Masterclass coupon ${open?.couponCode ?? ''} used?`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(null)}>
+              Cancel
+            </Button>
+            <Button loading={busy} onClick={deliver}>
+              {open?.kind === 'GOODIE_BAG' ? 'Mark sent' : 'Mark used'}
+            </Button>
+          </>
+        }
+      >
+        <Field label={open?.kind === 'GOODIE_BAG' ? 'Courier and tracking number (optional)' : 'Note (optional)'}>
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+        </Field>
+      </Modal>
     </Card>
   );
 }
@@ -791,7 +969,13 @@ function InviteEmployee({ onDone }: { onDone: () => void }) {
 interface Settings {
   membership: { enabled: boolean; priceInr: number; gstBps: number; durationMonths: number; welcomeCoins: number; couponPrefix: string };
   limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null };
-  athleteReferral: { enabled: boolean; tiers: { at: number; coins: number }[]; afterLastTier: number; parentBonusPct: number };
+  athleteReferral: {
+    enabled: boolean;
+    tiers: { at: number; coins: number }[];
+    afterLastTier: number;
+    parentBonusPct: number;
+    memberBoosts: { members: number; step: number; multiplier: number; perks: string[] }[];
+  };
   employeePoints: { membership: number; adminFee: number };
   coins: { expiryDays: number };
 }
@@ -887,6 +1071,58 @@ function SettingsTab() {
           </Field>
         </div>
         <Checkbox className="mt-4" label="Athlete referral rewards are on" checked={s.athleteReferral.enabled} onChange={(e) => setS({ ...s, athleteReferral: { ...s.athleteReferral, enabled: e.target.checked } })} />
+      </Card>
+
+      <Card
+        title="Bigger rewards when referred athletes become members"
+        subtitle="Counts referred athletes with a complete profile who paid for the membership and were not refunded. When reached, that milestone pays the multiplier times its coins and the perks unlock. Refunds before delivery take them back."
+      >
+        <div className="space-y-3">
+          {(s.athleteReferral.memberBoosts ?? []).map((b, i) => {
+            const setB = (patch: Partial<typeof b>) =>
+              setS({ ...s, athleteReferral: { ...s.athleteReferral, memberBoosts: s.athleteReferral.memberBoosts.map((x, j) => (j === i ? { ...x, ...patch } : x)) } });
+            return (
+              <div key={i} className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-3">
+                <Field label="When this many are members">
+                  <Input type="number" min={1} value={b.members} onChange={(e) => setB({ members: n(e.target.value) })} />
+                </Field>
+                <Field label="Multiply">
+                  <Select value={b.step} onChange={(e) => setB({ step: n(e.target.value) })}>
+                    {s.athleteReferral.tiers.map((t) => (
+                      <option key={t.at} value={t.at}>
+                        the {t.at}-athlete milestone ({num(t.coins)} coins)
+                      </option>
+                    ))}
+                    <option value={0}>every athlete after the last milestone ({num(s.athleteReferral.afterLastTier)} each)</option>
+                  </Select>
+                </Field>
+                <Field label="By (x)">
+                  <Input type="number" min={1} max={100} value={b.multiplier} onChange={(e) => setB({ multiplier: n(e.target.value) })} />
+                </Field>
+                <div className="flex flex-wrap gap-3 pb-2">
+                  {Object.entries(PERK).map(([k, label]) => (
+                    <Checkbox
+                      key={k}
+                      label={label}
+                      checked={b.perks.includes(k)}
+                      onChange={(e) => setB({ perks: e.target.checked ? [...b.perks, k] : b.perks.filter((x) => x !== k) })}
+                    />
+                  ))}
+                </div>
+                <Button variant="secondary" size="sm" onClick={() => setS({ ...s, athleteReferral: { ...s.athleteReferral, memberBoosts: s.athleteReferral.memberBoosts.filter((_, j) => j !== i) } })}>
+                  Remove
+                </Button>
+              </div>
+            );
+          })}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setS({ ...s, athleteReferral: { ...s.athleteReferral, memberBoosts: [...(s.athleteReferral.memberBoosts ?? []), { members: 1, step: 0, multiplier: 2, perks: [] }] } })}
+          >
+            Add a member milestone
+          </Button>
+        </div>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">

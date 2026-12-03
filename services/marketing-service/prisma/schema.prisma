@@ -341,7 +341,7 @@ model Membership {
 model CoinEntry {
   id            String    @id @default(uuid()) @db.Uuid
   userId        String    @map("user_id") @db.Uuid
-  /// MEMBERSHIP_WELCOME | REFERRAL | REFERRAL_BONUS | ADMIN_CREDIT | ADMIN_DEBIT | EXPIRED | REDEEMED | REVERSAL
+  /// MEMBERSHIP_WELCOME | REFERRAL | REFERRAL_BONUS | REFERRAL_BOOST | ADMIN_CREDIT | ADMIN_DEBIT | EXPIRED | REDEEMED | REVERSAL
   kind          String
   /// Positive = credit, negative = debit.
   amount        Int
@@ -387,4 +387,30 @@ model EmployeePoints {
   @@index([codeId, earnedAt])
   @@index([earnedAt])
   @@map("employee_points")
+}
+
+/// Prizes for referring athletes who became members: FGSN masterclass coupon, goodie bag, Elite badge.
+model AthletePerk {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  /// MASTERCLASS | GOODIE_BAG | ELITE_BADGE
+  kind            String
+  /// The member-referral count that unlocked it (3, 5, 10…).
+  milestone       Int
+  /// MASTERCLASS: the coupon FGSN redeems for one free masterclass.
+  couponCode      String?   @unique @map("coupon_code")
+  /// UNLOCKED (ready: coupon usable, goodie bag to send) | DELIVERED (coupon used, bag sent; the badge is always this)
+  /// | REVOKED (member referrals dropped below the milestone before it was delivered)
+  status          String    @default("UNLOCKED")
+  unlockedAt      DateTime  @default(now()) @map("unlocked_at")
+  deliveredAt     DateTime? @map("delivered_at")
+  deliveredByName String?   @map("delivered_by_name")
+  /// Courier / delivery note from our team.
+  note            String?
+  revokedAt       DateTime? @map("revoked_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([userId, milestone, kind])
+  @@index([status, kind])
+  @@map("athlete_perks")
 }

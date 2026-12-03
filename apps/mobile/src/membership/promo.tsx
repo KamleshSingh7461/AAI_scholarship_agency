@@ -8,6 +8,8 @@ import { colors, radius, shadow, space } from '@/ui/theme';
 /** What /marketing/membership returns. */
 export interface MembershipView {
   member: boolean;
+  /** Earned the Elite badge (10+ invited athletes are members). */
+  elite?: boolean;
   current: { id: string; membershipNo: string; status: string; startsAt: string | null; endsAt: string | null; couponCode: string | null } | null;
   upcoming: { id: string; startsAt: string | null; endsAt: string | null } | null;
   canBuy: boolean;

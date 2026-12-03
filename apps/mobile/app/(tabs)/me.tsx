@@ -10,6 +10,7 @@ import { Avatar } from '@/ui/avatar';
 import { Badge, Button, EmptyState, ErrorState, Loader, Notice, Splits } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { MemberBadge, MembershipPromo, inr, num, type MembershipView } from '@/membership/promo';
+import { EliteBadge } from '@/membership/rewards-ui';
 import { colors, fonts, shadow, space } from '@/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -137,6 +138,7 @@ function Dashboard() {
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {ms.data?.member ? <MemberBadge /> : null}
+            {ms.data?.elite ? <EliteBadge /> : null}
             <Badge status={p.status} />
           </View>
         </View>

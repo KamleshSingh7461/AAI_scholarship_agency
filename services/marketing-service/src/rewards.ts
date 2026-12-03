@@ -7,6 +7,23 @@ export interface ReferralTier {
   coins: number;
 }
 
+/** Prizes for referring athletes who become members. */
+export type PerkKind = 'MASTERCLASS' | 'GOODIE_BAG' | 'ELITE_BADGE';
+export const PERK_KINDS: PerkKind[] = ['MASTERCLASS', 'GOODIE_BAG', 'ELITE_BADGE'];
+
+/**
+ * When `members` of an athlete's counted referrals have bought the membership, one referral step pays
+ * `multiplier` times its coins (the extra is credited on top), and the perks unlock.
+ */
+export interface MemberBoost {
+  /** Referred athletes who are members (paid, not refunded, profile complete). */
+  members: number;
+  /** The tier it multiplies (its `at`), or 0 = every referral after the last tier. */
+  step: number;
+  multiplier: number;
+  perks: PerkKind[];
+}
+
 export interface ProgramSettings {
   membership: {
     /** Athletes can buy it (the page and the buy button are hidden when off). */
@@ -34,6 +51,8 @@ export interface ProgramSettings {
     afterLastTier: number;
     /** % of a referred athlete's own referral coins that go to the athlete who referred them (one level). */
     parentBonusPct: number;
+    /** Bigger rewards when the athletes they referred buy the membership. */
+    memberBoosts: MemberBoost[];
   };
   employeePoints: {
     /** Per referred athlete who buys a membership (once per athlete). */
@@ -58,6 +77,11 @@ export const DEFAULT_SETTINGS: ProgramSettings = {
     ],
     afterLastTier: 200,
     parentBonusPct: 25,
+    memberBoosts: [
+      { members: 3, step: 3, multiplier: 3, perks: ['MASTERCLASS'] },
+      { members: 5, step: 5, multiplier: 5, perks: ['MASTERCLASS'] },
+      { members: 10, step: 0, multiplier: 10, perks: ['GOODIE_BAG', 'ELITE_BADGE'] },
+    ],
   },
   employeePoints: { membership: 100, adminFee: 500 },
   coins: { expiryDays: 90 },
@@ -101,6 +125,17 @@ export function normalizeSettings(raw: unknown): ProgramSettings {
       tiers,
       afterLastTier: int(a.afterLastTier, 0, 1_000_000, d.athleteReferral.afterLastTier),
       parentBonusPct: int(a.parentBonusPct, 0, 100, d.athleteReferral.parentBonusPct),
+      memberBoosts: (Array.isArray(a.memberBoosts) ? a.memberBoosts : d.athleteReferral.memberBoosts)
+        .map((b: any) => ({
+          members: int(b?.members, 1, 1000, 0),
+          step: int(b?.step, 0, 1000, -1),
+          multiplier: int(b?.multiplier, 1, 100, 1),
+          perks: (Array.isArray(b?.perks) ? b.perks : []).filter((k: unknown, i: number, all: unknown[]) => PERK_KINDS.includes(k as PerkKind) && all.indexOf(k) === i) as PerkKind[],
+        }))
+        // A step must be a tier (or 0 = after the last tier), and each step is boosted by one rule only.
+        .filter((b: MemberBoost) => b.members > 0 && (b.step === 0 || tiers.some((t) => t.at === b.step)))
+        .sort((x: MemberBoost, y: MemberBoost) => x.members - y.members)
+        .filter((b: MemberBoost, i: number, all: MemberBoost[]) => all.findIndex((o) => o.step === b.step) === i),
     },
     employeePoints: {
       membership: int(e.membership, 0, 1_000_000, d.employeePoints.membership),
@@ -133,6 +168,30 @@ export function nextReferralReward(n: number, s: ProgramSettings['athleteReferra
     if (c > 0) return { at: k, coins: c };
   }
   return null;
+}
+
+/**
+ * Extra coins owed for member referrals, by referral step: `signups` counted referrals, `members` of them members.
+ * Keys are the referral number the extra belongs to (unique across rules).
+ */
+export function boostCredits(signups: number, members: number, s: ProgramSettings['athleteReferral']): { key: string; coins: number; multiplier: number; members: number }[] {
+  const out: { key: string; coins: number; multiplier: number; members: number }[] = [];
+  const last = s.tiers.length ? s.tiers[s.tiers.length - 1].at : 0;
+  for (const b of s.memberBoosts) {
+    if (members < b.members || b.multiplier <= 1) continue;
+    if (b.step > 0) {
+      const tier = s.tiers.find((t) => t.at === b.step);
+      if (tier && tier.coins > 0 && signups >= b.step) out.push({ key: String(b.step), coins: tier.coins * (b.multiplier - 1), multiplier: b.multiplier, members: b.members });
+    } else if (s.afterLastTier > 0) {
+      for (let k = last + 1; k <= signups; k++) out.push({ key: String(k), coins: s.afterLastTier * (b.multiplier - 1), multiplier: b.multiplier, members: b.members });
+    }
+  }
+  return out;
+}
+
+/** Perks unlocked with `members` member referrals: one of each kind per rule reached. */
+export function unlockedPerks(members: number, s: ProgramSettings['athleteReferral']): { milestone: number; kind: PerkKind }[] {
+  return s.memberBoosts.filter((b) => members >= b.members).flatMap((b) => b.perks.map((kind) => ({ milestone: b.members, kind })));
 }
 
 /** The referrer's share of a referred athlete's own referral coins (rounded down). */

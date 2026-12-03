@@ -63,6 +63,8 @@ export class MarketingEvents {
     if (!r) return;
     if (e.status === 'REJECTED' && r.review === 'OK') {
       await tx.referral.update({ where: { userId: e.userId }, data: { review: 'HELD', reviewNote: PROFILE_REJECTED_NOTE } });
+      // No longer counts: the referrer's member-referral rewards are rechecked.
+      await this.rewards.settleAthlete(tx, e.userId);
     } else if (e.status === 'VERIFIED' && r.review === 'HELD' && r.reviewNote === PROFILE_REJECTED_NOTE) {
       await tx.referral.update({ where: { userId: e.userId }, data: { review: 'OK', reviewNote: null } });
       await this.rewards.settleAthlete(tx, e.userId);

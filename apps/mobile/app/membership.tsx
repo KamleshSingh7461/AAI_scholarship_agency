@@ -9,6 +9,7 @@ import { PayButton } from '@/payments/pay-button';
 import { Card, ErrorState, Loader, Notice, Row } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { inr, num, type MembershipView } from '@/membership/promo';
+import { BenefitCards } from '@/membership/rewards-ui';
 import { colors, radius, shadow, space } from '@/ui/theme';
 
 
@@ -49,13 +50,14 @@ export default function MembershipScreen() {
     ['Scholarship alerts', 'Standard', 'First'],
     ['Support', 'Standard', 'Priority'],
   ];
-  const perks: [keyof typeof Ionicons.glyphMap, string, string][] = [
-    ['school-outline', 'Unlimited universities', without ? `Apply to as many as you like. Without a membership: ${without}.` : 'Apply to as many universities as you like.'],
-    ['trending-up-outline', 'Priority with universities', 'Your applications are shown first when universities review athletes.'],
-    ['notifications-outline', 'Scholarships first', 'Hear about new scholarships you qualify for before everyone else.'],
-    ['sparkles-outline', `${num(m.welcomeCoins)} ACI Coins`, 'A welcome reward, credited once your profile is complete.'],
-    ['pricetag-outline', 'FGSN Learn coupon', 'Your own discount coupon for courses on FGSN Learn.'],
-    ['chatbubbles-outline', 'Priority support', 'Your questions go to the front of the queue.'],
+  const perks: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }[] = [
+    { icon: 'rocket-outline', title: 'Priority with universities', body: 'Your applications are shown first when universities review athletes.' },
+    { icon: 'school-outline', title: 'Unlimited universities', body: without ? `Apply to as many as you like. Without a membership: ${without}.` : 'Apply to as many universities as you like.' },
+    { icon: 'sparkles-outline', title: `${num(m.welcomeCoins)} ACI Coins`, body: 'A welcome reward, credited once your profile is complete.' },
+    { icon: 'pricetag-outline', title: 'FGSN Learn coupon', body: 'Your own discount coupon for courses on FGSN Learn.' },
+    { icon: 'school', title: 'Free masterclasses', body: 'Invite athletes who become members and unlock free FGSN Masterclass coupons.' },
+    { icon: 'notifications-outline', title: 'Scholarships first', body: 'Hear about new scholarships you qualify for before everyone else.' },
+    { icon: 'chatbubbles-outline', title: 'Priority support', body: 'Your questions go to the front of the queue.' },
   ];
 
   return (
@@ -113,15 +115,7 @@ export default function MembershipScreen() {
         </Card>
       ) : null}
 
-      <View style={st.perks}>
-        {perks.map(([icon, title, body]) => (
-          <View key={title} style={st.perk}>
-            <Ionicons name={icon} size={20} color={colors.brand600} />
-            <Text style={st.perkTitle}>{title}</Text>
-            <Text style={st.perkBody}>{body}</Text>
-          </View>
-        ))}
-      </View>
+      <BenefitCards title="Member benefits" items={perks} />
 
       <View style={st.table}>
         <View style={[st.tr, { backgroundColor: colors.ink }]}>
@@ -181,10 +175,6 @@ const st = StyleSheet.create({
   wrap: { padding: space.lg, gap: space.lg, paddingBottom: space.xxl * 3 },
   hero: { backgroundColor: colors.ink, borderRadius: radius.md, padding: space.xl, ...shadow },
   heroText: { color: 'rgba(255,253,248,0.85)', fontSize: 15, lineHeight: 22, marginTop: space.md },
-  perks: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  perk: { width: '48.5%', backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.md, gap: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  perkTitle: { fontSize: 14.5, fontWeight: '800', color: colors.ink, marginTop: 2 },
-  perkBody: { fontSize: 12.5, color: colors.slate600, lineHeight: 17 },
   muted: { fontSize: 14, color: colors.slate600, marginTop: 2 },
   small: { fontSize: 12.5, color: colors.slate500, lineHeight: 18, marginTop: space.sm },
   link: { fontSize: 14.5, fontWeight: '800', color: colors.brand700, textDecorationLine: 'underline' },

@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiPost, date, openDocument } from '@aci/web-shared';
 import { Alert, Button, Card, PageLoader, useToast } from '@aci/web-shared/ui';
-import { MemberBadge, inr, limitText, memberPerks, num, useMembership } from '@/components/membership-promo';
+import { MemberBadge, inr, limitText, num, useMembership } from '@/components/membership-promo';
+import { BenefitCards, type IconName } from '@/components/reward-art';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
 
@@ -29,8 +30,16 @@ export default function MembershipPage() {
     }
   };
 
-  const perks = memberPerks(m);
   const lim = limitText(m.limits);
+  const benefits: { icon: IconName; title: string; body: string; tag?: string }[] = [
+    { icon: 'rocket', title: 'Shown first to universities', body: 'Your applications sit at the top when coaches and universities review athletes.' },
+    { icon: 'school', title: 'Unlimited universities', body: lim ? `Free accounts stop at ${lim}. Members apply everywhere.` : 'Apply to every university you like.' },
+    { icon: 'coin', title: `${num(m.welcomeCoins)} ACI Coins`, body: 'Welcome reward in your wallet once your profile is complete.' },
+    { icon: 'percent', title: 'FGSN Learn coupon', body: 'Your own discount coupon for FGSN Learn courses.' },
+    { icon: 'cap', title: 'Free masterclasses', body: 'Invite athletes who become members: up to 10x coins and free FGSN Masterclasses.', tag: 'Through Rewards & coupons' },
+    { icon: 'bell', title: 'Scholarships first', body: 'Hear about new scholarships you qualify for before everyone else.' },
+    { icon: 'headset', title: 'Priority support', body: 'Your questions go to the front of the queue.' },
+  ];
   const rows: [string, string, string][] = [
     ['Universities you can apply to', m.limits.nonMemberUniversities !== null ? String(m.limits.nonMemberUniversities) : 'Unlimited', 'Unlimited'],
     ['Open applications at a time', m.limits.nonMemberOpenApplications !== null ? String(m.limits.nonMemberOpenApplications) : 'Standard', 'Unlimited'],
@@ -66,15 +75,7 @@ export default function MembershipPage() {
 
       <div className="grid gap-8 xl:grid-cols-[1fr_340px]">
         <div className="space-y-8">
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {perks.map((p, i) => (
-              <li key={p.title} className={`rounded-[6px] border p-5 ${i < 2 ? 'border-ink bg-chalk' : 'border-ink/15 bg-white'}`}>
-                <p className="eyebrow text-[0.6rem] text-brand-600">{String(i + 1).padStart(2, '0')}</p>
-                <p className="mt-1 font-bold text-ink">{p.title}</p>
-                <p className="mt-1 text-sm text-slate-600">{p.body}</p>
-              </li>
-            ))}
-          </ul>
+          <BenefitCards title="Member benefits" items={benefits} />
 
           <section aria-label="Free and member compared" className="overflow-hidden rounded-[6px] border-2 border-ink">
             <table className="w-full text-sm">

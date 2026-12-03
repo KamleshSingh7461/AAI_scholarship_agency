@@ -64,8 +64,11 @@ export class AthleteRewardsController {
   @Get('membership')
   async membershipView(@CurrentUser() u: AuthUser) {
     const [v, s, coins] = await Promise.all([this.membership.view(u.id), this.rewards.settings(), this.rewards.balance(u.id)]);
-    const completed = !!(await this.prisma.profileCompletion.findUnique({ where: { userId: u.id } }));
-    return { ...v, welcomeCoins: s.membership.welcomeCoins, profileComplete: completed, coins: coins.balance, limits: s.limits };
+    const [completed, elite] = await Promise.all([
+      this.prisma.profileCompletion.findUnique({ where: { userId: u.id } }),
+      this.prisma.athletePerk.findFirst({ where: { userId: u.id, kind: 'ELITE_BADGE', status: 'DELIVERED' }, select: { id: true } }),
+    ]);
+    return { ...v, welcomeCoins: s.membership.welcomeCoins, profileComplete: !!completed, coins: coins.balance, limits: s.limits, elite: !!elite };
   }
 
   @Post('membership/checkout')
@@ -104,6 +107,8 @@ export class AthleteRewardsController {
       this.prisma.profileCompletion.findUnique({ where: { userId: u.id } }),
       this.prisma.coinEntry.groupBy({ by: ['kind'], where: { userId: u.id, amount: { gt: 0 } }, _sum: { amount: true } }),
     ]);
+    // Boost coins taken back (a referred member was refunded) don't count as earned.
+    const boostBack = (await this.prisma.coinEntry.aggregate({ where: { userId: u.id, kind: COIN.REVERSAL, dedupeKey: { startsWith: `reverse:boost:${u.id}:` } }, _sum: { amount: true } }))._sum.amount ?? 0;
     const ids = referrals.map((r) => r.userId);
     const [done, people] = await Promise.all([
       ids.length ? this.prisma.profileCompletion.findMany({ where: { userId: { in: ids } } }) : [],
@@ -111,7 +116,16 @@ export class AthleteRewardsController {
     ]);
     const doneAt = new Map(done.map((d) => [d.userId, d.completedAt]));
     const name = new Map(people.map((p) => [p.userId, p.fullName]));
-    const counted = referrals.filter((r) => r.review === 'OK' && doneAt.has(r.userId)).length;
+    const countedIds = referrals.filter((r) => r.review === 'OK' && doneAt.has(r.userId)).map((r) => r.userId);
+    const counted = countedIds.length;
+    const [paid, perks] = await Promise.all([
+      ids.length ? this.prisma.membership.findMany({ where: { userId: { in: ids }, status: { in: PAID_MEMBERSHIP } }, distinct: ['userId'], select: { userId: true } }) : [],
+      this.prisma.athletePerk.findMany({ where: { userId: u.id, status: { not: 'REVOKED' } }, orderBy: [{ milestone: 'asc' }, { kind: 'asc' }] }),
+    ]);
+    const isMember = new Set(paid.map((p) => p.userId));
+    const members = countedIds.filter((id) => isMember.has(id)).length;
+    const ar = s.athleteReferral;
+    const stepCoins = (step: number) => (step > 0 ? (ar.tiers.find((t) => t.at === step)?.coins ?? 0) : ar.afterLastTier);
     const sum = (k: string) => earned.find((e) => e.kind === k)?._sum.amount ?? 0;
     return {
       code: code.code,
@@ -121,7 +135,20 @@ export class AthleteRewardsController {
       profileComplete: !!completedSelf,
       coins: coins.balance,
       nextExpiry: coins.nextExpiry,
-      earned: { welcome: sum(COIN.WELCOME), referrals: sum(COIN.REFERRAL), bonus: sum(COIN.BONUS), other: sum(COIN.ADMIN_CREDIT) },
+      earned: { welcome: sum(COIN.WELCOME), referrals: sum(COIN.REFERRAL), bonus: sum(COIN.BONUS), boost: sum(COIN.BOOST) + boostBack, other: sum(COIN.ADMIN_CREDIT) },
+      memberReferrals: members,
+      boosts: ar.memberBoosts.map((b) => ({
+        members: b.members,
+        step: b.step,
+        multiplier: b.multiplier,
+        perks: b.perks,
+        /** What the step pays with the boost (e.g. 1,000 → 3,000), per referral for step 0. */
+        coins: stepCoins(b.step) * b.multiplier,
+        normalCoins: stepCoins(b.step),
+        reached: members >= b.members,
+      })),
+      perks: perks.map((p) => ({ id: p.id, kind: p.kind, milestone: p.milestone, couponCode: p.couponCode, status: p.status, unlockedAt: p.unlockedAt, deliveredAt: p.deliveredAt, note: p.note })),
+      elite: perks.some((p) => p.kind === 'ELITE_BADGE' && p.status === 'DELIVERED'),
       counts: { invited: referrals.length, completed: counted, pending: referrals.length - counted },
       referralCoinsSoFar: referralCoinsTotal(counted, s.athleteReferral),
       next: nextReferralReward(counted, s.athleteReferral),
@@ -129,6 +156,7 @@ export class AthleteRewardsController {
         name: shortName(name.get(r.userId)) ?? 'New athlete',
         joinedAt: r.createdAt,
         profileCompletedAt: doneAt.get(r.userId) ?? null,
+        member: isMember.has(r.userId),
         status: r.review !== 'OK' ? 'UNDER_REVIEW' : doneAt.has(r.userId) ? 'COUNTED' : 'SIGNED_UP',
       })),
     };
@@ -283,6 +311,15 @@ class LookupQ {
 class RangeQ {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+}
+
+class PerksQ extends PageQ {
+  @IsOptional() @IsIn(['UNLOCKED', 'DELIVERED', 'REVOKED']) status?: string;
+  @IsOptional() @IsIn(['MASTERCLASS', 'GOODIE_BAG', 'ELITE_BADGE']) kind?: string;
+}
+
+class DeliverDto {
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 
 class SettingsDto {
@@ -527,7 +564,52 @@ export class RewardsAdminController {
       await tx.referral.update({ where: { userId }, data: { review: dto.review, reviewNote: dto.note?.trim() || null } });
       await this.audit.log(u, { action: 'rewards.referral.review', entityType: 'Referral', entityId: userId, before: { review: before.review }, after: dto, ip }, tx);
     });
-    if (dto.review === 'OK') await this.rewards.settleNow(userId);
+    // OK may pay what was waiting; HELD/REJECTED may take back member-referral rewards that depended on it.
+    await this.rewards.settleNow(userId);
+    return { ok: true };
+  }
+
+  // ---------- member-referral perks (masterclass coupons, goodie bags, Elite badges)
+
+  @Get('perks')
+  async perks(@Query() q: PerksQ) {
+    const where = { ...(q.status ? { status: q.status } : { status: { not: 'REVOKED' } }), ...(q.kind ? { kind: q.kind } : {}) };
+    const [items, total, waiting] = await Promise.all([
+      this.prisma.athletePerk.findMany({ where, orderBy: [{ status: 'desc' }, { unlockedAt: 'asc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      this.prisma.athletePerk.count({ where }),
+      this.prisma.athletePerk.count({ where: { status: 'UNLOCKED', kind: 'GOODIE_BAG' } }),
+    ]);
+    const who = new Map((await this.names(items.map((p) => p.userId))).map((p) => [p.userId, p as typeof p & { addressLine?: string | null; city?: string | null; state?: string | null; zipCode?: string | null }]));
+    return {
+      items: items.map((p) => {
+        const a = who.get(p.userId);
+        return {
+          ...p,
+          name: a?.fullName ?? null,
+          athleteCode: a?.athleteCode ?? null,
+          phone: a?.phone ?? null,
+          email: a?.email ?? null,
+          address: a ? [a.addressLine, a.city, a.state, a.zipCode].filter(Boolean).join(', ') || null : null,
+        };
+      }),
+      total,
+      goodieBagsToSend: waiting,
+      page: q.page,
+      pageSize: q.pageSize,
+    };
+  }
+
+  /** Goodie bag sent, or masterclass coupon used. */
+  @Post('perks/:id/deliver')
+  @HttpCode(200)
+  async deliver(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DeliverDto, @CurrentUser() u: AuthUser, @ClientIp() ip: string) {
+    const p = await this.prisma.athletePerk.findUnique({ where: { id } });
+    if (!p) throw new NotFoundException({ message: 'Perk not found', code: 'NOT_FOUND' });
+    if (p.status !== 'UNLOCKED') throw new BadRequestException({ message: `This perk is ${p.status.toLowerCase()}`, code: 'PERK_NOT_OPEN' });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.athletePerk.update({ where: { id }, data: { status: 'DELIVERED', deliveredAt: new Date(), deliveredByName: u.name ?? null, note: dto.note?.trim() || null } });
+      await this.audit.log(u, { action: 'rewards.perk.deliver', entityType: 'AthletePerk', entityId: id, before: { status: p.status }, after: { status: 'DELIVERED', note: dto.note }, ip }, tx);
+    });
     return { ok: true };
   }
 
