@@ -331,6 +331,7 @@ class SettingsDto {
 @Roles(Role.SUPER_ADMIN)
 export class RewardsAdminController {
   constructor(
+    @Inject(APP_CONFIG) private readonly config: MarketingConfig,
     private readonly prisma: PrismaService,
     private readonly rewards: RewardsService,
     private readonly audit: AuditService,
@@ -629,6 +630,12 @@ export class RewardsAdminController {
           code: c.code,
           ownerName: c.ownerName,
           team: c.team,
+          employeeId: c.employeeId,
+          designation: c.designation,
+          city: c.city,
+          joinedOn: c.joinedOn,
+          notes: c.notes,
+          createdByName: c.createdByName,
           active: c.active,
           portalAccess: !!c.ownerUserId,
           ownerPhone: c.ownerPhone,
@@ -639,7 +646,35 @@ export class RewardsAdminController {
         };
       }),
     );
-    return { totals: report.period, allTime: report.allTime, monthly: report.monthly, employees: perCode.sort((a, b) => b.totalPoints - a.totalPoints), history: q.codeId ? report.history : [] };
+    return {
+      totals: report.period,
+      allTime: report.allTime,
+      monthly: report.monthly,
+      employees: perCode.sort((a, b) => b.totalPoints - a.totalPoints),
+      history: q.codeId ? report.history : [],
+      profile: q.codeId && codes[0] ? await this.employeeProfile(codes[0], report.history) : null,
+    };
+  }
+
+  /** One employee's profile: links, dashboard login, and where their referrals stand (all time). */
+  private async employeeProfile(c: { code: string; ownerUserId: string | null; lastSentAt: Date | null }, history: ReferredRow[]) {
+    const enc = encodeURIComponent(c.code);
+    const login = c.ownerUserId
+      ? await this.http.get<{ status: string; lastLoginAt: string | null; role: string }>('auth', `/internal/users/${c.ownerUserId}`).catch(() => null)
+      : null;
+    const signups = history.map((h) => h.signedUpAt.getTime());
+    return {
+      signupLink: `${this.config.studentWebUrl.replace(/\/$/, '')}/login?signup=1&ref=${enc}`,
+      websiteLink: `${this.config.publicWebUrl.replace(/\/$/, '')}/?ref=${enc}`,
+      dashboard: login ? { status: login.status, role: login.role, lastLoginAt: login.lastLoginAt } : null,
+      firstReferralAt: signups.length ? new Date(Math.min(...signups)) : null,
+      lastReferralAt: signups.length ? new Date(Math.max(...signups)) : null,
+      review: {
+        ok: history.filter((h) => h.review === 'OK').length,
+        held: history.filter((h) => h.review === 'HELD').length,
+        rejected: history.filter((h) => h.review === 'REJECTED').length,
+      },
+    };
   }
 }
 

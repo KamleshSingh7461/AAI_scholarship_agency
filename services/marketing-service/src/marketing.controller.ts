@@ -340,6 +340,12 @@ class CreateReferralDto {
   @IsOptional() @IsString() @MaxLength(40) code?: string;
   @IsOptional() @IsString() @MaxLength(80) team?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  /** Employee profile. Empty string clears a field on update. */
+  @IsOptional() @IsString() @MaxLength(40) employeeId?: string;
+  @IsOptional() @IsString() @MaxLength(80) designation?: string;
+  @IsOptional() @IsString() @MaxLength(80) city?: string;
+  /** YYYY-MM-DD, or empty to clear. */
+  @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'Joining date: YYYY-MM-DD' }) joinedOn?: string;
   /** Employee's WhatsApp number and email, to send them the code. */
   @IsOptional() @IsString() @MaxLength(20) ownerPhone?: string;
   @IsOptional() @IsString() @MaxLength(200) ownerEmail?: string;
@@ -352,6 +358,12 @@ class UpdateReferralDto {
   @IsOptional() @IsString() @MaxLength(80) team?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   @IsOptional() @IsBoolean() active?: boolean;
+  /** Employee profile. Empty string clears a field on update. */
+  @IsOptional() @IsString() @MaxLength(40) employeeId?: string;
+  @IsOptional() @IsString() @MaxLength(80) designation?: string;
+  @IsOptional() @IsString() @MaxLength(80) city?: string;
+  /** YYYY-MM-DD, or empty to clear. */
+  @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'Joining date: YYYY-MM-DD' }) joinedOn?: string;
   /** Empty string clears it. */
   @IsOptional() @IsString() @MaxLength(20) ownerPhone?: string;
   @IsOptional() @IsString() @MaxLength(200) ownerEmail?: string;
@@ -362,6 +374,18 @@ class SendReferralDto {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Employee profile fields: undefined = unchanged, empty = cleared. */
+function profileFields(dto: { employeeId?: string; designation?: string; city?: string; joinedOn?: string }) {
+  const out: { employeeId?: string | null; designation?: string | null; city?: string | null; joinedOn?: Date | null } = {};
+  for (const k of ['employeeId', 'designation', 'city'] as const) if (dto[k] !== undefined) out[k] = dto[k]!.trim().replace(/\s+/g, ' ') || null;
+  if (dto.joinedOn !== undefined) {
+    const d = dto.joinedOn ? new Date(`${dto.joinedOn}T00:00:00Z`) : null;
+    if (d && (Number.isNaN(d.getTime()) || d.getTime() > Date.now() + 86_400_000)) throw new BadRequestException({ message: 'Enter a valid joining date', code: 'BAD_DATE' });
+    out.joinedOn = d;
+  }
+  return out;
+}
 
 /** Validated contact fields: undefined = unchanged, null = cleared. */
 function contactFields(dto: { ownerPhone?: string; ownerEmail?: string }) {
@@ -515,6 +539,7 @@ export class ReferralCodesController {
           ownerName,
           team: dto.team?.trim() || null,
           notes: dto.notes?.trim() || null,
+          ...profileFields(dto),
           ...contact,
           createdById: user.id,
           createdByName: user.name ?? null,
@@ -559,6 +584,7 @@ export class ReferralCodesController {
           ...(dto.team !== undefined ? { team: dto.team.trim() || null } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
           ...(dto.active !== undefined ? { active: dto.active } : {}),
+          ...profileFields(dto),
           ...contactFields(dto),
         },
       });
