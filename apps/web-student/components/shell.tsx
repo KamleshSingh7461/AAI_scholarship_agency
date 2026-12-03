@@ -8,7 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
-import { MemberBadge, inr, useMembership } from './membership-promo';
+import { EliteBadge, MemberBadge, inr, useMembership } from './membership-promo';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 /** The public website, for athletes who want to browse universities or scholarships while logged in. */
@@ -85,8 +85,16 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </div>
         {member && (
           <Link href="/membership" className="mt-3 flex items-center justify-between px-1 text-[13px] text-paper/60 hover:text-paper">
-            <MemberBadge />
+            <span className="flex gap-1.5">
+              <MemberBadge />
+              {ms?.elite && <EliteBadge className="ring-1 ring-gold/50" />}
+            </span>
             <span>{ms?.coins ? `${ms.coins.toLocaleString('en-IN')} coins` : 'Membership'} →</span>
+          </Link>
+        )}
+        {!member && ms?.elite && (
+          <Link href="/rewards" className="mt-3 flex px-1">
+            <EliteBadge className="ring-1 ring-gold/50" />
           </Link>
         )}
         {pitch && (

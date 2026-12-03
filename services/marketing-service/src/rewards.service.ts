@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { AuditService, InternalHttpClient, type AuthUser } from '@aci/nest-common';
 import { Prisma } from './generated/prisma';
 import { PrismaService } from './prisma.service';
-import { coinsForReferral, normalizeSettings, parentBonus, planSpend, type ProgramSettings } from './rewards';
+import { boostCredits, coinsForReferral, normalizeSettings, parentBonus, planSpend, randomCode, unlockedPerks, type ProgramSettings } from './rewards';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -15,6 +15,8 @@ export const COIN = {
   WELCOME: 'MEMBERSHIP_WELCOME',
   REFERRAL: 'REFERRAL',
   BONUS: 'REFERRAL_BONUS',
+  /** Extra coins when the athletes they referred buy the membership (3x, 5x, 10x a referral step). */
+  BOOST: 'REFERRAL_BOOST',
   ADMIN_CREDIT: 'ADMIN_CREDIT',
   ADMIN_DEBIT: 'ADMIN_DEBIT',
   EXPIRED: 'EXPIRED',
@@ -257,6 +259,11 @@ export class RewardsService implements OnApplicationBootstrap {
           }
         }
 
+        // Member referrals: multiplied steps and perks (masterclass coupon, goodie bag, Elite badge).
+        const members = await this.memberReferrals(tx, done.map((d) => d.userId));
+        await this.settleBoosts(tx, userId, done.length, members, s);
+        await this.settlePerks(tx, userId, members, s);
+
         // Bonus: a share of what the athletes they referred earn from their own referrals.
         if (s.athleteReferral.parentBonusPct > 0) {
           const children = await tx.referral.findMany({ where: { codeId: code.id, review: 'OK' }, select: { userId: true } });
@@ -287,6 +294,89 @@ export class RewardsService implements OnApplicationBootstrap {
       if (ref?.code.ownerType === 'ATHLETE' && ref.code.ownerUserId && ref.code.ownerUserId !== userId) await this.settleAthlete(tx, ref.code.ownerUserId, depth + 1);
       if (depth === 0 && ref?.code.ownerType === 'EMPLOYEE') await this.settleEmployeePoints(tx, userId);
     }
+  }
+
+  /** How many of these (counted) referred athletes bought the membership and kept it (not refunded). */
+  async memberReferrals(db: Db, userIds: string[]): Promise<number> {
+    if (!userIds.length) return 0;
+    const rows = await db.membership.findMany({ where: { userId: { in: userIds }, status: { in: PAID_MEMBERSHIP } }, distinct: ['userId'], select: { userId: true } });
+    return rows.length;
+  }
+
+  /**
+   * Extra coins for member referrals. Credits are keyed boost:<user>:<step>#<n>; when the athlete no longer qualifies
+   * (a referred member was refunded or held) the unspent coins are taken back, and paid again under the next <n> if
+   * they qualify again later.
+   */
+  private async settleBoosts(tx: Tx, userId: string, signups: number, members: number, s: ProgramSettings) {
+    const prefix = `boost:${userId}:`;
+    const owed = new Map(boostCredits(signups, members, s.athleteReferral).map((o) => [o.key, o]));
+    const rows = await tx.coinEntry.findMany({
+      where: { userId, OR: [{ dedupeKey: { startsWith: prefix } }, { dedupeKey: { startsWith: `reverse:${prefix}` } }] },
+      select: { dedupeKey: true, amount: true },
+    });
+    const reversed = new Set(rows.filter((r) => r.dedupeKey.startsWith('reverse:')).map((r) => r.dedupeKey.slice('reverse:'.length)));
+    const credits = rows.filter((r) => r.dedupeKey.startsWith(prefix));
+    const keyOf = (dedupeKey: string) => dedupeKey.slice(prefix.length).split('#')[0];
+    for (const [key, o] of owed) {
+      const mine = credits.filter((c) => keyOf(c.dedupeKey) === key);
+      if (mine.some((c) => !reversed.has(c.dedupeKey))) continue;
+      await this.credit(tx, {
+        userId,
+        kind: COIN.BOOST,
+        amount: o.coins,
+        dedupeKey: `${prefix}${key}#${mine.length + 1}`,
+        refType: 'REFERRAL_STEP',
+        refId: key,
+        note: `${o.multiplier}x reward for referral ${key}: ${o.members} athletes you referred became members`,
+      });
+    }
+    for (const c of credits) {
+      if (reversed.has(c.dedupeKey) || owed.has(keyOf(c.dedupeKey))) continue;
+      await this.debit(tx, {
+        userId,
+        kind: COIN.REVERSAL,
+        amount: c.amount,
+        dedupeKey: `reverse:${c.dedupeKey}`,
+        refType: 'REFERRAL_STEP',
+        refId: keyOf(c.dedupeKey),
+        note: 'Member referral reward taken back: a referred member was refunded or is on hold',
+        partial: true,
+      });
+    }
+  }
+
+  /** Unlocks (or, before delivery, revokes) the member-referral perks. The Elite badge is "delivered" at once. */
+  private async settlePerks(tx: Tx, userId: string, members: number, s: ProgramSettings) {
+    const want = unlockedPerks(members, s.athleteReferral);
+    const have = await tx.athletePerk.findMany({ where: { userId } });
+    const now = new Date();
+    for (const w of want) {
+      const ex = have.find((h) => h.milestone === w.milestone && h.kind === w.kind);
+      const badge = w.kind === 'ELITE_BADGE';
+      if (!ex) {
+        const couponCode = w.kind === 'MASTERCLASS' ? await this.newPerkCoupon(tx, `${s.membership.couponPrefix}MC`) : null;
+        await tx.athletePerk.createMany({
+          data: [{ userId, kind: w.kind, milestone: w.milestone, couponCode, status: badge ? 'DELIVERED' : 'UNLOCKED', deliveredAt: badge ? now : null }],
+          skipDuplicates: true,
+        });
+      } else if (ex.status === 'REVOKED') {
+        await tx.athletePerk.update({ where: { id: ex.id }, data: { status: badge ? 'DELIVERED' : 'UNLOCKED', revokedAt: null, unlockedAt: now, deliveredAt: badge ? now : null } });
+      }
+    }
+    for (const h of have) {
+      if (h.status === 'REVOKED' || want.some((w) => w.milestone === h.milestone && w.kind === h.kind)) continue;
+      // A used coupon or a sent goodie bag stays; the badge reflects where they stand now.
+      if (h.status === 'UNLOCKED' || h.kind === 'ELITE_BADGE') await tx.athletePerk.update({ where: { id: h.id }, data: { status: 'REVOKED', revokedAt: now } });
+    }
+  }
+
+  private async newPerkCoupon(tx: Tx, prefix: string) {
+    for (let i = 0; i < 10; i++) {
+      const code = `${prefix}-${randomCode(8)}`;
+      if (!(await tx.athletePerk.findUnique({ where: { couponCode: code } }))) return code;
+    }
+    throw new Error('Could not pick a unique masterclass coupon');
   }
 
   /** Points owed to the employee who referred this athlete (membership bought, admin fee paid), once each. */

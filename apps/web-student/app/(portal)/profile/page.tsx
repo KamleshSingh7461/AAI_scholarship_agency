@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageHeader, PageLoader, ProfilePhoto, StatusBadge } from '@aci/web-shared/ui';
-import { MemberBadge, ProfileMembershipCard, useMembership } from '@/components/membership-promo';
+import { EliteBadge, MemberBadge, ProfileMembershipCard, useMembership } from '@/components/membership-promo';
 import { AthleteBib, Ledger } from '@/components/race';
 import type { MeResponse } from '@/lib/types';
 
@@ -42,6 +42,7 @@ export default function ProfilePage() {
         actions={
           <>
             {ms?.member && <MemberBadge />}
+            {ms?.elite && <EliteBadge />}
             <StatusBadge status={p.status} />
             {editable && (
               <Link href="/onboarding">

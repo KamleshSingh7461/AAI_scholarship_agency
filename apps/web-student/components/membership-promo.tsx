@@ -17,21 +17,35 @@ export interface MembershipView {
   profileComplete: boolean;
   coins: number;
   limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null };
+  /** 10+ athletes they invited are members. */
+  elite?: boolean;
   invoices: { membershipId: string; membershipNo: string; paidAt: string | null; amountInr: number; status: string; invoiceNo: string | null; invoiceDocumentId: string | null }[];
 }
 
-/** The parts of /marketing/rewards/me the promos need. */
-export interface RewardsSummary {
+/** What /marketing/rewards/me returns. */
+export interface RewardsMine {
   code: string;
   signupLink: string;
+  websiteLink: string;
+  programme: { enabled: boolean; tiers: { at: number; coins: number }[]; afterLastTier: number; parentBonusPct: number; expiryDays: number };
+  profileComplete: boolean;
   coins: number;
-  programme: { enabled: boolean; tiers: { at: number; coins: number }[] };
-  counts: { invited: number; completed: number };
+  nextExpiry: { at: string; coins: number } | null;
+  earned: { welcome: number; referrals: number; bonus: number; boost: number; other: number };
+  counts: { invited: number; completed: number; pending: number };
+  referralCoinsSoFar: number;
   next: { at: number; coins: number } | null;
+  /** Counted referrals who bought the membership (and were not refunded). */
+  memberReferrals: number;
+  boosts: { members: number; step: number; multiplier: number; perks: string[]; coins: number; normalCoins: number; reached: boolean }[];
+  perks: { id: string; kind: string; milestone: number; couponCode: string | null; status: string; unlockedAt: string; deliveredAt: string | null; note: string | null }[];
+  elite: boolean;
+  invited: { name: string; joinedAt: string; profileCompletedAt: string | null; member: boolean; status: 'COUNTED' | 'SIGNED_UP' | 'UNDER_REVIEW' }[];
 }
+export type RewardsSummary = RewardsMine;
 
 export const useMembership = () => useApi<MembershipView>('/marketing/membership');
-export const useRewards = () => useApi<RewardsSummary>('/marketing/rewards/me');
+export const useRewards = () => useApi<RewardsMine>('/marketing/rewards/me');
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 export const num = (n: number) => n.toLocaleString('en-IN');
@@ -156,6 +170,15 @@ export function MemberCard({ m }: { m: MembershipView | undefined }) {
   );
 }
 
+/** Ink "Elite" pill with a gold shield: 10+ invited athletes are members. */
+export function EliteBadge({ className }: { className?: string }) {
+  return (
+    <span className={clsx('eyebrow inline-flex items-center gap-1.5 rounded-[3px] bg-ink px-2 py-1 text-[0.62rem] font-bold text-gold', className)}>
+      <span aria-hidden>⛨</span> Elite
+    </span>
+  );
+}
+
 /** Gold "Member" pill. */
 export function MemberBadge({ className }: { className?: string }) {
   return (
@@ -222,6 +245,14 @@ export function RewardsStrip({ m, r }: { m: MembershipView | undefined; r: Rewar
             <p className="mt-1 text-sm text-slate-500">
               {r.next ? `+${num(r.next.coins)} coins at ${r.next.at} athletes · ${r.next.at - r.counts.completed} to go` : 'Share your code'} <span className="arrow">→</span>
             </p>
+            {(() => {
+              const b = r.boosts?.find((x) => !x.reached);
+              return b ? (
+                <p className="mt-1 text-xs font-semibold text-[#8a5a00]">
+                  {b.members} invitees become members: {b.multiplier}x coins{b.perks.includes('MASTERCLASS') ? ' + free masterclass' : b.perks.length ? ' + prizes' : ''}
+                </p>
+              ) : null;
+            })()}
           </div>
         </Link>
       ) : (

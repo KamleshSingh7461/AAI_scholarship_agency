@@ -168,6 +168,8 @@ export class MembershipService {
       await tx.employeePoints.updateMany({ where: { kind: 'MEMBERSHIP', athleteUserId: m.userId, reversedAt: null }, data: { reversedAt: now, reverseReason: 'Membership refunded' } });
     }
     await this.announce(tx, m.userId, m.id);
+    // The athlete who referred them may drop below a member-referral milestone (boost coins and perks).
+    await this.rewards.settleAthlete(tx, m.userId);
   }
 
   private async newCoupon(tx: Tx, prefix: string) {
