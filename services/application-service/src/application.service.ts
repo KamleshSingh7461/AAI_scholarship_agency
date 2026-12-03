@@ -1,6 +1,6 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Events, Role, sportEligible } from '@aci/contracts';
-import { APP_CONFIG, AuditService, OutboxService, refNo, type AuthUser } from '@aci/nest-common';
+import { APP_CONFIG, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { Clients, type AthleteSummary, type ProgramView } from './clients';
@@ -26,6 +26,7 @@ export class ApplicationService {
     private readonly audit: AuditService,
     private readonly awards: AwardService,
     private readonly sm: ApplicationStateMachine,
+    private readonly redis: RedisService,
   ) {}
 
   private checkEligibility(athlete: AthleteSummary, program: ProgramView) {
@@ -53,6 +54,10 @@ export class ApplicationService {
     if (dup) throw new ConflictException({ message: 'You already have an application for this scholarship', code: 'DUPLICATE_APPLICATION', applicationId: dup.id });
     if (open >= this.config.env.MAX_OPEN_APPLICATIONS) {
       throw new ConflictException({ message: `You can have at most ${this.config.env.MAX_OPEN_APPLICATIONS} open applications`, code: 'TOO_MANY_APPLICATIONS' });
+    }
+    // The free limits must hold even when the membership check is down: refuse for now rather than let anyone through.
+    if (enforceMembership && !ms) {
+      throw new ServiceUnavailableException({ message: 'We could not check your membership just now. Please try again in a minute.', code: 'MEMBERSHIP_CHECK_UNAVAILABLE' });
     }
     if (enforceMembership && ms && !ms.member) {
       const { nonMemberOpenApplications: maxOpen, nonMemberUniversities: maxUnis } = ms.limits;
@@ -130,40 +135,45 @@ export class ApplicationService {
     const terms = consentTerms(this.feeTerms(), athlete, program, dto.consent.guardianName);
     const consent = consentRecord(terms, athlete.fullName ?? 'Athlete', meta);
 
-    const memberUntil = await this.assertCanApply(user.id, program, true);
+    // One submission per athlete at a time, so two quick taps cannot both pass the limit checks below.
+    const created = await this.redis.withLock(`apply:${user.id}`, 30_000, async () => {
+      const memberUntil = await this.assertCanApply(user.id, program, true);
 
-    const needsPayment = program.fee.totalInr > 0;
-    return this.prisma.$transaction(async (tx) => {
-      const app = await tx.application.create({
-        data: {
-          ...this.baseData(athlete, program),
-          memberUntil,
-          applicationNo: refNo('APP'),
-          statement: dto.statement,
-          preferredCourse: dto.preferredCourse,
-          agencyConsent: consent as unknown as Prisma.InputJsonValue,
-          agencyConsentAt: new Date(consent.acceptedAt),
-          feeBaseInr: BigInt(program.fee.baseInr),
-          feeTaxInr: BigInt(program.fee.taxInr),
-          feeTotalInr: BigInt(program.fee.totalInr),
-          feeExplanation: program.fee.explanation,
-          paymentStatus: needsPayment ? 'PENDING' : 'NOT_REQUIRED',
-        },
+      const needsPayment = program.fee.totalInr > 0;
+      return this.prisma.$transaction(async (tx) => {
+        const app = await tx.application.create({
+          data: {
+            ...this.baseData(athlete, program),
+            memberUntil,
+            applicationNo: refNo('APP'),
+            statement: dto.statement,
+            preferredCourse: dto.preferredCourse,
+            agencyConsent: consent as unknown as Prisma.InputJsonValue,
+            agencyConsentAt: new Date(consent.acceptedAt),
+            feeBaseInr: BigInt(program.fee.baseInr),
+            feeTaxInr: BigInt(program.fee.taxInr),
+            feeTotalInr: BigInt(program.fee.totalInr),
+            feeExplanation: program.fee.explanation,
+            paymentStatus: needsPayment ? 'PENDING' : 'NOT_REQUIRED',
+          },
+        });
+        await tx.applicationStatusHistory.create({
+          data: {
+            applicationId: app.id,
+            toStatus: 'DRAFT',
+            actorId: user.id,
+            actorRole: user.role,
+            note: `Admin fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
+          },
+        });
+        if (needsPayment) return this.sm.transition(tx, app, 'PAYMENT_PENDING', user, `Application fee ₹${(program.fee.totalInr / 100).toLocaleString('en-IN')}`);
+        const submitted = await this.sm.transition(tx, app, 'SUBMITTED', user, 'No application fee', { submittedAt: new Date() });
+        await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: user.id });
+        return submitted;
       });
-      await tx.applicationStatusHistory.create({
-        data: {
-          applicationId: app.id,
-          toStatus: 'DRAFT',
-          actorId: user.id,
-          actorRole: user.role,
-          note: `Admin fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
-        },
-      });
-      if (needsPayment) return this.sm.transition(tx, app, 'PAYMENT_PENDING', user, `Application fee ₹${(program.fee.totalInr / 100).toLocaleString('en-IN')}`);
-      const submitted = await this.sm.transition(tx, app, 'SUBMITTED', user, 'No application fee', { submittedAt: new Date() });
-      await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: user.id });
-      return submitted;
     });
+    if (!created) throw new ConflictException({ message: 'Another application is being submitted. Please wait a moment and try again.', code: 'APPLY_IN_PROGRESS' });
+    return created;
   }
 
   /** Staff "Award Scholarship": create on behalf of an athlete, optionally fee-waived and pre-approved by the university. */

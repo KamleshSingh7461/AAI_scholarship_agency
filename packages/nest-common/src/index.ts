@@ -5,6 +5,7 @@ export * from './core.module';
 export * from './auth/decorators';
 export * from './auth/jwt-verifier';
 export * from './auth/auth.guard';
+export * from './auth/revocation';
 export * from './http/internal-http.client';
 export * from './http/university-scope';
 export * from './messaging/rabbitmq.service';

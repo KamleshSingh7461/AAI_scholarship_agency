@@ -55,9 +55,23 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
 
   // Staff: an employee's referral code, sent from Marketing → Referral codes
   { key: 'referral_code', channel: 'WHATSAPP', body: 'Hi {{name}}, your {{brand}} referral code is {{code}}. Share it, or your sign-up link, with athletes: {{signupLink}}' },
-  { key: 'referral_code', channel: 'EMAIL', subject: 'Your {{brand}} referral code: {{code}}', body: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}\n\n{{brand}}' },
+  { key: 'referral_code', channel: 'EMAIL', subject: 'Your {{brand}} referral code: {{code}}', body: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}{{dashboardLine}}\n\n{{brand}}' },
 
   { key: 'staff_invite', channel: 'WHATSAPP', body: 'You have been added to the {{brand}} admin portal as {{role}}. Log in with this number: {{adminPortalUrl}}' },
+];
+
+/**
+ * Defaults that changed after release. Seeding never overwrites a template, so a stored body still equal to the old
+ * default (never edited in Settings) is moved to the new one on startup; edited templates are left alone.
+ */
+export const TEMPLATE_UPGRADES: { key: string; channel: NotificationChannel; from: string; to: string }[] = [
+  // The plain-text version now carries the employee dashboard link too ({{dashboardLine}} is empty without a login).
+  {
+    key: 'referral_code',
+    channel: 'EMAIL',
+    from: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}\n\n{{brand}}',
+    to: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}{{dashboardLine}}\n\n{{brand}}',
+  },
 ];
 
 export function render(template: string, vars: Record<string, string | number | undefined>): string {

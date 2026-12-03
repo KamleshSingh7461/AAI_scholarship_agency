@@ -4,7 +4,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { Role } from '@aci/contracts';
 import { APP_CONFIG } from '../tokens';
 import type { BaseConfig } from '../config';
-import { IS_INTERNAL, IS_PUBLIC, ROLES } from './decorators';
+import { RedisService } from '../redis/redis.service';
+import { IS_INTERNAL, IS_PUBLIC, ROLES, type AuthUser } from './decorators';
+import { revokedSessionKey, revokedUserKey } from './revocation';
 import { JwtVerifier } from './jwt-verifier';
 
 function safeEqual(a: string, b: string): boolean {
@@ -23,7 +25,27 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly verifier: JwtVerifier,
     @Inject(APP_CONFIG) private readonly config: BaseConfig,
+    private readonly redis: RedisService,
   ) {}
+
+  /**
+   * Logged out, signed out everywhere, or disabled since this token was issued (see revocation.ts). If Redis cannot
+   * answer quickly the token's own short expiry still applies, so a Redis outage does not lock everyone out.
+   */
+  private async revoked(u: AuthUser): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const [sid, user] = await Promise.race([
+        this.redis.client.mget(revokedSessionKey(u.sessionId), revokedUserKey(u.id)),
+        new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 500))),
+      ]);
+      return !!sid || (!!user && (u.issuedAt ?? 0) <= Number(user));
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (ctx.getType() !== 'http') return true;
@@ -43,11 +65,17 @@ export class AuthGuard implements CanActivate {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets);
 
     if (isPublic) {
-      if (bearer) req.user = await this.verifier.verify(bearer).catch(() => undefined);
+      if (bearer) {
+        const u = await this.verifier.verify(bearer).catch(() => undefined);
+        req.user = u && !(await this.revoked(u)) ? u : undefined;
+      }
       return true;
     }
     if (!bearer) throw new UnauthorizedException({ message: 'Authentication required', code: 'AUTH_REQUIRED' });
     req.user = await this.verifier.verify(bearer);
+    if (await this.revoked(req.user)) {
+      throw new UnauthorizedException({ message: 'Your session has ended. Please log in again.', code: 'SESSION_REVOKED' });
+    }
     // A rep's data is filtered by universityId everywhere; without one those filters would match everything.
     if (req.user.role === Role.UNIVERSITY_REP && !req.user.universityId) {
       throw new ForbiddenException({ message: 'Your account is not linked to a university', code: 'NO_UNIVERSITY' });

@@ -82,7 +82,7 @@ export class Clients {
     return this.http.get<ProgramView>('university', `/internal/programs/${id}`);
   }
 
-  /** Membership and non-member limits (marketing-service). null when it cannot be reached: nothing extra is enforced then. */
+  /** Membership and non-member limits (marketing-service). null when it cannot be reached: athletes' own applications then wait (see assertCanApply). */
   membership(userId: string) {
     return this.http
       .get<{ member: boolean; endsAt: string | null; limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null } }>('marketing', `/internal/membership/${userId}`)

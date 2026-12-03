@@ -72,6 +72,8 @@ export interface BaseConfig {
   nodeEnv: 'development' | 'test' | 'production';
   appEnv: 'local' | 'staging' | 'production';
   isProd: boolean;
+  /** Serve Swagger docs at /docs: on for APP_ENV=local, off elsewhere unless API_DOCS=true. */
+  apiDocs: boolean;
   port: number;
   logLevel: string;
   databaseUrl: string;
@@ -164,6 +166,7 @@ export function loadConfig<S extends z.ZodRawShape>(
     nodeEnv: b.NODE_ENV,
     appEnv: b.APP_ENV,
     isProd: b.APP_ENV === 'production',
+    apiDocs: process.env.API_DOCS ? process.env.API_DOCS === 'true' : b.APP_ENV === 'local',
     port,
     logLevel: b.LOG_LEVEL,
     databaseUrl: dbUrl,

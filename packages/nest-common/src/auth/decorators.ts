@@ -21,6 +21,8 @@ export interface AuthUser {
   sessionId: string;
   universityId?: string;
   name?: string;
+  /** When the access token was issued (seconds since epoch); used to refuse tokens issued before a sign-out everywhere. */
+  issuedAt?: number;
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser | undefined => {

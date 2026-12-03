@@ -44,7 +44,8 @@ export async function bootstrapService(AppModule: Type<unknown>, opts: Bootstrap
   );
   app.enableShutdownHooks();
 
-  if (!config.isProd) {
+  // Never on a public server by default: the docs list every endpoint (APP_ENV=staging is live while payments are in test mode).
+  if (config.apiDocs) {
     const doc = new DocumentBuilder()
       .setTitle(opts.title ?? `${config.serviceName} service`)
       .setVersion('1.0')

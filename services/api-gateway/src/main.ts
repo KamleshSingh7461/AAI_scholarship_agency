@@ -23,6 +23,8 @@ for (const f of [path.join(process.cwd(), '.env'), path.join(process.cwd(), '../
 
 const env = process.env;
 const isProd = env.APP_ENV === 'production';
+/** Swagger passthrough: on for APP_ENV=local, off on servers unless API_DOCS=true (the docs list every endpoint). */
+const apiDocs = env.API_DOCS ? env.API_DOCS === 'true' : (env.APP_ENV ?? 'local') === 'local';
 const PORT = Number(env.GATEWAY_PORT ?? env.PORT ?? 8080);
 const svc = (name: string, port: number) => env[`${name.toUpperCase()}_SERVICE_URL`] ?? `http://localhost:${port}`;
 
@@ -144,8 +146,8 @@ app.get('/health/ready', async (_req, res) => {
   res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'degraded', services: result });
 });
 
-// ---- Swagger passthrough (non-production) ----
-if (!isProd) {
+// ---- Swagger passthrough (local only) ----
+if (apiDocs) {
   app.get('/docs', (_req, res) => {
     res.type('html').send(`<h2>Service API docs</h2><ul>${Object.entries(SERVICES).map(([n]) => `<li><a href="/docs/${n}/">${n}</a></li>`).join('')}</ul>`);
   });

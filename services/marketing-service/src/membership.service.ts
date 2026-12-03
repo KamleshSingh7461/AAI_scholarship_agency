@@ -161,9 +161,13 @@ export class MembershipService {
     await tx.membership.update({ where: { id: m.id }, data: { status: 'REFUNDED', refundedAt: now, endsAt: m.startsAt && m.startsAt > now ? m.startsAt : now } });
     const stillPaid = await tx.membership.count({ where: { userId: m.userId, status: { in: ['ACTIVE', 'EXPIRED'] } } });
     if (!stillPaid) {
-      const welcome = await tx.coinEntry.findUnique({ where: { dedupeKey: `welcome:${m.userId}` } });
-      if (welcome) {
-        await this.rewards.debit(tx, { userId: m.userId, kind: COIN.REVERSAL, amount: welcome.amount, dedupeKey: `reverse:welcome:${m.userId}`, refType: 'MEMBERSHIP', refId: m.id, note: 'Membership refunded', partial: true });
+      for (const w of (await this.rewards.welcomeCredits(tx, m.userId)).filter((x) => !x.reversed)) {
+        const dedupeKey = `reverse:${w.dedupeKey}`;
+        const taken = await this.rewards.debit(tx, { userId: m.userId, kind: COIN.REVERSAL, amount: w.amount, dedupeKey, refType: 'MEMBERSHIP', refId: m.id, note: 'Membership refunded', partial: true });
+        // Nothing left to take (used or expired): still record the reversal, so buying again earns the welcome again.
+        if (!taken) {
+          await tx.coinEntry.create({ data: { userId: m.userId, kind: COIN.REVERSAL, amount: 0, dedupeKey, refType: 'MEMBERSHIP', refId: m.id, note: 'Membership refunded (welcome coins already used or expired)' } });
+        }
       }
       await tx.employeePoints.updateMany({ where: { kind: 'MEMBERSHIP', athleteUserId: m.userId, reversedAt: null }, data: { reversedAt: now, reverseReason: 'Membership refunded' } });
     }

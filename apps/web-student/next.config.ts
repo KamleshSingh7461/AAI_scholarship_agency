@@ -7,7 +7,31 @@ import type { NextConfig } from 'next';
  */
 const API_GATEWAY_URL = process.env.API_GATEWAY_URL ?? 'http://localhost:8080';
 
+/**
+ * Content-Security-Policy: only our own scripts run (Next.js needs inline bootstrap scripts, so 'unsafe-inline';
+ * no third-party script hosts), no plugins, no framing by other sites, forms and <base> stay on trusted targets.
+ * Uploads go straight to file storage and receipts may load images, so connect/img allow https:.
+ */
+const isDev = process.env.NODE_ENV !== 'production';
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  // Payment gateways' checkout scripts (lib/checkout.ts); PayU is a form post, covered by form-action.
+  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://sdk.cashfree.com${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: https:${isDev ? ' http:' : ''}`,
+  "font-src 'self' data:",
+  `connect-src 'self' https:${isDev ? ' http: ws:' : ''}`,
+  "media-src 'self' https:",
+  "frame-src 'self' https:",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  `form-action 'self' https:${isDev ? ' http:' : ''}`,
+  ...(isDev ? [] : ['upgrade-insecure-requests']),
+].join('; ');
+
 const securityHeaders = [
+  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },

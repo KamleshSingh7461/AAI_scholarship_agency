@@ -15,6 +15,9 @@ export interface EmailCompany {
   studentPortalUrl: string;
 }
 
+/** Emails that go to staff (employees, the support inbox), not athletes: their footer and greeting say so. */
+const STAFF_EMAILS = new Set(['referral_code', 'account_deletion_requested']);
+
 const C = {
   page: '#f3f4f6',
   card: '#ffffff',
@@ -82,7 +85,8 @@ function textToHtml(body: string): string {
 export function renderEmailHtml(input: { key: string; subject: string; text: string; vars: Record<string, unknown>; company: EmailCompany }): string {
   const { key, subject, text, vars, company } = input;
   const def = EMAIL_BY_KEY.get(key);
-  const name = !vars.name || vars.name === 'there' ? 'Athlete' : vars.name;
+  const staff = STAFF_EMAILS.has(key);
+  const name = !vars.name || vars.name === 'there' ? (staff ? 'Team' : 'Athlete') : vars.name;
   const v = { ...vars, name };
 
   let inner: string;
@@ -134,7 +138,7 @@ ${def.cta ? button(def.cta.label, `${company.studentPortalUrl}/${def.cta.path.re
       ${footerLines.join('<br>')}
     </td></tr>
     <tr><td style="padding:8px 40px 0;font-family:${FONT};font-size:11px;line-height:17px;color:${C.faint};text-align:center;">
-      You are receiving this email because you have an athlete account with Alumni Connect India.
+      ${staff ? 'You are receiving this email because you work with the Alumni Connect India team.' : 'You are receiving this email because you have an athlete account with Alumni Connect India.'}
     </td></tr>
   </table>
 </td></tr></table>
