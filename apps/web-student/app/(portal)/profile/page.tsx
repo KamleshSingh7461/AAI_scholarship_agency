@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageHeader, PageLoader, ProfilePhoto, StatusBadge } from '@aci/web-shared/ui';
+import { MemberBadge, ProfileMembershipCard, useMembership } from '@/components/membership-promo';
 import { AthleteBib, Ledger } from '@/components/race';
 import type { MeResponse } from '@/lib/types';
 
@@ -27,6 +28,7 @@ function Medals({ gold = 0, silver = 0, bronze = 0 }: { gold?: number; silver?: 
 
 export default function ProfilePage() {
   const { data } = useApi<MeResponse>('/athletes/me');
+  const { data: ms } = useMembership();
   if (!data) return <PageLoader />;
   const p = data.profile;
   const s = p.sports;
@@ -39,6 +41,7 @@ export default function ProfilePage() {
         subtitle={`Athlete ID ${p.athleteCode ?? '—'}`}
         actions={
           <>
+            {ms?.member && <MemberBadge />}
             <StatusBadge status={p.status} />
             {editable && (
               <Link href="/onboarding">
@@ -58,6 +61,7 @@ export default function ProfilePage() {
               No profile photo yet. <Link href="/onboarding" className="font-semibold text-ink underline">Add one</Link>
             </p>
           )}
+          <ProfileMembershipCard m={ms} />
           {s && (
             <div className="scoreboard px-5 py-4">
               <p className="eyebrow text-[0.62rem] text-paper/50">Medal inventory</p>

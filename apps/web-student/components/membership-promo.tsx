@@ -1,0 +1,297 @@
+'use client';
+import clsx from 'clsx';
+import Link from 'next/link';
+import { date } from '@aci/web-shared';
+import { useApi } from '@aci/web-shared/hooks';
+import { useToast } from '@aci/web-shared/ui';
+
+/** What /marketing/membership returns. */
+export interface MembershipView {
+  member: boolean;
+  current: { id: string; membershipNo: string; status: string; startsAt: string | null; endsAt: string | null; couponCode: string | null; invoiceNo: string | null; invoiceDocumentId: string | null } | null;
+  upcoming: { id: string; startsAt: string | null; endsAt: string | null } | null;
+  canBuy: boolean;
+  buyBlockedReason: string | null;
+  price: { amountInr: number; gstInr: number; gstPercent: number; durationMonths: number };
+  welcomeCoins: number;
+  profileComplete: boolean;
+  coins: number;
+  limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null };
+  invoices: { membershipId: string; membershipNo: string; paidAt: string | null; amountInr: number; status: string; invoiceNo: string | null; invoiceDocumentId: string | null }[];
+}
+
+/** The parts of /marketing/rewards/me the promos need. */
+export interface RewardsSummary {
+  code: string;
+  signupLink: string;
+  coins: number;
+  programme: { enabled: boolean; tiers: { at: number; coins: number }[] };
+  counts: { invited: number; completed: number };
+  next: { at: number; coins: number } | null;
+}
+
+export const useMembership = () => useApi<MembershipView>('/marketing/membership');
+export const useRewards = () => useApi<RewardsSummary>('/marketing/rewards/me');
+
+export const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+export const num = (n: number) => n.toLocaleString('en-IN');
+
+/** "2 universities and 3 open applications", or null when non-members have no limits. */
+export function limitText(l: MembershipView['limits']): string | null {
+  const parts = [
+    l.nonMemberUniversities !== null ? `${l.nonMemberUniversities} universit${l.nonMemberUniversities === 1 ? 'y' : 'ies'}` : null,
+    l.nonMemberOpenApplications !== null ? `${l.nonMemberOpenApplications} open application${l.nonMemberOpenApplications === 1 ? '' : 's'}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' and ') : null;
+}
+
+/** What a member gets, in the order athletes care about. */
+export function memberPerks(m: MembershipView): { title: string; body: string }[] {
+  const lim = limitText(m.limits);
+  return [
+    { title: 'Unlimited universities', body: lim ? `Free accounts stop at ${lim}. Members apply everywhere.` : 'Send your profile to every university you like.' },
+    { title: 'Shown first to universities', body: 'Your applications sit at the top when coaches and universities review athletes.' },
+    { title: `${num(m.welcomeCoins)} ACI Coins welcome`, body: 'Credited to your wallet once your athlete profile is complete.' },
+    { title: 'FGSN Learn coupon', body: 'Your own discount coupon for courses on FGSN Learn.' },
+    { title: 'Scholarships first', body: 'Hear about new scholarships you are eligible for before everyone else.' },
+    { title: 'Priority support', body: 'Your questions go to the front of the queue.' },
+  ];
+}
+
+const Tick = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 20 20" aria-hidden className={clsx('size-5 shrink-0', className)}>
+    <circle cx="10" cy="10" r="10" fill="currentColor" opacity="0.18" />
+    <path d="M5.5 10.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/**
+ * The big "become a member" panel for athletes who are not members. Renders nothing for members,
+ * while loading, or when membership is switched off.
+ */
+export function MembershipHero({ m, compact = false }: { m: MembershipView | undefined; compact?: boolean }) {
+  if (!m || m.member || !m.canBuy) return null;
+  const perks = memberPerks(m);
+  const lapsed = m.current && m.current.status !== 'ACTIVE';
+  return (
+    <section className="scoreboard relative" aria-label="Athlete membership">
+      <span className="checker absolute inset-y-0 right-0 w-3" aria-hidden />
+      <div className={clsx('grid gap-8 p-6 pr-9 sm:p-8 sm:pr-11', !compact && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]')}>
+        <div>
+          <p className="eyebrow text-[0.66rem] text-gold">{lapsed ? 'Your membership has ended' : 'Athlete membership'}</p>
+          <h2 className="display mt-3 text-[clamp(2.25rem,4.5vw,3.5rem)] leading-[0.95]">
+            {lapsed ? 'Come back to the front of the queue.' : 'Get seen first. Apply everywhere.'}
+          </h2>
+          <p className="mt-4 max-w-md text-paper/70">
+            Members are shown first to universities, apply to as many as they like, and get{' '}
+            <strong className="text-paper">{num(m.welcomeCoins)} ACI Coins</strong> plus an FGSN Learn coupon.
+          </p>
+          <div className="mt-6 flex flex-wrap items-end gap-x-5 gap-y-3">
+            <Link
+              href="/membership"
+              className="inline-flex h-12 items-center gap-3 rounded-[4px] bg-gold px-6 font-bold text-ink transition-colors hover:bg-paper"
+            >
+              Become a member <span className="arrow">→</span>
+            </Link>
+            <p className="text-sm text-paper/60">
+              <span className="display text-2xl text-paper">{inr(m.price.amountInr)}</span> / year · GST included
+              <br />
+              about {inr(Math.round(m.price.amountInr / 12))} a month
+            </p>
+          </div>
+        </div>
+        {!compact && (
+          <ul className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {perks.map((p) => (
+              <li key={p.title} className="flex gap-3">
+                <Tick className="mt-0.5 text-gold" />
+                <span>
+                  <span className="block font-semibold text-paper">{p.title}</span>
+                  <span className="block text-sm text-paper/55">{p.body}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A slim card confirming membership, with the coupon. For members only. */
+export function MemberCard({ m }: { m: MembershipView | undefined }) {
+  const toast = useToast();
+  if (!m?.member || !m.current) return null;
+  const coupon = m.current.couponCode;
+  return (
+    <section className="relative overflow-hidden rounded-[6px] border-2 border-ink bg-chalk p-5" aria-label="Your membership">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <MemberBadge />
+          <p className="text-sm text-slate-600">
+            {m.current.membershipNo}
+            {m.current.endsAt ? ` · valid until ${date(m.current.endsAt)}` : ''}
+          </p>
+        </div>
+        <Link href="/membership" className="eyebrow link-grow text-[0.66rem] text-ink">
+          Membership →
+        </Link>
+      </div>
+      {coupon && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-dashed border-ink/30 bg-paper px-4 py-3">
+          <div>
+            <p className="eyebrow text-[0.6rem] text-slate-500">FGSN Learn coupon</p>
+            <p className="font-mono text-lg font-bold tracking-wider text-ink">{coupon}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigator.clipboard?.writeText(coupon).then(() => toast.success('Coupon copied'))}
+            className="rounded-[4px] bg-ink px-3 py-1.5 text-sm font-semibold text-paper"
+          >
+            Copy
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Gold "Member" pill. */
+export function MemberBadge({ className }: { className?: string }) {
+  return (
+    <span className={clsx('eyebrow inline-flex items-center gap-1.5 rounded-[3px] bg-gold px-2 py-1 text-[0.62rem] font-bold text-ink', className)}>
+      <span aria-hidden>★</span> Member
+    </span>
+  );
+}
+
+/**
+ * Three tiles: coins, coupon (unlocked or locked), and the invite code. Each one leads to
+ * /rewards or /membership, so the rewards are always one tap away.
+ */
+export function RewardsStrip({ m, r }: { m: MembershipView | undefined; r: RewardsSummary | undefined }) {
+  if (!m && !r) return null;
+  const coupon = m?.member ? m.current?.couponCode : null;
+  const tile = 'group flex flex-col justify-between gap-4 rounded-[6px] border border-ink/15 bg-chalk p-5 transition-colors hover:border-ink';
+  return (
+    <section aria-label="Your rewards" className="grid gap-4 sm:grid-cols-3">
+      <Link href="/rewards" className={tile}>
+        <p className="eyebrow text-[0.62rem] text-slate-500">ACI Coins</p>
+        <div>
+          <p className="display text-4xl tabular-nums text-ink">{num(r?.coins ?? m?.coins ?? 0)}</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {m && !m.member
+              ? `Members get ${num(m.welcomeCoins)} to start`
+              : m && !m.profileComplete && m.welcomeCoins > 0
+                ? `${num(m.welcomeCoins)} arrive when your profile is complete`
+                : 'See how to earn more'}{' '}
+            <span className="arrow">→</span>
+          </p>
+        </div>
+      </Link>
+      {coupon ? (
+        <Link href="/rewards#coupons" className={tile}>
+          <p className="eyebrow text-[0.62rem] text-slate-500">Your coupon</p>
+          <div>
+            <p className="font-mono text-xl font-bold tracking-wider text-ink">{coupon}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              FGSN Learn discount <span className="arrow">→</span>
+            </p>
+          </div>
+        </Link>
+      ) : (
+        <Link href="/membership" className={clsx(tile, 'border-dashed border-ink/30 bg-paper')}>
+          <p className="eyebrow flex items-center gap-1.5 text-[0.62rem] text-slate-500">
+            <Lock /> Coupon locked
+          </p>
+          <div>
+            <p className="font-mono text-xl font-bold tracking-wider text-ink/25 blur-[3px] select-none" aria-hidden>
+              FGSN-XXXXXX
+            </p>
+            <p className="mt-1 text-sm font-semibold text-brand-600">
+              Unlock with membership <span className="arrow">→</span>
+            </p>
+          </div>
+        </Link>
+      )}
+      {r?.programme.enabled ? (
+        <Link href="/rewards#invite" className={tile}>
+          <p className="eyebrow text-[0.62rem] text-slate-500">Invite & earn</p>
+          <div>
+            <p className="font-mono text-xl font-bold tracking-wider text-ink">{r.code}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {r.next ? `+${num(r.next.coins)} coins at ${r.next.at} athletes · ${r.next.at - r.counts.completed} to go` : 'Share your code'} <span className="arrow">→</span>
+            </p>
+          </div>
+        </Link>
+      ) : (
+        <span />
+      )}
+    </section>
+  );
+}
+
+export function Lock({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden className={clsx('size-3.5', className)} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="3" y="7" width="10" height="7" rx="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 015 0v2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * Narrow card for the profile page's side column: for members, the badge, coins and coupon; for
+ * everyone else, the pitch that a member profile goes further.
+ */
+export function ProfileMembershipCard({ m }: { m: MembershipView | undefined }) {
+  const toast = useToast();
+  if (!m) return null;
+  if (m.member && m.current) {
+    const coupon = m.current.couponCode;
+    return (
+      <div className="scoreboard px-5 py-4">
+        <div className="flex items-center justify-between gap-2">
+          <MemberBadge />
+          <Link href="/rewards" className="text-[13px] font-semibold text-paper/70 hover:text-paper">
+            {num(m.coins)} coins →
+          </Link>
+        </div>
+        <p className="mt-3 text-[13px] text-paper/60">Your profile is shown first to universities{m.current.endsAt ? ` until ${date(m.current.endsAt)}` : ''}.</p>
+        {coupon && (
+          <button
+            type="button"
+            onClick={() => navigator.clipboard?.writeText(coupon).then(() => toast.success('Coupon copied'))}
+            className="mt-3 w-full rounded-[4px] border border-dashed border-paper/30 px-3 py-2 text-left"
+          >
+            <span className="eyebrow block text-[0.56rem] text-paper/45">FGSN Learn coupon · tap to copy</span>
+            <span className="font-mono text-sm font-bold tracking-wider text-gold">{coupon}</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (!m.canBuy) return null;
+  const lim = limitText(m.limits);
+  return (
+    <Link href="/membership" className="group relative block overflow-hidden rounded-[6px] border-2 border-ink bg-chalk p-5 transition-colors hover:bg-paper">
+      <span className="checker absolute inset-x-0 top-0 h-2" aria-hidden />
+      <p className="eyebrow mt-1 text-[0.6rem] text-brand-600">Free profile</p>
+      <p className="display mt-2 text-2xl leading-none">Make this profile go further</p>
+      <ul className="mt-3 space-y-1.5 text-[13px] text-slate-700">
+        <li className="flex gap-2">
+          <Tick className="!size-4 text-brand-600" /> Shown first to universities
+        </li>
+        <li className="flex gap-2">
+          <Tick className="!size-4 text-brand-600" /> {lim ? `Unlimited universities (free: ${lim})` : 'Unlimited universities'}
+        </li>
+        <li className="flex gap-2">
+          <Tick className="!size-4 text-brand-600" /> {num(m.welcomeCoins)} coins + FGSN Learn coupon
+        </li>
+      </ul>
+      <p className="mt-4 font-bold text-ink">
+        Become a member · {inr(m.price.amountInr)}/yr <span className="arrow">→</span>
+      </p>
+    </Link>
+  );
+}

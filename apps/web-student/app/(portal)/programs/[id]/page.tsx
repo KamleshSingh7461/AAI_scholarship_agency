@@ -9,6 +9,7 @@ import { AgencyConsentSection, type ConsentTerms } from '@/components/agency-con
 import { BackLink, bibNumber, Pins, SeatsMeter } from '@/components/race';
 import type { CatalogProgram } from '@/lib/catalog';
 import type { Application, MeResponse } from '@/lib/types';
+import { inr, limitText, num, useMembership } from '@/components/membership-promo';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
 const who = (b: string) => (b === 'UNIVERSITY' ? 'University' : b === 'COMPANY' ? 'Alumni Connect India' : 'You');
@@ -26,6 +27,8 @@ export default function ProgramDetailPage() {
   const [guardianName, setGuardianName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [needMember, setNeedMember] = useState<string | null>(null);
+  const { data: ms } = useMembership();
   const profileReady = !!me && ['SUBMITTED', 'VERIFIED'].includes(me.profile.status);
   const { data: terms, error: termsError, mutate: reloadTerms } = useApi<ConsentTerms>(profileReady && p?.isOpen ? '/applications/mine/consent' : null, { programId: id });
 
@@ -40,6 +43,7 @@ export default function ProgramDetailPage() {
     if (!terms) return;
     setBusy(true);
     setErr(null);
+    setNeedMember(null);
     try {
       const app = await apiPost<Application>('/applications/mine', {
         programId: p.id,
@@ -57,7 +61,8 @@ export default function ProgramDetailPage() {
         setFeeAgree(false);
         void reloadTerms();
       }
-      setErr(ae.body?.problems?.join(' · ') ?? ae.message);
+      if (ae.body?.code === 'MEMBERSHIP_REQUIRED') setNeedMember(ae.message);
+      else setErr(ae.body?.problems?.join(' · ') ?? ae.message);
     } finally {
       setBusy(false);
     }
@@ -182,6 +187,26 @@ export default function ProgramDetailPage() {
                     onInfoAgree={setAgree}
                   />
                   {err && <Alert tone="error">{err}</Alert>}
+                  {needMember && (
+                    <div className="scoreboard relative p-5 pr-8" role="alert">
+                      <span className="checker absolute inset-y-0 right-0 w-2.5" aria-hidden />
+                      <p className="eyebrow text-[0.62rem] text-gold">Free limit reached</p>
+                      <p className="display mt-2 text-2xl leading-tight">Become a member to send this application</p>
+                      <p className="mt-2 text-sm text-paper/65">{needMember}</p>
+                      <Link href="/membership" className="mt-4 inline-flex h-11 items-center gap-2 rounded-[4px] bg-gold px-5 font-bold text-ink hover:bg-paper">
+                        Become a member{ms ? ` · ${inr(ms.price.amountInr)}/yr` : ''} <span className="arrow">→</span>
+                      </Link>
+                      <p className="mt-3 text-xs text-paper/50">Your answers stay here. Come back after paying and submit.</p>
+                    </div>
+                  )}
+                  {ms && !ms.member && ms.canBuy && !needMember && limitText(ms.limits) && (
+                    <p className="rounded-[4px] bg-paper px-3 py-2 text-xs text-slate-600">
+                      Free accounts can apply to {limitText(ms.limits)}.{' '}
+                      <Link href="/membership" className="font-semibold text-ink underline">
+                        Members apply everywhere, are shown first and get {num(ms.welcomeCoins)} coins →
+                      </Link>
+                    </p>
+                  )}
                   <div>
                     <Button block size="lg" disabled={!agree || !consentReady} loading={busy} onClick={apply}>
                       Submit application <span className="arrow">→</span>
