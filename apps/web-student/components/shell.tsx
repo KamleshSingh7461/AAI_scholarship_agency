@@ -8,7 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
-import { EliteBadge, MemberBadge, inr, useMembership } from './membership-promo';
+import { EliteBadge, LimitPitch, MemberBadge, inr, useMembership } from './membership-promo';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 /** The public website, for athletes who want to browse universities or scholarships while logged in. */
@@ -36,18 +36,88 @@ function SiteLinks({ className }: { className?: string }) {
   );
 }
 
-const NAV = [
-  { href: '/', label: 'Dashboard' },
-  { href: '/programs', label: 'Scholarships' },
-  { href: '/applications', label: 'My applications' },
-  { href: '/agreements', label: 'Agreements' },
-  { href: '/renewals', label: 'Yearly renewals' },
-  { href: '/documents', label: 'Documents' },
-  { href: '/payments', label: 'Payments' },
-  { href: '/membership', label: 'Membership' },
-  { href: '/rewards', label: 'Rewards & coupons' },
-  { href: '/profile', label: 'My profile' },
+interface Tab {
+  href: string;
+  label: string;
+}
+interface Section {
+  key: 'home' | 'scholarships' | 'award' | 'member' | 'profile';
+  href: string;
+  label: string;
+  /** Paths that belong to this section (prefix match; '/' is exact). */
+  paths: string[];
+  tabs?: Tab[];
+}
+
+/** Five sections instead of ten pages: related pages sit together as tabs. */
+const SECTIONS: Section[] = [
+  { key: 'home', href: '/', label: 'Home', paths: ['/'] },
+  {
+    key: 'scholarships',
+    href: '/programs',
+    label: 'Scholarships',
+    paths: ['/programs', '/applications'],
+    tabs: [
+      { href: '/programs', label: 'Find scholarships' },
+      { href: '/applications', label: 'My applications' },
+    ],
+  },
+  {
+    key: 'member',
+    href: '/membership',
+    label: 'Membership & rewards',
+    paths: ['/membership', '/rewards'],
+    tabs: [
+      { href: '/membership', label: 'Membership' },
+      { href: '/rewards', label: 'Rewards & coupons' },
+    ],
+  },
+  {
+    key: 'award',
+    href: '/agreements',
+    label: 'Agreements & payments',
+    paths: ['/agreements', '/renewals', '/payments', '/documents'],
+    tabs: [
+      { href: '/agreements', label: 'Agreements' },
+      { href: '/renewals', label: 'Yearly renewals' },
+      { href: '/payments', label: 'Payments' },
+      { href: '/documents', label: 'Documents' },
+    ],
+  },
+  { key: 'profile', href: '/profile', label: 'My profile', paths: ['/profile', '/onboarding'] },
 ];
+
+const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(p + '/');
+const inSection = (s: Section, pathname: string) => s.paths.some((p) => (p === '/' ? pathname === '/' : under(pathname, p)));
+
+/** Tabs across the top of a section's list pages (not on detail pages, which have their own back link). */
+function SectionTabs({ pathname, pendingSign }: { pathname: string; pendingSign: number }) {
+  const sec = SECTIONS.find((s) => s.tabs?.some((t) => t.href === pathname));
+  if (!sec?.tabs) return null;
+  return (
+    <nav aria-label={sec.label} className="-mt-2 mb-8 flex gap-1 overflow-x-auto border-b border-ink/15 print:hidden">
+      {sec.tabs.map((t) => {
+        const active = t.href === pathname;
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={active ? 'page' : undefined}
+            className={clsx(
+              '-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-3 pt-1 text-[15px] font-semibold transition-colors',
+              active ? 'border-brand-600 text-ink' : 'border-transparent text-slate-500 hover:text-ink',
+            )}
+          >
+            {t.label}
+            {t.href === '/agreements' && pendingSign > 0 && (
+              <span className="eyebrow rounded-[3px] bg-brand-600 px-1.5 py-0.5 text-[0.58rem] text-white">{pendingSign}</span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -68,8 +138,6 @@ export function PortalShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)] print:block">
@@ -109,27 +177,41 @@ export function PortalShell({ children }: { children: ReactNode }) {
 
         <nav className="mt-7 flex-1" aria-label="Portal">
           <ul>
-            {NAV.map((n, i) => {
-              const active = isActive(n.href);
+            {SECTIONS.map((n, i) => {
+              const active = inSection(n, pathname);
               return (
-                <li key={n.href}>
+                <li key={n.key} className="border-b border-paper/10">
                   <Link
                     href={n.href}
-                    aria-current={active ? 'page' : undefined}
+                    aria-current={pathname === n.href ? 'page' : undefined}
                     className={clsx(
-                      'group relative flex items-center gap-3 border-b border-paper/10 py-3 pl-3 pr-1 text-[15px] font-semibold transition-colors',
+                      'group relative flex items-center gap-3 py-3 pl-3 pr-1 text-[15px] font-semibold transition-colors',
                       active ? 'text-paper' : 'text-paper/60 hover:text-paper',
                     )}
                   >
                     <span className={clsx('absolute inset-y-2 left-0 w-[3px] transition-colors', active ? 'bg-brand-500' : 'bg-transparent group-hover:bg-paper/30')} />
                     <span className="eyebrow w-5 text-[0.62rem] text-paper/40">{String(i + 1).padStart(2, '0')}</span>
                     <span className="flex-1">{n.label}</span>
-                    {n.href === '/agreements' && pendingSign > 0 && (
+                    {n.key === 'award' && pendingSign > 0 && (
                       <span className="eyebrow rounded-[3px] bg-brand-600 px-1.5 py-0.5 text-[0.62rem] text-white">{pendingSign} to sign</span>
                     )}
-                    {n.href === '/membership' && pitch && <span className="eyebrow rounded-[3px] bg-gold px-1.5 py-0.5 text-[0.62rem] text-ink">Join</span>}
-                    {n.href === '/membership' && member && <span className="text-gold" aria-label="Member">★</span>}
+                    {n.key === 'member' && pitch && <span className="eyebrow rounded-[3px] bg-gold px-1.5 py-0.5 text-[0.62rem] text-ink">Join</span>}
+                    {n.key === 'member' && member && <span className="text-gold" aria-label="Member">★</span>}
                   </Link>
+                  {active && n.tabs && (
+                    <ul className="-mt-1 pb-3 pl-11">
+                      {n.tabs.map((t) => (
+                        <li key={t.href}>
+                          <Link
+                            href={t.href}
+                            className={clsx('block py-1 text-[13.5px] transition-colors', under(pathname, t.href) ? 'font-semibold text-paper' : 'text-paper/50 hover:text-paper')}
+                          >
+                            {t.label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
@@ -180,25 +262,34 @@ export function PortalShell({ children }: { children: ReactNode }) {
             <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" photo={<ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={52} />} />
           </div>
           <nav className="mt-6" aria-label="Portal">
-            {NAV.map((n, i) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                onClick={() => setOpen(false)}
-                aria-current={isActive(n.href) ? 'page' : undefined}
-                className={clsx('display flex items-baseline justify-between border-b border-paper/10 py-3 text-4xl', isActive(n.href) ? 'text-brand-400' : 'text-paper')}
-              >
-                {n.label}
-                <span className={clsx('eyebrow text-[0.62rem]', n.href === '/membership' && (pitch || member) ? 'text-gold' : 'text-paper/40')}>
-                  {n.href === '/agreements' && pendingSign > 0
-                    ? `${pendingSign} to sign`
-                    : n.href === '/membership' && pitch
-                      ? '★ Join'
-                      : n.href === '/membership' && member
-                        ? '★ Member'
-                        : String(i + 1).padStart(2, '0')}
-                </span>
-              </Link>
+            {SECTIONS.map((n) => (
+              <div key={n.key} className="border-b border-paper/10 py-3">
+                <Link
+                  href={n.href}
+                  onClick={() => setOpen(false)}
+                  aria-current={pathname === n.href ? 'page' : undefined}
+                  className={clsx('display flex items-baseline justify-between gap-3 text-4xl', inSection(n, pathname) ? 'text-brand-400' : 'text-paper')}
+                >
+                  {n.label}
+                  <span className={clsx('eyebrow shrink-0 text-[0.62rem]', n.key === 'member' ? 'text-gold' : 'text-brand-400')}>
+                    {n.key === 'award' && pendingSign > 0 ? `${pendingSign} to sign` : n.key === 'member' && pitch ? '★ Join' : n.key === 'member' && member ? '★ Member' : ''}
+                  </span>
+                </Link>
+                {n.tabs && (
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                    {n.tabs.map((t) => (
+                      <Link
+                        key={t.href}
+                        href={t.href}
+                        onClick={() => setOpen(false)}
+                        className={clsx('text-[14px] font-semibold', pathname === t.href ? 'text-paper' : 'text-paper/55')}
+                      >
+                        {t.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
           </nav>
           <SiteLinks className="mt-8" />
@@ -209,6 +300,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
       )}
 
       <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-12 lg:py-12">
+        <SectionTabs pathname={pathname} pendingSign={pendingSign} />
+        {(pathname === '/programs' || pathname === '/applications') && <LimitPitch m={ms} />}
         {children}
         <PortalFooter siteUrl={PUBLIC_SITE} />
       </main>

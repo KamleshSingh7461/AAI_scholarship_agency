@@ -83,10 +83,11 @@ const Tick = ({ className }: { className?: string }) => (
  * The big "become a member" panel for athletes who are not members. Renders nothing for members,
  * while loading, or when membership is switched off.
  */
-export function MembershipHero({ m, compact = false }: { m: MembershipView | undefined; compact?: boolean }) {
+export function MembershipHero({ m, compact = false, usage }: { m: MembershipView | undefined; compact?: boolean; usage?: Usage }) {
   if (!m || m.member || !m.canBuy) return null;
   const perks = memberPerks(m);
   const lapsed = m.current && m.current.status !== 'ACTIVE';
+  const maxU = m.limits.nonMemberUniversities;
   return (
     <section className="scoreboard relative" aria-label="Athlete membership">
       <span className="checker absolute inset-y-0 right-0 w-3" aria-hidden />
@@ -100,6 +101,11 @@ export function MembershipHero({ m, compact = false }: { m: MembershipView | und
             Members are shown first to universities, apply to as many as they like, and get{' '}
             <strong className="text-paper">{num(m.welcomeCoins)} ACI Coins</strong> plus an FGSN Learn coupon.
           </p>
+          {usage && maxU !== null && (
+            <div className="mt-5 max-w-sm">
+              <Meter label="Free universities used" used={usage.universities} max={maxU} dark />
+            </div>
+          )}
           <div className="mt-6 flex flex-wrap items-end gap-x-5 gap-y-3">
             <Link
               href="/membership"
@@ -324,5 +330,91 @@ export function ProfileMembershipCard({ m }: { m: MembershipView | undefined }) 
         Become a member · {inr(m.price.amountInr)}/yr <span className="arrow">→</span>
       </p>
     </Link>
+  );
+}
+
+const DEAD = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
+const TERMINAL = ['AWARDED', ...DEAD];
+
+export interface Usage {
+  universities: number;
+  open: number;
+}
+
+/** How much of the free allowance the athlete has used, counted the way the application service counts it. */
+export function useUsage(): Usage | undefined {
+  const { data } = useApi<{ items: { universityName: string; status: string }[] }>('/applications/mine', { pageSize: 50 });
+  if (!data) return undefined;
+  return {
+    universities: new Set(data.items.filter((a) => !DEAD.includes(a.status)).map((a) => a.universityName)).size,
+    open: data.items.filter((a) => !TERMINAL.includes(a.status)).length,
+  };
+}
+
+/** "2 of 3 used" with one segment per allowed item; turns red when full. */
+export function Meter({ label, used, max, dark = false }: { label: string; used: number; max: number; dark?: boolean }) {
+  const full = used >= max;
+  return (
+    <div className="min-w-[10rem]">
+      <p className={clsx('flex justify-between gap-3 text-[13px]', dark ? 'text-paper/60' : 'text-slate-600')}>
+        <span>{label}</span>
+        <span className={clsx('font-bold tabular-nums', full ? (dark ? 'text-gold' : 'text-brand-600') : dark ? 'text-paper' : 'text-ink')}>
+          {Math.min(used, max)} of {max}
+        </span>
+      </p>
+      <span className="mt-1.5 flex gap-1" aria-hidden>
+        {Array.from({ length: max }, (_, i) => (
+          <span
+            key={i}
+            className={clsx('h-2 flex-1 rounded-full', i < used ? (full ? (dark ? 'bg-gold' : 'bg-brand-600') : dark ? 'bg-paper' : 'bg-ink') : dark ? 'bg-paper/15' : 'bg-ink/10')}
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Banner on the scholarship pages for athletes without a membership: how much of the free allowance is
+ * used, and the way past it. Renders nothing for members or when membership is off.
+ */
+export function LimitPitch({ m }: { m: MembershipView | undefined }) {
+  const u = useUsage();
+  if (!m || m.member || !m.canBuy || !u) return null;
+  const { nonMemberUniversities: maxU, nonMemberOpenApplications: maxO } = m.limits;
+  const meters = [
+    maxU !== null ? { label: 'Universities', used: u.universities, max: maxU } : null,
+    maxO !== null ? { label: 'Open applications', used: u.open, max: maxO } : null,
+  ].filter((x): x is { label: string; used: number; max: number } => !!x);
+  const full = meters.some((x) => x.used >= x.max);
+  return (
+    <section
+      aria-label="Free account"
+      className={clsx(
+        'relative mb-8 grid gap-5 overflow-hidden rounded-[6px] border-2 p-5 pr-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center',
+        full ? 'border-brand-600 bg-brand-600/5' : 'border-ink bg-chalk',
+      )}
+    >
+      <span className="checker absolute inset-y-0 right-0 w-3" aria-hidden />
+      <div className="min-w-0">
+        <p className={clsx('eyebrow text-[0.62rem]', full ? 'text-brand-600' : 'text-slate-500')}>{full ? 'Free limit reached' : 'Free account'}</p>
+        <p className="mt-1 font-semibold text-ink">
+          {full ? 'You cannot apply to more universities on a free account.' : 'Members apply to every university and are shown first.'}
+        </p>
+        {meters.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+            {meters.map((x) => (
+              <Meter key={x.label} {...x} />
+            ))}
+          </div>
+        )}
+      </div>
+      <Link
+        href="/membership"
+        className="inline-flex h-11 items-center gap-2 justify-self-start whitespace-nowrap rounded-[4px] bg-ink px-5 font-bold text-gold transition-colors hover:bg-brand-600 hover:text-white"
+      >
+        ★ Become a member · {inr(m.price.amountInr)}/yr
+      </Link>
+    </section>
   );
 }
