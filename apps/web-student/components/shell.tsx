@@ -8,6 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
+import { MemberBadge, inr, useMembership } from './membership-promo';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 /** The public website, for athletes who want to browse universities or scholarships while logged in. */
@@ -44,7 +45,7 @@ const NAV = [
   { href: '/documents', label: 'Documents' },
   { href: '/payments', label: 'Payments' },
   { href: '/membership', label: 'Membership' },
-  { href: '/rewards', label: 'Rewards & referrals' },
+  { href: '/rewards', label: 'Rewards & coupons' },
   { href: '/profile', label: 'My profile' },
 ];
 
@@ -55,6 +56,9 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const { data: me } = useApi<{ profile: { firstName: string | null; lastName: string | null; athleteCode: string | null; profilePhotoDocumentId: string | null } }>('/athletes/me');
   const { data: envelopes } = useApi<{ status: string }[]>('/esign/envelopes/mine');
   const pendingSign = envelopes?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED').length ?? 0;
+  const { data: ms } = useMembership();
+  const member = !!ms?.member;
+  const pitch = ms && !ms.member && ms.canBuy;
   const name = [me?.profile.firstName, me?.profile.lastName].filter(Boolean).join(' ') || user?.phone;
 
   useEffect(() => setOpen(false), [pathname]);
@@ -79,6 +83,21 @@ export function PortalShell({ children }: { children: ReactNode }) {
         <div className="mt-6">
           <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" photo={<ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={52} />} />
         </div>
+        {member && (
+          <Link href="/membership" className="mt-3 flex items-center justify-between px-1 text-[13px] text-paper/60 hover:text-paper">
+            <MemberBadge />
+            <span>{ms?.coins ? `${ms.coins.toLocaleString('en-IN')} coins` : 'Membership'} →</span>
+          </Link>
+        )}
+        {pitch && (
+          <Link href="/membership" className="group mt-4 block rounded-[6px] border border-gold/40 bg-gold/10 p-4 transition-colors hover:bg-gold/20">
+            <p className="eyebrow text-[0.6rem] text-gold">★ Become a member</p>
+            <p className="mt-1.5 text-[13px] leading-snug text-paper/80">Unlimited universities, shown first, {ms.welcomeCoins.toLocaleString('en-IN')} coins + a coupon.</p>
+            <p className="mt-2 text-[13px] font-bold text-paper">
+              {inr(ms.price.amountInr)}/yr <span className="arrow">→</span>
+            </p>
+          </Link>
+        )}
 
         <nav className="mt-7 flex-1" aria-label="Portal">
           <ul>
@@ -100,6 +119,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
                     {n.href === '/agreements' && pendingSign > 0 && (
                       <span className="eyebrow rounded-[3px] bg-brand-600 px-1.5 py-0.5 text-[0.62rem] text-white">{pendingSign} to sign</span>
                     )}
+                    {n.href === '/membership' && pitch && <span className="eyebrow rounded-[3px] bg-gold px-1.5 py-0.5 text-[0.62rem] text-ink">Join</span>}
+                    {n.href === '/membership' && member && <span className="text-gold" aria-label="Member">★</span>}
                   </Link>
                 </li>
               );
@@ -119,6 +140,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
           <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-8 w-auto" />
         </Link>
         <span className="flex items-center gap-2.5">
+        {pitch && (
+          <Link href="/membership" className="eyebrow hidden h-10 items-center rounded-[4px] bg-ink px-3 text-[0.62rem] font-bold text-gold min-[400px]:flex">
+            ★ Join
+          </Link>
+        )}
+        {member && <MemberBadge className="hidden min-[400px]:inline-flex" />}
         <Link href="/profile" aria-label="My profile">
           <ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={36} ring={false} />
         </Link>
@@ -154,8 +181,14 @@ export function PortalShell({ children }: { children: ReactNode }) {
                 className={clsx('display flex items-baseline justify-between border-b border-paper/10 py-3 text-4xl', isActive(n.href) ? 'text-brand-400' : 'text-paper')}
               >
                 {n.label}
-                <span className="eyebrow text-[0.62rem] text-paper/40">
-                  {n.href === '/agreements' && pendingSign > 0 ? `${pendingSign} to sign` : String(i + 1).padStart(2, '0')}
+                <span className={clsx('eyebrow text-[0.62rem]', n.href === '/membership' && (pitch || member) ? 'text-gold' : 'text-paper/40')}>
+                  {n.href === '/agreements' && pendingSign > 0
+                    ? `${pendingSign} to sign`
+                    : n.href === '/membership' && pitch
+                      ? '★ Join'
+                      : n.href === '/membership' && member
+                        ? '★ Member'
+                        : String(i + 1).padStart(2, '0')}
                 </span>
               </Link>
             ))}

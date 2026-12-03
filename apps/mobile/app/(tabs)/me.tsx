@@ -9,6 +9,7 @@ import { useApi } from '@/lib/use-api';
 import { Avatar } from '@/ui/avatar';
 import { Badge, Button, EmptyState, ErrorState, Loader, Notice, Splits } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
+import { MemberBadge, MembershipPromo, inr, num, type MembershipView } from '@/membership/promo';
 import { colors, fonts, shadow, space } from '@/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -69,8 +70,9 @@ function Dashboard() {
   const apps = useApi<Page<Application>>('/applications/mine', { pageSize: 20 });
   const awards = useApi<Award[]>('/awards/mine');
   const envelopes = useApi<Envelope[]>('/esign/envelopes/mine');
+  const ms = useApi<MembershipView>('/marketing/membership');
 
-  const all = [me, apps, awards, envelopes];
+  const all = [me, apps, awards, envelopes, ms];
   const refreshing = all.some((q) => q.refreshing);
   const refreshAll = () => all.forEach((q) => void q.refresh());
   // Coming back from the profile or application screens: show the new status and to-dos.
@@ -83,6 +85,7 @@ function Dashboard() {
       }
       void me.refresh();
       void apps.refresh();
+      void ms.refresh();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -104,8 +107,8 @@ function Dashboard() {
     { icon: 'create-outline', title: 'Agreements', sub: pendingSign.length ? 'Waiting for you' : 'Signed copies', href: '/agreements', tint: ['#fde3e4', colors.brand700], badge: pendingSign.length },
     { icon: 'document-text-outline', title: 'Documents', sub: 'Uploads and invoices', href: '/profile/documents', tint: ['#e6ecf7', '#2b4a86'] },
     { icon: 'card-outline', title: 'Payments', sub: 'Receipts and history', href: '/payments', tint: ['#e3f4e8', colors.accent700] },
-    { icon: 'star-outline', title: 'Membership', sub: 'Perks and invoices', href: '/membership', tint: ['#fde3e4', colors.brand700] },
-    { icon: 'gift-outline', title: 'Rewards', sub: 'ACI Coins and invites', href: '/rewards', tint: ['#e3f4e8', colors.accent700] },
+    { icon: ms.data?.member ? 'star' : 'star-outline', title: 'Membership', sub: ms.data?.member ? 'Member · perks' : ms.data?.canBuy ? `Join · ${inr(ms.data.price.amountInr)}/yr` : 'Perks and invoices', href: '/membership', tint: ['#fdf0cf', '#8a5a00'] },
+    { icon: 'gift-outline', title: 'Rewards', sub: ms.data ? `${num(ms.data.coins)} coins · coupons` : 'Coins and coupons', href: '/rewards', tint: ['#e3f4e8', colors.accent700] },
     award
       ? { icon: 'refresh', title: 'Renewals', sub: next ? `Year ${next.yearNumber} · ${date(next.dueDate)}` : 'All renewed', href: '/renewals', tint: ['#fdf0cf', '#8a5a00'] }
       : { icon: 'trophy-outline', title: 'Scholarships', sub: 'Find one to apply', href: '/scholarships', tint: ['#fdf0cf', '#8a5a00'] },
@@ -132,7 +135,10 @@ function Dashboard() {
             </Eyebrow>
             <Text style={st.idNo}>{p.athleteCode ?? '—'}</Text>
           </View>
-          <Badge status={p.status} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {ms.data?.member ? <MemberBadge /> : null}
+            <Badge status={p.status} />
+          </View>
         </View>
         {editing ? (
           <View style={st.heroProgress}>
@@ -177,6 +183,8 @@ function Dashboard() {
           action={<Button title="Renew now" variant="secondary" icon="arrow-forward" onPress={() => router.push('/renewals')} />}
         />
       ) : null}
+
+      <MembershipPromo m={ms.data} />
 
       {award ? (
         <Section eyebrow={award.awardNo} title="Your scholarship">

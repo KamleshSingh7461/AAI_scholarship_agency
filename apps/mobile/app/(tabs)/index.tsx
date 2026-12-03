@@ -27,6 +27,7 @@ import { useShortlist } from '@/lib/shortlist';
 import { ProgrammeCard, UniversityCard } from '@/ui/cards';
 import { Carousel, PressableScale, Reveal, Shimmer, useCountUp } from '@/ui/motion';
 import { Display, Eyebrow, Text } from '@/ui/text';
+import { MembershipPromo, type MembershipView } from '@/membership/promo';
 import { colors, fonts, radius, shadow, space } from '@/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -60,7 +61,8 @@ export default function HomeScreen() {
   const apps = useApi<Page<Application>>(authed ? '/applications/mine' : null, { pageSize: 20 });
   const awards = useApi<Award[]>(authed ? '/awards/mine' : null);
   const envelopes = useApi<Envelope[]>(authed ? '/esign/envelopes/mine' : null);
-  const all = [stats, programs, unis, ...(authed ? [me, apps, awards, envelopes] : [])];
+  const ms = useApi<MembershipView>(authed ? '/marketing/membership' : null);
+  const all = [stats, programs, unis, ...(authed ? [me, apps, awards, envelopes, ms] : [])];
   const [pulling, setPulling] = useState(false);
 
   const scrollY = useSharedValue(0);
@@ -230,6 +232,12 @@ export default function HomeScreen() {
         <View style={st.sheet}>
           {authed ? <Reveal index={2}>{step ? <NextStepCard step={step} onPortal={() => WebBrowser.openBrowserAsync(ATHLETE_PORTAL_URL)} /> : <NextStepSkeleton />}</Reveal> : null}
 
+
+          {authed && ms.data && !ms.data.member ? (
+            <Reveal index={3}>
+              <MembershipPromo m={ms.data} />
+            </Reveal>
+          ) : null}
 
           {banners.length ? (
             <Reveal index={4} style={{ marginHorizontal: -space.lg }}>

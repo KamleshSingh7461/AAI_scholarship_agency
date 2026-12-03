@@ -8,24 +8,9 @@ import { useApi } from '@/lib/use-api';
 import { PayButton } from '@/payments/pay-button';
 import { Card, ErrorState, Loader, Notice, Row } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
+import { inr, num, type MembershipView } from '@/membership/promo';
 import { colors, radius, shadow, space } from '@/ui/theme';
 
-interface MembershipView {
-  member: boolean;
-  current: { id: string; membershipNo: string; status: string; startsAt: string | null; endsAt: string | null; couponCode: string | null } | null;
-  upcoming: { id: string; startsAt: string | null; endsAt: string | null } | null;
-  canBuy: boolean;
-  buyBlockedReason: string | null;
-  price: { amountInr: number; gstInr: number; gstPercent: number; durationMonths: number };
-  welcomeCoins: number;
-  profileComplete: boolean;
-  coins: number;
-  limits: { nonMemberUniversities: number | null; nonMemberOpenApplications: number | null };
-  invoices: { membershipId: string; membershipNo: string; paidAt: string | null; amountInr: number; status: string; invoiceNo: string | null; invoiceDocumentId: string | null }[];
-}
-
-const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-const num = (n: number) => n.toLocaleString('en-IN');
 
 /** Athlete membership: perks, price (GST included), buy or renew in the app, FGSN coupon and GST tax invoices. */
 export default function MembershipScreen() {
@@ -55,6 +40,15 @@ export default function MembershipScreen() {
   ]
     .filter(Boolean)
     .join(' and ');
+  const rows: [string, string, string][] = [
+    ['Universities', lim.nonMemberUniversities !== null ? String(lim.nonMemberUniversities) : 'Unlimited', 'Unlimited'],
+    ['Open applications', lim.nonMemberOpenApplications !== null ? String(lim.nonMemberOpenApplications) : 'Standard', 'Unlimited'],
+    ['Seen by universities', 'After members', 'First'],
+    ['Welcome ACI Coins', '—', num(m.welcomeCoins)],
+    ['FGSN Learn coupon', '—', 'Yes'],
+    ['Scholarship alerts', 'Standard', 'First'],
+    ['Support', 'Standard', 'Priority'],
+  ];
   const perks: [keyof typeof Ionicons.glyphMap, string, string][] = [
     ['school-outline', 'Unlimited universities', without ? `Apply to as many as you like. Without a membership: ${without}.` : 'Apply to as many universities as you like.'],
     ['trending-up-outline', 'Priority with universities', 'Your applications are shown first when universities review athletes.'],
@@ -71,10 +65,12 @@ export default function MembershipScreen() {
       <View style={st.hero}>
         <Eyebrow color={colors.onInkMuted}>Athlete membership</Eyebrow>
         <Display size={40} color={colors.chalk} style={{ marginTop: space.sm }}>
-          {m.member ? 'You are a member.' : 'Get seen by more universities.'}
+          {m.member ? 'You are a member.' : 'Get seen first. Apply everywhere.'}
         </Display>
         <Text style={st.heroText}>
-          {m.member && m.current?.endsAt ? `${m.current.membershipNo}, valid until ${date(m.current.endsAt)}.` : `One year for ${inr(m.price.amountInr)}, GST included.`}
+          {m.member && m.current?.endsAt
+            ? `${m.current.membershipNo}, valid until ${date(m.current.endsAt)}. Your applications are shown first.`
+            : `One year for ${inr(m.price.amountInr)}, GST included (about ${inr(Math.round(m.price.amountInr / 12))} a month).`}
         </Text>
       </View>
 
@@ -123,6 +119,21 @@ export default function MembershipScreen() {
             <Ionicons name={icon} size={20} color={colors.brand600} />
             <Text style={st.perkTitle}>{title}</Text>
             <Text style={st.perkBody}>{body}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={st.table}>
+        <View style={[st.tr, { backgroundColor: colors.ink }]}>
+          <Text style={[st.td, st.th, { flex: 1.6, color: colors.chalk }]}>What you get</Text>
+          <Text style={[st.td, st.th, { color: colors.onInkMuted, textAlign: 'center' }]}>Free</Text>
+          <Text style={[st.td, st.th, { backgroundColor: colors.gold, textAlign: 'center' }]}>★ Member</Text>
+        </View>
+        {rows.map(([label, free, member], i) => (
+          <View key={label} style={[st.tr, i > 0 && st.invRule]}>
+            <Text style={[st.td, { flex: 1.6 }]}>{label}</Text>
+            <Text style={[st.td, { color: colors.slate500, textAlign: 'center' }]}>{free}</Text>
+            <Text style={[st.td, st.memberCell]}>{member}</Text>
           </View>
         ))}
       </View>
@@ -181,5 +192,10 @@ const st = StyleSheet.create({
   couponCode: { fontSize: 20, fontWeight: '900', color: colors.ink, letterSpacing: 1.5, marginTop: 2 },
   invRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
   invRule: { borderTopWidth: 1, borderTopColor: colors.line },
+  table: { borderWidth: 2, borderColor: colors.ink, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.chalk },
+  tr: { flexDirection: 'row', alignItems: 'stretch' },
+  td: { flex: 1, fontSize: 13, color: colors.ink, paddingHorizontal: space.sm, paddingVertical: space.sm + 2 },
+  th: { fontWeight: '800' },
+  memberCell: { textAlign: 'center', fontWeight: '800', backgroundColor: 'rgba(244,198,90,0.14)' },
   invNo: { fontSize: 15, fontWeight: '800', color: colors.ink },
 });

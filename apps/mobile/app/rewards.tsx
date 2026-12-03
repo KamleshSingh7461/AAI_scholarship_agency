@@ -6,6 +6,7 @@ import { date } from '@/lib/format';
 import { useApi } from '@/lib/use-api';
 import { Badge, Button, Card, EmptyState, ErrorState, Loader, Notice } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
+import { inr, num, type MembershipView } from '@/membership/promo';
 import { colors, radius, shadow, space } from '@/ui/theme';
 
 interface Mine {
@@ -48,12 +49,11 @@ const STATUS: Record<Mine['invited'][number]['status'], { label: string; tone: '
   UNDER_REVIEW: { label: 'Under review', tone: 'gray' },
 };
 
-const num = (n: number) => n.toLocaleString('en-IN');
-
 /** ACI Coins wallet and athlete referrals: balance, own code and invite link, how coins are earned, invited athletes, history. */
 export default function RewardsScreen() {
   const router = useRouter();
   const q = useApi<Mine>('/marketing/rewards/me');
+  const ms = useApi<MembershipView>('/marketing/membership');
   const [page, setPage] = useState(1);
   const hist = useApi<{ items: Entry[]; total: number; pageSize: number }>('/marketing/rewards/me/history', { page, pageSize: 20 });
 
@@ -62,16 +62,18 @@ export default function RewardsScreen() {
   if (!me) return <ErrorState message={q.error?.message ?? 'Could not load your rewards.'} onRetry={q.reload} />;
 
   const p = me.programme;
+  const coupon = ms.data?.member ? ms.data.current?.couponCode : null;
   const last = p.tiers[p.tiers.length - 1];
   const invite = `Join me on Alumni Connect India — sports scholarships for athletes. Sign up with my code ${me.code}: ${me.signupLink}`;
   const refresh = () => {
     void q.refresh();
     void hist.refresh();
+    void ms.refresh();
   };
 
   return (
     <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={refresh} tintColor={colors.brand600} />}>
-      <Stack.Screen options={{ title: 'Rewards' }} />
+      <Stack.Screen options={{ title: 'Rewards & coupons' }} />
 
       <View style={st.hero}>
         <Eyebrow color={colors.onInkMuted}>Your ACI Coins</Eyebrow>
@@ -79,7 +81,7 @@ export default function RewardsScreen() {
           {num(me.coins)}
         </Display>
         <Text style={st.heroText}>
-          {me.nextExpiry ? `${num(me.nextExpiry.coins)} expire on ${date(me.nextExpiry.at)}. ` : ''}Coins last {p.expiryDays} days. Redeeming coins is coming soon.
+          {me.nextExpiry ? `${num(me.nextExpiry.coins)} expire on ${date(me.nextExpiry.at)}. ` : ''}Coins last {p.expiryDays} days.
         </Text>
       </View>
 
@@ -88,6 +90,49 @@ export default function RewardsScreen() {
           Coins are only credited once your own athlete profile is complete.
         </Notice>
       ) : null}
+
+      <View style={{ gap: space.sm }}>
+        <Eyebrow>Your coupons</Eyebrow>
+        {coupon ? (
+          <Pressable
+            onPress={() => Share.share({ message: coupon })}
+            style={({ pressed }) => [st.ticket, pressed && { opacity: 0.9 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`FGSN Learn coupon ${coupon}. Share or copy`}
+          >
+            <View style={[st.notch, { left: -12 }]} />
+            <View style={[st.notch, { right: -12 }]} />
+            <Eyebrow color={colors.gold}>FGSN Learn · member coupon</Eyebrow>
+            <Text style={st.ticketCode} selectable>
+              {coupon}
+            </Text>
+            <Text style={st.heroText}>
+              Use this code for a discount on FGSN Learn courses.{ms.data?.current?.endsAt ? ` Valid until ${date(ms.data.current.endsAt)}.` : ''} Tap to share or copy.
+            </Text>
+          </Pressable>
+        ) : (
+          <Pressable onPress={() => router.push('/membership')} style={({ pressed }) => [st.ticket, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel="Unlock the FGSN Learn coupon with membership">
+            <View style={[st.notch, { left: -12 }]} />
+            <View style={[st.notch, { right: -12 }]} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="lock-closed" size={12} color={colors.onInkMuted} />
+              <Eyebrow color={colors.onInkMuted}>Locked · FGSN Learn coupon</Eyebrow>
+            </View>
+            <Text style={[st.ticketCode, { color: 'rgba(243,239,230,0.18)' }]}>FGSN-••••••</Text>
+            <Text style={st.heroText}>
+              Members get their own FGSN Learn discount coupon{ms.data && ms.data.welcomeCoins > 0 ? `, plus ${num(ms.data.welcomeCoins)} ACI Coins to start` : ''}.
+            </Text>
+            <View style={st.unlock}>
+              <Text style={st.unlockText}>Unlock with membership{ms.data ? ` · ${inr(ms.data.price.amountInr)}/yr` : ''}</Text>
+              <Ionicons name="arrow-forward" size={15} color={colors.ink} />
+            </View>
+          </Pressable>
+        )}
+        <View style={st.soon}>
+          <Text style={st.strong}>Spend your coins: coming soon</Text>
+          <Text style={st.small}>Soon you can swap ACI Coins for discounts and coupons. Every coin you earn now counts.</Text>
+        </View>
+      </View>
 
       {p.enabled ? (
         <Card title="Invite athletes">
@@ -105,6 +150,11 @@ export default function RewardsScreen() {
 
       {p.enabled ? (
         <Card title="How you earn">
+          {ms.data && ms.data.welcomeCoins > 0 ? (
+            <Text style={st.line}>
+              <Text style={st.strong}>Become a member</Text>: {num(ms.data.welcomeCoins)} coins welcome
+            </Text>
+          ) : null}
           {p.tiers.map((t, i) => (
             <Text key={t.at} style={st.line}>
               <Text style={st.strong}>{t.at} athletes</Text>: {i === 0 ? '' : '+'}
@@ -220,5 +270,11 @@ const st = StyleSheet.create({
   amount: { fontSize: 16, fontWeight: '800' },
   pager: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.md },
   pageLink: { fontSize: 14.5, fontWeight: '800', color: colors.brand700 },
+  ticket: { backgroundColor: colors.ink, borderRadius: radius.md, padding: space.xl, overflow: 'hidden', ...shadow },
+  notch: { position: 'absolute', top: '50%', marginTop: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.paper },
+  ticketCode: { color: colors.chalk, fontSize: 28, fontWeight: '900', letterSpacing: 2, marginTop: space.sm },
+  unlock: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.gold, borderRadius: radius.sm, paddingHorizontal: space.md, height: 40, marginTop: space.md },
+  unlockText: { color: colors.ink, fontSize: 14, fontWeight: '900' },
+  soon: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(18,17,16,0.25)', borderRadius: radius.md, padding: space.lg },
   memberLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
 });

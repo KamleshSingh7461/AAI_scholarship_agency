@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Card, PageLoader, Stat, StatusBadge } from '@aci/web-shared/ui';
 import { date, daysUntil, money, statusLabel } from '@aci/web-shared';
+import { MemberBadge, MembershipHero, RewardsStrip, useMembership, useRewards } from '@/components/membership-promo';
 import { Odometer } from '@/components/race';
 import type { Application, Award, Envelope, MeResponse } from '@/lib/types';
 
@@ -13,6 +14,8 @@ export default function DashboardPage() {
   const { data: awards } = useApi<Award[]>('/awards/mine');
   const { data: apps } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 5 });
   const { data: envelopes } = useApi<Envelope[]>('/esign/envelopes/mine');
+  const { data: ms } = useMembership();
+  const { data: rw } = useRewards();
 
   if (!me || !awards || !apps) return <PageLoader />;
   const p = me.profile;
@@ -26,7 +29,7 @@ export default function DashboardPage() {
     <div className="space-y-10">
       <header className="flex flex-wrap items-end justify-between gap-6 border-b-2 border-ink pb-6">
         <div className="min-w-0">
-          <p className="eyebrow text-brand-600">Welcome back</p>
+          <p className="eyebrow flex items-center gap-3 text-brand-600">Welcome back {ms?.member && <MemberBadge />}</p>
           <h1 className="display rise mt-3 break-words text-[clamp(3rem,8vw,6rem)]">{name}</h1>
           {award && (
             <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-slate-600">
@@ -160,6 +163,9 @@ export default function DashboardPage() {
           <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${4 - p.stepsCompleted.length} step(s) to go` : 'Thanks — you can apply'} />
         </div>
       )}
+
+      <MembershipHero m={ms} />
+      <RewardsStrip m={ms} r={rw} />
 
       <Card
         title="Recent applications"
