@@ -3,8 +3,11 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { colors, radius, space } from '@/ui/theme';
+import { Coin } from './coin';
 
 type IconName = keyof typeof Ionicons.glyphMap;
+/** An Ionicons name, or 'aci-coin' for the ACI Coin. */
+type BenefitIcon = IconName | 'aci-coin';
 
 /** What /marketing/rewards/me returns. */
 export interface RewardsMine {
@@ -55,7 +58,7 @@ export function trackerModel(me: RewardsMine) {
   return { stops, top, max };
 }
 
-/** Dots on a line: what each stop pays for sign-ups, and for members. Red fill = joined, gold = members. */
+/** Dots on a line: what each stop pays for sign-ups, and for members. Ink fill = joined, brand red = members. */
 export function MilestoneTrack({ stops, signups, members }: { stops: { at: number; signup: string; member: string; extra?: string }[]; signups: number; members: number }) {
   const fill = (c: number) => {
     const m = stops.length;
@@ -69,15 +72,18 @@ export function MilestoneTrack({ stops, signups, members }: { stops: { at: numbe
   return (
     <View>
       <View style={st.line}>
-        <View style={[st.fill, { width: `${fill(signups)}%`, backgroundColor: 'rgba(208,38,46,0.4)' }]} />
-        <View style={[st.fill, { width: `${fill(members)}%`, backgroundColor: colors.gold }]} />
+        <View style={[st.fill, { width: `${fill(signups)}%`, backgroundColor: 'rgba(18,17,16,0.35)' }]} />
+        <View style={[st.fill, { width: `${fill(members)}%`, backgroundColor: colors.brand600 }]} />
       </View>
       <View style={st.stops}>
         {stops.map((s) => (
           <View key={s.at} style={st.stop}>
             <View style={[st.dot, members >= s.at ? st.dotMember : signups >= s.at ? st.dotJoined : null]} />
             <Text style={st.stopAt}>{s.at} athletes</Text>
-            <Text style={st.stopCoins}>{s.signup}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Coin size={14} />
+              <Text style={st.stopCoins}>{s.signup}</Text>
+            </View>
             <Text style={st.stopMember}>Members: {s.member}</Text>
             {s.extra ? <Text style={st.stopExtra}>{s.extra}</Text> : null}
           </View>
@@ -88,9 +94,9 @@ export function MilestoneTrack({ stops, signups, members }: { stops: { at: numbe
 }
 
 /** Coupon / prize tile: coloured stub with an icon, details on the right. */
-export function PrizeTile({ icon, stub, title, children, locked }: { icon: IconName; stub: 'gold' | 'red' | 'ink' | 'green'; title: string; children?: ReactNode; locked?: boolean }) {
-  const bg = locked ? colors.paper2 : { gold: colors.gold, red: colors.brand600, ink: colors.ink, green: '#16913c' }[stub];
-  const fg = locked ? colors.slate400 : stub === 'gold' ? colors.ink : stub === 'ink' ? colors.gold : '#fff';
+export function PrizeTile({ icon, stub, title, children, locked }: { icon: IconName; stub: 'red' | 'ink'; title: string; children?: ReactNode; locked?: boolean }) {
+  const bg = locked ? colors.paper2 : stub === 'red' ? colors.brand600 : colors.ink;
+  const fg = locked ? colors.slate400 : colors.white;
   return (
     <View style={[st.tile, locked && st.tileLocked]}>
       <View style={[st.stub, { backgroundColor: bg }]}>
@@ -109,7 +115,7 @@ export function PrizeTile({ icon, stub, title, children, locked }: { icon: IconN
 }
 
 /** Dark "Member benefits" panel: medallion icons on the top edge of each card. */
-export function BenefitCards({ title, items }: { title: string; items: { icon: IconName; title: string; body: string }[] }) {
+export function BenefitCards({ title, items }: { title: string; items: { icon: BenefitIcon; title: string; body: string }[] }) {
   const [first, ...rest] = items;
   return (
     <View style={st.panel}>
@@ -130,24 +136,30 @@ export function BenefitCards({ title, items }: { title: string; items: { icon: I
   );
 }
 
-function Benefit({ icon, title, body, wide }: { icon: IconName; title: string; body: string; wide?: boolean }) {
+function Benefit({ icon, title, body, wide }: { icon: BenefitIcon; title: string; body: string; wide?: boolean }) {
   return (
     <View style={[st.benefit, wide ? { width: '100%' } : { width: '47.5%' }]}>
-      <View style={st.medal}>
-        <Ionicons name={icon} size={22} color="#fff" />
-      </View>
+      {icon === 'aci-coin' ? (
+        <View style={[st.medal, { backgroundColor: colors.ink }]}>
+          <Coin size={44} />
+        </View>
+      ) : (
+        <View style={st.medal}>
+          <Ionicons name={icon} size={22} color="#fff" />
+        </View>
+      )}
       <Text style={[st.benefitTitle, wide && { fontSize: 22 }]}>{title}</Text>
       <Text style={st.benefitBody}>{body}</Text>
     </View>
   );
 }
 
-/** Ink "Elite" pill. */
+/** Ink "Elite" pill with a red shield. */
 export function EliteBadge() {
   return (
     <View style={st.elite}>
-      <Ionicons name="shield-checkmark" size={10} color={colors.gold} />
-      <Eyebrow color={colors.gold} style={{ fontSize: 9.5 }}>
+      <Ionicons name="shield-checkmark" size={10} color={colors.brand400} />
+      <Eyebrow color={colors.onInk} style={{ fontSize: 9.5 }}>
         Elite
       </Eyebrow>
     </View>
@@ -160,11 +172,11 @@ const st = StyleSheet.create({
   stops: { flexDirection: 'row' },
   stop: { flex: 1, alignItems: 'flex-end' },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 3, borderColor: 'rgba(18,17,16,0.25)', backgroundColor: colors.chalk },
-  dotJoined: { borderColor: colors.brand600 },
-  dotMember: { borderColor: colors.gold, backgroundColor: colors.ink },
+  dotJoined: { borderColor: colors.ink },
+  dotMember: { borderColor: colors.brand600, backgroundColor: colors.brand600 },
   stopAt: { fontSize: 12, color: colors.slate500, marginTop: space.sm },
   stopCoins: { fontSize: 18, fontWeight: '900', color: colors.ink, textAlign: 'right' },
-  stopMember: { fontSize: 11.5, fontWeight: '700', color: '#8a5a00', textAlign: 'right', marginTop: 2 },
+  stopMember: { fontSize: 11.5, fontWeight: '700', color: colors.brand700, textAlign: 'right', marginTop: 2 },
   stopExtra: { fontSize: 11, color: colors.slate500, textAlign: 'right', lineHeight: 14 },
   tile: { flexDirection: 'row', minHeight: 96, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.chalk, borderWidth: 1, borderColor: 'rgba(18,17,16,0.15)' },
   tileLocked: { borderStyle: 'dashed', borderColor: 'rgba(18,17,16,0.25)' },
@@ -179,7 +191,7 @@ const st = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.xl + 8, marginTop: space.xl + 8 },
   benefit: { borderWidth: 1, borderColor: 'rgba(243,239,230,0.25)', borderRadius: 14, paddingTop: 34, paddingBottom: space.lg, paddingHorizontal: space.sm, alignItems: 'center' },
   medal: { position: 'absolute', top: -22, width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.ink },
-  benefitTitle: { fontSize: 17, fontWeight: '900', color: colors.gold, textAlign: 'center' },
+  benefitTitle: { fontSize: 17, fontWeight: '900', color: colors.chalk, textAlign: 'center' },
   benefitBody: { fontSize: 13, color: 'rgba(243,239,230,0.8)', textAlign: 'center', marginTop: 4, lineHeight: 18 },
-  elite: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.ink, borderRadius: 3, paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start' },
+  elite: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.ink, borderWidth: 1, borderColor: colors.brand500, borderRadius: 3, paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start' },
 });

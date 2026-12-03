@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { date } from '@/lib/format';
+import { Coin } from './coin';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { colors, radius, shadow, space } from '@/ui/theme';
 
@@ -34,11 +35,11 @@ export function limitText(l: MembershipView['limits']): string | null {
   return parts.length ? parts.join(' and ') : null;
 }
 
-/** Gold "Member" pill. */
+/** Red "Member" pill with the ACI Coin. */
 export function MemberBadge() {
   return (
     <View style={st.badge}>
-      <Ionicons name="star" size={10} color={colors.ink} />
+      <Coin size={14} />
       <Text style={st.badgeText}>MEMBER</Text>
     </View>
   );
@@ -47,7 +48,7 @@ export function MemberBadge() {
 function Tick({ label }: { label: string }) {
   return (
     <View style={st.tickRow}>
-      <Ionicons name="checkmark-circle" size={18} color={colors.gold} />
+      <Ionicons name="checkmark-circle" size={18} color={colors.brand400} />
       <Text style={st.tickText}>{label}</Text>
     </View>
   );
@@ -67,7 +68,10 @@ export function MembershipPromo({ m }: { m: MembershipView | null | undefined })
         <View style={st.memberTop}>
           <MemberBadge />
           <Pressable onPress={() => router.push('/rewards')} hitSlop={8} accessibilityRole="link">
-            <Text style={st.memberCoins}>{num(m.coins)} coins ›</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Coin size={18} />
+              <Text style={st.memberCoins}>{num(m.coins)} coins ›</Text>
+            </View>
           </Pressable>
         </View>
         <Text style={st.memberText}>Your applications are shown first{m.current.endsAt ? ` until ${date(m.current.endsAt)}` : ''}.</Text>
@@ -86,7 +90,7 @@ export function MembershipPromo({ m }: { m: MembershipView | null | undefined })
                 {coupon}
               </Text>
             </View>
-            <Ionicons name="copy-outline" size={18} color={colors.gold} />
+            <Ionicons name="copy-outline" size={18} color={colors.onInk} />
           </Pressable>
         ) : null}
       </View>
@@ -98,7 +102,10 @@ export function MembershipPromo({ m }: { m: MembershipView | null | undefined })
   return (
     <Pressable onPress={() => router.push('/membership')} style={({ pressed }) => [st.promo, pressed && { opacity: 0.95 }]} accessibilityRole="button" accessibilityLabel="Become a member">
       <View style={st.checker} />
-      <Eyebrow color={colors.gold}>{lapsed ? 'Your membership has ended' : '★ Athlete membership'}</Eyebrow>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Coin size={22} />
+        <Eyebrow color={colors.brand400}>{lapsed ? 'Your membership has ended' : 'Athlete membership'}</Eyebrow>
+      </View>
       <Display size={32} color={colors.chalk} style={{ marginTop: space.sm }}>
         {lapsed ? 'Come back to the front of the queue.' : 'Get seen first. Apply everywhere.'}
       </Display>
@@ -110,7 +117,7 @@ export function MembershipPromo({ m }: { m: MembershipView | null | undefined })
       <View style={st.promoFoot}>
         <View style={st.cta}>
           <Text style={st.ctaText}>Become a member</Text>
-          <Ionicons name="arrow-forward" size={16} color={colors.ink} />
+          <Ionicons name="arrow-forward" size={16} color={colors.white} />
         </View>
         <Text style={st.price}>
           {inr(m.price.amountInr)}/yr{'\n'}
@@ -122,8 +129,8 @@ export function MembershipPromo({ m }: { m: MembershipView | null | undefined })
 }
 
 const st = StyleSheet.create({
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.gold, borderRadius: 3, paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 10, fontWeight: '900', letterSpacing: 1.2, color: colors.ink },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.brand600, borderRadius: 3, paddingLeft: 2, paddingRight: 7, paddingVertical: 2, alignSelf: 'flex-start' },
+  badgeText: { fontSize: 10, fontWeight: '900', letterSpacing: 1.2, color: colors.white },
   memberCard: { backgroundColor: colors.ink, borderRadius: radius.md, padding: space.lg, ...shadow },
   memberTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   memberCoins: { color: colors.onInk, fontSize: 14, fontWeight: '800' },
@@ -139,14 +146,14 @@ const st = StyleSheet.create({
     padding: space.md,
     marginTop: space.md,
   },
-  couponCode: { color: colors.gold, fontSize: 18, fontWeight: '900', letterSpacing: 1.5, marginTop: 2 },
+  couponCode: { color: colors.onInk, fontSize: 18, fontWeight: '900', letterSpacing: 1.5, marginTop: 2 },
   promo: { backgroundColor: colors.ink, borderRadius: radius.md, padding: space.xl, paddingRight: space.xl + 8, overflow: 'hidden', ...shadow },
   checker: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 8, backgroundColor: colors.brand600 },
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tickText: { color: colors.onInk, fontSize: 14, fontWeight: '600', flexShrink: 1 },
   promoFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, marginTop: space.lg, flexWrap: 'wrap' },
-  cta: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.gold, borderRadius: radius.sm, paddingHorizontal: space.lg, height: 46 },
-  ctaText: { color: colors.ink, fontSize: 15, fontWeight: '900' },
+  cta: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.brand600, borderRadius: radius.sm, paddingHorizontal: space.lg, height: 46 },
+  ctaText: { color: colors.white, fontSize: 15, fontWeight: '900' },
   price: { color: colors.chalk, fontSize: 18, fontWeight: '900', textAlign: 'right' },
   priceSub: { color: colors.onInkMuted, fontSize: 12, fontWeight: '600' },
 });

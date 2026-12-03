@@ -1,5 +1,6 @@
 'use client';
 import clsx from 'clsx';
+import Image from 'next/image';
 import Link from 'next/link';
 import { date } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
@@ -93,13 +94,17 @@ export function MembershipHero({ m, compact = false, usage }: { m: MembershipVie
       <span className="checker absolute inset-y-0 right-0 w-3" aria-hidden />
       <div className={clsx('grid gap-8 p-6 pr-9 sm:p-8 sm:pr-11', !compact && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]')}>
         <div>
-          <p className="eyebrow text-[0.66rem] text-gold">{lapsed ? 'Your membership has ended' : 'Athlete membership'}</p>
+          <p className="eyebrow text-[0.66rem] text-brand-400">{lapsed ? 'Your membership has ended' : 'Athlete membership'}</p>
           <h2 className="display mt-3 text-[clamp(2.25rem,4.5vw,3.5rem)] leading-[0.95]">
             {lapsed ? 'Come back to the front of the queue.' : 'Get seen first. Apply everywhere.'}
           </h2>
           <p className="mt-4 max-w-md text-paper/70">
             Members are shown first to universities, apply to as many as they like, and get{' '}
-            <strong className="text-paper">{num(m.welcomeCoins)} ACI Coins</strong> plus an FGSN Learn coupon.
+            <strong className="whitespace-nowrap text-paper">
+              <Coin size={18} className="-mt-0.5 mr-1 align-middle" />
+              {num(m.welcomeCoins)} ACI Coins
+            </strong>{' '}
+            plus an FGSN Learn coupon.
           </p>
           {usage && maxU !== null && (
             <div className="mt-5 max-w-sm">
@@ -109,7 +114,7 @@ export function MembershipHero({ m, compact = false, usage }: { m: MembershipVie
           <div className="mt-6 flex flex-wrap items-end gap-x-5 gap-y-3">
             <Link
               href="/membership"
-              className="inline-flex h-12 items-center gap-3 rounded-[4px] bg-gold px-6 font-bold text-ink transition-colors hover:bg-paper"
+              className="inline-flex h-12 items-center gap-3 rounded-[4px] bg-brand-600 px-6 font-bold text-white transition-colors hover:bg-paper hover:text-ink"
             >
               Become a member <span className="arrow">→</span>
             </Link>
@@ -124,7 +129,7 @@ export function MembershipHero({ m, compact = false, usage }: { m: MembershipVie
           <ul className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {perks.map((p) => (
               <li key={p.title} className="flex gap-3">
-                <Tick className="mt-0.5 text-gold" />
+                <Tick className="mt-0.5 text-brand-400" />
                 <span>
                   <span className="block font-semibold text-paper">{p.title}</span>
                   <span className="block text-sm text-paper/55">{p.body}</span>
@@ -176,20 +181,25 @@ export function MemberCard({ m }: { m: MembershipView | undefined }) {
   );
 }
 
-/** Ink "Elite" pill with a gold shield: 10+ invited athletes are members. */
+/** Ink "Elite" pill with a shield: 10+ invited athletes are members. */
 export function EliteBadge({ className }: { className?: string }) {
   return (
-    <span className={clsx('eyebrow inline-flex items-center gap-1.5 rounded-[3px] bg-ink px-2 py-1 text-[0.62rem] font-bold text-gold', className)}>
-      <span aria-hidden>⛨</span> Elite
+    <span className={clsx('eyebrow inline-flex items-center gap-1.5 rounded-[3px] bg-ink px-2 py-1 text-[0.62rem] font-bold text-paper ring-1 ring-brand-500/70', className)}>
+      <span aria-hidden className="text-brand-400">⛨</span> Elite
     </span>
   );
 }
 
-/** Gold "Member" pill. */
+/** The ACI Coin: the logo's butterfly-A on a red coin. Used for coins, rewards and membership everywhere. */
+export function Coin({ size = 20, className }: { size?: number; className?: string }) {
+  return <Image src="/coin.png" alt="" aria-hidden width={size} height={size} className={clsx('inline-block shrink-0 rounded-full', className)} />;
+}
+
+/** Red "Member" pill with the ACI Coin. */
 export function MemberBadge({ className }: { className?: string }) {
   return (
-    <span className={clsx('eyebrow inline-flex items-center gap-1.5 rounded-[3px] bg-gold px-2 py-1 text-[0.62rem] font-bold text-ink', className)}>
-      <span aria-hidden>★</span> Member
+    <span className={clsx('eyebrow inline-flex items-center gap-1.5 rounded-[3px] bg-brand-600 py-0.5 pl-0.5 pr-2 text-[0.62rem] font-bold text-white', className)}>
+      <Coin size={16} /> Member
     </span>
   );
 }
@@ -207,7 +217,10 @@ export function RewardsStrip({ m, r }: { m: MembershipView | undefined; r: Rewar
       <Link href="/rewards" className={tile}>
         <p className="eyebrow text-[0.62rem] text-slate-500">ACI Coins</p>
         <div>
-          <p className="display text-4xl tabular-nums text-ink">{num(r?.coins ?? m?.coins ?? 0)}</p>
+          <p className="display flex items-center gap-2 text-4xl tabular-nums text-ink">
+            <Coin size={34} />
+            {num(r?.coins ?? m?.coins ?? 0)}
+          </p>
           <p className="mt-1 text-sm text-slate-500">
             {m && !m.member
               ? `Members get ${num(m.welcomeCoins)} to start`
@@ -254,7 +267,7 @@ export function RewardsStrip({ m, r }: { m: MembershipView | undefined; r: Rewar
             {(() => {
               const b = r.boosts?.find((x) => !x.reached);
               return b ? (
-                <p className="mt-1 text-xs font-semibold text-[#8a5a00]">
+                <p className="mt-1 text-xs font-semibold text-brand-700">
                   {b.members} invitees become members: {b.multiplier}x coins{b.perks.includes('MASTERCLASS') ? ' + free masterclass' : b.perks.length ? ' + prizes' : ''}
                 </p>
               ) : null;
@@ -302,7 +315,7 @@ export function ProfileMembershipCard({ m }: { m: MembershipView | undefined }) 
             className="mt-3 w-full rounded-[4px] border border-dashed border-paper/30 px-3 py-2 text-left"
           >
             <span className="eyebrow block text-[0.56rem] text-paper/45">FGSN Learn coupon · tap to copy</span>
-            <span className="font-mono text-sm font-bold tracking-wider text-gold">{coupon}</span>
+            <span className="font-mono text-sm font-bold tracking-wider text-paper">{coupon}</span>
           </button>
         )}
       </div>
@@ -358,7 +371,7 @@ export function Meter({ label, used, max, dark = false }: { label: string; used:
     <div className="min-w-[10rem]">
       <p className={clsx('flex justify-between gap-3 text-[13px]', dark ? 'text-paper/60' : 'text-slate-600')}>
         <span>{label}</span>
-        <span className={clsx('font-bold tabular-nums', full ? (dark ? 'text-gold' : 'text-brand-600') : dark ? 'text-paper' : 'text-ink')}>
+        <span className={clsx('font-bold tabular-nums', full ? (dark ? 'text-brand-400' : 'text-brand-600') : dark ? 'text-paper' : 'text-ink')}>
           {Math.min(used, max)} of {max}
         </span>
       </p>
@@ -366,7 +379,7 @@ export function Meter({ label, used, max, dark = false }: { label: string; used:
         {Array.from({ length: max }, (_, i) => (
           <span
             key={i}
-            className={clsx('h-2 flex-1 rounded-full', i < used ? (full ? (dark ? 'bg-gold' : 'bg-brand-600') : dark ? 'bg-paper' : 'bg-ink') : dark ? 'bg-paper/15' : 'bg-ink/10')}
+            className={clsx('h-2 flex-1 rounded-full', i < used ? (full ? (dark ? 'bg-brand-500' : 'bg-brand-600') : dark ? 'bg-paper' : 'bg-ink') : dark ? 'bg-paper/15' : 'bg-ink/10')}
           />
         ))}
       </span>
@@ -411,9 +424,9 @@ export function LimitPitch({ m }: { m: MembershipView | undefined }) {
       </div>
       <Link
         href="/membership"
-        className="inline-flex h-11 items-center gap-2 justify-self-start whitespace-nowrap rounded-[4px] bg-ink px-5 font-bold text-gold transition-colors hover:bg-brand-600 hover:text-white"
+        className="inline-flex h-11 items-center gap-2 justify-self-start whitespace-nowrap rounded-[4px] bg-brand-600 px-5 font-bold text-white transition-colors hover:bg-ink"
       >
-        ★ Become a member · {inr(m.price.amountInr)}/yr
+        <Coin size={20} /> Become a member · {inr(m.price.amountInr)}/yr
       </Link>
     </section>
   );

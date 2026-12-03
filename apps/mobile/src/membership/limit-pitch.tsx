@@ -1,10 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { useApi } from '@/lib/use-api';
 import { Eyebrow, Text } from '@/ui/text';
 import { colors, fonts, radius, space } from '@/ui/theme';
+import { Coin } from './coin';
 import { inr, type MembershipView } from './promo';
 
 const DEAD = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
@@ -57,7 +57,7 @@ export function LimitPitch() {
         {maxO !== null ? <Meter label="Open applications" used={open} max={maxO} /> : null}
       </View>
       <Pressable onPress={() => router.navigate('/member')} style={({ pressed }) => [st.cta, pressed && { opacity: 0.9 }]} accessibilityRole="button">
-        <Ionicons name="star" size={16} color={colors.gold} />
+        <Coin size={22} />
         <Text style={st.ctaText}>Become a member · {inr(m.price.amountInr)}/yr</Text>
       </Pressable>
     </View>
@@ -74,6 +74,6 @@ const st = StyleSheet.create({
   meterValue: { fontSize: 12.5, fontFamily: fonts.extrabold, color: colors.ink },
   segs: { flexDirection: 'row', gap: 4, marginTop: 6 },
   seg: { flex: 1, height: 7, borderRadius: 4, backgroundColor: 'rgba(18,17,16,0.1)' },
-  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.ink, borderRadius: radius.sm, paddingVertical: 12, marginTop: space.xs },
-  ctaText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.gold },
+  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.brand600, borderRadius: radius.sm, paddingVertical: 12, marginTop: space.xs },
+  ctaText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.white },
 });

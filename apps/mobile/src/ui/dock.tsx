@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Coin } from '@/membership/coin';
 import { Text } from './text';
 import { colors, fonts } from './theme';
 import { haptic } from './toast';
@@ -11,7 +12,7 @@ import { haptic } from './toast';
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /**
- * The five main sections. "Member" (membership, rewards & coupons) sits in the middle as a raised gold button;
+ * The five main sections. "Member" (membership, rewards & coupons) sits in the middle as a raised ACI Coin;
  * "My scholarship" is the athlete's applications and awards; the profile lives behind the avatar.
  */
 export const DOCK_ITEMS: { key: 'index' | 'scholarships' | 'member' | 'universities' | 'me'; label: string; on: IconName; off: IconName }[] = [
@@ -63,7 +64,7 @@ function DockItem({ item, on, onPress }: { item: (typeof DOCK_ITEMS)[number]; on
     return (
       <Pressable onPress={onPress} style={st.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel="Member: membership and rewards" hitSlop={4}>
         <View style={[st.medal, on && st.medalOn]}>
-          <Ionicons name="star" size={24} color={on ? colors.gold : colors.ink} />
+          <Coin size={48} />
         </View>
         <Text style={[st.label, st.memberLabel]} numberOfLines={1}>
           {item.label}
@@ -104,15 +105,15 @@ const st = StyleSheet.create({
   label: { fontFamily: fonts.semibold, fontSize: 11, color: colors.slate500 },
   labelOn: { fontFamily: fonts.extrabold, color: colors.brand600 },
   medal: {
-    width: 54,
-    height: 54,
+    width: 56,
+    height: 56,
     marginTop: -26,
     marginBottom: -2,
-    borderRadius: 27,
-    backgroundColor: colors.gold,
+    borderRadius: 28,
+    backgroundColor: colors.chalk,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 4,
+    borderWidth: 2,
     borderColor: colors.chalk,
     shadowColor: '#121110',
     shadowOpacity: 0.18,
@@ -120,6 +121,6 @@ const st = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 6,
   },
-  medalOn: { backgroundColor: colors.ink },
-  memberLabel: { fontFamily: fonts.extrabold, color: '#8a5a00' },
+  medalOn: { borderColor: colors.brand600 },
+  memberLabel: { fontFamily: fonts.extrabold, color: colors.brand700 },
 });

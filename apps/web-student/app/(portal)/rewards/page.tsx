@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { date } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Card, EmptyState, PageLoader, useToast } from '@aci/web-shared/ui';
-import { EliteBadge, MemberBadge, inr, num, useMembership, type RewardsMine } from '@/components/membership-promo';
-import { Icon, MilestoneTrack, PrizeTile } from '@/components/reward-art';
+import { Coin, EliteBadge, MemberBadge, inr, num, useMembership, type RewardsMine } from '@/components/membership-promo';
+import { MilestoneTrack, PrizeTile } from '@/components/reward-art';
 
 interface Entry {
   id: string;
@@ -92,6 +92,7 @@ export default function RewardsPage() {
             Rewards & coupons {ms?.member && <MemberBadge />} {me.elite && <EliteBadge />}
           </p>
           <h1 className="display rise mt-3 text-[clamp(2.6rem,7vw,5rem)]">
+            <Coin size={64} className="-mt-2 mr-3 align-middle max-sm:!size-11" />
             <span className="tabular-nums">{num(me.coins)}</span> ACI Coins
           </h1>
           {me.nextExpiry ? (
@@ -123,9 +124,7 @@ export default function RewardsPage() {
         <section id="invite" className="scroll-mt-24 overflow-hidden rounded-[14px] border-2 border-ink bg-chalk" aria-label="Invite and earn">
           <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
             <div className="flex items-center gap-4">
-              <span className="grid size-14 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-[0_6px_18px_rgb(208_38_46/0.35)]">
-                <Icon name="coin" className="size-7" />
-              </span>
+              <Coin size={56} className="shadow-[0_6px_18px_rgb(208_38_46/0.35)]" />
               <div>
                 <p className="display text-[clamp(1.5rem,3.5vw,2.25rem)] leading-none">Earn up to {num(maxCoins)} ACI Coins</p>
                 <p className="mt-1 text-sm text-slate-600">
@@ -148,11 +147,11 @@ export default function RewardsPage() {
             <MilestoneTrack stops={stops} signups={me.counts.completed} members={me.memberReferrals} />
             <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
               <span>
-                <span className="mr-1.5 inline-block size-2.5 rounded-full bg-brand-600/60 align-middle" />
+                <span className="mr-1.5 inline-block size-2.5 rounded-full border-2 border-ink align-middle" />
                 {me.counts.completed} joined
               </span>
               <span>
-                <span className="mr-1.5 inline-block size-2.5 rounded-full bg-gold align-middle" />
+                <span className="mr-1.5 inline-block size-2.5 rounded-full bg-brand-600 align-middle" />
                 {me.memberReferrals} became members
               </span>
               {me.next && (
@@ -210,7 +209,7 @@ export default function RewardsPage() {
           {coupon ? (
             <PrizeTile
               icon="percent"
-              stub="gold"
+              stub="red"
               title="FGSN Learn discount"
               action={
                 <button type="button" onClick={() => copy(coupon, 'Coupon')} className="text-sm font-bold text-brand-600 underline">
@@ -224,7 +223,7 @@ export default function RewardsPage() {
           ) : (
             <PrizeTile
               icon="percent"
-              stub="gold"
+              stub="red"
               locked
               title="FGSN Learn discount"
               action={
@@ -241,7 +240,7 @@ export default function RewardsPage() {
             <PrizeTile
               key={mc.id}
               icon="cap"
-              stub="red"
+              stub="ink"
               title={mc.status === 'DELIVERED' ? 'FGSN Masterclass · used' : 'Free FGSN Masterclass'}
               action={
                 mc.couponCode && mc.status === 'UNLOCKED' ? (
@@ -256,20 +255,20 @@ export default function RewardsPage() {
             </PrizeTile>
           ))}
           {nextMc && (
-            <PrizeTile icon="cap" stub="red" locked title="Free FGSN Masterclass">
+            <PrizeTile icon="cap" stub="ink" locked title="Free FGSN Masterclass">
               Unlocks when {nextMc.members} athletes you invite buy the membership ({Math.min(me.memberReferrals, nextMc.members)}/{nextMc.members}).
             </PrizeTile>
           )}
 
           {bagBoost &&
             (bag ? (
-              <PrizeTile icon="gift" stub="green" title={bag.status === 'DELIVERED' ? 'Goodie bag · sent' : 'Goodie bag unlocked'}>
+              <PrizeTile icon="gift" stub="red" title={bag.status === 'DELIVERED' ? 'Goodie bag · sent' : 'Goodie bag unlocked'}>
                 {bag.status === 'DELIVERED'
                   ? `Sent${bag.deliveredAt ? ` on ${date(bag.deliveredAt)}` : ''}${bag.note ? ` · ${bag.note}` : ''}.`
                   : 'Our team will contact you and send it to the address on your profile.'}
               </PrizeTile>
             ) : (
-              <PrizeTile icon="gift" stub="green" locked title="Goodie bag">
+              <PrizeTile icon="gift" stub="red" locked title="Goodie bag">
                 When {bagBoost.members} athletes you invite buy the membership ({Math.min(me.memberReferrals, bagBoost.members)}/{bagBoost.members}).
               </PrizeTile>
             ))}

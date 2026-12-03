@@ -190,10 +190,10 @@ export default function ProgramDetailPage() {
                   {needMember && (
                     <div className="scoreboard relative p-5 pr-8" role="alert">
                       <span className="checker absolute inset-y-0 right-0 w-2.5" aria-hidden />
-                      <p className="eyebrow text-[0.62rem] text-gold">Free limit reached</p>
+                      <p className="eyebrow text-[0.62rem] text-brand-400">Free limit reached</p>
                       <p className="display mt-2 text-2xl leading-tight">Become a member to send this application</p>
                       <p className="mt-2 text-sm text-paper/65">{needMember}</p>
-                      <Link href="/membership" className="mt-4 inline-flex h-11 items-center gap-2 rounded-[4px] bg-gold px-5 font-bold text-ink hover:bg-paper">
+                      <Link href="/membership" className="mt-4 inline-flex h-11 items-center gap-2 rounded-[4px] bg-brand-600 px-5 font-bold text-white hover:bg-paper hover:text-ink">
                         Become a member{ms ? ` · ${inr(ms.price.amountInr)}/yr` : ''} <span className="arrow">→</span>
                       </Link>
                       <p className="mt-3 text-xs text-paper/50">Your answers stay here. Come back after paying and submit.</p>

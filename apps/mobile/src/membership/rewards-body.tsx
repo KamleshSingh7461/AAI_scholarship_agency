@@ -5,6 +5,7 @@ import { Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View
 import { date } from '@/lib/format';
 import { useApi } from '@/lib/use-api';
 import { inr, MemberBadge, num, type MembershipView } from '@/membership/promo';
+import { Coin } from '@/membership/coin';
 import { EliteBadge, MilestoneTrack, PrizeTile, trackerModel, type RewardsMine } from '@/membership/rewards-ui';
 import { Badge, Button, Card, EmptyState, ErrorState, Loader, Notice } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
@@ -76,9 +77,12 @@ export function RewardsBody() {
           {m?.member ? <MemberBadge /> : null}
           {me.elite ? <EliteBadge /> : null}
         </View>
-        <Display size={56} color={colors.gold} style={{ marginTop: space.sm }}>
-          {num(me.coins)}
-        </Display>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm }}>
+          <Coin size={52} />
+          <Display size={56} color={colors.chalk}>
+            {num(me.coins)}
+          </Display>
+        </View>
         <Text style={st.heroText}>
           {me.nextExpiry ? `${num(me.nextExpiry.coins)} expire on ${date(me.nextExpiry.at)}. ` : ''}Coins last {p.expiryDays} days.
         </Text>
@@ -93,9 +97,7 @@ export function RewardsBody() {
       {p.enabled ? (
         <View style={st.tracker}>
           <View style={st.trackHead}>
-            <View style={st.coinMedal}>
-              <Ionicons name="logo-bitcoin" size={24} color="#fff" />
-            </View>
+            <Coin size={52} />
             <View style={{ flex: 1 }}>
               <Display size={24}>{`Earn up to ${num(track.max)} coins`}</Display>
               <Text style={st.muted}>when {track.top} athletes you invite join and buy the membership</Text>
@@ -133,7 +135,7 @@ export function RewardsBody() {
       <View style={{ gap: space.sm }}>
         {coupon ? (
           <Pressable onPress={() => share(coupon)} accessibilityRole="button" accessibilityLabel={`FGSN Learn coupon ${coupon}. Share or copy`}>
-            <PrizeTile icon="pricetag" stub="gold" title="FGSN Learn discount">
+            <PrizeTile icon="pricetag" stub="red" title="FGSN Learn discount">
               <Text style={st.codeSmall} selectable>
                 {coupon}
               </Text>
@@ -142,7 +144,7 @@ export function RewardsBody() {
           </Pressable>
         ) : (
           <Pressable onPress={() => router.push('/membership')} accessibilityRole="link" accessibilityLabel="Unlock the FGSN Learn coupon with membership">
-            <PrizeTile icon="pricetag" stub="gold" locked title="FGSN Learn discount">
+            <PrizeTile icon="pricetag" stub="red" locked title="FGSN Learn discount">
               <Text style={st.small}>Your own FGSN Learn coupon{m && m.welcomeCoins > 0 ? ` plus ${num(m.welcomeCoins)} welcome coins` : ''}.</Text>
               <Text style={st.link}>Unlock with membership{m ? ` · ${inr(m.price.amountInr)}/yr` : ''} ›</Text>
             </PrizeTile>
@@ -151,7 +153,7 @@ export function RewardsBody() {
 
         {masterclasses.map((mc) => (
           <Pressable key={mc.id} onPress={() => mc.couponCode && share(mc.couponCode)} accessibilityRole="button" accessibilityLabel={`Masterclass coupon ${mc.couponCode ?? ''}`}>
-            <PrizeTile icon="school" stub="red" title={mc.status === 'DELIVERED' ? 'FGSN Masterclass · used' : 'Free FGSN Masterclass'}>
+            <PrizeTile icon="school" stub="ink" title={mc.status === 'DELIVERED' ? 'FGSN Masterclass · used' : 'Free FGSN Masterclass'}>
               <Text style={st.codeSmall} selectable>
                 {mc.couponCode}
               </Text>
@@ -160,7 +162,7 @@ export function RewardsBody() {
           </Pressable>
         ))}
         {nextMc ? (
-          <PrizeTile icon="school" stub="red" locked title="Free FGSN Masterclass">
+          <PrizeTile icon="school" stub="ink" locked title="Free FGSN Masterclass">
             <Text style={st.small}>
               When {nextMc.members} athletes you invite buy the membership ({Math.min(me.memberReferrals, nextMc.members)}/{nextMc.members}).
             </Text>
@@ -169,13 +171,13 @@ export function RewardsBody() {
 
         {bagBoost ? (
           bag ? (
-            <PrizeTile icon="gift" stub="green" title={bag.status === 'DELIVERED' ? 'Goodie bag · sent' : 'Goodie bag unlocked'}>
+            <PrizeTile icon="gift" stub="red" title={bag.status === 'DELIVERED' ? 'Goodie bag · sent' : 'Goodie bag unlocked'}>
               <Text style={st.small}>
                 {bag.status === 'DELIVERED' ? `Sent${bag.deliveredAt ? ` on ${date(bag.deliveredAt)}` : ''}${bag.note ? ` · ${bag.note}` : ''}.` : 'Our team will contact you and send it to your address.'}
               </Text>
             </PrizeTile>
           ) : (
-            <PrizeTile icon="gift" stub="green" locked title="Goodie bag">
+            <PrizeTile icon="gift" stub="red" locked title="Goodie bag">
               <Text style={st.small}>
                 When {bagBoost.members} athletes you invite buy the membership ({Math.min(me.memberReferrals, bagBoost.members)}/{bagBoost.members}).
               </Text>
@@ -277,7 +279,6 @@ const st = StyleSheet.create({
   heroText: { color: 'rgba(255,253,248,0.85)', fontSize: 14, lineHeight: 20, marginTop: space.sm },
   tracker: { backgroundColor: colors.chalk, borderRadius: 14, borderWidth: 2, borderColor: colors.ink, padding: space.lg, overflow: 'hidden' },
   trackHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  coinMedal: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center' },
   codeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg, paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.line },
   code: { fontSize: 26, fontWeight: '900', color: colors.ink, letterSpacing: 2, marginTop: 2 },
   shareBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },

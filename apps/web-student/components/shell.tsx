@@ -8,7 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
-import { EliteBadge, LimitPitch, MemberBadge, inr, useMembership } from './membership-promo';
+import { Coin, EliteBadge, LimitPitch, MemberBadge, inr, useMembership } from './membership-promo';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 /** The public website, for athletes who want to browse universities or scholarships while logged in. */
@@ -155,19 +155,30 @@ export function PortalShell({ children }: { children: ReactNode }) {
           <Link href="/membership" className="mt-3 flex items-center justify-between px-1 text-[13px] text-paper/60 hover:text-paper">
             <span className="flex gap-1.5">
               <MemberBadge />
-              {ms?.elite && <EliteBadge className="ring-1 ring-gold/50" />}
+              {ms?.elite && <EliteBadge />}
             </span>
-            <span>{ms?.coins ? `${ms.coins.toLocaleString('en-IN')} coins` : 'Membership'} →</span>
+            <span className="flex items-center gap-1.5">
+              {ms?.coins ? (
+                <>
+                  <Coin size={16} /> {ms.coins.toLocaleString('en-IN')} coins
+                </>
+              ) : (
+                'Membership'
+              )}{' '}
+              →
+            </span>
           </Link>
         )}
         {!member && ms?.elite && (
           <Link href="/rewards" className="mt-3 flex px-1">
-            <EliteBadge className="ring-1 ring-gold/50" />
+            <EliteBadge />
           </Link>
         )}
         {pitch && (
-          <Link href="/membership" className="group mt-4 block rounded-[6px] border border-gold/40 bg-gold/10 p-4 transition-colors hover:bg-gold/20">
-            <p className="eyebrow text-[0.6rem] text-gold">★ Become a member</p>
+          <Link href="/membership" className="group mt-4 block rounded-[6px] border border-brand-500/50 bg-brand-600/15 p-4 transition-colors hover:bg-brand-600/25">
+            <p className="eyebrow flex items-center gap-2 text-[0.6rem] text-brand-400">
+              <Coin size={22} /> Become a member
+            </p>
             <p className="mt-1.5 text-[13px] leading-snug text-paper/80">Unlimited universities, shown first, {ms.welcomeCoins.toLocaleString('en-IN')} coins + a coupon.</p>
             <p className="mt-2 text-[13px] font-bold text-paper">
               {inr(ms.price.amountInr)}/yr <span className="arrow">→</span>
@@ -195,8 +206,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
                     {n.key === 'award' && pendingSign > 0 && (
                       <span className="eyebrow rounded-[3px] bg-brand-600 px-1.5 py-0.5 text-[0.62rem] text-white">{pendingSign} to sign</span>
                     )}
-                    {n.key === 'member' && pitch && <span className="eyebrow rounded-[3px] bg-gold px-1.5 py-0.5 text-[0.62rem] text-ink">Join</span>}
-                    {n.key === 'member' && member && <span className="text-gold" aria-label="Member">★</span>}
+                    {n.key === 'member' && pitch && <span className="eyebrow rounded-[3px] bg-brand-600 px-1.5 py-0.5 text-[0.62rem] text-white">Join</span>}
+                    {n.key === 'member' && member && <Coin size={18} />}
                   </Link>
                   {active && n.tabs && (
                     <ul className="-mt-1 pb-3 pl-11">
@@ -231,8 +242,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </Link>
         <span className="flex items-center gap-2.5">
         {pitch && (
-          <Link href="/membership" className="eyebrow hidden h-10 items-center rounded-[4px] bg-ink px-3 text-[0.62rem] font-bold text-gold min-[400px]:flex">
-            ★ Join
+          <Link href="/membership" className="eyebrow hidden h-10 items-center gap-1.5 rounded-[4px] bg-brand-600 pl-1.5 pr-3 text-[0.62rem] font-bold text-white min-[400px]:flex">
+            <Coin size={24} /> Join
           </Link>
         )}
         {member && <MemberBadge className="hidden min-[400px]:inline-flex" />}
@@ -271,8 +282,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
                   className={clsx('display flex items-baseline justify-between gap-3 text-4xl', inSection(n, pathname) ? 'text-brand-400' : 'text-paper')}
                 >
                   {n.label}
-                  <span className={clsx('eyebrow shrink-0 text-[0.62rem]', n.key === 'member' ? 'text-gold' : 'text-brand-400')}>
-                    {n.key === 'award' && pendingSign > 0 ? `${pendingSign} to sign` : n.key === 'member' && pitch ? '★ Join' : n.key === 'member' && member ? '★ Member' : ''}
+                  <span className={clsx('eyebrow shrink-0 text-[0.62rem]', 'text-brand-400')}>
+                    {n.key === 'award' && pendingSign > 0 ? `${pendingSign} to sign` : n.key === 'member' && pitch ? 'Join' : n.key === 'member' && member ? 'Member' : ''}
                   </span>
                 </Link>
                 {n.tabs && (

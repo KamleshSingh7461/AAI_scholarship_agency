@@ -63,7 +63,7 @@ function LoggedOut() {
         items={[
           { icon: 'rocket-outline', title: 'Shown first to universities', body: 'Your applications sit at the top when universities review athletes.' },
           { icon: 'school-outline', title: 'Unlimited universities', body: 'Apply to every university you like.' },
-          { icon: 'sparkles-outline', title: 'ACI Coins welcome', body: 'Credited once your profile is complete.' },
+          { icon: 'aci-coin', title: 'ACI Coins welcome', body: 'Credited once your profile is complete.' },
           { icon: 'pricetag-outline', title: 'FGSN Learn coupon', body: 'Your own discount on FGSN Learn courses.' },
           { icon: 'school', title: 'Free masterclasses', body: 'Invite athletes who join. Plus coins, a goodie bag and the Elite badge.' },
         ]}
@@ -80,6 +80,6 @@ const st = StyleSheet.create({
   segItem: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 9 },
   segOn: { backgroundColor: colors.ink },
   segText: { fontSize: 14, fontFamily: fonts.bold, color: colors.slate600 },
-  segTextOn: { color: colors.gold },
+  segTextOn: { color: colors.chalk },
   note: { fontSize: 13, color: colors.slate500, textAlign: 'center', lineHeight: 19 },
 });

@@ -49,10 +49,10 @@ export function MembershipBody() {
     ['Scholarship alerts', 'Standard', 'First'],
     ['Support', 'Standard', 'Priority'],
   ];
-  const perks: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }[] = [
+  const perks: { icon: keyof typeof Ionicons.glyphMap | 'aci-coin'; title: string; body: string }[] = [
     { icon: 'rocket-outline', title: 'Priority with universities', body: 'Your applications are shown first when universities review athletes.' },
     { icon: 'school-outline', title: 'Unlimited universities', body: without ? `Apply to as many as you like. Without a membership: ${without}.` : 'Apply to as many universities as you like.' },
-    { icon: 'sparkles-outline', title: `${num(m.welcomeCoins)} ACI Coins`, body: 'A welcome reward, credited once your profile is complete.' },
+    { icon: 'aci-coin', title: `${num(m.welcomeCoins)} ACI Coins`, body: 'A welcome reward, credited once your profile is complete.' },
     { icon: 'pricetag-outline', title: 'FGSN Learn coupon', body: 'Your own discount coupon for courses on FGSN Learn.' },
     { icon: 'school', title: 'Free masterclasses', body: 'Invite athletes who become members and unlock free FGSN Masterclass coupons.' },
     { icon: 'notifications-outline', title: 'Scholarships first', body: 'Hear about new scholarships you qualify for before everyone else.' },
@@ -119,7 +119,7 @@ export function MembershipBody() {
         <View style={[st.tr, { backgroundColor: colors.ink }]}>
           <Text style={[st.td, st.th, { flex: 1.6, color: colors.chalk }]}>What you get</Text>
           <Text style={[st.td, st.th, { color: colors.onInkMuted, textAlign: 'center' }]}>Free</Text>
-          <Text style={[st.td, st.th, { backgroundColor: colors.gold, textAlign: 'center' }]}>★ Member</Text>
+          <Text style={[st.td, st.th, { backgroundColor: colors.brand600, color: colors.white, textAlign: 'center' }]}>Member</Text>
         </View>
         {rows.map(([label, free, member], i) => (
           <View key={label} style={[st.tr, i > 0 && st.invRule]}>
