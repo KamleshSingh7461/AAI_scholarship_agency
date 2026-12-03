@@ -8,17 +8,29 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { Events, maskPhone, normalizePhone, OtpChannel, Role, STAFF_ROLES, type UserRegisteredEvent } from '@aci/contracts';
+import { Events, maskPhone, normalizePhone, Role, STAFF_ROLES, type UserRegisteredEvent } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient, OutboxService, RedisService } from '@aci/nest-common';
 import type { AuthConfig } from './config';
 import { PrismaService } from './prisma.service';
-import type { Audience } from './dto';
+import type { Audience, LoginChannel } from './dto';
 import type { User } from './generated/prisma';
 
 interface OtpDeliveryResult {
   delivered: boolean;
-  channel: OtpChannel;
+  channel: LoginChannel;
   provider: string;
+}
+
+function normalizeEmail(raw?: string): string | null {
+  const e = (raw ?? '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 200 ? e : null;
+}
+
+/** s••••s@university.edu */
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  const shown = local.length <= 2 ? local[0] : `${local[0]}${'•'.repeat(Math.min(local.length - 2, 6))}${local[local.length - 1]}`;
+  return `${shown}@${domain}`;
 }
 
 @Injectable()
@@ -41,32 +53,39 @@ export class OtpService {
     throw new HttpException({ message, code: 'RATE_LIMITED', retryAfterSeconds: retryAfter }, HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  async request(input: { phone: string; channel: OtpChannel; audience: Audience; ip: string; userAgent?: string }) {
-    const phone = normalizePhone(input.phone);
-    if (!phone) throw new BadRequestException({ message: 'Enter a valid mobile number', code: 'INVALID_PHONE' });
+  async request(input: { phone?: string; email?: string; channel: LoginChannel; audience: Audience; ip: string; userAgent?: string }) {
+    const byEmail = input.channel === 'EMAIL';
+    if (byEmail && input.audience !== 'staff') {
+      throw new BadRequestException({ message: 'Email codes are only for the staff & university portal', code: 'CHANNEL_NOT_ALLOWED' });
+    }
+    const email = byEmail ? normalizeEmail(input.email) : null;
+    const phone = byEmail ? null : normalizePhone(input.phone ?? '');
+    if (byEmail && !email) throw new BadRequestException({ message: 'Enter a valid email address', code: 'INVALID_EMAIL' });
+    if (!byEmail && !phone) throw new BadRequestException({ message: 'Enter a valid mobile number', code: 'INVALID_PHONE' });
+    const id = (email ?? phone)!;
+    const masked = email ? maskEmail(email) : maskPhone(phone!);
     const env = this.config.env;
 
-    // Abuse controls: per-number cooldown, per-number hourly cap, per-IP hourly cap.
-    const cooldownKey = `otp:cooldown:${phone}`;
+    // Abuse controls: per-recipient cooldown, per-recipient hourly cap, per-IP hourly cap.
+    const cooldownKey = `otp:cooldown:${id}`;
     const cooldownOk = await this.redis.client.set(cooldownKey, '1', 'EX', env.AUTH_OTP_RESEND_COOLDOWN_SECONDS, 'NX');
     if (cooldownOk !== 'OK') {
       const ttl = await this.redis.client.ttl(cooldownKey);
       this.tooMany('Please wait before requesting another code', Math.max(ttl, 1));
     }
-    const perPhone = await this.redis.hit(`otp:phone:${phone}`, env.AUTH_OTP_MAX_PER_HOUR, 3600);
-    if (perPhone.limited) this.tooMany('Too many codes requested for this number. Try again later.', perPhone.ttl);
+    const perRecipient = await this.redis.hit(`otp:${email ? 'email' : 'phone'}:${id}`, env.AUTH_OTP_MAX_PER_HOUR, 3600);
+    if (perRecipient.limited) this.tooMany(`Too many codes requested for this ${email ? 'email address' : 'number'}. Try again later.`, perRecipient.ttl);
     const perIp = await this.redis.hit(`otp:ip:${input.ip}`, 30, 3600);
     if (perIp.limited) this.tooMany('Too many requests from your network. Try again later.', perIp.ttl);
 
     // Staff portal: only existing, active staff may log in. We still answer identically so the
-    // endpoint cannot be used to discover which numbers belong to staff.
+    // endpoint cannot be used to discover which numbers / emails belong to staff.
     let allowed = true;
+    const user = email ? await this.findByEmail(email) : await this.prisma.user.findUnique({ where: { phone: phone! } });
     if (input.audience === 'staff') {
-      const user = await this.prisma.user.findUnique({ where: { phone } });
       allowed = !!user && user.status === 'ACTIVE' && STAFF_ROLES.concat(Role.UNIVERSITY_REP, Role.EMPLOYEE).includes(user.role as Role);
-    } else {
-      const user = await this.prisma.user.findUnique({ where: { phone } });
-      if (user && user.status !== 'ACTIVE') allowed = false;
+    } else if (user && user.status !== 'ACTIVE') {
+      allowed = false;
     }
 
     // Store-review number: fixed code from the server's settings, nothing sent (see AUTH_REVIEW_* in config.ts).
@@ -75,6 +94,7 @@ export class OtpService {
     const challenge = await this.prisma.otpChallenge.create({
       data: {
         phone,
+        email,
         channel: input.channel,
         purpose: input.audience === 'staff' ? 'STAFF_LOGIN' : 'STUDENT_LOGIN',
         codeHash: 'pending',
@@ -87,17 +107,14 @@ export class OtpService {
     });
     await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { codeHash: this.hash(challenge.id, code) } });
 
-    let channelUsed = input.channel;
-    if (review) this.logger.warn(`Store-review login code issued for ${maskPhone(phone)} (nothing sent)`);
+    let channelUsed: LoginChannel = input.channel;
+    if (review) this.logger.warn(`Store-review login code issued for ${masked} (nothing sent)`);
     if (allowed && !review) {
+      const ttlMinutes = Math.round(env.AUTH_OTP_TTL_SECONDS / 60);
       try {
-        const r = await this.http.post<OtpDeliveryResult>('notification', '/internal/otp', {
-          phone,
-          channel: input.channel,
-          code,
-          ttlMinutes: Math.round(env.AUTH_OTP_TTL_SECONDS / 60),
-          fallbackToSms: true,
-        });
+        const r = email
+          ? await this.http.post<OtpDeliveryResult>('notification', '/internal/otp-email', { email, code, ttlMinutes })
+          : await this.http.post<OtpDeliveryResult>('notification', '/internal/otp', { phone, channel: input.channel, code, ttlMinutes, fallbackToSms: true });
         channelUsed = r.channel;
         await this.prisma.otpChallenge.update({
           where: { id: challenge.id },
@@ -105,10 +122,15 @@ export class OtpService {
         });
         if (!r.delivered) throw new Error('not delivered');
       } catch (err) {
-        this.logger.error(`OTP delivery failed for ${maskPhone(phone)}: ${(err as Error).message}`);
+        this.logger.error(`OTP delivery failed for ${masked}: ${(err as Error).message}`);
         await this.redis.client.del(cooldownKey);
         throw new HttpException(
-          { message: 'We could not send the code right now. Please try again or use the other channel.', code: 'OTP_DELIVERY_FAILED' },
+          {
+            message: email
+              ? 'We could not send the code right now. Please try again or use your mobile number.'
+              : 'We could not send the code right now. Please try again or use the other channel.',
+            code: 'OTP_DELIVERY_FAILED',
+          },
           HttpStatus.SERVICE_UNAVAILABLE,
         );
       }
@@ -117,11 +139,16 @@ export class OtpService {
     return {
       challengeId: challenge.id,
       channel: channelUsed,
-      maskedPhone: maskPhone(phone),
+      ...(email ? { maskedEmail: masked } : { maskedPhone: masked }),
       expiresInSeconds: env.AUTH_OTP_TTL_SECONDS,
       resendAfterSeconds: env.AUTH_OTP_RESEND_COOLDOWN_SECONDS,
       ...(env.AUTH_DEV_ECHO_OTP && !this.config.isProd && allowed ? { devCode: code } : {}),
     };
+  }
+
+  /** Emails are stored as typed by staff, so match case-insensitively. */
+  private findByEmail(email: string) {
+    return this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
   }
 
   /** Verifies the code and returns the (possibly newly created) user. */
@@ -158,7 +185,16 @@ export class OtpService {
     if (consumed.count !== 1) throw invalid();
 
     const audience: Audience = ch.purpose === 'STAFF_LOGIN' ? 'staff' : 'student';
-    const existing = await this.prisma.user.findUnique({ where: { phone: ch.phone } });
+    if (ch.email) {
+      // Email codes exist only for the staff & university portal and never create accounts.
+      const existing = await this.findByEmail(ch.email);
+      if (!existing || audience !== 'staff') throw invalid();
+      const user = await this.prisma.user.update({ where: { id: existing.id }, data: { lastLoginAt: new Date() } });
+      return { user, isNewUser: false, audience };
+    }
+    const phone = ch.phone;
+    if (!phone) throw invalid();
+    const existing = await this.prisma.user.findUnique({ where: { phone } });
     if (existing) {
       const user = await this.prisma.user.update({
         where: { id: existing.id },
@@ -171,7 +207,7 @@ export class OtpService {
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
-          phone: ch.phone,
+          phone,
           role: Role.ATHLETE,
           phoneVerifiedAt: new Date(),
           lastLoginAt: new Date(),

@@ -68,8 +68,10 @@ export class UsersController {
     }
     const existing = await this.prisma.user.findUnique({ where: { phone } });
     if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
+    const email = dto.email?.trim().toLowerCase() || undefined;
+    await this.assertEmailFree(email);
     const user = await this.prisma.user.create({
-      data: { phone, fullName: dto.fullName, email: dto.email, role: dto.role, universityId: dto.universityId, createdById: actor.id },
+      data: { phone, fullName: dto.fullName, email, role: dto.role, universityId: dto.universityId, createdById: actor.id },
     });
     await this.audit.log(actor, { action: 'user.create', entityType: 'User', entityId: user.id, after: publicUser(user), ip });
     return publicUser(user);
@@ -88,12 +90,23 @@ export class UsersController {
     if ((dto.role ?? before.role) === Role.UNIVERSITY_REP && !(dto.universityId ?? before.universityId)) {
       throw new BadRequestException({ message: 'University reps must be linked to a university', code: 'UNIVERSITY_REQUIRED' });
     }
+    if (dto.email !== undefined) {
+      dto.email = dto.email.trim().toLowerCase();
+      await this.assertEmailFree(dto.email, id);
+    }
     const user = await this.prisma.user.update({ where: { id }, data: dto });
     if (dto.status === 'DISABLED' || (dto.role && dto.role !== before.role)) {
       await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
     }
     await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: id, before: publicUser(before), after: publicUser(user), ip });
     return publicUser(user);
+  }
+
+  /** Emails double as a login for the staff & university portal, so one email belongs to one account. */
+  private async assertEmailFree(email: string | undefined, exceptId?: string) {
+    if (!email) return;
+    const taken = await this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) } });
+    if (taken) throw new ConflictException({ message: 'Another account already uses this email', code: 'DUPLICATE_EMAIL' });
   }
 
   @Post(':id/sessions/revoke')

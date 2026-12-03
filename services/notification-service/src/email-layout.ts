@@ -82,7 +82,15 @@ function textToHtml(body: string): string {
     .join('');
 }
 
-export function renderEmailHtml(input: { key: string; subject: string; text: string; vars: Record<string, unknown>; company: EmailCompany }): string {
+export function renderEmailHtml(input: {
+  key: string;
+  subject: string;
+  text: string;
+  vars: Record<string, unknown>;
+  company: EmailCompany;
+  /** Last footer line; defaults to the athlete-account note. */
+  footerNote?: string;
+}): string {
   const { key, subject, text, vars, company } = input;
   const def = EMAIL_BY_KEY.get(key);
   const staff = STAFF_EMAILS.has(key);
@@ -138,7 +146,7 @@ ${def.cta ? button(def.cta.label, `${company.studentPortalUrl}/${def.cta.path.re
       ${footerLines.join('<br>')}
     </td></tr>
     <tr><td style="padding:8px 40px 0;font-family:${FONT};font-size:11px;line-height:17px;color:${C.faint};text-align:center;">
-      ${staff ? 'You are receiving this email because you work with the Alumni Connect India team.' : 'You are receiving this email because you have an athlete account with Alumni Connect India.'}
+      ${esc(input.footerNote ?? (staff ? 'You are receiving this email because you work with the Alumni Connect India team.' : 'You are receiving this email because you have an athlete account with Alumni Connect India.'))}
     </td></tr>
   </table>
 </td></tr></table>
