@@ -414,3 +414,46 @@ model AthletePerk {
   @@index([status, kind])
   @@map("athlete_perks")
 }
+
+/// A partner (FGSN Learn) used a member coupon or a masterclass coupon: their order, our coupon. Redeemed through the
+/// signed partner API; cancelling their order sets cancelledAt (a masterclass coupon becomes usable again).
+model PartnerRedemption {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// FGSN
+  partner      String
+  couponCode   String    @map("coupon_code")
+  /// MEMBERSHIP | MASTERCLASS
+  couponType   String    @map("coupon_type")
+  membershipId String?   @map("membership_id") @db.Uuid
+  perkId       String?   @map("perk_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// The partner's own order or enrolment id; one redemption per order (retries return the same one).
+  orderRef     String    @map("order_ref")
+  note         String?
+  redeemedAt   DateTime  @default(now()) @map("redeemed_at")
+  cancelledAt  DateTime? @map("cancelled_at")
+
+  @@unique([partner, orderRef])
+  @@index([couponCode])
+  @@index([partner, redeemedAt])
+  @@map("partner_redemptions")
+}
+
+/// Signed webhook calls to a partner (membership and masterclass-coupon changes), retried with backoff.
+model PartnerWebhook {
+  id            String    @id @default(uuid()) @db.Uuid
+  partner       String
+  /// membership.updated | masterclass_coupon.updated
+  event         String
+  payload       Json
+  /// PENDING | SENT | FAILED (gave up after the last retry)
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  lastError     String?   @map("last_error")
+  sentAt        DateTime? @map("sent_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([status, nextAttemptAt])
+  @@map("partner_webhooks")
+}

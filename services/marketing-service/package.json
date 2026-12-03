@@ -7,7 +7,7 @@
     "start": "node dist/main.js",
     "dev": "nest start --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/attribution.test.ts test/rewards.test.ts",
+    "test": "node --test test/attribution.test.ts test/rewards.test.ts test/partner.test.ts",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

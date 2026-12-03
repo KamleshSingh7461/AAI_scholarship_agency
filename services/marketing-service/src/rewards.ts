@@ -1,4 +1,5 @@
 // Pure rules for membership, ACI Coins and employee points (no I/O, unit-tested in test/rewards.test.ts).
+import { randomInt } from 'node:crypto';
 
 export interface ReferralTier {
   /** The n-th successful referral that earns this… */
@@ -220,9 +221,10 @@ export function addMonths(d: Date, months: number): Date {
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O, 1/I
 
 /** Random code part without look-alike characters. */
-export function randomCode(len: number, rand: () => number = Math.random): string {
+export function randomCode(len: number, rand?: () => number): string {
   let s = '';
-  for (let i = 0; i < len; i++) s += ALPHABET[Math.floor(rand() * ALPHABET.length)];
+  // Coupon and referral codes are redeemed by partners, so they must not be guessable: crypto randomness by default.
+  for (let i = 0; i < len; i++) s += ALPHABET[rand ? Math.floor(rand() * ALPHABET.length) : randomInt(ALPHABET.length)];
   return s;
 }
 
