@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, date, dateTime, openDocument, relative } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
-import { HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
+import { activityLine, HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
 
 type Tab = 'overview' | 'members' | 'perks' | 'coins' | 'athletes' | 'employees' | 'settings';
 
@@ -1036,8 +1036,8 @@ function EmployeePoints() {
   if (!all) return <PageLoader />;
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-3">
-        <div className="w-56">
+      <div className="grid gap-3 sm:flex sm:flex-wrap">
+        <div className="sm:w-56">
           <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
             <option value="">All time</option>
             {lastMonths().map((m) => (
@@ -1047,7 +1047,7 @@ function EmployeePoints() {
             ))}
           </Select>
         </div>
-        <div className="w-72">
+        <div className="sm:w-72">
           <Select value={codeId} onChange={(e) => setCodeId(e.target.value)} aria-label="Employee">
             <option value="">All employees</option>
             {all.employees.map((e) => (
@@ -1074,11 +1074,14 @@ function EmployeePoints() {
             />
           )}
           <SummaryCards s={one.totals} label={`${picked?.ownerName ?? ''} · ${month ? monthLabel(month) : 'All time'}`} />
-          <Card title="Month by month">
-            <MonthlyTable rows={one.monthly} onPick={setMonth} />
+          <Card
+            title={month ? `Athletes active in ${monthLabel(month)}` : 'Athletes who signed up with this code'}
+            subtitle="Who signed up, when, how far they have got and the points each one earned."
+          >
+            <HistoryTable rows={one.history} fullContact />
           </Card>
-          <Card title="Referral history">
-            <HistoryTable rows={one.history} />
+          <Card title="Month by month">
+            <MonthlyTable rows={one.monthly} onPick={setMonth} selected={month} />
           </Card>
         </>
       ) : (
@@ -1089,7 +1092,39 @@ function EmployeePoints() {
             title="Employees"
             subtitle="100 points per referred athlete who buys a membership, 500 when they pay the admin fee — once each, after their profile is complete. Click a row for the employee's full profile."
           >
-            <Table>
+            {all.employees.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">No employees yet. Invite your first one above.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100 lg:hidden">
+                {all.employees.map((e) => (
+                  <li key={e.codeId}>
+                    <button type="button" className="w-full py-3 text-left" onClick={() => setCodeId(e.codeId)}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">{e.ownerName}</p>
+                          <p className="truncate text-xs text-slate-500">{[e.designation, e.team, e.city].filter(Boolean).join(' · ') || 'No details yet'}</p>
+                          <p className="truncate font-mono text-xs text-slate-500">
+                            {e.code}
+                            {e.employeeId ? ` · ID ${e.employeeId}` : ''}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-lg font-black tabular-nums">{num(e.totalPoints)}</p>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">points</p>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-xs text-slate-600">{activityLine(e)}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {!e.active && <Badge tone="gray">Code off</Badge>}
+                        {e.portalAccess ? <Badge tone="green" dot>Login ready</Badge> : <Badge tone="gray">No login</Badge>}
+                        <span className="text-xs text-slate-400">{e.lastSentAt ? `Invite sent ${relative(e.lastSentAt)}` : 'Invite not sent'}</span>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Table className="hidden lg:block">
               <thead>
                 <tr>
                   <Th>Employee</Th>
@@ -1161,7 +1196,7 @@ function EmployeePoints() {
             </Table>
           </Card>
           <Card title="All employees, month by month">
-            <MonthlyTable rows={all.monthly} onPick={setMonth} />
+            <MonthlyTable rows={all.monthly} onPick={setMonth} selected={month} />
           </Card>
         </>
       )}
