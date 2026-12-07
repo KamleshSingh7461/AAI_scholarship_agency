@@ -10,6 +10,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import AsyncStorage from './async-storage';
 import { AlertHost, ScrollView, StyleSheet, View } from './rn';
+import { MemberBar } from './member-bar';
 import { HeaderContext, RouterBridge, router, type ScreenOptions } from './router';
 import { fromWeb, type NativeRoute } from './routes';
 import { NativeScreen } from './screens';
@@ -41,10 +42,10 @@ const DEFAULT_TITLE: Partial<Record<NativeRoute, string>> = {
   'profile/documents': 'Documents',
   about: 'About and fees',
   contact: 'Contact and support',
+  membership: 'Membership',
+  rewards: 'Rewards & coupons',
 };
 const WEB_PAGES: [RegExp, string, string | undefined][] = [
-  [/^\/membership/, 'Membership', 'me'],
-  [/^\/rewards/, 'Rewards', 'me'],
   [/^\/onboarding/, 'Athlete profile', undefined],
   [/^\/agreements\/return/, 'Agreements', undefined],
 ];
@@ -85,6 +86,7 @@ const hs = StyleSheet.create({
 
 const TAB_HEADERS: Partial<Record<NativeRoute, ReactNode>> = {
   '(tabs)/scholarships': <TabHeader eyebrow="Open now" title="Scholarships" search={false} />,
+  '(tabs)/member': <TabHeader eyebrow="Membership · rewards · coupons" title="Member" search={false} />,
   '(tabs)/universities': <TabHeader eyebrow="Partners" title="Universities" lead="Partner universities offering sports scholarships through Alumni Connect India." />,
   '(tabs)/me': <TabHeader eyebrow="Applications and awards" title="My scholarship" search={false} />,
 };
@@ -94,7 +96,7 @@ export default function NativeFrame({ children }: { children?: ReactNode }) {
   const match = fromWeb(pathname);
   const route = match?.route;
   const webPage = !route ? WEB_PAGES.find(([re]) => re.test(pathname)) : undefined;
-  const tab = route?.startsWith('(tabs)/') ? (route.slice(7) as 'index' | 'scholarships' | 'universities' | 'me') : null;
+  const tab = route?.startsWith('(tabs)/') ? (route.slice(7) as 'index' | 'scholarships' | 'member' | 'universities' | 'me') : null;
 
   // Header slot: screens with <Stack.Screen options> draw their own header into it.
   const [slot, setSlot] = useState<Element | null>(null);
@@ -117,7 +119,7 @@ export default function NativeFrame({ children }: { children?: ReactNode }) {
 
   // Page title for the browser tab.
   useEffect(() => {
-    const t = webPage?.[1] ?? (route && (DEFAULT_TITLE[route] ?? { '(tabs)/index': 'Home', '(tabs)/scholarships': 'Scholarships', '(tabs)/universities': 'Universities', '(tabs)/me': 'My scholarship', login: 'Log in' }[route as string]));
+    const t = webPage?.[1] ?? (route && (DEFAULT_TITLE[route] ?? { '(tabs)/index': 'Home', '(tabs)/scholarships': 'Scholarships', '(tabs)/member': 'Member', '(tabs)/universities': 'Universities', '(tabs)/me': 'My scholarship', login: 'Log in' }[route as string]));
     if (t) document.title = `${t} · Athlete Portal`;
   }, [route, webPage]);
 
@@ -135,6 +137,7 @@ export default function NativeFrame({ children }: { children?: ReactNode }) {
           <ShortlistProvider>
             <HeaderContext.Provider value={header}>
               <View style={st.root2}>
+                <MemberBar route={route} />
                 <View style={st.headerSlot} ref={(el: Element | null) => setSlot(el)} />
                 {defaultHeader}
                 <View style={st.screen}>

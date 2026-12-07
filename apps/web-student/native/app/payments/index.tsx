@@ -10,7 +10,7 @@ import { PressableScale } from '@/native/src/ui/motion';
 import { Eyebrow, Text } from '@/native/src/ui/text';
 import { colors, radius, space } from '@/native/src/ui/theme';
 
-const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'Application fee', AGENCY_FEE: 'Admin fee', RENEWAL_FEE: 'Renewal' };
+const PURPOSE: Record<string, string> = { APPLICATION_FEE: 'Application fee', AGENCY_FEE: 'Admin fee', RENEWAL_FEE: 'Renewal', MEMBERSHIP: 'Membership' };
 
 /** Every payment the athlete has made or started, newest first; paid ones open their receipt. */
 export default function PaymentsScreen() {

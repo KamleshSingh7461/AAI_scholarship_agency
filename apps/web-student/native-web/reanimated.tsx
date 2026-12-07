@@ -255,9 +255,39 @@ function useTracked<R>(fn: () => R): R {
   return out;
 }
 
-/** Re-renders its component whenever a shared value it reads changes. */
+/**
+ * Re-renders its component whenever a shared value it reads changes. As in reanimated, a style value may itself be an
+ * animation (`opacity: withSpring(on ? 1 : 0)`, also inside `transform`): it shows its target on the first render and
+ * animates from the current value to each new target after that.
+ */
 export function useAnimatedStyle<S>(fn: () => S, _deps?: unknown[]): S {
-  return useTracked(fn);
+  const slots = useRef(new Map<string, { sv: SharedValue<number>; to: number | undefined }>());
+  return useTracked(() => resolveAnimations(fn(), slots.current));
+}
+
+function resolveAnimations<S>(style: S, slots: Map<string, { sv: SharedValue<number>; to: number | undefined }>): S {
+  if (!style || typeof style !== 'object' || Array.isArray(style)) return style;
+  const slot = (path: string, a: Anim) => {
+    let s = slots.get(path);
+    if (!s) {
+      s = { sv: new SharedValue(a.to ?? 0), to: a.to };
+      slots.set(path, s);
+    } else if (a.to !== s.to) {
+      s.to = a.to;
+      s.sv.value = a as unknown as number;
+    }
+    return s.sv.value;
+  };
+  const out: Record<string, unknown> = { ...(style as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(out)) {
+    if (isAnim(v)) out[k] = slot(k, v);
+    else if (k === 'transform' && Array.isArray(v))
+      out[k] = v.map((t: Record<string, unknown>, i: number) => {
+        const entry = Object.entries(t)[0];
+        return entry && isAnim(entry[1]) ? { [entry[0]]: slot(`transform.${i}.${entry[0]}`, entry[1]) } : t;
+      });
+  }
+  return out as S;
 }
 export const useAnimatedProps = useAnimatedStyle;
 export function useDerivedValue<T>(fn: () => T): SharedValue<T> {

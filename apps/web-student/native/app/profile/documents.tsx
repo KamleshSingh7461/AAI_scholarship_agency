@@ -23,6 +23,7 @@ export default function DocumentsScreen() {
   const me = useMe();
   const envelopes = useApi<Envelope[]>('/esign/envelopes/mine');
   const apps = useApi<Page<Application>>('/applications/mine', { pageSize: 50 });
+  const mem = useApi<{ invoices: { membershipId: string; membershipNo: string; invoiceNo: string | null; invoiceDocumentId: string | null }[] }>('/marketing/membership');
   const [error, setError] = useState<string | null>(null);
 
   if (!me.data) return me.error ? <ErrorState message={me.error.message} onRetry={me.reload} /> : <Loader />;
@@ -32,7 +33,14 @@ export default function DocumentsScreen() {
   const listed = new Set(DOC_GROUPS.flatMap((g) => g.items.map(([t]) => t)));
   const extra = p.documents.filter((d) => !listed.has(d.type));
   const signed = (envelopes.data ?? []).filter((e) => e.signedDocumentId);
-  const invoices = (apps.data?.items ?? []).filter((a) => a.award?.agencyFeeInvoiceDocumentId);
+  const invoices = [
+    ...(apps.data?.items ?? [])
+      .filter((a) => a.award?.agencyFeeInvoiceDocumentId)
+      .map((a) => ({ key: a.id, no: a.award!.agencyFeeInvoiceNo ?? '', sub: `Admin fee · ${a.award!.awardNo}`, doc: a.award!.agencyFeeInvoiceDocumentId! })),
+    ...(mem.data?.invoices ?? [])
+      .filter((i) => i.invoiceDocumentId)
+      .map((i) => ({ key: i.membershipId, no: i.invoiceNo ?? '', sub: `Membership · ${i.membershipNo}`, doc: i.invoiceDocumentId! })),
+  ];
 
   const attach = async (type: string, documentId: string) => {
     setError(null);
@@ -70,8 +78,8 @@ export default function DocumentsScreen() {
 
       {invoices.length > 0 ? (
         <Section title={`Tax invoices · ${invoices.length}`}>
-          {invoices.map((a) => (
-            <OpenRow key={a.id} title={`GST tax invoice ${a.award!.agencyFeeInvoiceNo ?? ''}`} sub={`Admin fee · ${a.award!.awardNo}`} documentId={a.award!.agencyFeeInvoiceDocumentId!} />
+          {invoices.map((i) => (
+            <OpenRow key={i.key} title={`GST tax invoice ${i.no}`} sub={i.sub} documentId={i.doc} />
           ))}
         </Section>
       ) : null}

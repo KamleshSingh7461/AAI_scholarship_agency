@@ -10,6 +10,8 @@ import { useApi } from '@/native/src/lib/use-api';
 import { Avatar } from '@/native/src/ui/avatar';
 import { Badge, Button, EmptyState, ErrorState, Loader, Notice, Splits } from '@/native/src/ui/components';
 import { Display, Eyebrow, Text } from '@/native/src/ui/text';
+import { MemberBadge, MembershipPromo, inr, num, type MembershipView } from '@/native/src/membership/promo';
+import { EliteBadge } from '@/native/src/membership/rewards-ui';
 import { colors, fonts, shadow, space } from '@/native/src/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -70,8 +72,9 @@ function Dashboard() {
   const apps = useApi<Page<Application>>('/applications/mine', { pageSize: 20 });
   const awards = useApi<Award[]>('/awards/mine');
   const envelopes = useApi<Envelope[]>('/esign/envelopes/mine');
+  const ms = useApi<MembershipView>('/marketing/membership');
 
-  const all = [me, apps, awards, envelopes];
+  const all = [me, apps, awards, envelopes, ms];
   const refreshing = all.some((q) => q.refreshing);
   const refreshAll = () => all.forEach((q) => void q.refresh());
   // Coming back from the profile or application screens: show the new status and to-dos.
@@ -84,6 +87,7 @@ function Dashboard() {
       }
       void me.refresh();
       void apps.refresh();
+      void ms.refresh();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -131,7 +135,11 @@ function Dashboard() {
             </Eyebrow>
             <Text style={st.idNo}>{p.athleteCode ?? '—'}</Text>
           </View>
-          <Badge status={p.status} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {ms.data?.member ? <MemberBadge /> : null}
+            {ms.data?.elite ? <EliteBadge /> : null}
+            <Badge status={p.status} />
+          </View>
         </View>
         {editing ? (
           <View style={st.heroProgress}>
@@ -176,6 +184,8 @@ function Dashboard() {
           action={<Button title="Renew now" variant="secondary" icon="arrow-forward" onPress={() => router.push('/renewals')} />}
         />
       ) : null}
+
+      <MembershipPromo m={ms.data} />
 
       {award ? (
         <Section eyebrow={award.awardNo} title="Your scholarship">

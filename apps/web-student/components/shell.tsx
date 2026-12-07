@@ -10,6 +10,7 @@ import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
 import { NativeFrame, useCompact } from '@/native-web/compact';
 import { Coin, EliteBadge, LimitPitch, MemberBadge, inr, useMembership } from './membership-promo';
+import { MemberPayBar, PAY_BAR_HIDDEN } from './member-pay-bar';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 /** The public website, for athletes who want to browse universities or scholarships while logged in. */
@@ -319,12 +320,15 @@ function DesktopShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
+      <div className="min-w-0 flex-1">
+      {pitch && ms && !PAY_BAR_HIDDEN.some((re) => re.test(pathname)) && <MemberPayBar m={ms} />}
       <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-12 lg:py-12">
         <SectionTabs pathname={pathname} pendingSign={pendingSign} />
         {(pathname === '/programs' || pathname === '/applications') && <LimitPitch m={ms} />}
         {children}
         <PortalFooter siteUrl={PUBLIC_SITE} />
       </main>
+      </div>
     </div>
   );
 }

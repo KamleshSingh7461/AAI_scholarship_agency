@@ -38,9 +38,12 @@ export function onSessionLost(_fn: (() => void) | null) {}
 export const requestOtp = (phone: string, channel: 'WHATSAPP' | 'SMS') =>
   api<OtpChallenge>('/auth/otp/request', { method: 'POST', body: { phone, channel, audience: 'student' } });
 
-/** As on the portal's sign-up, a staff referral code from a ?ref= link is kept with a new account. */
-export async function verifyOtp(challengeId: string, code: string): Promise<VerifyOtpResponse> {
-  const referralCode = getReferralCode();
+/**
+ * `referralCode` (typed on the login screen) only counts when this creates a new account. Without one, a staff code
+ * from a ?ref= link is used, as on the portal's sign-up.
+ */
+export async function verifyOtp(challengeId: string, code: string, typedCode?: string): Promise<VerifyOtpResponse> {
+  const referralCode = typedCode?.trim().toUpperCase() || getReferralCode();
   const r = await api<VerifyOtpResponse>('/auth/otp/verify', { method: 'POST', body: { challengeId, code, ...(referralCode ? { referralCode } : {}) } });
   if (referralCode && r.isNewUser) clearReferralCode();
   return r;

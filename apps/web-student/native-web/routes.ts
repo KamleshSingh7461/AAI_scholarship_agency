@@ -5,6 +5,7 @@
 export type NativeRoute =
   | '(tabs)/index'
   | '(tabs)/scholarships'
+  | '(tabs)/member'
   | '(tabs)/universities'
   | '(tabs)/me'
   | 'programme/[id]'
@@ -27,12 +28,15 @@ export type NativeRoute =
   | 'login'
   | 'welcome'
   | 'about'
-  | 'contact';
+  | 'contact'
+  | 'membership'
+  | 'rewards';
 
 /** [app path pattern, portal path pattern, route]. Order matters: first match wins in both directions. */
 const TABLE: [string, string, NativeRoute][] = [
   ['/', '/', '(tabs)/index'],
   ['/scholarships', '/programs', '(tabs)/scholarships'],
+  ['/member', '/member', '(tabs)/member'],
   ['/universities', '/universities', '(tabs)/universities'],
   ['/me', '/applications', '(tabs)/me'],
   ['/programme/[id]', '/programs/[id]', 'programme/[id]'],
@@ -59,6 +63,8 @@ const TABLE: [string, string, NativeRoute][] = [
   ['/welcome', '/welcome', 'welcome'],
   ['/about', '/about', 'about'],
   ['/contact', '/contact', 'contact'],
+  ['/membership', '/membership', 'membership'],
+  ['/rewards', '/rewards', 'rewards'],
 ];
 
 const names = (pattern: string) => [...pattern.matchAll(/\[(\w+)\]/g)].map((m) => m[1]);

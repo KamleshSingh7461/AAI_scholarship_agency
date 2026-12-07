@@ -14,8 +14,8 @@ export function PayButton({
   variant = 'primary',
   style,
 }: {
-  kind: 'application' | 'service';
-  applicationId: string;
+  kind: 'application' | 'service' | 'membership';
+  applicationId?: string;
   title: string;
   amount?: number;
   variant?: 'primary' | 'secondary' | 'dark';

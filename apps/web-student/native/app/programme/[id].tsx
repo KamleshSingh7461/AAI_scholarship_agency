@@ -12,6 +12,7 @@ import { absoluteApiUrl, PUBLIC_SITE_URL } from '@/native-web/overrides/config';
 import { date, daysUntil, money } from '@/native/src/lib/format';
 import type { Application, CatalogProgram, Page, UniversityDetail } from '@/native/src/lib/types';
 import { useApi } from '@/native/src/lib/use-api';
+import { LimitPitch } from '@/native/src/membership/limit-pitch';
 import { Button, ErrorState, Loader } from '@/native/src/ui/components';
 import { Display, Eyebrow, Text } from '@/native/src/ui/text';
 import { EligibilityPanel, HeartButton, ReminderButton } from '@/native/src/ui/shortlist-ui';
@@ -231,6 +232,8 @@ ${PUBLIC_SITE_URL}/scholarships/${p.slug}`,
               ))}
             </View>
           </Section>
+
+          {!existing && p.isOpen ? <LimitPitch /> : null}
 
           {/* Fees */}
           <Section eyebrow="No surprises" title="What you pay">

@@ -95,7 +95,9 @@ export default function PaymentResultScreen() {
 
       <View style={{ gap: space.sm }}>
         {paid && order ? <Button title="View receipt" icon="receipt-outline" variant="dark" onPress={() => router.replace({ pathname: '/receipt/[id]', params: { id: order.id } })} /> : null}
-        {order?.referenceType === 'APPLICATION' ? (
+        {order?.referenceType === 'MEMBERSHIP' ? (
+          <Button title="Back to my membership" icon="arrow-forward" variant={paid ? 'secondary' : 'primary'} onPress={() => router.dismissTo('/membership')} />
+        ) : order?.referenceType === 'APPLICATION' ? (
           <Button title="Back to my application" icon="arrow-forward" variant={paid ? 'secondary' : 'primary'} onPress={() => router.dismissTo({ pathname: '/application/[id]', params: { id: order.referenceId } })} />
         ) : (
           <Button title="Back to my scholarship" icon="arrow-forward" variant={paid ? 'secondary' : 'primary'} onPress={() => router.dismissTo('/me')} />

@@ -23,8 +23,8 @@ export function useAuth() {
   const web = useWebAuth();
   const { setSession, logout } = web;
   const signIn = useCallback(
-    async (challengeId: string, code: string) => {
-      const r = await verifyOtp(challengeId, code);
+    async (challengeId: string, code: string, referralCode?: string) => {
+      const r = await verifyOtp(challengeId, code, referralCode);
       if (r.user.role !== Role.ATHLETE) {
         await apiLogout();
         throw new NotAnAthleteError();

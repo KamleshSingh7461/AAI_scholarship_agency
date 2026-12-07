@@ -10,6 +10,7 @@ const load = (fn: () => Promise<{ default: ComponentType }>) => dynamic(fn, { ss
 const SCREENS: Record<NativeRoute, ComponentType> = {
   '(tabs)/index': load(() => import('@/native/app/(tabs)/index')),
   '(tabs)/scholarships': load(() => import('@/native/app/(tabs)/scholarships')),
+  '(tabs)/member': load(() => import('@/native/app/(tabs)/member')),
   '(tabs)/universities': load(() => import('@/native/app/(tabs)/universities')),
   '(tabs)/me': load(() => import('@/native/app/(tabs)/me')),
   'programme/[id]': load(() => import('@/native/app/programme/[id]')),
@@ -33,6 +34,8 @@ const SCREENS: Record<NativeRoute, ComponentType> = {
   welcome: load(() => import('@/native/app/welcome')),
   about: load(() => import('@/native/app/about')),
   contact: load(() => import('@/native/app/contact')),
+  membership: load(() => import('@/native/app/membership')),
+  rewards: load(() => import('@/native/app/rewards')),
 };
 
 export function NativeScreen({ route }: { route: NativeRoute }) {

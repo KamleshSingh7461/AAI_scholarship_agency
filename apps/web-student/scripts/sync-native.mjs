@@ -6,6 +6,10 @@
  *   node apps/web-student/scripts/sync-native.mjs <path-to-apps/mobile>
  *   (default: ../AAI_scholarship_agency/apps/mobile next to this checkout)
  *
+ * To sync from a branch without checking it out:
+ *   git archive origin/mobileapp apps/mobile | tar -x -C <tmp>
+ *   MOBILE_NODE_MODULES=<a checkout with the app's packages installed>/node_modules  *     node apps/web-student/scripts/sync-native.mjs <tmp>/apps/mobile
+ *
  * What it does:
  *  - copies apps/mobile/{app,src} to apps/web-student/native/{app,src} (the generated folder: never edit it by hand)
  *  - rewrites native-only imports to the web shims in apps/web-student/native-web (react-native -> react-native-web,
@@ -113,7 +117,8 @@ fs.cpSync(path.join(mobile, 'assets'), assetsOut, { recursive: true, filter: (s)
 
 // Fonts: the app's Archivo faces and icon fonts, under the family names the app uses.
 const nm = (...p) => {
-  for (const base of [path.join(mobile, 'node_modules'), path.join(mobile, '../../node_modules')]) {
+  // MOBILE_NODE_MODULES: where the app's packages are installed, when <mobile> is a bare copy (e.g. from git archive).
+  for (const base of [process.env.MOBILE_NODE_MODULES, path.join(mobile, 'node_modules'), path.join(mobile, '../../node_modules')].filter(Boolean)) {
     const f = path.join(base, ...p);
     if (fs.existsSync(f)) return f;
   }
