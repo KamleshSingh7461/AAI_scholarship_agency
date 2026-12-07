@@ -8,6 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
+import { NativeFrame, useCompact } from '@/native-web/compact';
 import { Coin, EliteBadge, LimitPitch, MemberBadge, inr, useMembership } from './membership-promo';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
@@ -119,7 +120,15 @@ function SectionTabs({ pathname, pendingSign }: { pathname: string; pendingSign:
   );
 }
 
+/** Phones and tablets get the athlete app's own screens and navigation; desktops keep the portal layout. */
 export function PortalShell({ children }: { children: ReactNode }) {
+  const compact = useCompact();
+  if (compact === null) return <div className="min-h-screen bg-paper" />;
+  if (compact) return <NativeFrame>{children}</NativeFrame>;
+  return <DesktopShell>{children}</DesktopShell>;
+}
+
+function DesktopShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);

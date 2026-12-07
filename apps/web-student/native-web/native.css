@@ -1,0 +1,15 @@
+/* The athlete app's fonts and icon fonts, under the family names its styles use (apps/mobile/app/_layout.tsx). */
+@font-face { font-family: 'Archivo_400Regular'; src: url('/native/fonts/Archivo_400Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Archivo_500Medium'; src: url('/native/fonts/Archivo_500Medium.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Archivo_600SemiBold'; src: url('/native/fonts/Archivo_600SemiBold.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Archivo_700Bold'; src: url('/native/fonts/Archivo_700Bold.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Archivo_800ExtraBold'; src: url('/native/fonts/Archivo_800ExtraBold.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Archivo_900Black'; src: url('/native/fonts/Archivo_900Black.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'ArchivoNarrow_700Bold'; src: url('/native/fonts/ArchivoNarrow_700Bold.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'IBMPlexMono_500Medium'; src: url('/native/fonts/IBMPlexMono_500Medium.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'IBMPlexMono_600SemiBold'; src: url('/native/fonts/IBMPlexMono_600SemiBold.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Ionicons'; src: url('/native/fonts/Ionicons.ttf') format('truetype'); font-display: block; }
+@font-face { font-family: 'MaterialCommunityIcons'; src: url('/native/fonts/MaterialCommunityIcons.ttf') format('truetype'); font-display: block; }
+
+/* Portal-only pages shown inside the app chrome. */
+.native-web-page { font-family: var(--font-sans); color: var(--color-ink); }
