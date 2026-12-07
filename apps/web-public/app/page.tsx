@@ -11,6 +11,9 @@ import { JsonLd } from '@/components/json-ld';
 import { GUIDES } from '@/lib/guides';
 import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
+/** Homepage banner when no university has a cover photo (public/hero-campus.jpg). */
+const DEFAULT_HERO_IMAGE = '/hero-campus.jpg';
+
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
 
@@ -136,6 +139,8 @@ export default async function HomePage() {
     }));
   const cta = signedIn ? DASHBOARD_URL : SIGNUP_URL;
   const heroUni = universities?.find((u) => u.featured && u.coverImageUrl) ?? universities?.find((u) => u.coverImageUrl);
+  // A university's cover photo when one has it, else the site's own campus photo, so the banner never goes blank.
+  const heroImage = heroUni?.coverImageUrl ?? DEFAULT_HERO_IMAGE;
   const heroStats: [string, string][] = [
     [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
     [stats ? String(stats.openPrograms) : '–', 'Open now'],
@@ -155,10 +160,8 @@ export default async function HomePage() {
 
       {/* ---------------------------------------------------------------- Hero: crimson header over a campus photo, as in the app */}
       <section className="app-hero relative overflow-hidden text-chalk">
-        {heroUni?.coverImageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={heroUni.coverImageUrl} alt="" className="app-hero-photo absolute inset-0 h-full w-full object-cover" fetchPriority="high" />
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={heroImage} alt="" className="app-hero-photo absolute inset-0 h-full w-full object-cover" fetchPriority="high" />
         <div className="app-hero-shade absolute inset-0" aria-hidden />
         <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-12 px-4 pb-20 pt-10 sm:px-6 lg:grid-cols-12 lg:items-center lg:pb-28 lg:pt-16">
           <div className="lg:col-span-7">
