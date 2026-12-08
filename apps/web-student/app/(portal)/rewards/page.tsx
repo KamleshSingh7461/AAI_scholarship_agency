@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { date } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Alert, Card, EmptyState, PageLoader, useToast } from '@aci/web-shared/ui';
+import { Alert, Card, PageLoader, useToast } from '@aci/web-shared/ui';
 import { Coin, EliteBadge, MemberBadge, inr, num, useMembership, type RewardsMine } from '@/components/membership-promo';
 import { MilestoneTrack, PrizeTile } from '@/components/reward-art';
 
@@ -85,28 +85,21 @@ export default function RewardsPage() {
   const nextMc = mcBoosts.find((b) => !masterclasses.some((x) => x.milestone === b.members));
 
   return (
-    <div className="space-y-10">
-      <header className="flex flex-wrap items-end justify-between gap-6 border-b-2 border-ink pb-6">
-        <div>
-          <p className="eyebrow flex flex-wrap items-center gap-3 text-brand-600">
-            Rewards & coupons {ms?.member && <MemberBadge />} {me.elite && <EliteBadge />}
-          </p>
-          <h1 className="display rise mt-3 text-[clamp(2.6rem,7vw,5rem)]">
-            <Coin size={64} className="-mt-2 mr-3 align-middle max-sm:!size-11" />
+    <div className="space-y-8">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Coin size={44} />
+        <div className="min-w-0 flex-1">
+          <p className="display text-3xl leading-none sm:text-4xl">
             <span className="tabular-nums">{num(me.coins)}</span> ACI Coins
-          </h1>
-          {me.nextExpiry ? (
-            <p className="mt-3 text-sm text-slate-600">
-              {num(me.nextExpiry.coins)} expire on {date(me.nextExpiry.at)}. Coins last {p.expiryDays} days.
-            </p>
-          ) : (
-            <p className="mt-3 text-sm text-slate-600">Earn coins by becoming a member and by inviting athletes.</p>
-          )}
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            {me.nextExpiry ? `${num(me.nextExpiry.coins)} expire on ${date(me.nextExpiry.at)}` : 'Your balance'}
+          </p>
         </div>
-        {p.enabled && (
-          <Link href="#invite" className="eyebrow link-grow text-[0.7rem] text-ink">
-            Invite & earn →
-          </Link>
+        {(ms?.member || me.elite) && (
+          <span className="flex flex-wrap gap-2">
+            {ms?.member && <MemberBadge />} {me.elite && <EliteBadge />}
+          </span>
         )}
       </header>
 
@@ -119,93 +112,10 @@ export default function RewardsPage() {
         </Alert>
       )}
 
-      {/* ------------------------------------------------ referral tracker */}
-      {p.enabled && (
-        <section id="invite" className="scroll-mt-24 overflow-hidden rounded-[14px] border-2 border-ink bg-chalk" aria-label="Invite and earn">
-          <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-            <div className="flex items-center gap-4">
-              <Coin size={56} className="shadow-[0_6px_18px_rgb(208_38_46/0.35)]" />
-              <div>
-                <p className="display text-[clamp(1.5rem,3.5vw,2.25rem)] leading-none">Earn up to {num(maxCoins)} ACI Coins</p>
-                <p className="mt-1 text-sm text-slate-600">
-                  when {top} athletes you invite join and buy the membership
-                  {eliteBoost ? ', plus masterclasses, a goodie bag and the Elite badge' : ''}
-                </p>
-              </div>
-            </div>
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(share)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-[8px] bg-ink px-5 font-bold text-paper hover:bg-brand-600"
-            >
-              Refer now <span className="arrow">→</span>
-            </a>
-          </div>
-
-          <div className="px-5 pb-6 pt-2 sm:px-8">
-            <MilestoneTrack stops={stops} signups={me.counts.completed} members={me.memberReferrals} />
-            <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
-              <span>
-                <span className="mr-1.5 inline-block size-2.5 rounded-full border-2 border-ink align-middle" />
-                {me.counts.completed} joined
-              </span>
-              <span>
-                <span className="mr-1.5 inline-block size-2.5 rounded-full bg-brand-600 align-middle" />
-                {me.memberReferrals} became members
-              </span>
-              {me.next && (
-                <span className="font-semibold text-ink">
-                  Next: +{num(me.next.coins)} at {me.next.at} athletes ({me.next.at - me.counts.completed} to go)
-                </span>
-              )}
-            </p>
-          </div>
-
-          <div className="grid gap-4 border-t border-ink/10 bg-paper/60 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
-            <div>
-              <p className="eyebrow text-[0.62rem] text-slate-500">Your invite code</p>
-              <p className="mt-1 font-mono text-3xl font-black tracking-wider text-ink">{me.code}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => copy(me.signupLink, 'Link')} className="rounded-[8px] bg-ink px-4 py-2 text-sm font-semibold text-paper">
-                Copy invite link
-              </button>
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(share)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-[8px] bg-chalk px-4 py-2 text-sm font-semibold text-ink ring-1 ring-inset ring-slate-300"
-              >
-                Share on WhatsApp
-              </a>
-              <button type="button" onClick={() => copy(me.code, 'Code')} className="rounded-[8px] bg-chalk px-4 py-2 text-sm font-semibold text-ink ring-1 ring-inset ring-slate-300">
-                Copy code
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap justify-between gap-2 bg-ink px-5 py-3 text-[13px] text-paper/85 sm:px-6">
-            <span>
-              An athlete counts once their profile is complete · a member once they pay for the annual membership
-              {p.parentBonusPct > 0 ? ` · you also get ${p.parentBonusPct}% of what your invitees earn from their own invites` : ''}
-            </span>
-            <span className="text-paper/55">Coins last {p.expiryDays} days</span>
-          </div>
-        </section>
-      )}
-
       {/* ------------------------------------------------ coupons & prizes */}
       <section id="coupons" className="scroll-mt-24 space-y-4" aria-label="Your coupons and prizes">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="display text-3xl">Your coupons & prizes</h2>
-          {ms && !ms.member && ms.canBuy && (
-            <Link href="/membership" className="text-sm font-semibold text-brand-600 underline">
-              Unlock more with membership →
-            </Link>
-          )}
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <h2 className="eyebrow text-[0.65rem] text-brand-600">Your coupons & prizes</h2>
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
           {coupon ? (
             <PrizeTile
               icon="percent"
@@ -290,17 +200,85 @@ export default function RewardsPage() {
         </div>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Stat label="Athletes invited" value={me.counts.invited} />
-        <Stat label="Counted" value={me.counts.completed} />
-        <Stat label="Became members" value={me.memberReferrals} />
-        <Stat label="Referral coins" value={me.earned.referrals + me.earned.bonus + (me.earned.boost ?? 0)} />
-      </div>
+      {/* ------------------------------------------------ referral tracker */}
+      {p.enabled && (
+        <section id="invite" className="scroll-mt-24 overflow-hidden rounded-[14px] border-2 border-ink bg-chalk" aria-label="Invite and earn">
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5 pb-4 sm:p-6 sm:pb-4">
+            <div className="flex items-center gap-4">
+              <Coin size={44} className="shrink-0 shadow-[0_6px_18px_rgb(208_38_46/0.35)]" />
+              <div>
+                <p className="display text-[clamp(1.4rem,3vw,2rem)] leading-none">Invite athletes, earn up to {num(maxCoins)} coins</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  when {top} {top === 1 ? 'athlete' : 'athletes'} you invite join and buy the membership
+                  {eliteBoost ? ', plus masterclasses, a goodie bag and the Elite badge' : ''}
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 px-5 pb-5 sm:px-6">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(share)}`}
+              target="_blank"
+              rel="noreferrer"
+              data-track="rewards: share whatsapp"
+              className="inline-flex h-11 items-center gap-2 rounded-[8px] bg-brand-600 px-5 font-bold text-white hover:bg-ink"
+            >
+              Invite on WhatsApp <span className="arrow">→</span>
+            </a>
+            <button type="button" onClick={() => copy(me.signupLink, 'Link')} className="h-11 rounded-[8px] bg-ink px-4 text-sm font-semibold text-paper">
+              Copy invite link
+            </button>
+          </div>
 
+          <div className="border-t border-ink/10 px-5 pb-6 pt-5 sm:px-8">
+            <MilestoneTrack stops={stops} signups={me.counts.completed} members={me.memberReferrals} />
+            <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+              <span>
+                <span className="mr-1.5 inline-block size-2.5 rounded-full border-2 border-ink align-middle" />
+                {me.counts.completed} joined
+              </span>
+              <span>
+                <span className="mr-1.5 inline-block size-2.5 rounded-full bg-brand-600 align-middle" />
+                {me.memberReferrals} became members
+              </span>
+              {me.next && (
+                <span className="font-semibold text-ink">
+                  Next: +{num(me.next.coins)} at {me.next.at} {me.next.at === 1 ? 'athlete' : 'athletes'} ({me.next.at - me.counts.completed} to go)
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/10 bg-paper/60 px-5 py-4 sm:px-6">
+            <p className="text-sm text-slate-600">
+              Your code <span className="ml-1 font-mono text-xl font-black tracking-wider text-ink">{me.code}</span>
+            </p>
+            <button type="button" onClick={() => copy(me.code, 'Code')} className="text-sm font-semibold text-ink underline">
+              Copy code
+            </button>
+          </div>
+
+          <div className="flex flex-wrap justify-between gap-2 bg-ink px-5 py-3 text-[13px] text-paper/85 sm:px-6">
+            <span>
+              An athlete counts once their profile is complete · a member once they pay for the annual membership
+              {p.parentBonusPct > 0 ? ` · you also get ${p.parentBonusPct}% of what your invitees earn from their own invites` : ''}
+            </span>
+            <span className="text-paper/55">Coins last {p.expiryDays} days</span>
+          </div>
+        </section>
+      )}
+
+      {me.counts.invited > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+          <Stat label="Athletes invited" value={me.counts.invited} />
+          <Stat label="Counted" value={me.counts.completed} />
+          <Stat label="Became members" value={me.memberReferrals} />
+          <Stat label="Referral coins" value={me.earned.referrals + me.earned.bonus + (me.earned.boost ?? 0)} />
+        </div>
+      )}
+
+      {me.invited.length > 0 && (
       <Card title="Athletes you invited">
-        {me.invited.length === 0 ? (
-          <EmptyState title="Nobody yet">Share your link — athletes who sign up with it appear here.</EmptyState>
-        ) : (
           <ul className="divide-y divide-slate-100">
             {me.invited.map((r, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -315,15 +293,11 @@ export default function RewardsPage() {
               </li>
             ))}
           </ul>
-        )}
       </Card>
+      )}
 
+      {hist && hist.total > 0 && (
       <Card title="Coin history">
-        {!hist ? (
-          <PageLoader />
-        ) : hist.items.length === 0 ? (
-          <EmptyState title="No coins yet">Coins you earn and spend appear here.</EmptyState>
-        ) : (
           <>
             <ul className="divide-y divide-slate-100">
               {hist.items.map((e) => (
@@ -354,8 +328,8 @@ export default function RewardsPage() {
               </div>
             )}
           </>
-        )}
       </Card>
+      )}
     </div>
   );
 }
