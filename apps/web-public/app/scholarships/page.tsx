@@ -1,7 +1,7 @@
 import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ProgramCard } from '@/components/site';
+import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
 
 export const metadata: Metadata = {
@@ -37,10 +37,10 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
       <div className="grid grid-cols-1 gap-6 border-b-2 border-ink pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Catalogue</p>
-          <h1 className="display mt-3 text-[clamp(3.25rem,9vw,7.5rem)]">Athletic scholarships</h1>
+          <h1 className="display mt-3 text-[clamp(3.25rem,9vw,7.5rem)]">Sports scholarships</h1>
         </div>
         <p className="text-ink/70 lg:col-span-4">
-          All values are in Indian Rupees. Each scholarship lists exactly what it covers every year. Applying is free; our admin fee is payable only if you are awarded.
+          Each scholarship shows what it pays every year, in rupees. Applying is free. You pay the admin fee only if a university selects you.
         </p>
       </div>
 
@@ -78,12 +78,18 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
         </div>
       ) : data.items.length === 0 ? (
         <div className="mt-12 rounded-[10px] border-2 border-dashed border-ink/25 p-10 text-center">
-          <p className="display text-6xl text-ink/20">No match</p>
-          <p className="mt-4 text-ink/65">No scholarships match your search.</p>
-          {filtered && (
+          <p className="display text-6xl text-ink/20">{filtered ? 'No match' : 'Opening soon'}</p>
+          <p className="mt-4 text-ink/65">
+            {filtered ? 'No scholarships match your search.' : 'New scholarships are being added. Register free today so you can apply the day they open.'}
+          </p>
+          {filtered ? (
             <Link href="/scholarships" className="link-underline mt-4 inline-block font-semibold">
               Clear filters
             </Link>
+          ) : (
+            <a href={SIGNUP_URL} className="btn btn-ink mt-6 inline-flex">
+              Register free <span className="arrow">→</span>
+            </a>
           )}
         </div>
       ) : (
