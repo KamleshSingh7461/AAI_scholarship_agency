@@ -40,7 +40,7 @@ model NotificationLog {
   recipient         String
   subject           String?
   body              String
-  /// QUEUED | SENT | FAILED | SKIPPED
+  /// QUEUED | SENDING | SENT | FAILED | SKIPPED | PAUSED (broadcast paused; back to QUEUED on resume)
   status            String    @default("QUEUED")
   provider          String?
   providerMessageId String?
@@ -61,6 +61,11 @@ model NotificationLog {
   campaignId        String?   @db.Uuid
   /// Set when the message was sent by a WhatsApp automation
   automationId      String?   @db.Uuid
+  /// A new try of a message Meta held back (131049): the first message's id, and which try this is (1, 2)
+  retryOfId         String?   @db.Uuid
+  retryCount        Int       @default(0)
+  /// Set on a held-back message once it has been tried again (or its automation may send again): results then count the newer try
+  retriedAt         DateTime?
   createdAt         DateTime  @default(now())
 
   @@index([campaignId, status])
@@ -89,8 +94,13 @@ model WaCampaign {
   params          Json
   /// Who receives it: athlete filters and/or pasted numbers
   audience        Json
-  /// DRAFT | SCHEDULED | SENDING | SENT | CANCELLED
+  /// DRAFT | SCHEDULED | SENDING | PAUSED | SENT | CANCELLED
   status          String    @default("DRAFT")
+  /// At most this many people a day (spread over days); null = everyone at once
+  dailyLimit      Int?
+  /// Why sending paused (set automatically when Meta refuses many messages)
+  pauseReason     String?
+  pausedAt        DateTime?
   scheduledAt     DateTime?
   startedAt       DateTime?
   finishedAt      DateTime?
@@ -231,6 +241,8 @@ model WaAutomationSend {
   phone        String
   userId       String?  @db.Uuid
   count        Int      @default(1)
+  /// Times Meta held a message back (131049) and the automation was allowed to send again
+  heldCount    Int      @default(0)
   firstSentAt  DateTime @default(now())
   lastSentAt   DateTime @default(now())
 

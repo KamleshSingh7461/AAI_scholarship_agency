@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsIn, IsISO8601, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 import { Role } from '@aci/contracts';
 import { API, CurrentUser, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { CampaignsService, type CampaignAudience } from './campaigns.service';
@@ -18,6 +19,13 @@ class CampaignDto {
   params: CampaignParams;
   @IsObject()
   audience: CampaignAudience;
+  /** At most this many people a day; null or 0 = everyone at once */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  dailyLimit?: number | null;
 }
 
 class AudienceDto {
@@ -117,6 +125,18 @@ export class CampaignsController {
     return this.campaigns.cancel(id, u);
   }
 
+  @Post(':id/pause')
+  @HttpCode(200)
+  pause(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.campaigns.pause(id, u);
+  }
+
+  @Post(':id/resume')
+  @HttpCode(200)
+  resume(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.campaigns.resume(id, u);
+  }
+
   @Post(':id/reopen')
   @HttpCode(200)
   reopen(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -129,7 +149,9 @@ export class CampaignsController {
     const f = q.filter;
     const where = {
       campaignId: id,
-      ...(f === 'queued' ? { status: { in: ['QUEUED', 'SENDING'] } } : {}),
+      // A message Meta held back and that was sent again shows as its newer try.
+      retriedAt: null,
+      ...(f === 'queued' ? { status: { in: ['QUEUED', 'SENDING', 'PAUSED'] } } : {}),
       ...(f === 'accepted' ? { status: 'SENT' } : {}),
       ...(f === 'failed' ? { status: 'FAILED' } : {}),
       ...(f === 'cancelled' ? { status: 'SKIPPED' } : {}),
@@ -144,7 +166,7 @@ export class CampaignsController {
         orderBy: { createdAt: 'desc' },
         skip: q.skip,
         take: q.pageSize,
-        select: { id: true, userId: true, recipient: true, status: true, error: true, deliveryStatus: true, deliveryError: true, sentAt: true, deliveredAt: true, readAt: true, createdAt: true },
+        select: { id: true, userId: true, recipient: true, status: true, error: true, deliveryStatus: true, deliveryError: true, sentAt: true, deliveredAt: true, readAt: true, createdAt: true, nextAttemptAt: true, retryCount: true },
       }),
       this.prisma.notificationLog.count({ where }),
     ]);

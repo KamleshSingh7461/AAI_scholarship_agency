@@ -36,7 +36,11 @@ interface CampaignRow {
   templateName: string;
   templateCategory: string | null;
   audience: Audience;
-  status: 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELLED';
+  status: 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'PAUSED' | 'SENT' | 'CANCELLED';
+  /** At most this many people a day; null = everyone at once */
+  dailyLimit: number | null;
+  pauseReason: string | null;
+  pausedAt: string | null;
   scheduledAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
@@ -52,6 +56,11 @@ interface CampaignFull extends CampaignRow {
   errors: { reason: string; count: number }[];
   preview: string;
   utmCampaign: string;
+  /** Messages waiting for a later day or a retry, and when the next goes out */
+  waiting: number;
+  nextBatchAt: string | null;
+  /** Sent again because Meta held the first try back (131049) */
+  retries: number;
 }
 interface MarketingRow {
   campaign: string;
@@ -65,6 +74,7 @@ const STATUS: Record<CampaignRow['status'], { label: string; tone: 'gray' | 'amb
   DRAFT: { label: 'Draft', tone: 'gray' },
   SCHEDULED: { label: 'Scheduled', tone: 'amber' },
   SENDING: { label: 'Sending', tone: 'blue' },
+  PAUSED: { label: 'Paused', tone: 'amber' },
   SENT: { label: 'Sent', tone: 'green' },
   CANCELLED: { label: 'Cancelled', tone: 'red' },
 };
@@ -178,6 +188,7 @@ function Editor({ initial, onClose, onSaved }: { initial: CampaignFull | null; o
   const t = useMemo(() => tpl?.items.find((x) => x.name === tname) ?? (initial && initial.templateName === tname ? initial.template : null), [tpl, tname, initial]);
   const [params, setParams] = useState<Params>(initial?.params ?? { body: [], buttons: [] });
   const [aud, setAud] = useState<Audience>(() => normalizeAudience(initial?.audience));
+  const [daily, setDaily] = useState(initial ? (initial.dailyLimit ? String(initial.dailyLimit) : '') : '1000');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<AudiencePreview | null>(null);
   const [previewErr, setPreviewErr] = useState<string | null>(null);
@@ -208,7 +219,7 @@ function Editor({ initial, onClose, onSaved }: { initial: CampaignFull | null; o
     e.preventDefault();
     setBusy(true);
     try {
-      const body = { name, templateName: tname, params, audience: aud };
+      const body = { name, templateName: tname, params, audience: aud, dailyLimit: daily.trim() ? Number(daily) : null };
       const c = initial ? await apiPut<CampaignFull>(`/notifications/whatsapp/campaigns/${initial.id}`, body) : await apiPost<CampaignFull>('/notifications/whatsapp/campaigns', body);
       // Friendly name in Marketing → Campaigns for the link clicks this campaign brings.
       await apiPut('/marketing/campaign-names', { campaign: c.utmCampaign, name: `WhatsApp · ${c.name}` }).catch(() => undefined);
@@ -242,6 +253,18 @@ function Editor({ initial, onClose, onSaved }: { initial: CampaignFull | null; o
           {t && <ParamsEditor t={t} params={params} setParams={setParams} />}
 
           <AudienceEditor value={aud} onChange={setAud} opts={opts} />
+
+          <Field
+            label="People per day"
+            hint="Large broadcasts go out over several days, a day's share every 24 hours between 10:00 and 20:00, so Meta does not see a sudden burst. Leave empty to send to everyone at once."
+          >
+            <Input type="number" min={10} max={100000} step={10} value={daily} onChange={(e) => setDaily(e.target.value)} placeholder="No limit" className="max-w-[12rem]" />
+          </Field>
+          {preview && daily.trim() && Number(daily) > 0 && preview.total > Number(daily) && (
+            <p className="-mt-4 text-xs text-slate-500">
+              {num(preview.total)} people at {num(Number(daily))} a day: about {Math.ceil(preview.total / Number(daily))} days.
+            </p>
+          )}
         </div>
 
         <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
@@ -270,7 +293,7 @@ function Editor({ initial, onClose, onSaved }: { initial: CampaignFull | null; o
 
 function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () => void; onEdit: (c: CampaignFull) => void; onChanged: () => void }) {
   const toast = useToast();
-  const { data: c, error, mutate } = useApi<CampaignFull>(`/notifications/whatsapp/campaigns/${id}`, undefined, { refreshInterval: (d) => (d?.status === 'SENDING' || d?.status === 'SCHEDULED' ? 5000 : 0) });
+  const { data: c, error, mutate } = useApi<CampaignFull>(`/notifications/whatsapp/campaigns/${id}`, undefined, { refreshInterval: (d) => (d?.status === 'SENDING' || d?.status === 'SCHEDULED' || d?.status === 'PAUSED' ? 5000 : 0) });
   const { data: overview } = useApi<{ meta: { phone: { ok: boolean; data?: { messagingLimit?: string } } } | null }>('/notifications/whatsapp/overview');
   const [testPhone, setTestPhone] = useState('');
   const [when, setWhen] = useState('');
@@ -333,13 +356,26 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
           {c.status === 'SCHEDULED' && c.scheduledAt && <span className="font-medium text-amber-700">Sends {dateTime(c.scheduledAt)}</span>}
         </div>
 
+        {c.status === 'PAUSED' && (
+          <Alert tone="warning" title={`Paused${c.pausedAt ? ` ${relative(c.pausedAt)}` : ''}`}>
+            {c.pauseReason ?? 'Paused.'} Messages not sent yet are on hold; resume to send them (still within the daily limit), or cancel.
+          </Alert>
+        )}
+        {(c.status === 'SENDING' || c.status === 'SENT') && (c.waiting > 0 || c.retries > 0 || c.dailyLimit) && (
+          <p className="text-sm text-slate-600">
+            {c.dailyLimit ? `${num(c.dailyLimit)} people a day. ` : ''}
+            {c.waiting > 0 && c.nextBatchAt ? `${num(c.waiting)} waiting; next batch ${dateTime(c.nextBatchAt)}. ` : ''}
+            {c.retries > 0 ? `${num(c.retries)} sent again after Meta held them back (131049).` : ''}
+          </p>
+        )}
+
         {c.template.localSample && (
           <Alert tone="warning" title="Local sample template">
             This server is not connected to Meta, so messages go to the server log only.
           </Alert>
         )}
 
-        {(c.status === 'SENDING' || c.status === 'SENT' || (c.status === 'CANCELLED' && n > 0)) && (
+        {(c.status === 'SENDING' || c.status === 'PAUSED' || c.status === 'SENT' || (c.status === 'CANCELLED' && n > 0)) && (
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
               <Stat label="Recipients" value={num(n)} sub={c.skippedCount ? `${num(c.skippedCount)} left out` : undefined} />
@@ -413,7 +449,10 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
                         </p>
                         {count && Number.isFinite(limitN) && count.total > limitN && (
                           <p className="text-red-700">
-                            Your WhatsApp number can message {limit} new people per day. Meta will reject the rest; split the audience or wait until Meta raises the limit.
+                            Your WhatsApp number can message {limit} new people per day.{' '}
+                            {c.dailyLimit && c.dailyLimit <= limitN
+                              ? `This campaign sends ${num(c.dailyLimit)} a day, so it stays within that.`
+                              : 'Meta will reject the rest: edit the draft and set People per day to this limit or less.'}
                           </p>
                         )}
                         <div className="flex gap-2">
@@ -509,16 +548,26 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
                   </Button>
                 </>
               )}
-              {(c.status === 'SCHEDULED' || c.status === 'SENDING') && (
+              {c.status === 'SENDING' && (
+                <Button variant="secondary" loading={busy === 'pause'} onClick={() => act('pause', () => apiPost(`/notifications/whatsapp/campaigns/${id}/pause`), 'Paused. Nothing more goes out until you resume.')}>
+                  Pause
+                </Button>
+              )}
+              {c.status === 'PAUSED' && (
+                <Button loading={busy === 'resume'} onClick={() => act('resume', () => apiPost(`/notifications/whatsapp/campaigns/${id}/resume`), 'Resumed.')}>
+                  Resume
+                </Button>
+              )}
+              {(c.status === 'SCHEDULED' || c.status === 'SENDING' || c.status === 'PAUSED') && (
                 <Button
                   variant="danger"
                   loading={busy === 'cancel'}
                   onClick={() => {
-                    if (window.confirm(c.status === 'SENDING' ? 'Stop sending? Messages already sent cannot be taken back.' : 'Cancel the scheduled send?'))
+                    if (window.confirm(c.status !== 'SCHEDULED' ? 'Stop sending? Messages already sent cannot be taken back.' : 'Cancel the scheduled send?'))
                       void act('cancel', () => apiPost(`/notifications/whatsapp/campaigns/${id}/cancel`), 'Cancelled.');
                   }}
                 >
-                  {c.status === 'SENDING' ? 'Stop sending' : 'Cancel schedule'}
+                  {c.status === 'SCHEDULED' ? 'Cancel schedule' : 'Stop sending'}
                 </Button>
               )}
               {c.status === 'CANCELLED' && !c.startedAt && (

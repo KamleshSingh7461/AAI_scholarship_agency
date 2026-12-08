@@ -14,6 +14,7 @@ import { AutomationsController, ContactsController } from './automations.control
 import { AutomationsService } from './automations.service';
 import { ContactsService } from './contacts.service';
 import { InboxController } from './inbox.controller';
+import { DeliveryGuardService } from './delivery-guard.service';
 import { InboxService } from './inbox.service';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
 import {
@@ -39,6 +40,7 @@ import { StplSms } from './providers/stpl';
     AutomationsService,
     ContactsService,
     InboxService,
+    DeliveryGuardService,
     {
       provide: SMS_PROVIDER,
       inject: [APP_CONFIG],

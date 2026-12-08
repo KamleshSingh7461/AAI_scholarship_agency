@@ -5,6 +5,8 @@ import { APP_CONFIG, AuditService, InternalHttpClient, type AuthUser } from '@ac
 import type { NotificationConfig } from './config';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
+import { pauseReason, tally } from './delivery-guard';
+import type { ResultRow } from './delivery-guard';
 import { AudienceService, hasAudience, type CampaignAudience } from './audience.service';
 import { CampaignsService, emptyStats, logStats, SAMPLE_RECIPIENT, topErrors } from './campaigns.service';
 import { buildComponents, checkParams, renderText, slugify, usesMatchFields, type CampaignParams, type CampaignTemplate, type Recipient } from './campaign-templates';
@@ -373,7 +375,8 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
       const max = Math.max(1, Number(a.maxSends) || 1);
       const ok = people.filter((x) => {
         const s0 = sends.get(x.phone);
-        if (!s0) return true;
+        // count 0: every message so far was held back by Meta and released for another try (see delivery-guard.service.ts)
+        if (!s0 || s0.count <= 0) return true;
         return repeatMs > 0 && s0.count < max && s0.lastSentAt.getTime() <= Date.now() - repeatMs;
       });
       alreadySent = people.length - ok.length;
@@ -387,7 +390,7 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
       const hit = new Set<string>();
       for (let i = 0; i < people.length; i += 5000) {
         const rows = await this.prisma.notificationLog.findMany({
-          where: { recipient: { in: people.slice(i, i + 5000).map((x) => x.phone) }, createdAt: { gte: since }, OR: [{ campaignId: { not: null } }, { automationId: { not: null } }] },
+          where: { recipient: { in: people.slice(i, i + 5000).map((x) => x.phone) }, createdAt: { gte: since }, retriedAt: null, OR: [{ campaignId: { not: null } }, { automationId: { not: null } }] },
           select: { recipient: true },
           distinct: ['recipient'],
         });
@@ -423,6 +426,11 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
     let sent = 0;
     try {
       if (t.localSample && this.onMeta) throw new Error('uses a local sample template; pick an approved template');
+      const stop = await this.refusals(id);
+      if (stop) {
+        await this.prisma.waAutomation.update({ where: { id }, data: { enabled: false } });
+        throw new Error(`turned off automatically. ${stop}`);
+      }
       const plan = await this.plan({ ...a, audience: a.audience as unknown as CampaignAudience, params: p });
       const send = plan.send;
       for (let i = 0; i < send.length; i += CHUNK) {
@@ -467,6 +475,18 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
     if (u) await this.audit.log(u, { action: 'whatsapp.automation.run', entityType: 'WaAutomation', entityId: id, after: { sent, note } });
     if (sent) this.logger.log(`Automation "${a.name}": ${note}`);
     return { sent, note };
+  }
+
+  /** Why the automation should stop, judged on its messages of the last 3 days (same rule as broadcasts), or null. */
+  private async refusals(id: string): Promise<string | null> {
+    const rows: ResultRow[] = await this.prisma.$queryRawUnsafe(
+      `SELECT status, "deliveryStatus" AS delivery, CASE WHEN status = 'FAILED' THEN error ELSE "deliveryError" END AS reason, count(*) AS n
+       FROM notification_logs WHERE "automationId" = $1::uuid AND "retriedAt" IS NULL AND "createdAt" >= now() - interval '3 days'
+         AND (status = 'FAILED' OR "deliveryStatus" IN ('delivered', 'read', 'failed'))
+       GROUP BY 1, 2, 3`,
+      id,
+    );
+    return pauseReason(tally(rows));
   }
 
   private async tick() {
