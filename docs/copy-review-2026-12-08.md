@@ -40,9 +40,11 @@ For signed-in athletes who are not members (and only when membership is on sale)
 - **Every scholarship page:** under the apply card, a "Members go first" panel says "Be at the top of {university}'s list", with the free limit and a "Become a member · ₹995/yr" link. It is not shown once the athlete has applied there.
 - Desktop keeps the existing side-rail card. Prices, limits and coins come from `/marketing/membership`, as before. No payment or backend change.
 
-Files: `apps/web-student/components/membership-promo.tsx` (MemberStrip, MemberEdge), `components/shell.tsx`, `app/(portal)/page.tsx`, `app/(portal)/programs/[id]/page.tsx`.
+- **The membership page (/membership)** now opens on the offer, not on a headline. Gone: the big "More universities. More chances." title and the long paragraph. In their place, first on phones and tablets (right column on desktop) is a price card: ₹995 / year, "about ₹83 a month · GST included", the "Free universities used 0 of 3" meter and the Become a member button. Then "What you get": the seven perks as short cards, with the first two (every university, shown first) in a heavier border. The free-vs-member table is folded into "Compare free and member". On phones and tablets a buy bar slides up at the bottom once the price card has scrolled away. Members see a small "You are a member" header and the same perks, coupon and invoices as before.
 
-Checked against a local mock (a made-up non-member athlete) at phone 390, tablet 820 and desktop 1440: Home, scholarship page and phone menu. Screenshots `portal-*` are in the session notes folder. The mobile app is not changed yet.
+Files: `apps/web-student/app/(portal)/membership/page.tsx`, `apps/web-student/components/membership-promo.tsx` (MemberStrip, MemberEdge), `components/shell.tsx`, `app/(portal)/page.tsx`, `app/(portal)/programs/[id]/page.tsx`.
+
+Checked against a local mock (a made-up non-member athlete) at phone 390, tablet 820 and desktop 1440: Home, scholarship page and phone menu. Screenshots `portal-*` and `membership-before-*`/`membership-after-*` are in the session notes folder. The member (already paid) view of /membership was not checked on screen. The mobile app is not changed yet.
 
 ## Problems found, biggest first
 
