@@ -26,7 +26,11 @@ function LoginInner() {
     setReferral({ initial: getReferralCode() });
     const a = getQuizAnswers();
     const phone = getQuizPhone();
-    if (a && phone) setQuiz({ phone, matches: a.matches, sport: a.sport.replace(/\s*\(.*\)\s*$/, '') });
+    if (a && phone) {
+      setQuiz({ phone, matches: a.matches, sport: a.sport.replace(/\s*\(.*\)\s*$/, '') });
+      // The code is sent once, now: a reload must not send another one.
+      clearQuiz();
+    }
   }, []);
 
   useEffect(() => {
@@ -80,6 +84,7 @@ function LoginInner() {
             <OtpLogin
               audience="student"
               initialPhone={quiz?.phone}
+              autoSend={!!quiz}
               title={
                 quiz ? (quiz.matches ? `Your ${quiz.matches} match${quiz.matches === 1 ? ' is' : 'es are'} ready` : 'Register free to be ready') : signup ? 'Register free' : 'Log in to your athlete account'
               }

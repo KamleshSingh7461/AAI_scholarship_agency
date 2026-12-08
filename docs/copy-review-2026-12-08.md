@@ -15,7 +15,7 @@ A one-question-per-screen funnel at **`/start`**, meant as the landing page for 
    - With matches: "Good news: 3 scholarships match your daughter", the best tuition cover, and the university names blurred, each marked "Register to see". Button: **Show my matches**.
    - With no matches (today's live data): "Cricket scholarships for age 17 are not open yet… register free now and your answers are saved". Button: **Register free**.
    - Both ask for the mobile number on the same card ("Where should we send your matches?").
-6. The number is handed to the sign-up page through a 30-minute first-party cookie (not in the URL). The sign-up page opens as **"Last step — Your 3 matches are ready"** with the number filled in, so the visitor only taps "Send code" and types the code.
+6. The number is handed to the sign-up page through a 30-minute first-party cookie (not in the URL). The sign-up page **sends the code at once** and opens on **"Last step — Enter your code"**, so the number is asked only once. The cookie is cleared as soon as it is read, so a reload does not send a second code. If sending fails, the number form shows with the number filled in and the error.
 7. After the code: athletes with matches land on **Scholarships** (as promised; the apply page already asks them to finish the profile), the others on the profile form. Primary sport and gender are pre-filled there from the quiz.
 
 Also:

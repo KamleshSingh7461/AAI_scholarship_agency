@@ -26,6 +26,7 @@ export function OtpLogin({
   subtitle,
   referral,
   initialPhone,
+  autoSend,
 }: {
   audience: 'student' | 'staff';
   onSuccess: (user: SessionUser, isNewUser: boolean) => void;
@@ -38,6 +39,8 @@ export function OtpLogin({
   referral?: { initial?: string; open?: boolean };
   /** Number already typed elsewhere (the public site's quiz), so the athlete only has to tap "Send code". */
   initialPhone?: string;
+  /** Send the code to `initialPhone` straight away and open on "Enter your code" (the number was already asked for). */
+  autoSend?: boolean;
 }) {
   const { setSession } = useAuth();
   const [phone, setPhone] = useState(initialPhone ?? '');
@@ -49,9 +52,10 @@ export function OtpLogin({
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!(autoSend && initialPhone));
   const [cooldown, setCooldown] = useState(0);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const autoSent = useRef(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -100,6 +104,14 @@ export function OtpLogin({
     }
   };
 
+  // Once only (React may run effects twice in development). If sending fails, the number form shows with the error.
+  useEffect(() => {
+    if (!autoSend || !initialPhone || autoSent.current) return;
+    autoSent.current = true;
+    void request();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, initialPhone]);
+
   const verify = async (code: string) => {
     if (!challenge) return;
     setError(null);
@@ -138,6 +150,10 @@ export function OtpLogin({
     if (clean && i < 5) refs.current[i + 1]?.focus();
     if (next.every((d) => d)) void verify(next.join(''));
   };
+
+  if (!challenge && autoSend && loading) {
+    return <p className="py-10 text-center text-sm text-slate-500">Sending your code…</p>;
+  }
 
   if (!challenge) {
     return (
