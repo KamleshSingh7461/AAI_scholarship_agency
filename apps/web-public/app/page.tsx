@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ADMIN_FEE, COMPANY } from '@aci/web-shared';
+import { COMPANY } from '@aci/web-shared';
 import { AthleteCard } from '@/components/home/athlete-card';
 import { HOME_CONTENT as C } from '@/components/home/content';
 import { Icon } from '@/components/icons';
@@ -11,23 +11,17 @@ import { athleteSignedIn, inr, publicApi, type CatalogUniversity } from '@/lib/a
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
 
-/** Worked fee example: a 4-year scholarship of ₹1,00,000 a year (rupees). */
-const EXAMPLE_SCHOLARSHIP = 400_000;
 const rupees = (n: number) => inr(n * 100);
 
 const LANES = [
   { title: 'Build your card', text: 'Sport, level, age, number. One minute.' },
   { title: 'An advisor contacts you', text: 'On WhatsApp, to complete your profile. Free.' },
   { title: 'Universities see it', text: 'We recommend you. The university decides.' },
-  { title: 'Selected, then sign', text: 'Admin fee only now. Agreements signed online.' },
+  { title: 'Selected, then sign', text: 'Accept the offer and sign your agreements online.' },
 ];
 
 const FAQS = [
   { q: 'Is it really free to apply?', a: 'Yes. Building your card, creating your profile and applying cost ₹0. You pay only if a university selects you.' },
-  {
-    q: 'What do I pay if I am selected?',
-    a: `A one-time admin fee of ${ADMIN_FEE.percent}% of the scholarship, plus ${ADMIN_FEE.gstPercent}% GST, and you get a GST invoice. The exact rate is shown on every scholarship and agreed when you apply.`,
-  },
   { q: 'Who decides if I get the scholarship?', a: 'The university. We verify your profile and recommend you; the partner university makes the final decision. No one can promise you a seat.' },
   {
     q: 'How is SGFI involved?',
@@ -65,8 +59,6 @@ export default async function HomePage() {
   const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
   // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
   const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
-  const fee = Math.round((EXAMPLE_SCHOLARSHIP * ADMIN_FEE.percent) / 100);
-  const gst = Math.round((fee * ADMIN_FEE.gstPercent) / 100);
   const whatsapp = `https://wa.me/${COMPANY.phone.replace(/\D/g, '')}`;
   const paper = C.paperTrail.filter((p) => p.image);
 
@@ -213,42 +205,6 @@ export default async function HomePage() {
           </div>
         </section>
       )}
-
-      {/* ------------------------------------------------------------------ The scholarship ledger */}
-      <section id="ledger" className="mx-auto flex max-w-7xl flex-wrap items-center gap-10 px-4 py-14 sm:px-6 lg:py-20">
-        <div className="flex-[1_1_380px]">
-          <Kicker light>The scholarship ledger</Kicker>
-          <Title>Every rupee, before you apply.</Title>
-          <p className="mt-4 text-base leading-relaxed text-chalk/75 sm:text-lg">
-            No fee to build your card or apply. If a university selects you, you pay a one-time admin fee of {ADMIN_FEE.percent}% of the scholarship plus GST.
-            That is all.{' '}
-            <Link href="/pricing" className="font-bold text-gold hover:text-chalk">
-              How the fee works
-            </Link>
-          </p>
-        </div>
-        <div className="flex-[1_1_440px] rounded-[22px] bg-chalk p-5 text-ink sm:p-7 sm:text-[1.05rem]">
-          <p className="eyebrow mb-3 text-[0.65rem] text-ink/60">Example · 4-year scholarship of ₹1,00,000 a year</p>
-          {[
-            ['Scholarship you receive', rupees(EXAMPLE_SCHOLARSHIP), true],
-            [`Admin fee (${ADMIN_FEE.percent}%)`, rupees(fee), false],
-            [`GST (${ADMIN_FEE.gstPercent}% of the fee)`, rupees(gst), false],
-          ].map(([k, v, strong]) => (
-            <div key={k as string} className="flex justify-between gap-4 border-b border-[#e3dccd] py-3">
-              <span>{k}</span>
-              {strong ? <strong>{v}</strong> : <span>{v}</span>}
-            </div>
-          ))}
-          <div className="flex justify-between gap-4 border-b-2 border-ink py-3">
-            <span>You pay once, only if selected</span>
-            <strong>{rupees(fee + gst)}</strong>
-          </div>
-          <div className="flex justify-between gap-4 pt-4 text-xl sm:text-2xl">
-            <strong>You keep</strong>
-            <strong className="text-accent-600">{rupees(EXAMPLE_SCHOLARSHIP - fee - gst)}</strong>
-          </div>
-        </div>
-      </section>
 
       {/* ------------------------------------------------------------------ From card to campus */}
       <section className="bg-[#1c1a18]">
