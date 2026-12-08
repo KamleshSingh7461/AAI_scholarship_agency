@@ -115,6 +115,8 @@ export default function DashboardPage() {
           <MembershipHero m={ms} usage={usage} />
         </>
       ) : (
+        <>
+        <MembershipHero m={ms} usage={usage} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <section className="track relative overflow-hidden rounded-[6px] p-7 text-white md:col-span-2 md:p-9">
             <span className="checker absolute inset-y-0 right-0 w-4" aria-hidden />
@@ -127,9 +129,9 @@ export default function DashboardPage() {
           </section>
           <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${4 - p.stepsCompleted.length} step(s) to go` : 'Thanks — you can apply'} />
         </div>
+        </>
       )}
 
-      {!award && <MembershipHero m={ms} usage={usage} />}
       <MemberCard m={ms} />
 
       <div className={award ? 'grid grid-cols-1 gap-6 lg:grid-cols-2' : ''}>

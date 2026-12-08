@@ -9,7 +9,7 @@ import { AgencyConsentSection, type ConsentTerms } from '@/components/agency-con
 import { BackLink, bibNumber, Pins, SeatsMeter } from '@/components/race';
 import type { CatalogProgram } from '@/lib/catalog';
 import type { Application, MeResponse } from '@/lib/types';
-import { inr, limitText, num, useMembership } from '@/components/membership-promo';
+import { MemberEdge, inr, limitText, num, useMembership } from '@/components/membership-promo';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 
 const who = (b: string) => (b === 'UNIVERSITY' ? 'University' : b === 'COMPANY' ? 'Alumni Connect India' : 'You');
@@ -126,7 +126,7 @@ export default function ProgramDetailPage() {
           )}
         </div>
 
-        <aside className="lg:sticky lg:top-8 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-8 lg:self-start">
           <div className="bib">
             <Pins />
             <div className="bib-band px-6 pb-4 pt-5">
@@ -221,6 +221,7 @@ export default function ProgramDetailPage() {
               )}
             </div>
           </div>
+          {!existing && <MemberEdge m={ms} university={p.university?.name} />}
         </aside>
       </div>
     </div>

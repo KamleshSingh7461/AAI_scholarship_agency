@@ -30,6 +30,20 @@ Files: `apps/web-public/app/start/page.tsx`, `components/start-quiz.tsx`, `compo
 
 Checked locally: the whole flow against live data (no matches) and against a local mock catalogue with three made-up programmes (matches), on phone and desktop. Wrong numbers are rejected. The OTP itself was not sent: no backend was running locally.
 
+## Membership first in the athlete portal (web)
+
+For signed-in athletes who are not members (and only when membership is on sale), membership now comes first:
+
+- **Phones and tablets** (no side rail below 1024 px): a slim black "Become a member · ₹995/yr →" strip sits under the top bar on every portal page and stays in place while scrolling. It is hidden on /membership and on payment, agreement and receipt pages. On tablets it also says "1,000 ACI Coins + a coupon". It replaces the small "Join" button, which was hidden on phones under 400 px.
+- **Phone menu:** a "Become a member · ₹995/yr" card is the first thing in the menu, above the athlete bib.
+- **Home:** the membership card (with the "0 of 3 free universities used" meter) now comes before "Find your scholarship", for athletes with no award yet. Athletes with an award see it where it was.
+- **Every scholarship page:** under the apply card, a "Members go first" panel says "Be at the top of {university}'s list", with the free limit and a "Become a member · ₹995/yr" link. It is not shown once the athlete has applied there.
+- Desktop keeps the existing side-rail card. Prices, limits and coins come from `/marketing/membership`, as before. No payment or backend change.
+
+Files: `apps/web-student/components/membership-promo.tsx` (MemberStrip, MemberEdge), `components/shell.tsx`, `app/(portal)/page.tsx`, `app/(portal)/programs/[id]/page.tsx`.
+
+Checked against a local mock (a made-up non-member athlete) at phone 390, tablet 820 and desktop 1440: Home, scholarship page and phone menu. Screenshots `portal-*` are in the session notes folder. The mobile app is not changed yet.
+
 ## Problems found, biggest first
 
 These are not copy problems, but they matter more than any wording. You decide on each one.
@@ -133,4 +147,4 @@ Examples use the default limits (2 universities, 3 open applications), ₹995 an
 - web-public was run locally against the live public catalogue (tracking opted out). Before and after screenshots of the homepage and sign-up page
   (desktop 1440 px and phone 390 px), plus after shots of /scholarships and /pricing, are in the session notes folder, not in the repo.
 - The eligibility check was tested with the empty live catalogue: Cricket, age 17 → "No Cricket scholarship open for age 17 today" + Register free.
-- Not checked: the membership and free-limit banners on screen (they need a signed-in athlete and the backend), and the mobile app on a device.
+- The portal membership placements were checked on screen against a local mock (see above). Not checked: the real backend, and the mobile app on a device.
