@@ -9,6 +9,7 @@ import { DASHBOARD_URL, INTAKE, LOGIN_URL, partnersPhrase, SIGNUP_URL, START_URL
 import { UniversityCard } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
 import { SPORTS } from '@aci/contracts';
+import { ADMIN_FEE, COMPANY } from '@aci/web-shared';
 import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 /** Homepage banner when no university has a cover photo (public/hero-campus.jpg). */
@@ -43,6 +44,21 @@ function MoreLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
+/** SGFI's logo (public/sgfi-logo.jpg); SGFI agreed to its use on this site. */
+const SGFI_LOGO = '/sgfi-logo.jpg';
+
+/** Worked fee example: a 4-year scholarship of ₹1,00,000 a year, in rupees. */
+const EXAMPLE_SCHOLARSHIP = 400_000;
+const rupees = (n: number) => inr(n * 100);
+
+const initials = (name: string) =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('');
+
 const POPULAR = ['Cricket', 'Football', 'Athletics', 'Kabaddi', 'Badminton', 'Hockey', 'Volleyball', 'Basketball'];
 
 const STEPS: { icon: IconName; title: string; text: string }[] = [
@@ -74,6 +90,10 @@ const FAQS = [
   {
     q: 'What does a scholarship cover?',
     a: 'Each scholarship shows, per year, what it pays for tuition, hostel, food and other costs, and who pays each part. You see the yearly and total value before you apply.',
+  },
+  {
+    q: 'How is SGFI involved?',
+    a: 'Alumni Connect India is supported by the School Games Federation of India (SGFI), the body that runs school sport competitions across India.',
   },
   {
     q: 'I am under 18. Can I apply?',
@@ -113,6 +133,9 @@ export default async function HomePage() {
         ['1 min', 'To register'],
       ];
 
+  const fee = Math.round((EXAMPLE_SCHOLARSHIP * ADMIN_FEE.percent) / 100);
+  const gst = Math.round((fee * ADMIN_FEE.gstPercent) / 100);
+
   return (
     <>
       <JsonLd
@@ -122,6 +145,21 @@ export default async function HomePage() {
           mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
         }}
       />
+
+      {/* ---------------------------------------------------------------- Supported by SGFI */}
+      <div className="bg-gold text-ink">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-start gap-x-6 gap-y-1 px-4 py-2 text-[0.8rem] font-bold sm:justify-center sm:px-6 sm:text-sm">
+          <a href="#who" className="flex items-center gap-2.5 hover:underline">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={SGFI_LOGO} alt="" width={28} height={28} className="size-6 shrink-0 rounded-full sm:size-7" />
+            Supported by the School Games Federation of India (SGFI)
+          </a>
+          <span className="hidden opacity-60 sm:inline" aria-hidden>
+            ·
+          </span>
+          <span className="hidden sm:inline">Pay only if a university selects you</span>
+        </div>
+      </div>
 
       {/* ---------------------------------------------------------------- Hero: the sign-up is the first thing */}
       <section className="app-hero relative overflow-hidden text-chalk">
@@ -298,7 +336,7 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- Trust: promises + a real receipt (desktop) */}
       <section className="app-hero-flat text-chalk">
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-14 lg:py-20">
-          <div className={sample ? 'lg:col-span-7' : 'lg:col-span-12'}>
+          <div className="lg:col-span-7">
             <Heading kicker="No small print" title={<>Free until a university <span className="text-gold">selects you.</span></>} light />
             <ul className="mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4">
               {PROMISES.map((p) => (
@@ -321,11 +359,75 @@ export default async function HomePage() {
               .
             </p>
           </div>
-          {sample && (
+          {sample ? (
             <div className="hidden justify-center lg:col-span-5 lg:flex">
               <Receipt p={sample} />
             </div>
+          ) : (
+            <div className="rounded-[22px] bg-chalk p-5 text-ink sm:p-6 lg:col-span-5">
+              <p className="app-kicker text-ink/60">Example · 4-year scholarship of ₹1,00,000 a year</p>
+              <dl className="mt-3">
+                {(
+                  [
+                    ['Scholarship you receive', rupees(EXAMPLE_SCHOLARSHIP)],
+                    [`Admin fee (${ADMIN_FEE.percent}%)`, rupees(fee)],
+                    [`GST (${ADMIN_FEE.gstPercent}% of the fee)`, rupees(gst)],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-b border-ink/10 py-2.5">
+                    <dt>{k}</dt>
+                    <dd className="font-semibold">{v}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-4 border-b-2 border-ink py-2.5">
+                  <dt>You pay once, only if selected</dt>
+                  <dd className="font-extrabold">{rupees(fee + gst)}</dd>
+                </div>
+                <div className="flex justify-between gap-4 pt-3 text-xl font-extrabold">
+                  <dt>You keep</dt>
+                  <dd className="text-accent-600">{rupees(EXAMPLE_SCHOLARSHIP - fee - gst)}</dd>
+                </div>
+              </dl>
+            </div>
           )}
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------------- Who is behind it: SGFI and the company */}
+      <section id="who" className="mx-auto max-w-7xl scroll-mt-24 px-4 pt-12 sm:px-6 lg:pt-20">
+        <Heading kicker="Who is behind it" title="Supported by SGFI. Run by people you can meet." />
+        <div className="mt-6 grid gap-4 lg:mt-10 lg:grid-cols-12 lg:gap-5">
+          <div className="flex flex-col gap-4 rounded-[22px] bg-ink p-5 text-chalk sm:p-6 lg:col-span-5">
+            <p className="app-kicker text-gold">Supported by</p>
+            <div className="flex items-center gap-4 rounded-2xl bg-chalk p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={SGFI_LOGO} alt="School Games Federation of India logo" width={88} height={88} className="size-16 shrink-0 rounded-full sm:size-20" />
+              <span className="text-lg font-extrabold leading-tight text-ink sm:text-xl">School Games Federation of India</span>
+            </div>
+            <p className="text-sm leading-relaxed text-chalk/70">The federation that runs school sport competitions across India.</p>
+          </div>
+          <div className="flex flex-col gap-3 lg:col-span-7">
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {COMPANY.directors.map((d) => (
+                <li key={d} className="flex items-center gap-4 rounded-[18px] bg-chalk p-4 ring-1 ring-ink/[0.07]">
+                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-ink text-xl font-extrabold text-gold" aria-hidden>
+                    {initials(d)}
+                  </span>
+                  <span>
+                    <span className="block font-extrabold leading-tight">{d}</span>
+                    <span className="text-sm text-ink/60">Director</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="rounded-[18px] bg-chalk p-4 text-[0.95rem] leading-relaxed text-ink/70 ring-1 ring-ink/[0.07]">
+              <span className="font-bold text-ink">{COMPANY.legalName}</span>, Mumbai · CIN {COMPANY.cin} · GSTIN {COMPANY.gstin}. Every payment gets a GST
+              invoice.{' '}
+              <a href={COMPANY.mapsUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-brand-600 hover:text-brand-700">
+                Visit our office in Kandivali East
+              </a>
+            </div>
+          </div>
         </div>
       </section>
 
