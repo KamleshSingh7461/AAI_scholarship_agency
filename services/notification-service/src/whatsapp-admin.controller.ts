@@ -7,6 +7,7 @@ import type { NotificationConfig } from './config';
 import { MetaGraph, type MetaTemplateStatus } from './meta-graph';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
+import { noteOutbound } from './inbox-outbound';
 import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_OTP_TEMPLATE, WA_TEMPLATES } from './wa-templates';
 import { WHATSAPP_PROVIDER, type WhatsAppProvider } from './providers/provider.types';
 
@@ -209,6 +210,7 @@ export class WhatsAppAdminController {
         await this.prisma.notificationLog.create({
           data: { templateKey: 'test', channel: 'WHATSAPP', recipient: phone, body, status: 'SENT', provider: r.provider, providerMessageId: r.messageId, attempts: 1, sentAt: new Date() },
         });
+        await noteOutbound(this.prisma, { phone, body });
         result = { sent: true, messageId: r.messageId };
       } catch (err) {
         await this.prisma.notificationLog.create({

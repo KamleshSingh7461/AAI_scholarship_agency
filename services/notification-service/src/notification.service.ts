@@ -3,6 +3,7 @@ import { maskPhone, NotificationChannel, OtpChannel } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
+import { noteOutbound } from './inbox-outbound';
 import { DEFAULT_TEMPLATES, TEMPLATE_UPGRADES, render } from './templates';
 import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
@@ -256,6 +257,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
           where: { id },
           data: { status: 'SENT', provider: res.provider, providerMessageId: res.messageId, attempts: { increment: 1 }, sentAt: new Date(), error: null },
         });
+        await noteOutbound(this.prisma, { phone: log.recipient, body: log.body, userId: log.userId });
         return;
       }
       if (log.channel === 'EMAIL') {
@@ -278,6 +280,8 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
         where: { id },
         data: { status: 'SENT', provider: res.provider, providerMessageId: res.messageId, attempts: { increment: 1 }, sentAt: new Date(), error: null },
       });
+      // Show it on the person's WhatsApp inbox chat (login codes are left out)
+      if (log.channel === 'WHATSAPP' && log.templateKey !== 'otp') await noteOutbound(this.prisma, { phone: log.recipient, body: log.body, userId: log.userId });
     } catch (err) {
       const attempts = log.attempts + 1;
       const msg = (err as Error).message ?? '';

@@ -29,7 +29,7 @@ function Inbox() {
   const selected = params.get('c');
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('active');
+  const [status, setStatus] = useState<StatusFilter>('');
   const [assignee, setAssignee] = useState('');
   const [tag, setTag] = useState('');
   const [unread, setUnread] = useState(false);
@@ -62,12 +62,12 @@ function Inbox() {
 
   const rows = [...(list?.unread ?? []), ...(list?.items ?? [])];
   const statusTabs: { value: StatusFilter; label: string; count?: number }[] = [
+    { value: '', label: 'All' },
     { value: 'active', label: 'Active' },
     { value: 'NEW', label: 'New', count: counts?.status.NEW },
     { value: 'OPEN', label: 'Open', count: counts?.status.OPEN },
     { value: 'WAITING', label: 'Waiting', count: counts?.status.WAITING },
     { value: 'RESOLVED', label: 'Resolved' },
-    { value: '', label: 'All' },
   ];
 
   return (
@@ -143,7 +143,7 @@ function Inbox() {
           )}
           {list && rows.length === 0 && (
             <div className="px-6 py-12 text-center text-sm text-slate-500">
-              {search || tag || assignee || unread || status !== 'active' ? 'No chats match these filters.' : 'No open chats. Messages people send to the WhatsApp number appear here.'}
+              {search || tag || assignee || unread || status ? 'No chats match these filters.' : 'No open chats. Messages people send to the WhatsApp number appear here.'}
             </div>
           )}
           <ul>
@@ -203,7 +203,9 @@ function ConversationRow({ c, active, onClick }: { c: Conversation; active: bool
             {unread && <span className="grid min-w-5 place-items-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white">{c.unreadCount}</span>}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            {c.status !== 'OPEN' && (
+            {!c.lastInboundAt ? (
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Sent only · no reply yet</span>
+            ) : c.status !== 'OPEN' && (
               <Badge tone={STATUS[c.status].tone} className="!px-1.5 !py-0 !text-[10px]">
                 {STATUS[c.status].label}
               </Badge>
@@ -218,7 +220,7 @@ function ConversationRow({ c, active, onClick }: { c: Conversation; active: bool
                   {t}
                 </span>
               ))}
-            {!c.windowOpen && c.status !== 'RESOLVED' && <span className="text-[10px] text-slate-400">· 24 h passed</span>}
+            {!c.windowOpen && c.lastInboundAt && c.status !== 'RESOLVED' && <span className="text-[10px] text-slate-400">· 24 h passed</span>}
           </div>
         </div>
       </button>

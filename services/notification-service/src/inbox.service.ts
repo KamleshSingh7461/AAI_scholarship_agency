@@ -151,7 +151,7 @@ export class InboxService {
         ...(reopen ? { resolvedAt: null } : {}),
       },
     });
-    if (reopen) await this.event(conv.id, 'reopened', 'The person wrote again', null);
+    if (reopen) await this.event(conv.id, 'reopened', conv.lastInboundAt ? 'The person wrote again' : 'The person replied for the first time', null);
     if (!conv.userId) await this.link(conv.id, phone).catch((err) => this.logger.warn(`inbox link failed: ${(err as Error).message}`));
   }
 

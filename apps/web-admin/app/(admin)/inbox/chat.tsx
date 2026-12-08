@@ -124,7 +124,7 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
             )}
           </p>
         </div>
-        <Badge tone={STATUS[conv.status].tone}>{STATUS[conv.status].label}</Badge>
+        {conv.lastInboundAt ? <Badge tone={STATUS[conv.status].tone}>{STATUS[conv.status].label}</Badge> : <Badge tone="gray">No reply yet</Badge>}
       </header>
 
       {/* Messages */}
