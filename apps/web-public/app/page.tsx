@@ -63,7 +63,8 @@ export default async function HomePage() {
   const [universities, signedIn] = await Promise.all([publicApi<CatalogUniversity[]>('/catalog/universities'), athleteSignedIn()]);
   // Only universities the team has marked featured and given a logo; the row stays hidden until there are some.
   const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
-  const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? null;
+  // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
+  const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
   const fee = Math.round((EXAMPLE_SCHOLARSHIP * ADMIN_FEE.percent) / 100);
   const gst = Math.round((fee * ADMIN_FEE.gstPercent) / 100);
   const whatsapp = `https://wa.me/${COMPANY.phone.replace(/\D/g, '')}`;
@@ -96,10 +97,11 @@ export default async function HomePage() {
 
       {/* ------------------------------------------------------------------ Hero: build your athlete card */}
       <section id="build" className="relative overflow-hidden">
-        {heroPhoto && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={heroPhoto} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" fetchPriority="high" />
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={heroPhoto} alt="" className="absolute inset-0 h-full w-full object-cover object-[60%_center] opacity-80" fetchPriority="high" />
+        {/* Dark where the text sits (top on phones, left from lg up), the photo shows through on the card side. */}
+        <div className="hero-fade absolute inset-0" aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-ink" aria-hidden />
         <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-5 sm:px-6 sm:pb-16 sm:pt-10 lg:pb-20 lg:pt-14">
           <AthleteCard signupUrl={SIGNUP_URL} startUrl={START_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} goldPreview={!!C.membership} />
         </div>
