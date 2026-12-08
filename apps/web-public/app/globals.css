@@ -687,6 +687,27 @@ body {
   .hero-result {
     animation: rise-in 0.35s cubic-bezier(0.2, 0.7, 0.1, 1) both;
   }
+  /* ---- Homepage athlete card --------------------------------------------------------------- */
+  .chip-strip {
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .chip-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .chip-strip > * {
+    scroll-snap-align: start;
+  }
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .card-tilt {
+      transform: perspective(1400px) rotateY(-9deg) rotateX(4deg);
+      transition: transform 0.5s ease, padding 0.3s ease;
+    }
+    .card-tilt:hover {
+      transform: none;
+    }
+  }
+
   .hero-sports {
     scrollbar-width: none;
   }
