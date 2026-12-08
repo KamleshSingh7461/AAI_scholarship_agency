@@ -73,8 +73,8 @@ export async function Header() {
         </div>
       </div>
       <header className="sticky top-0 z-40 border-b border-ink/15 bg-paper/90 backdrop-blur-md">
-        <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
-          <Logo className="h-10 lg:h-11" />
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[4.5rem] sm:gap-6 sm:px-6">
+          <Logo className="h-9 sm:h-10 lg:h-11" />
           <nav className="eyebrow hidden items-center gap-8 text-ink/80 lg:flex" aria-label="Main">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className="link-grow hover:text-ink">
@@ -82,7 +82,7 @@ export async function Header() {
               </Link>
             ))}
           </nav>
-          <div className="hidden items-center gap-5 sm:flex">
+          <div className="hidden items-center gap-5 sm:flex sm:ml-auto lg:ml-0">
             {signedIn ? (
               <a href={DASHBOARD_URL} className="btn btn-ink btn-sm">
                 My dashboard <span className="arrow">→</span>
@@ -96,7 +96,18 @@ export async function Header() {
               </>
             )}
           </div>
-          <MobileNav nav={NAV} loginUrl={LOGIN_URL} signupUrl={SIGNUP_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} />
+          <div className="flex items-center gap-2 lg:hidden">
+            {signedIn ? (
+              <a href={DASHBOARD_URL} className="btn btn-ink btn-sm !px-3 sm:hidden">
+                Dashboard
+              </a>
+            ) : (
+              <a href={SIGNUP_URL} className="inline-flex h-11 items-center rounded-[4px] bg-brand-600 px-3.5 text-sm font-extrabold text-white sm:hidden" data-track="header: register">
+                Register free
+              </a>
+            )}
+            <MobileNav nav={NAV} loginUrl={LOGIN_URL} signupUrl={SIGNUP_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} />
+          </div>
         </div>
       </header>
     </>
@@ -137,7 +148,7 @@ export function Footer() {
   ];
   return (
     <footer className="border-t border-ink/15 bg-paper">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-12 px-4 py-16 sm:px-6 md:grid-cols-12">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-10 sm:px-6 md:grid-cols-12 md:gap-12 md:py-16">
         <div className="md:col-span-5">
           <Logo className="h-12" />
           <p className="mt-6 max-w-sm text-ink/65">
@@ -164,7 +175,7 @@ export function Footer() {
             </ul>
           </address>
         </div>
-        <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 md:col-span-7">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 md:col-span-7">
           {cols.map((c) => (
             <div key={c.title}>
               <p className="eyebrow text-ink/50">{c.title}</p>
@@ -202,7 +213,7 @@ export function SectionHeading({ eyebrow, title, light = false, children }: { ey
     <div className="flex flex-wrap items-end justify-between gap-6">
       <div>
         <p className={`eyebrow ${light ? 'text-paper/60' : 'text-brand-600'}`}>{eyebrow}</p>
-        <h2 className="display mt-3 text-[clamp(2.75rem,7vw,5.5rem)]">{title}</h2>
+        <h2 className="display mt-3 text-[clamp(2.25rem,7vw,5.5rem)]">{title}</h2>
       </div>
       {children}
     </div>

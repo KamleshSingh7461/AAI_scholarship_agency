@@ -28,11 +28,11 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
   const sports = [...new Set(all.flatMap((u) => u.sportsOffered))].sort();
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-12 sm:px-6">
-      <div className="grid grid-cols-1 gap-6 border-b-2 border-ink pb-10 lg:grid-cols-12 lg:items-end">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
+      <div className="grid grid-cols-1 gap-3 border-b-2 border-ink pb-6 sm:gap-6 sm:pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Partners</p>
-          <h1 className="display mt-3 text-[clamp(3.25rem,9vw,7.5rem)]">Universities</h1>
+          <h1 className="display mt-3 text-[clamp(2.6rem,9vw,7.5rem)]">Universities</h1>
         </div>
         <p className="text-ink/70 lg:col-span-4">
           Universities that offer athletic scholarships through Alumni Connect India. Open a university to see its campus, sports facilities and the scholarships
@@ -40,8 +40,8 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
         </p>
       </div>
 
-      <form className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_14rem_auto]" action="/universities" role="search">
-        <label>
+      <form className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 sm:mt-8 sm:gap-3 md:grid-cols-[minmax(0,1fr)_14rem_auto]" action="/universities" role="search">
+        <label className="col-span-2 md:col-span-1">
           <span className="sr-only">Search by name or city</span>
           <input name="q" defaultValue={sp.q} placeholder="Search by name or city" className={field} />
         </label>

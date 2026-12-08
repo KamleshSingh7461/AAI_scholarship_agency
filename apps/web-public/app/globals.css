@@ -769,3 +769,69 @@ body {
     transform: translateY(-6px);
   }
 }
+
+/* Sign-up sheet (soft gate) and phone/tablet card rows */
+@layer components {
+  .sheet-fade {
+    animation: sheet-fade 0.25s ease both;
+  }
+  .sheet-up {
+    animation: sheet-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* Horizontal, swipeable row of cards on phones and tablets; a plain grid from lg up (set by the caller). */
+  .snap-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: min(82%, 22rem);
+    gap: 1rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1rem;
+    padding-inline: 1rem;
+    margin-inline: -1rem;
+    padding-bottom: 0.75rem;
+    scrollbar-width: none;
+  }
+  .snap-row::-webkit-scrollbar {
+    display: none;
+  }
+  .snap-row > * {
+    scroll-snap-align: start;
+  }
+  @media (min-width: 640px) {
+    .snap-row {
+      grid-auto-columns: min(46%, 22rem);
+      scroll-padding-inline: 1.5rem;
+      padding-inline: 1.5rem;
+      margin-inline: -1.5rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .snap-row {
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      overflow: visible;
+      padding: 0;
+      margin: 0;
+    }
+  }
+}
+
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-fade,
+  .sheet-up {
+    animation: none;
+  }
+}

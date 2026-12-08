@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function GuidesPage() {
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-12 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
       <JsonLd
         data={[
           {

@@ -33,19 +33,19 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-12 sm:px-6">
-      <div className="grid grid-cols-1 gap-6 border-b-2 border-ink pb-10 lg:grid-cols-12 lg:items-end">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
+      <div className="grid grid-cols-1 gap-3 border-b-2 border-ink pb-6 sm:gap-6 sm:pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Catalogue</p>
-          <h1 className="display mt-3 text-[clamp(3.25rem,9vw,7.5rem)]">Sports scholarships</h1>
+          <h1 className="display mt-3 text-[clamp(2.6rem,9vw,7.5rem)]">Sports scholarships</h1>
         </div>
         <p className="text-ink/70 lg:col-span-4">
           Each scholarship shows what it pays every year, in rupees. Applying is free. You pay the admin fee only if a university selects you.
         </p>
       </div>
 
-      <form className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_13rem_11rem_auto]" action="/scholarships" role="search">
-        <label>
+      <form className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3 md:grid-cols-[minmax(0,1fr)_13rem_11rem_auto]" action="/scholarships" role="search">
+        <label className="col-span-2 md:col-span-1">
           <span className="sr-only">Search university or program</span>
           <input name="q" defaultValue={sp.q} placeholder="Search university or program" className={field} />
         </label>
@@ -67,7 +67,7 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
             <option value="2">2-year</option>
           </select>
         </label>
-        <button className="btn btn-ink h-12">Search</button>
+        <button className="btn btn-ink col-span-2 h-12 md:col-span-1">Search</button>
       </form>
 
       {!data ? (

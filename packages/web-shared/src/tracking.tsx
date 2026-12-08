@@ -233,6 +233,11 @@ export function saveQuiz(answers: QuizAnswers, phone?: string) {
   if (phone) writeCookie(QUIZ_PHONE, phone, QUIZ_PHONE_TTL);
 }
 
+/** The mobile number typed on the public site's sign-up forms (30 minutes), so the sign-up page can send the code at once. */
+export function saveSignupPhone(phone: string) {
+  writeCookie(QUIZ_PHONE, phone, QUIZ_PHONE_TTL);
+}
+
 export function getQuizAnswers(): QuizAnswers | null {
   return parseQuiz(readCookie(QUIZ));
 }
