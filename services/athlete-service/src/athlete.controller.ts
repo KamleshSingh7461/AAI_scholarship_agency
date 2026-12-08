@@ -198,6 +198,25 @@ export class InternalAthleteController {
     return summary(p);
   }
 
+  /**
+   * The athlete with this WhatsApp / mobile number (E.164) or user id, with their profile stage: for the staff
+   * WhatsApp inbox, which shows who is writing. Returns null when nobody matches.
+   */
+  @Post('find')
+  @HttpCode(200)
+  async find(@Body() body: { phone?: string; userId?: string }) {
+    const phone = typeof body?.phone === 'string' && /^\+\d{8,15}$/.test(body.phone) ? body.phone : null;
+    const userId = typeof body?.userId === 'string' && /^[0-9a-f-]{36}$/i.test(body.userId) ? body.userId : null;
+    if (!phone && !userId) return null;
+    const p = await this.prisma.athleteProfile.findFirst({
+      where: { OR: [...(userId ? [{ userId }] : []), ...(phone ? [{ whatsappNumber: phone }, { phone }] : [])] },
+      include: { sports: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+    if (!p) return null;
+    return { ...summary(p), stage: stageOf(p.status, p.stepsCompleted), stepsCompleted: p.stepsCompleted.length, stepsTotal: ALL_STEPS.length, updatedAt: p.updatedAt };
+  }
+
   @Post('lookup')
   @HttpCode(200)
   async lookup(@Body() body: { userIds: string[] }) {

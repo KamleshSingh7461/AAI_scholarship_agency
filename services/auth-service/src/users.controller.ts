@@ -123,6 +123,17 @@ export class UsersController {
 export class InternalUsersController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Active staff who can be assigned WhatsApp inbox chats (super admins and admins). */
+  @Get('staff')
+  async staff() {
+    const rows = await this.prisma.user.findMany({
+      where: { role: { in: ['SUPER_ADMIN', 'ADMIN'] }, status: 'ACTIVE' },
+      select: { id: true, fullName: true, phone: true, role: true },
+      orderBy: { fullName: 'asc' },
+    });
+    return rows;
+  }
+
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     return publicUser(await this.prisma.user.findUniqueOrThrow({ where: { id } }));

@@ -18,6 +18,7 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
   { section: 'Work', href: '/', label: 'Dashboard', roles: ALL },
   { section: 'Work', href: '/students', label: 'Students', roles: ALL },
   { section: 'Work', href: '/applications', label: 'Applications', roles: ALL },
+  { section: 'Work', href: '/inbox', label: 'WhatsApp inbox', roles: ['SUPER_ADMIN', 'ADMIN'] },
   { section: 'Work', href: '/athletes', label: 'Athlete profiles', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER', 'FINANCE', 'UNIVERSITY_REP'] },
   { section: 'Work', href: '/paperwork', label: 'Signed Paperwork', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER', 'FINANCE', 'UNIVERSITY_REP'] },
   { section: 'Work', href: '/renewals', label: 'Yearly Renewals', roles: ALL },
@@ -133,7 +134,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
       )}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
         {role === 'EMPLOYEE' && !pathname.startsWith('/my-referrals') ? null : children}
-        <PortalFooter siteUrl={PUBLIC_SITE} />
+        {/* The inbox fills the screen like WhatsApp Web */}
+        {!pathname.startsWith('/inbox') && <PortalFooter siteUrl={PUBLIC_SITE} />}
       </main>
     </div>
   );

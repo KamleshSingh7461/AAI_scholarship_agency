@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { COMPANY } from '@aci/web-shared';
+import { COMPANY, whatsappLink } from '@aci/web-shared';
 import { AthleteCard } from '@/components/home/athlete-card';
 import { HOME_CONTENT as C } from '@/components/home/content';
 import { Icon } from '@/components/icons';
@@ -59,7 +59,8 @@ export default async function HomePage() {
   const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
   // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
   const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
-  const whatsapp = `https://wa.me/${COMPANY.phone.replace(/\D/g, '')}`;
+  // Pre-filled so the staff inbox can tag chats that start here as "website"
+  const whatsapp = whatsappLink();
   const paper = C.paperTrail.filter((p) => p.image);
 
   return (
