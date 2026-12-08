@@ -97,11 +97,11 @@ export default function LoginScreen() {
         {!challenge ? (
           <>
             <View>
-              <Eyebrow color={colors.brand600}>No password needed</Eyebrow>
+              <Eyebrow color={colors.brand600}>Free · takes 1 minute</Eyebrow>
               <Display size={40} style={{ marginTop: space.sm }}>
-                Log in or sign up
+                Register free or log in
               </Display>
-              <Text style={st.sub}>Enter your mobile number. We send you a one-time code.</Text>
+              <Text style={st.sub}>Enter your mobile number. We send you a 6-digit code on WhatsApp or SMS. No password needed.</Text>
             </View>
 
             <View style={{ gap: 6 }}>

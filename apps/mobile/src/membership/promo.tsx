@@ -107,10 +107,10 @@ export function MembershipPromo({ m }: { m: MembershipView | null | undefined })
         <Eyebrow color={colors.brand400}>{lapsed ? 'Your membership has ended' : 'Athlete membership'}</Eyebrow>
       </View>
       <Display size={32} color={colors.chalk} style={{ marginTop: space.sm }}>
-        {lapsed ? 'Come back to the front of the queue.' : 'Get seen first. Apply everywhere.'}
+        {lapsed ? 'Get back to the top of the list.' : 'More universities. More chances.'}
       </Display>
       <View style={{ gap: 6, marginTop: space.md }}>
-        <Tick label={lim ? `Unlimited universities (free: ${lim})` : 'Unlimited universities'} />
+        <Tick label={lim ? `No university limit (free: ${lim})` : 'No university limit'} />
         <Tick label="Shown first to universities" />
         <Tick label={`${num(m.welcomeCoins)} ACI Coins + FGSN Learn coupon`} />
       </View>
