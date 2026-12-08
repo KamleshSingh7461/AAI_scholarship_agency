@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "../../../packages/web-shared/src/theme.css";
 @import "../../../packages/web-shared/src/programme.css";
+/* The athlete app's fonts for the phone/tablet screens (native-web). Browsers fetch them only when used. */
+@import "../native-web/native.css";
 @source "../../../packages/web-shared/src";
 
 /* Athlete portal: the shared programme design at full volume (defaults in programme.css). */

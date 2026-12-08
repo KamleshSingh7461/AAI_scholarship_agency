@@ -40,7 +40,7 @@ model NotificationLog {
   recipient         String
   subject           String?
   body              String
-  /// QUEUED | SENT | FAILED | SKIPPED
+  /// QUEUED | SENDING | SENT | FAILED | SKIPPED | PAUSED (broadcast paused; back to QUEUED on resume)
   status            String    @default("QUEUED")
   provider          String?
   providerMessageId String?
@@ -61,6 +61,11 @@ model NotificationLog {
   campaignId        String?   @db.Uuid
   /// Set when the message was sent by a WhatsApp automation
   automationId      String?   @db.Uuid
+  /// A new try of a message Meta held back (131049): the first message's id, and which try this is (1, 2)
+  retryOfId         String?   @db.Uuid
+  retryCount        Int       @default(0)
+  /// Set on a held-back message once it has been tried again (or its automation may send again): results then count the newer try
+  retriedAt         DateTime?
   createdAt         DateTime  @default(now())
 
   @@index([campaignId, status])
@@ -89,8 +94,13 @@ model WaCampaign {
   params          Json
   /// Who receives it: athlete filters and/or pasted numbers
   audience        Json
-  /// DRAFT | SCHEDULED | SENDING | SENT | CANCELLED
+  /// DRAFT | SCHEDULED | SENDING | PAUSED | SENT | CANCELLED
   status          String    @default("DRAFT")
+  /// At most this many people a day (spread over days); null = everyone at once
+  dailyLimit      Int?
+  /// Why sending paused (set automatically when Meta refuses many messages)
+  pauseReason     String?
+  pausedAt        DateTime?
   scheduledAt     DateTime?
   startedAt       DateTime?
   finishedAt      DateTime?
@@ -231,10 +241,117 @@ model WaAutomationSend {
   phone        String
   userId       String?  @db.Uuid
   count        Int      @default(1)
+  /// Times Meta held a message back (131049) and the automation was allowed to send again
+  heldCount    Int      @default(0)
   firstSentAt  DateTime @default(now())
   lastSentAt   DateTime @default(now())
 
   @@id([automationId, phone])
   @@index([phone, lastSentAt])
   @@map("wa_automation_sends")
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp inbox: two-way chats with whoever writes to our number (e.g. from the website's "Talk to a person").
+// ---------------------------------------------------------------------------
+
+/// One chat per WhatsApp number. Resolved chats reopen when the person writes again.
+model WaConversation {
+  id                 String    @id @default(uuid()) @db.Uuid
+  /// E.164, e.g. +919876543210
+  phone              String    @unique
+  /// Name from the person's WhatsApp profile
+  profileName        String?
+  /// The signed-up user with this number (athlete account), once matched
+  userId             String?   @db.Uuid
+  /// NEW | OPEN | WAITING (on the athlete) | RESOLVED
+  status             String    @default("NEW")
+  assigneeId         String?   @db.Uuid
+  assigneeName       String?
+  tags               String[]  @default([])
+  /// Where the first message came from: website | whatsapp | staff
+  source             String    @default("whatsapp")
+  /// Messages from the person not yet seen by staff
+  unreadCount        Int       @default(0)
+  lastMessageAt      DateTime  @default(now())
+  lastMessagePreview String?
+  /// IN | OUT
+  lastDirection      String?
+  /// Last message from the person: free-form replies are allowed for 24 hours after it
+  lastInboundAt      DateTime?
+  resolvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  messages           WaMessage[]
+  events             WaConversationEvent[]
+
+  @@index([status, lastMessageAt])
+  @@index([assigneeId, lastMessageAt])
+  @@index([lastMessageAt])
+  @@index([userId])
+  @@index([tags], type: Gin)
+  @@map("wa_conversations")
+}
+
+/// A WhatsApp message in an inbox chat, from the person (IN) or from staff (OUT).
+model WaMessage {
+  id                String         @id @default(uuid()) @db.Uuid
+  conversationId    String         @db.Uuid
+  conversation      WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// IN | OUT
+  direction         String
+  /// text | template | image | document | audio | video | sticker | location | contacts | button | interactive | reaction | unsupported
+  kind              String         @default("text")
+  body              String
+  /// Meta media id of an inbound attachment (downloaded on demand through the admin API)
+  mediaId           String?
+  mediaMime         String?
+  fileName          String?
+  /// Meta's message id (wamid…); unique so retried webhook calls are stored once
+  providerMessageId String?        @unique
+  /// The message this one replies to (Meta's context.id)
+  replyToProviderId String?
+  /// OUT only: queued | sent | delivered | read | failed
+  status            String?
+  error             String?
+  templateName      String?
+  sentById          String?        @db.Uuid
+  sentByName        String?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  createdAt         DateTime       @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("wa_messages")
+}
+
+/// History of a chat: internal notes, status changes, assignments, tags. Notes are never sent to the person.
+model WaConversationEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @db.Uuid
+  conversation   WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// note | status | assign | tags | created | reopened | linked
+  kind           String
+  body           String?
+  data           Json?
+  actorId        String?        @db.Uuid
+  actorName      String?
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("wa_conversation_events")
+}
+
+/// Saved answers staff can drop into the reply box ("/fees" etc.).
+model WaQuickReply {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  /// Typed after "/" in the reply box
+  shortcut    String   @unique
+  body        String
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("wa_quick_replies")
 }

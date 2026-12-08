@@ -7,6 +7,8 @@ import { MetaGraph } from './meta-graph';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
 import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_TEMPLATES } from './wa-templates';
+import { daysNeeded, pauseReason, spread, tally } from './delivery-guard';
+import type { ResultRow } from './delivery-guard';
 import { AudienceService, hasAudience, type CampaignAudience } from './audience.service';
 import {
   buildComponents,
@@ -29,6 +31,8 @@ export interface CampaignInput {
   templateName: string;
   params: CampaignParams;
   audience: CampaignAudience;
+  /** At most this many people a day; empty = everyone at once */
+  dailyLimit?: number | null;
 }
 
 const CHUNK = 1000;
@@ -140,10 +144,26 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   async get(id: string) {
     const c = await this.prisma.waCampaign.findUnique({ where: { id } });
     if (!c) throw new NotFoundException('Campaign not found');
-    const [stats, errors] = await Promise.all([this.statsFor(id), this.topErrors(id)]);
+    const [stats, errors, next, retries] = await Promise.all([
+      this.statsFor(id),
+      this.topErrors(id),
+      this.prisma.notificationLog.aggregate({ where: { campaignId: id, status: 'QUEUED', nextAttemptAt: { gt: new Date() } }, _min: { nextAttemptAt: true }, _count: { _all: true } }),
+      this.prisma.notificationLog.count({ where: { campaignId: id, retryCount: { gt: 0 } } }),
+    ]);
     const t = c.template as unknown as CampaignTemplate;
     const sample = renderText(t, c.params as unknown as CampaignParams, SAMPLE_RECIPIENT, c.slug);
-    return { ...c, stats: stats.get(id) ?? emptyStats(), errors, preview: sample, utmCampaign: `wa-${c.slug}` };
+    return {
+      ...c,
+      stats: stats.get(id) ?? emptyStats(),
+      errors,
+      preview: sample,
+      utmCampaign: `wa-${c.slug}`,
+      /** Messages waiting for a later day (daily limit) or for a retry, and when the next of them goes out */
+      waiting: next._count._all,
+      nextBatchAt: next._min.nextAttemptAt,
+      /** Messages sent again because Meta held the first try back (131049) */
+      retries,
+    };
   }
 
   private async validate(input: CampaignInput) {
@@ -155,11 +175,14 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     if (problems.length) throw new BadRequestException(problems.join('. '));
     const a = input.audience ?? {};
     if (!hasAudience(a)) throw new BadRequestException('Choose who gets the message');
-    return { name, t };
+    const raw = input.dailyLimit;
+    const dailyLimit = raw == null || (raw as unknown) === '' || Number(raw) === 0 ? null : Math.floor(Number(raw));
+    if (dailyLimit !== null && (!Number.isFinite(dailyLimit) || dailyLimit < 10 || dailyLimit > 100_000)) throw new BadRequestException('People per day must be between 10 and 100,000, or empty for no limit');
+    return { name, t, dailyLimit };
   }
 
   async create(input: CampaignInput, u: AuthUser) {
-    const { name, t } = await this.validate(input);
+    const { name, t, dailyLimit } = await this.validate(input);
     const slug = `${slugify(name)}-${randomBytes(2).toString('hex')}`;
     const c = await this.prisma.waCampaign.create({
       data: {
@@ -171,6 +194,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
         template: t as any,
         params: input.params as any,
         audience: input.audience as any,
+        dailyLimit,
         createdById: u.id,
         createdByName: u.name ?? null,
       },
@@ -181,10 +205,10 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
 
   async update(id: string, input: CampaignInput, u: AuthUser) {
     const before = await this.editable(id);
-    const { name, t } = await this.validate(input);
+    const { name, t, dailyLimit } = await this.validate(input);
     await this.prisma.waCampaign.update({
       where: { id },
-      data: { name, templateName: t.name, templateLang: t.language, templateCategory: t.category, template: t as any, params: input.params as any, audience: input.audience as any },
+      data: { name, templateName: t.name, templateLang: t.language, templateCategory: t.category, template: t as any, params: input.params as any, audience: input.audience as any, dailyLimit },
     });
     await this.audit.log(u, { action: 'whatsapp.campaign.update', entityType: 'WaCampaign', entityId: id, before: { name: before.name, template: before.templateName }, after: { name, template: t.name } });
     return this.get(id);
@@ -259,9 +283,9 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   async cancel(id: string, u: AuthUser) {
     const c = await this.prisma.waCampaign.findUnique({ where: { id } });
     if (!c) throw new NotFoundException('Campaign not found');
-    if (!['SCHEDULED', 'SENDING'].includes(c.status)) throw new BadRequestException('Only a scheduled or sending campaign can be cancelled');
+    if (!['SCHEDULED', 'SENDING', 'PAUSED'].includes(c.status)) throw new BadRequestException('Only a scheduled, sending or paused campaign can be cancelled');
     await this.prisma.waCampaign.update({ where: { id }, data: { status: 'CANCELLED', finishedAt: new Date() } });
-    const skipped = await this.prisma.notificationLog.updateMany({ where: { campaignId: id, status: 'QUEUED' }, data: { status: 'SKIPPED', error: 'Campaign cancelled' } });
+    const skipped = await this.prisma.notificationLog.updateMany({ where: { campaignId: id, status: { in: ['QUEUED', 'PAUSED'] } }, data: { status: 'SKIPPED', error: 'Campaign cancelled' } });
     await this.audit.log(u, { action: 'whatsapp.campaign.cancel', entityType: 'WaCampaign', entityId: id, after: { notSent: skipped.count } });
     return this.get(id);
   }
@@ -276,6 +300,53 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     return this.get(id);
   }
 
+  /** Holds the messages not yet sent; resume sends them (still within the daily limit). */
+  async pause(id: string, u: AuthUser | null, reason?: string) {
+    const c = await this.prisma.waCampaign.findUnique({ where: { id } });
+    if (!c) throw new NotFoundException('Campaign not found');
+    if (c.status !== 'SENDING') throw new BadRequestException('Only a campaign that is sending can be paused');
+    const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'SENDING' }, data: { status: 'PAUSED', pausedAt: new Date(), pauseReason: (reason ?? `Paused by ${u?.name ?? 'an admin'}`).slice(0, 500) } });
+    if (!claimed.count) return this.get(id);
+    const held = await this.prisma.notificationLog.updateMany({ where: { campaignId: id, status: 'QUEUED' }, data: { status: 'PAUSED' } });
+    if (u) await this.audit.log(u, { action: 'whatsapp.campaign.pause', entityType: 'WaCampaign', entityId: id, after: { held: held.count } });
+    else this.logger.warn(`Campaign "${c.name}" paused itself: ${reason} (${held.count} message(s) held)`);
+    return this.get(id);
+  }
+
+  async resume(id: string, u: AuthUser) {
+    const c = await this.prisma.waCampaign.findUnique({ where: { id } });
+    if (!c) throw new NotFoundException('Campaign not found');
+    if (c.status !== 'PAUSED') throw new BadRequestException('Only a paused campaign can be resumed');
+    const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'PAUSED' }, data: { status: 'SENDING', pausedAt: null, pauseReason: null } });
+    if (!claimed.count) return this.get(id);
+    // Spread what is left from now on, within the daily limit.
+    const rows = await this.prisma.notificationLog.findMany({ where: { campaignId: id, status: 'PAUSED' }, select: { id: true }, orderBy: { createdAt: 'asc' } });
+    const times = spread(rows.length, c.dailyLimit, new Date());
+    for (let i = 0; i < rows.length; ) {
+      const at = times[i];
+      let j = i;
+      while (j < rows.length && times[j].getTime() === at.getTime()) j++;
+      await this.prisma.notificationLog.updateMany({ where: { id: { in: rows.slice(i, j).map((r) => r.id) }, status: 'PAUSED' }, data: { status: 'QUEUED', nextAttemptAt: at } });
+      i = j;
+    }
+    await this.audit.log(u, { action: 'whatsapp.campaign.resume', entityType: 'WaCampaign', entityId: id, after: { queued: rows.length } });
+    setTimeout(() => void this.notify.dispatch(), 50);
+    return this.get(id);
+  }
+
+  /** Pauses a sending campaign if Meta refuses too many of its messages (see delivery-guard.ts). */
+  private async guard(id: string) {
+    const rows: ResultRow[] = await this.prisma.$queryRawUnsafe(
+      `SELECT status, "deliveryStatus" AS delivery, CASE WHEN status = 'FAILED' THEN error ELSE "deliveryError" END AS reason, count(*) AS n
+       FROM notification_logs WHERE "campaignId" = $1::uuid AND "retriedAt" IS NULL
+         AND (status = 'FAILED' OR "deliveryStatus" IN ('delivered', 'read', 'failed'))
+       GROUP BY 1, 2, 3`,
+      id,
+    );
+    const why = pauseReason(tally(rows));
+    if (why) await this.pause(id, null, `Paused automatically. ${why}`).catch(() => undefined);
+  }
+
   /** Turns a due campaign into queued messages. Safe to call from several replicas: only one claims it. */
   private async start(id: string) {
     const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: 'SENDING', startedAt: new Date() } });
@@ -285,9 +356,12 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     const p = c.params as unknown as CampaignParams;
     try {
       const r = await this.resolve(c.audience as unknown as CampaignAudience, usesMatchFields(p));
+      // With a daily limit, each day's share waits for its day (the dispatcher only sends rows that are due).
+      const times = spread(r.recipients.length, c.dailyLimit, new Date());
       for (let i = 0; i < r.recipients.length; i += CHUNK) {
         await this.prisma.notificationLog.createMany({
-          data: r.recipients.slice(i, i + CHUNK).map((x) => ({
+          data: r.recipients.slice(i, i + CHUNK).map((x, k) => ({
+            nextAttemptAt: times[i + k],
             userId: x.userId ?? null,
             campaignId: c.id,
             templateKey: 'campaign',
@@ -303,7 +377,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
         where: { id },
         data: { recipientCount: r.recipients.length, skippedCount: r.invalid + r.duplicate + r.optedOut + r.excluded, ...(r.recipients.length ? {} : { status: 'SENT', finishedAt: new Date() }) },
       });
-      this.logger.log(`Campaign "${c.name}" queued ${r.recipients.length} message(s)`);
+      this.logger.log(`Campaign "${c.name}" queued ${r.recipients.length} message(s)${c.dailyLimit ? ` over ${daysNeeded(r.recipients.length, c.dailyLimit)} day(s), ${c.dailyLimit} a day` : ''}`);
       setTimeout(() => void this.notify.dispatch(), 50);
     } catch (err) {
       // Nothing was queued (or only part): put it back so an admin can retry, and say why.
@@ -323,6 +397,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
       for (const d of due) await this.start(d.id).catch(() => undefined);
       const sending = await this.prisma.waCampaign.findMany({ where: { status: 'SENDING' }, select: { id: true } });
       for (const s of sending) {
+        await this.guard(s.id).catch((err) => this.logger.warn(`campaign guard failed: ${(err as Error).message}`));
         const open = await this.prisma.notificationLog.count({ where: { campaignId: s.id, status: { in: ['QUEUED', 'SENDING'] } } });
         if (!open) await this.prisma.waCampaign.updateMany({ where: { id: s.id, status: 'SENDING' }, data: { status: 'SENT', finishedAt: new Date() } });
       }
@@ -387,7 +462,8 @@ type Stats = ReturnType<typeof emptyStats>;
 /** Delivery results of campaign or automation messages, by campaign / automation id (optionally only since a time). */
 export async function logStats(prisma: PrismaService, column: 'campaignId' | 'automationId', id?: string, since?: Date): Promise<Map<string, Stats>> {
   const args: unknown[] = [];
-  const conds = [`"${column}" IS NOT NULL`];
+  // A message Meta held back and that was tried again counts as its newer try.
+  const conds = [`"${column}" IS NOT NULL`, `"retriedAt" IS NULL`];
   if (id) {
     args.push(id);
     conds.push(`"${column}" = $${args.length}::uuid`);
@@ -423,7 +499,7 @@ export async function logStats(prisma: PrismaService, column: 'campaignId' | 'au
 export async function topErrors(prisma: PrismaService, column: 'campaignId' | 'automationId', id: string) {
   const rows: { reason: string; n: bigint }[] = await prisma.$queryRawUnsafe(
     `SELECT coalesce("deliveryError", error) AS reason, count(*) AS n FROM notification_logs
-     WHERE "${column}" = $1::uuid AND (status = 'FAILED' OR "deliveryStatus" = 'failed') GROUP BY 1 ORDER BY 2 DESC LIMIT 5`,
+     WHERE "${column}" = $1::uuid AND "retriedAt" IS NULL AND (status = 'FAILED' OR "deliveryStatus" = 'failed') GROUP BY 1 ORDER BY 2 DESC LIMIT 5`,
     id,
   );
   return rows.map((r) => ({ reason: r.reason ?? 'Unknown', count: Number(r.n) }));

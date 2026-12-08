@@ -8,6 +8,8 @@ import { normalizePhone } from '@aci/contracts';
 import { PrismaService } from './prisma.service';
 import { optWord } from './campaign-templates';
 import { ContactsService } from './contacts.service';
+import { InboxService } from './inbox.service';
+import type { MetaInboundMessage } from './inbox.util';
 
 interface MetaStatus {
   id: string;
@@ -17,18 +19,12 @@ interface MetaStatus {
   errors?: { code: number; title?: string; message?: string; error_data?: { details?: string } }[];
 }
 
-interface MetaInbound {
-  from: string;
-  type: string;
-  text?: { body?: string };
-  button?: { text?: string; payload?: string };
-  interactive?: { button_reply?: { title?: string } };
-}
+type MetaInbound = MetaInboundMessage & { from: string; type: string };
 
 const RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
 
 /**
- * Meta WhatsApp Cloud API webhook: records delivery receipts (sent / delivered / read / failed, with Meta's error
+ * Meta WhatsApp Cloud API webhook: stores messages people send us in the staff inbox, and records delivery receipts (sent / delivered / read / failed, with Meta's error
  * code) against the notification log, so undelivered messages are visible instead of silently "SENT".
  * GET is Meta's one-time subscription check; every POST is verified with the app secret (X-Hub-Signature-256).
  */
@@ -42,6 +38,7 @@ export class WhatsAppWebhookController {
     @Inject(APP_CONFIG) private readonly config: NotificationConfig,
     private readonly prisma: PrismaService,
     private readonly contacts: ContactsService,
+    private readonly inbox: InboxService,
   ) {}
 
   @Get()
@@ -77,10 +74,16 @@ export class WhatsAppWebhookController {
       }
     }
     let matched = 0;
-    for (const s of statuses) if (await this.apply(s)) matched++;
+    for (const s of statuses) {
+      if (await this.apply(s)) matched++;
+      // Replies sent from the staff inbox
+      else if (await this.inbox.receipt(s).catch((err) => void this.logger.warn(`inbox receipt failed: ${(err as Error).message}`))) matched++;
+    }
     for (const m of inbound) {
       await this.optInOut(m);
       // Keep whoever writes to us as a contact (tagged "replied") so they can be followed up
+      // Into the staff inbox (one chat per number). A failure here must not lose the rest of the webhook call.
+      await this.inbox.ingest(m, names.get(String(m.from)) ?? null).catch((err) => this.logger.warn(`inbox ingest failed: ${(err as Error).message}`));
       await this.contacts.inbound(`+${String(m.from ?? '').replace(/\D/g, '')}`, names.get(String(m.from)) ?? null).catch((err) => this.logger.warn(`contact from inbound failed: ${(err as Error).message}`));
     }
     this.logger.log(

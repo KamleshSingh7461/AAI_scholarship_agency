@@ -1,0 +1,244 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Role } from '@aci/contracts';
+import { API, CurrentUser, PageQuery, Roles, type AuthUser } from '@aci/nest-common';
+import { InboxService } from './inbox.service';
+import { INBOX_STATUSES } from './inbox.util';
+
+class InboxListQuery extends PageQuery {
+  @IsOptional()
+  @IsIn(['active', ...INBOX_STATUSES])
+  status?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  assignee?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  tag?: string;
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  unread?: boolean;
+  /** Chats to return from the top (the list grows with "Load more"); overrides page/pageSize */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  limit?: number;
+}
+
+class ReplyDto {
+  @IsString()
+  @MaxLength(4096)
+  body: string;
+  /** Our message id of the message being answered (shown quoted on WhatsApp) */
+  @IsOptional()
+  @IsUUID()
+  replyTo?: string;
+}
+
+class ButtonValue {
+  @IsInt()
+  index: number;
+  @IsString()
+  @MaxLength(1500)
+  value: string;
+}
+
+class TemplateDto {
+  @IsString()
+  @MaxLength(512)
+  templateName: string;
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(900, { each: true })
+  body: string[];
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  header?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  headerLink?: string;
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ButtonValue)
+  buttons?: ButtonValue[];
+}
+
+class StatusDto {
+  @IsIn(INBOX_STATUSES)
+  status: string;
+}
+
+class AssignDto {
+  /** null to unassign */
+  @IsOptional()
+  @IsUUID()
+  assigneeId?: string | null;
+}
+
+class TagsDto {
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  tags: string[];
+}
+
+class NoteDto {
+  @IsString()
+  @MaxLength(2000)
+  body: string;
+}
+
+class StartDto {
+  @IsString()
+  @MaxLength(20)
+  phone: string;
+}
+
+class QuickReplyDto {
+  @IsString()
+  @MaxLength(80)
+  title: string;
+  @IsString()
+  @MaxLength(30)
+  shortcut: string;
+  @IsString()
+  @MaxLength(4096)
+  body: string;
+}
+
+/**
+ * Staff WhatsApp inbox (super admins and admins): chats with people who write to our WhatsApp number.
+ * Routes under /notifications/whatsapp/inbox.
+ */
+@ApiTags('notifications')
+@Roles(Role.ADMIN)
+@Controller(`${API}/notifications/whatsapp/inbox`)
+export class InboxController {
+  constructor(private readonly inbox: InboxService) {}
+
+  @Get()
+  list(@Query() q: InboxListQuery, @CurrentUser() u: AuthUser) {
+    const { q: text, status, assignee, tag, unread } = q;
+    return this.inbox.list({ q: text, status, assignee, tag, unread, skip: q.limit ? 0 : q.skip, pageSize: q.limit ?? q.pageSize }, u);
+  }
+
+  @Get('counts')
+  counts(@CurrentUser() u: AuthUser) {
+    return this.inbox.counts(u);
+  }
+
+  @Get('staff')
+  staff() {
+    return this.inbox.staff();
+  }
+
+  /** Approved templates, for writing first or after the 24-hour window has closed. */
+  @Get('templates')
+  templates() {
+    return this.inbox.templates();
+  }
+
+  @Get('quick-replies')
+  quickReplies() {
+    return this.inbox.quickReplies();
+  }
+
+  @Post('quick-replies')
+  createQuickReply(@Body() dto: QuickReplyDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.saveQuickReply(null, dto, u);
+  }
+
+  @Put('quick-replies/:qid')
+  updateQuickReply(@Param('qid', ParseUUIDPipe) qid: string, @Body() dto: QuickReplyDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.saveQuickReply(qid, dto, u);
+  }
+
+  @Delete('quick-replies/:qid')
+  deleteQuickReply(@Param('qid', ParseUUIDPipe) qid: string, @CurrentUser() u: AuthUser) {
+    return this.inbox.deleteQuickReply(qid, u);
+  }
+
+  /** Opens (or finds) the chat with a number, so staff can write first with a template. */
+  @Post('start')
+  start(@Body() dto: StartDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.start(dto.phone, u);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inbox.get(id);
+  }
+
+  @Get(':id/timeline')
+  timeline(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inbox.timeline(id);
+  }
+
+  @Get(':id/athlete')
+  athlete(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inbox.athlete(id).then((a) => a ?? { none: true });
+  }
+
+  @Get(':id/history')
+  history(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inbox.history(id);
+  }
+
+  @Post(':id/seen')
+  @HttpCode(200)
+  seen(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inbox.seen(id);
+  }
+
+  @Post(':id/reply')
+  reply(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReplyDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.reply(id, dto.body, dto.replyTo, u);
+  }
+
+  @Post(':id/template')
+  template(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TemplateDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.replyTemplate(id, dto, u);
+  }
+
+  @Post(':id/status')
+  @HttpCode(200)
+  status(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StatusDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.setStatus(id, dto.status, u);
+  }
+
+  @Post(':id/assign')
+  @HttpCode(200)
+  assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.assign(id, dto.assigneeId ?? null, u);
+  }
+
+  @Put(':id/tags')
+  tags(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TagsDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.setTags(id, dto.tags, u);
+  }
+
+  @Post(':id/notes')
+  note(@Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.note(id, dto.body, u);
+  }
+
+  /** An attachment the person sent (photo, document, voice note), streamed from Meta. */
+  @Get(':id/media/:messageId')
+  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string) {
+    const f = await this.inbox.media(id, messageId);
+    return new StreamableFile(f.bytes, {
+      type: f.mimeType,
+      disposition: `inline; filename="${f.fileName.replace(/[^\w.\- ]+/g, '_')}"`,
+    });
+  }
+}

@@ -231,3 +231,12 @@ describe('helpers', () => {
     assert.equal(waParam(''), '-');
   });
 });
+
+describe('URL button default page', () => {
+  it("takes the page from the template's example", async () => {
+    const { urlSample } = await import('../src/campaign-templates.ts');
+    assert.equal(urlSample('https://athlete.example.com/{{1}}', 'https://athlete.example.com/login?signup=1'), 'login?signup=1');
+    assert.equal(urlSample('https://athlete.example.com/{{1}}', ''), null);
+    assert.equal(urlSample('https://athlete.example.com/fixed', 'https://athlete.example.com/fixed'), null);
+  });
+});

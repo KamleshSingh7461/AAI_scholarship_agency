@@ -178,6 +178,17 @@ export class AthleteRewardsController {
 interface ReferredRow {
   userId: string;
   name: string | null;
+  /** Who signed up: from the athlete profile, or the login account before the profile is started. */
+  athleteCode: string | null;
+  /** NOT_STARTED when there is no profile yet, else the profile status (DRAFT, SUBMITTED, APPROVED, ...). */
+  profileStatus: string;
+  sport: string | null;
+  city: string | null;
+  state: string | null;
+  gender: string | null;
+  age: number | null;
+  phone: string | null;
+  email: string | null;
   code: string;
   signedUpAt: Date;
   profileCompletedAt: Date | null;
@@ -186,6 +197,20 @@ interface ReferredRow {
   membershipPoints: number;
   adminFeePoints: number;
   review: string;
+}
+
+interface AthleteSummary {
+  userId: string;
+  fullName: string | null;
+  athleteCode: string | null;
+  status: string;
+  primarySport: string | null;
+  city: string | null;
+  state: string | null;
+  gender: string | null;
+  age: number | null;
+  phone: string | null;
+  email: string | null;
 }
 
 /** Referral history and points of employee codes (shared by the employee's own page and the admin view). */
@@ -200,29 +225,47 @@ async function employeeReport(prisma: PrismaService, http: InternalHttpClient, c
     ids.length ? prisma.profileCompletion.findMany({ where: { userId: { in: ids } } }) : [],
     ids.length ? prisma.membership.findMany({ where: { userId: { in: ids }, status: { in: PAID_MEMBERSHIP } }, orderBy: { paidAt: 'asc' } }) : [],
     ids.length ? prisma.conversion.findMany({ where: { userId: { in: ids }, type: 'ADMIN_FEE_PAID' }, orderBy: { occurredAt: 'asc' } }) : [],
-    ids.length ? http.post<{ userId: string; fullName: string | null }[]>('athlete', '/internal/athletes/lookup', { userIds: ids }).catch(() => []) : [],
+    ids.length ? http.post<AthleteSummary[]>('athlete', '/internal/athletes/lookup', { userIds: ids }).catch(() => [] as AthleteSummary[]) : ([] as AthleteSummary[]),
   ]);
+  // Login accounts, for the phone of athletes who have not started a profile yet.
+  const accounts = ids.length
+    ? await http.post<{ id: string; phone: string; email: string | null }[]>('auth', '/internal/users/lookup', { ids: ids.slice(0, 500) }).catch(() => [])
+    : [];
+  const account = new Map(accounts.map((a) => [a.id, a]));
+  const profile = new Map(people.map((p) => [p.userId, p]));
   const codeOf = new Map(codes.map((c) => [c.id, c]));
   const doneAt = new Map(done.map((d) => [d.userId, d.completedAt]));
   const memberAt = new Map<string, Date>();
   for (const m of members) if (m.paidAt && !memberAt.has(m.userId)) memberAt.set(m.userId, m.paidAt);
   const feeAt = new Map<string, Date>();
   for (const f of fees) if (!feeAt.has(f.userId)) feeAt.set(f.userId, f.occurredAt);
-  const name = new Map(people.map((p) => [p.userId, p.fullName]));
   const pts = (uid: string, kind: string) => points.find((p) => p.athleteUserId === uid && p.kind === kind)?.points ?? 0;
 
-  const rows: ReferredRow[] = referrals.map((r) => ({
-    userId: r.userId,
-    name: name.get(r.userId) ?? null,
-    code: codeOf.get(r.codeId!)?.code ?? r.rawCode,
-    signedUpAt: r.createdAt,
-    profileCompletedAt: doneAt.get(r.userId) ?? null,
-    membershipAt: memberAt.get(r.userId) ?? null,
-    adminFeeAt: feeAt.get(r.userId) ?? null,
-    membershipPoints: pts(r.userId, 'MEMBERSHIP'),
-    adminFeePoints: pts(r.userId, 'ADMIN_FEE'),
-    review: r.review,
-  }));
+  const rows: ReferredRow[] = referrals.map((r) => {
+    const p = profile.get(r.userId);
+    const a = account.get(r.userId);
+    return {
+      userId: r.userId,
+      name: p?.fullName ?? null,
+      athleteCode: p?.athleteCode ?? null,
+      profileStatus: p?.status ?? 'NOT_STARTED',
+      sport: p?.primarySport ?? null,
+      city: p?.city ?? null,
+      state: p?.state ?? null,
+      gender: p?.gender ?? null,
+      age: p?.age ?? null,
+      phone: p?.phone ?? a?.phone ?? null,
+      email: p?.email ?? a?.email ?? null,
+      code: codeOf.get(r.codeId!)?.code ?? r.rawCode,
+      signedUpAt: r.createdAt,
+      profileCompletedAt: doneAt.get(r.userId) ?? null,
+      membershipAt: memberAt.get(r.userId) ?? null,
+      adminFeeAt: feeAt.get(r.userId) ?? null,
+      membershipPoints: pts(r.userId, 'MEMBERSHIP'),
+      adminFeePoints: pts(r.userId, 'ADMIN_FEE'),
+      review: r.review,
+    };
+  });
 
   const summarize = (range: { from: Date; to: Date } | null) => {
     const p = points.filter((x) => inRange(x.earnedAt, range));
@@ -263,8 +306,23 @@ export class EmployeeReferralsController {
 
   @Get()
   async mine(@CurrentUser() u: AuthUser, @Query() q: MonthQ) {
-    const codes = await this.prisma.referralCode.findMany({ where: { ownerType: 'EMPLOYEE', ownerUserId: u.id }, select: { id: true } });
-    if (!codes.length) return { codes: [], allTime: null, period: null, monthly: [], history: [], links: [] };
+    const codes = await this.prisma.referralCode.findMany({ where: { ownerType: 'EMPLOYEE', ownerUserId: u.id }, orderBy: { createdAt: 'asc' } });
+    if (!codes.length) return { codes: [], allTime: null, period: null, monthly: [], history: [], links: [], me: null };
+    const first = codes[0];
+    // The employee's own profile, as the super admin keeps it in Membership & rewards → Employees.
+    const me = {
+      name: first.ownerName,
+      designation: first.designation,
+      employeeId: first.employeeId,
+      team: first.team,
+      city: first.city,
+      joinedOn: first.joinedOn,
+      phone: first.ownerPhone,
+      email: first.ownerEmail,
+      addedBy: first.createdByName,
+      addedOn: first.createdAt,
+      lastInviteAt: first.lastSentAt,
+    };
     const r = await employeeReport(this.prisma, this.http, codes.map((c) => c.id), monthRange(q.month));
     const base = this.config.studentWebUrl.replace(/\/$/, '');
     const site = this.config.publicWebUrl.replace(/\/$/, '');
@@ -272,8 +330,9 @@ export class EmployeeReferralsController {
       ...r,
       monthOf: undefined,
       links: r.codes.map((c) => ({ code: c.code, active: c.active, signupLink: `${base}/login?signup=1&ref=${encodeURIComponent(c.code)}`, websiteLink: `${site}/?ref=${encodeURIComponent(c.code)}` })),
-      // Employees see their athletes' names but not contact details.
-      history: r.history.map(({ userId: _u, ...rest }) => rest),
+      me,
+      // Employees see who signed up (name, athlete code, sport, place, stage) with a masked phone and no email.
+      history: r.history.map(({ userId: _u, email: _e, phone, ...rest }) => ({ ...rest, phone: maskPhone(phone) })),
     };
   }
 }
@@ -331,6 +390,7 @@ class SettingsDto {
 @Roles(Role.SUPER_ADMIN)
 export class RewardsAdminController {
   constructor(
+    @Inject(APP_CONFIG) private readonly config: MarketingConfig,
     private readonly prisma: PrismaService,
     private readonly rewards: RewardsService,
     private readonly audit: AuditService,
@@ -629,6 +689,12 @@ export class RewardsAdminController {
           code: c.code,
           ownerName: c.ownerName,
           team: c.team,
+          employeeId: c.employeeId,
+          designation: c.designation,
+          city: c.city,
+          joinedOn: c.joinedOn,
+          notes: c.notes,
+          createdByName: c.createdByName,
           active: c.active,
           portalAccess: !!c.ownerUserId,
           ownerPhone: c.ownerPhone,
@@ -639,7 +705,35 @@ export class RewardsAdminController {
         };
       }),
     );
-    return { totals: report.period, allTime: report.allTime, monthly: report.monthly, employees: perCode.sort((a, b) => b.totalPoints - a.totalPoints), history: q.codeId ? report.history : [] };
+    return {
+      totals: report.period,
+      allTime: report.allTime,
+      monthly: report.monthly,
+      employees: perCode.sort((a, b) => b.totalPoints - a.totalPoints),
+      history: q.codeId ? report.history : [],
+      profile: q.codeId && codes[0] ? await this.employeeProfile(codes[0], report.history) : null,
+    };
+  }
+
+  /** One employee's profile: links, dashboard login, and where their referrals stand (all time). */
+  private async employeeProfile(c: { code: string; ownerUserId: string | null; lastSentAt: Date | null }, history: ReferredRow[]) {
+    const enc = encodeURIComponent(c.code);
+    const login = c.ownerUserId
+      ? await this.http.get<{ status: string; lastLoginAt: string | null; role: string }>('auth', `/internal/users/${c.ownerUserId}`).catch(() => null)
+      : null;
+    const signups = history.map((h) => h.signedUpAt.getTime());
+    return {
+      signupLink: `${this.config.studentWebUrl.replace(/\/$/, '')}/login?signup=1&ref=${enc}`,
+      websiteLink: `${this.config.publicWebUrl.replace(/\/$/, '')}/?ref=${enc}`,
+      dashboard: login ? { status: login.status, role: login.role, lastLoginAt: login.lastLoginAt } : null,
+      firstReferralAt: signups.length ? new Date(Math.min(...signups)) : null,
+      lastReferralAt: signups.length ? new Date(Math.max(...signups)) : null,
+      review: {
+        ok: history.filter((h) => h.review === 'OK').length,
+        held: history.filter((h) => h.review === 'HELD').length,
+        rejected: history.filter((h) => h.review === 'REJECTED').length,
+      },
+    };
   }
 }
 

@@ -39,6 +39,15 @@ export class ConsoleWhatsApp implements WhatsAppProvider {
     this.log.log(`💬 WhatsApp to ${to}: ${body}`);
     return { provider: this.name };
   }
+  async sendTemplate(to: string, name: string, components: unknown[]): Promise<SendResult> {
+    this.log.log(`💬 WhatsApp template ${name} to ${to}: ${JSON.stringify(components)}`);
+    return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
+  }
+  async sendText(to: string, body: string): Promise<SendResult> {
+    this.log.log(`💬 WhatsApp reply to ${to}: ${body}`);
+    return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
+  }
+  async markRead(): Promise<void> {}
 }
 
 export class ConsoleEmail implements EmailProvider {
@@ -125,6 +134,9 @@ export class TwilioWhatsApp implements WhatsAppProvider {
   send(to: string, body: string) {
     return twilioSend(this.cfg, `whatsapp:${this.cfg.TWILIO_WHATSAPP_FROM}`, `whatsapp:${to}`, body);
   }
+  sendText(to: string, body: string) {
+    return twilioSend(this.cfg, `whatsapp:${this.cfg.TWILIO_WHATSAPP_FROM}`, `whatsapp:${to}`, body);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -196,6 +208,36 @@ export class MetaWhatsApp implements WhatsAppProvider {
       this.name,
     );
     return { provider: this.name, messageId: r.messages?.[0]?.id };
+  }
+  async sendText(to: string, body: string, opts?: { replyTo?: string }): Promise<SendResult> {
+    const r = await postJson(
+      this.url(),
+      {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: digitsOnly(to),
+        type: 'text',
+        ...(opts?.replyTo ? { context: { message_id: opts.replyTo } } : {}),
+        text: { preview_url: true, body },
+      },
+      this.headers(),
+      this.name,
+    );
+    return { provider: this.name, messageId: r.messages?.[0]?.id };
+  }
+  async markRead(providerMessageId: string): Promise<void> {
+    await postJson(this.url(), { messaging_product: 'whatsapp', status: 'read', message_id: providerMessageId }, this.headers(), this.name);
+  }
+  async downloadMedia(mediaId: string): Promise<{ bytes: Buffer; mimeType: string }> {
+    const g = `https://graph.facebook.com/${this.cfg.META_WA_API_VERSION}`;
+    const meta = await fetch(`${g}/${encodeURIComponent(mediaId)}`, { headers: this.headers(), signal: AbortSignal.timeout(15_000) });
+    const info = (await meta.json().catch(() => ({}))) as { url?: string; mime_type?: string };
+    if (!meta.ok || !info.url) throw new ProviderError(this.name, `media lookup HTTP ${meta.status}`, meta.status >= 500);
+    // The media URL is only on Meta's CDN and needs the same token.
+    if (!/^https:\/\/[a-z0-9.-]+\.(fbsbx|facebook|whatsapp)\.(com|net)\//i.test(info.url)) throw new ProviderError(this.name, 'unexpected media host', false);
+    const res = await fetch(info.url, { headers: this.headers(), signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new ProviderError(this.name, `media download HTTP ${res.status}`, res.status >= 500);
+    return { bytes: Buffer.from(await res.arrayBuffer()), mimeType: info.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
   }
   async uploadMedia(bytes: Buffer, mimeType: string, fileName: string): Promise<string> {
     const form = new FormData();

@@ -27,7 +27,7 @@ function LoginInner() {
         <div className="w-full max-w-md rounded-[10px] bg-chalk p-8 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)] sm:p-10">
           <Image src="/wordmark.png" alt="Alumni Connect India Private Limited" width={983} height={285} className="h-10 w-auto" priority />
           <p className="eyebrow mb-8 mt-4 text-brand-600">Staff &amp; university portal</p>
-          <OtpLogin audience="staff" title="Staff log-in" subtitle="Only registered staff numbers can log in." onSuccess={() => window.location.replace(safeNext)} />
+          <OtpLogin audience="staff" title="Staff log-in" subtitle="Use your registered mobile number or email address." onSuccess={() => window.location.replace(safeNext)} />
         </div>
       </div>
     </div>

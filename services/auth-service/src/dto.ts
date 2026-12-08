@@ -1,18 +1,31 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { OtpChannel, Role } from '@aci/contracts';
 
 export type Audience = 'student' | 'staff';
 
+/** Login codes go by WhatsApp or SMS; the staff & university portal can also take a code by email. */
+export const LOGIN_CHANNELS = [...Object.values(OtpChannel), 'EMAIL'] as const;
+export type LoginChannel = OtpChannel | 'EMAIL';
+
 export class RequestOtpDto {
-  @ApiProperty({ example: '+919876543210' })
+  /** Required for WHATSAPP / SMS. */
+  @ApiPropertyOptional({ example: '+919876543210' })
+  @ValidateIf((o: RequestOtpDto) => o.channel !== 'EMAIL')
   @IsString()
   @MaxLength(20)
-  phone: string;
+  phone?: string;
 
-  @ApiProperty({ enum: Object.values(OtpChannel) })
-  @IsIn(Object.values(OtpChannel))
-  channel: OtpChannel;
+  /** Required for EMAIL (staff & university portal only). */
+  @ApiPropertyOptional({ example: 'sports@university.edu' })
+  @ValidateIf((o: RequestOtpDto) => o.channel === 'EMAIL')
+  @IsEmail({}, { message: 'Enter a valid email address' })
+  @MaxLength(200)
+  email?: string;
+
+  @ApiProperty({ enum: LOGIN_CHANNELS })
+  @IsIn(LOGIN_CHANNELS)
+  channel: LoginChannel;
 
   @ApiProperty({ enum: ['student', 'staff'] })
   @IsIn(['student', 'staff'])

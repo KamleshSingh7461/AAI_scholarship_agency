@@ -16,21 +16,38 @@ interface Login {
 
 const UNIVERSITY_PORTAL = process.env.NEXT_PUBLIC_UNIVERSITY_PORTAL_URL ?? '';
 
-/** Mobile numbers that can sign in to the university portal for one university (role UNIVERSITY_REP). */
+/** People who can sign in to the university portal for one university (role UNIVERSITY_REP): by mobile (WhatsApp/SMS code) or email code. */
 export function UniversityLogins({ universityId, universityName, canManage }: { universityId: string; universityName: string; canManage: boolean }) {
   const toast = useToast();
   const { data, mutate } = useApi<Paged<Login>>('/auth/users', { role: 'UNIVERSITY_REP', universityId, pageSize: 50 });
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ phone: '', fullName: '', email: '' });
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Login | null>(null);
+  const [editEmail, setEditEmail] = useState('');
 
   const add = async () => {
     setBusy(true);
     try {
       await apiPost('/auth/users', { phone: f.phone, fullName: f.fullName, email: f.email || undefined, role: 'UNIVERSITY_REP', universityId });
-      toast.success(`${f.fullName} can now sign in to the university portal with ${f.phone}`);
+      toast.success(`${f.fullName} can now sign in to the university portal with ${f.phone}${f.email ? ` or ${f.email}` : ''}`);
       setOpen(false);
       setF({ phone: '', fullName: '', email: '' });
+      void mutate();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveEmail = async () => {
+    if (!editing) return;
+    setBusy(true);
+    try {
+      await apiPatch(`/auth/users/${editing.id}`, { email: editEmail.trim() });
+      toast.success(`${editing.fullName ?? 'They'} can now also sign in with ${editEmail.trim()}`);
+      setEditing(null);
       void mutate();
     } catch (e) {
       toast.error((e as Error).message);
@@ -52,7 +69,7 @@ export function UniversityLogins({ universityId, universityName, canManage }: { 
   return (
     <Card
       title="University portal logins"
-      subtitle={`People at ${universityName} who sign in with their mobile number and a one-time code${UNIVERSITY_PORTAL ? ` at ${UNIVERSITY_PORTAL.replace(/^https?:\/\//, '')}` : ''}. They only ever see this university.`}
+      subtitle={`People at ${universityName} who sign in with a one-time code sent to their mobile (WhatsApp/SMS) or email${UNIVERSITY_PORTAL ? ` at ${UNIVERSITY_PORTAL.replace(/^https?:\/\//, '')}` : ''}. They only ever see this university.`}
       actions={canManage && <Button size="sm" onClick={() => setOpen(true)}>Add login</Button>}
       padded={false}
     >
@@ -80,6 +97,16 @@ export function UniversityLogins({ universityId, universityName, canManage }: { 
                 <Td><StatusBadge status={l.status} /></Td>
                 {canManage && (
                   <Td className="text-right">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setEditing(l);
+                        setEditEmail(l.email ?? '');
+                      }}
+                    >
+                      {l.email ? 'Edit email' : 'Add email'}
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => toggle(l)}>{l.status === 'ACTIVE' ? 'Disable' : 'Enable'}</Button>
                   </Td>
                 )}
@@ -102,8 +129,23 @@ export function UniversityLogins({ universityId, universityName, canManage }: { 
         <div className="space-y-4">
           <Field label="Full name" required><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} placeholder="Sports coordinator" /></Field>
           <Field label="Mobile number" required hint="They sign in with this number and a code sent by WhatsApp/SMS."><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+91 98XXXXXXXX" inputMode="tel" /></Field>
-          <Field label="Email (optional)"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Email (optional)" hint="If added, they can also sign in with a code sent to this email."><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="name@university.edu" /></Field>
         </div>
+      </Modal>
+      <Modal
+        open={!!editing}
+        onClose={() => setEditing(null)}
+        title={editing?.email ? 'Change login email' : 'Add login email'}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button loading={busy} disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())} onClick={saveEmail}>Save</Button>
+          </>
+        }
+      >
+        <Field label="Email" hint={`${editing?.fullName ?? 'This person'} can sign in with a code sent here, as well as with their mobile number ${editing?.phone ?? ''}.`}>
+          <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="name@university.edu" autoFocus />
+        </Field>
       </Modal>
     </Card>
   );

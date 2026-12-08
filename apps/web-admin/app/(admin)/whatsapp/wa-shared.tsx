@@ -16,7 +16,7 @@ export interface CTemplate {
   body: string;
   bodyParams: string[];
   footer: string | null;
-  buttons: { index: number; type: string; text: string; url: string | null; dynamic: boolean }[];
+  buttons: { index: number; type: string; text: string; url: string | null; dynamic: boolean; sample?: string | null }[];
   localSample?: boolean;
 }
 export type FieldKey = 'firstName' | 'fullName' | 'sport' | 'city' | 'state' | 'scholarshipCount' | 'topScholarship' | 'stepsLeft';
@@ -149,7 +149,7 @@ export function paramsFor(t: CTemplate, old?: Params): Params {
           ? old.header
           : { kind: 'media', link: '' }
         : undefined;
-  const buttons = t.buttons.filter((b) => b.dynamic).map((b) => old?.buttons.find((x) => x.index === b.index) ?? { index: b.index, value: b.type === 'COPY_CODE' ? '' : 'scholarships', utm: b.type !== 'COPY_CODE' });
+  const buttons = t.buttons.filter((b) => b.dynamic).map((b) => old?.buttons.find((x) => x.index === b.index) ?? { index: b.index, value: b.type === 'COPY_CODE' ? '' : (b.sample ?? 'scholarships'), utm: b.type !== 'COPY_CODE' });
   return { header, body, buttons };
 }
 
@@ -396,7 +396,7 @@ export function ParamsEditor({ t, params, setParams }: { t: CTemplate; params: P
           </Field>
         ) : (
           <Field key={b.index} label={`"${def.text}" button link`} hint={<span className="break-all">{def.url}</span>}>
-            <Input value={b.value} onChange={(e) => setB({ value: e.target.value })} placeholder="scholarships" />
+            <Input value={b.value} onChange={(e) => setB({ value: e.target.value })} placeholder={def.sample ?? 'scholarships'} />
             <Checkbox className="mt-2" checked={b.utm} onChange={(e) => setB({ utm: e.target.checked })} label="Add tracking (UTM) so clicks, sign-ups and applications show in Marketing" />
           </Field>
         );

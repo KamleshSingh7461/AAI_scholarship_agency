@@ -6,6 +6,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { OtpLogin } from '@aci/web-shared/otp-login';
 import { clearQuiz, clearReferralCode, getQuizAnswers, getQuizPhone, getReferralCode } from '@aci/web-shared/tracking';
 import { PageLoader } from '@aci/web-shared/ui';
+import { NativeFrame, useCompact } from '@/native-web/compact';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
@@ -33,11 +34,21 @@ function LoginInner() {
     }
   }, []);
 
+  // Phones and tablets: the app's login screen, which moves on by itself once the code is verified.
+  const compact = useCompact();
+  const [wasIn, setWasIn] = useState<boolean | null>(null);
   useEffect(() => {
-    if (status === 'authenticated') router.replace(safeNext ?? '/');
-  }, [status, router, safeNext]);
+    if (status !== 'loading' && wasIn === null) setWasIn(status === 'authenticated');
+  }, [status, wasIn]);
 
-  if (status === 'loading' || !referral) return <PageLoader />;
+  useEffect(() => {
+    if (status === 'authenticated' && (compact === false || wasIn)) router.replace(safeNext ?? '/');
+  }, [status, router, safeNext, compact, wasIn]);
+
+  // Except when a number came from the public site (homepage form, sign-up sheet or quiz): then this page's own form,
+  // which sends the code at once, so the number is never asked twice. After the code, the app screens take over.
+  if (compact && status !== 'loading' && !wasIn && !quiz) return <NativeFrame />;
+  if (status === 'loading' || !referral || compact === null) return <PageLoader />;
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="relative hidden flex-col overflow-hidden bg-ink text-paper lg:flex">

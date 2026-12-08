@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGet, apiPost, apiPut, date, dateTime, openDocument, relative } from '@aci/web-shared';
+import { apiGet, apiPatch, apiPost, apiPut, date, dateTime, openDocument, relative } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
-import { HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
+import { activityLine, HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
 
 type Tab = 'overview' | 'members' | 'perks' | 'coins' | 'athletes' | 'employees' | 'settings';
 
@@ -737,26 +737,295 @@ interface EmployeeReport {
     ownerPhone: string | null;
     ownerEmail: string | null;
     lastSentAt: string | null;
+    createdAt: string;
+    employeeId: string | null;
+    designation: string | null;
+    city: string | null;
+    joinedOn: string | null;
+    notes: string | null;
+    createdByName: string | null;
   } & PointsSummary)[];
   history: (ReferredRow & { userId: string })[];
+  /** Only when one employee is picked. */
+  profile?: {
+    signupLink: string;
+    websiteLink: string;
+    dashboard: { status: string; role: string; lastLoginAt: string | null } | null;
+    firstReferralAt: string | null;
+    lastReferralAt: string | null;
+    review: { ok: number; held: number; rejected: number };
+  } | null;
 }
+
+type Employee = EmployeeReport['employees'][number];
+
+interface EmployeeForm {
+  ownerName: string;
+  designation: string;
+  employeeId: string;
+  team: string;
+  city: string;
+  joinedOn: string;
+  ownerPhone: string;
+  ownerEmail: string;
+  notes: string;
+}
+
+const employeeForm = (e: Employee): EmployeeForm => ({
+  ownerName: e.ownerName,
+  designation: e.designation ?? '',
+  employeeId: e.employeeId ?? '',
+  team: e.team ?? '',
+  city: e.city ?? '',
+  joinedOn: e.joinedOn ? e.joinedOn.slice(0, 10) : '',
+  ownerPhone: e.ownerPhone ?? '',
+  ownerEmail: e.ownerEmail ?? '',
+  notes: e.notes ?? '',
+});
+
+async function copyText(text: string, toast: ReturnType<typeof useToast>) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success('Copied');
+  } catch {
+    toast.error('Copy failed — select the text and copy it by hand');
+  }
+}
+
+const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
+
+/** Detail rows of an employee profile; empty values show a dash. */
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm text-slate-900">{children || <span className="text-slate-400">—</span>}</dd>
+    </div>
+  );
+}
+
+/** One employee's full profile: who they are, how to reach them, their code and dashboard, and how their referrals convert. */
+function EmployeeProfile({
+  e,
+  profile,
+  allTime,
+  sending,
+  onInvite,
+  onEdit,
+  onToggle,
+  onBack,
+}: {
+  e: Employee;
+  profile: NonNullable<EmployeeReport['profile']>;
+  allTime: PointsSummary;
+  sending: boolean;
+  onInvite: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+  onBack: () => void;
+}) {
+  const toast = useToast();
+  const initials = e.ownerName
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+  const steps: [string, number, string][] = [
+    ['Referred', allTime.referrals, 'signed up with the code'],
+    ['Profile completed', allTime.profilesCompleted, `${pct(allTime.profilesCompleted, allTime.referrals)} of referred`],
+    ['Bought membership', allTime.memberships, `${pct(allTime.memberships, allTime.profilesCompleted)} of completed profiles`],
+    ['Paid admin fee', allTime.adminFees, `${pct(allTime.adminFees, allTime.profilesCompleted)} of completed profiles`],
+  ];
+  return (
+    <div className="space-y-4">
+      <button className="text-sm font-semibold text-slate-600 hover:text-slate-900" onClick={onBack}>
+        ← All employees
+      </button>
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-ink text-lg font-black text-paper">{initials}</div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">{e.ownerName}</h2>
+              <p className="text-sm text-slate-600">{[e.designation, e.team, e.city].filter(Boolean).join(' · ') || 'No designation or team yet'}</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {e.active ? <Badge tone="green" dot>Code active</Badge> : <Badge tone="gray">Code switched off</Badge>}
+                {e.portalAccess ? <Badge tone="green" dot>Dashboard login</Badge> : <Badge tone="gray">No dashboard login</Badge>}
+                {profile.dashboard?.status === 'DISABLED' && <Badge tone="red">Login disabled</Badge>}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={onEdit}>Edit profile</Button>
+            <Button
+              size="sm"
+              loading={sending}
+              disabled={!e.active || (!e.ownerPhone && !e.ownerEmail)}
+              onClick={onInvite}
+              title={e.ownerPhone || e.ownerEmail ? 'Send their code, sign-up link and dashboard login' : 'Add a mobile number or email first'}
+            >
+              {e.lastSentAt ? 'Send invite again' : 'Send invite'}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onToggle}>{e.active ? 'Switch code off' : 'Switch code on'}</Button>
+          </div>
+        </div>
+
+        <dl className="mt-6 grid gap-x-6 gap-y-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+          <Detail label="Employee ID">{e.employeeId && <span className="font-mono">{e.employeeId}</span>}</Detail>
+          <Detail label="Designation">{e.designation}</Detail>
+          <Detail label="Team / branch">{e.team}</Detail>
+          <Detail label="City">{e.city}</Detail>
+          <Detail label="Mobile (WhatsApp)">{e.ownerPhone && <a className="text-brand-700 hover:underline" href={`tel:${e.ownerPhone}`}>{e.ownerPhone}</a>}</Detail>
+          <Detail label="Email">{e.ownerEmail && <a className="text-brand-700 hover:underline" href={`mailto:${e.ownerEmail}`}>{e.ownerEmail}</a>}</Detail>
+          <Detail label="Joined the company">{e.joinedOn && date(e.joinedOn)}</Detail>
+          <Detail label="In the referral programme since">{date(e.createdAt)}{e.createdByName ? ` · added by ${e.createdByName}` : ''}</Detail>
+          <Detail label="Referral code">
+            <span className="font-mono font-bold">{e.code}</span>{' '}
+            <button className="ml-1 text-xs font-semibold text-brand-700 hover:underline" onClick={() => copyText(e.code, toast)}>Copy</button>
+          </Detail>
+          <Detail label="Share links">
+            <button className="text-xs font-semibold text-brand-700 hover:underline" title={profile.signupLink} onClick={() => copyText(profile.signupLink, toast)}>Copy sign-up link</button>
+            <span className="mx-1.5 text-slate-300">|</span>
+            <button className="text-xs font-semibold text-brand-700 hover:underline" title={profile.websiteLink} onClick={() => copyText(profile.websiteLink, toast)}>Copy website link</button>
+          </Detail>
+          <Detail label="Dashboard last sign-in">
+            {profile.dashboard ? (profile.dashboard.lastLoginAt ? `${dateTime(profile.dashboard.lastLoginAt)} (${relative(profile.dashboard.lastLoginAt)})` : 'Never signed in') : e.ownerPhone ? 'No login yet — send the invite' : 'Add a mobile number to give them a login'}
+          </Detail>
+          <Detail label="Invite">{e.lastSentAt ? `Last sent ${dateTime(e.lastSentAt)}` : 'Not sent yet'}</Detail>
+          <Detail label="First referral">{profile.firstReferralAt && date(profile.firstReferralAt)}</Detail>
+          <Detail label="Latest referral">{profile.lastReferralAt && `${date(profile.lastReferralAt)} (${relative(profile.lastReferralAt)})`}</Detail>
+          <Detail label="Referral checks">
+            {allTime.referrals
+              ? [`${num(profile.review.ok)} counted`, profile.review.held && `${num(profile.review.held)} on hold`, profile.review.rejected && `${num(profile.review.rejected)} not counted`].filter(Boolean).join(' · ')
+              : ''}
+          </Detail>
+          <Detail label="Points, all time">
+            <span className="font-semibold">{num(allTime.totalPoints)}</span>
+            <span className="text-slate-500"> ({num(allTime.membershipPoints)} membership · {num(allTime.adminFeePoints)} admin fee)</span>
+          </Detail>
+        </dl>
+        {e.notes && (
+          <div className="mt-5 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Notes</p>
+            <p className="whitespace-pre-wrap">{e.notes}</p>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Conversion, all time" subtitle="How far the athletes this employee referred have got.">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map(([label, value, sub], i) => (
+            <div key={label} className="relative rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{i + 1}. {label}</p>
+              <p className="mt-1 text-2xl font-black tabular-nums">{num(value)}</p>
+              <p className="mt-1 text-xs text-slate-500">{sub}</p>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-brand-600" style={{ width: allTime.referrals ? `${Math.max(2, (value / allTime.referrals) * 100)}%` : '0%' }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** Name, role and contact fields shared by the invite form and the edit modal. */
+function EmployeeFields({ f, set, mobileRequired }: { f: EmployeeForm; set: (f: EmployeeForm) => void; mobileRequired?: boolean }) {
+  return (
+    <>
+      <Field label="Employee name" required>
+        <Input value={f.ownerName} onChange={(e) => set({ ...f, ownerName: e.target.value })} placeholder="Rahul Sharma" required minLength={2} maxLength={120} />
+      </Field>
+      <Field label="Mobile (WhatsApp)" required={mobileRequired} hint={mobileRequired ? 'They sign in to the dashboard with this number' : 'Their dashboard login. Leave empty to remove.'}>
+        <Input type="tel" value={f.ownerPhone} onChange={(e) => set({ ...f, ownerPhone: e.target.value })} placeholder="98765 43210" required={mobileRequired} maxLength={20} />
+      </Field>
+      <Field label="Email" hint="Optional">
+        <Input type="email" value={f.ownerEmail} onChange={(e) => set({ ...f, ownerEmail: e.target.value })} placeholder="rahul@alumniindia.com" maxLength={200} />
+      </Field>
+      <Field label="Designation" hint="Optional">
+        <Input value={f.designation} onChange={(e) => set({ ...f, designation: e.target.value })} placeholder="Sports counsellor" maxLength={80} />
+      </Field>
+      <Field label="Employee ID" hint="Optional">
+        <Input value={f.employeeId} onChange={(e) => set({ ...f, employeeId: e.target.value })} placeholder="ACI-0142" maxLength={40} className="font-mono" />
+      </Field>
+      <Field label="Team / branch" hint="Optional">
+        <Input value={f.team} onChange={(e) => set({ ...f, team: e.target.value })} placeholder="Delhi sales" maxLength={80} />
+      </Field>
+      <Field label="City" hint="Optional">
+        <Input value={f.city} onChange={(e) => set({ ...f, city: e.target.value })} placeholder="New Delhi" maxLength={80} />
+      </Field>
+      <Field label="Joined the company" hint="Optional">
+        <Input type="date" value={f.joinedOn} onChange={(e) => set({ ...f, joinedOn: e.target.value })} max={new Date().toISOString().slice(0, 10)} />
+      </Field>
+    </>
+  );
+}
+
+/** The profile fields as the API takes them (empty strings clear a field). */
+const profileBody = (f: EmployeeForm) => ({
+  designation: f.designation.trim(),
+  employeeId: f.employeeId.trim(),
+  city: f.city.trim(),
+  joinedOn: f.joinedOn,
+  team: f.team.trim(),
+  notes: f.notes.trim(),
+});
 
 function EmployeePoints() {
   const [month, setMonth] = useState(lastMonths()[0]);
   const [codeId, setCodeId] = useState('');
   const toast = useToast();
   const { data: all, mutate } = useApi<EmployeeReport>('/marketing/rewards/employee-points', month ? { month } : undefined);
-  const { data: one } = useApi<EmployeeReport>(codeId ? '/marketing/rewards/employee-points' : null, { codeId, ...(month ? { month } : {}) });
-  const picked = all?.employees.find((e) => e.codeId === codeId);
+  const { data: one, mutate: mutateOne } = useApi<EmployeeReport>(codeId ? '/marketing/rewards/employee-points' : null, { codeId, ...(month ? { month } : {}) });
+  const picked = one?.employees[0] ?? all?.employees.find((e) => e.codeId === codeId);
   const [sending, setSending] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ id: string; code: string; f: EmployeeForm } | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  async function invite(e: EmployeeReport['employees'][number]) {
+  const refresh = async () => {
+    await Promise.all([mutate(), codeId ? mutateOne() : undefined]);
+  };
+
+  async function saveEdit() {
+    if (!edit) return;
+    setSaving(true);
+    try {
+      const r = await apiPatch<{ accessWarning?: string | null }>(`/marketing/referral-codes/${edit.id}`, {
+        ownerName: edit.f.ownerName,
+        ownerPhone: edit.f.ownerPhone.trim(),
+        ownerEmail: edit.f.ownerEmail.trim(),
+        ...profileBody(edit.f),
+      });
+      toast.success(`${edit.f.ownerName}'s profile saved`);
+      if (r?.accessWarning) toast.error(r.accessWarning);
+      setEdit(null);
+      await refresh();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggle(e: Employee) {
+    try {
+      await apiPatch(`/marketing/referral-codes/${e.codeId}`, { active: !e.active });
+      toast.success(e.active ? `${e.code} switched off — new sign-ups with it are no longer credited` : `${e.code} is active again`);
+      await refresh();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }
+
+  async function invite(e: Employee) {
     setSending(e.codeId);
     try {
       const r = await apiPost<InviteResult & { accessWarning?: string | null }>(`/marketing/referral-codes/${e.codeId}/send`, {});
       toast.success(inviteText(e.ownerName, r));
       if (r.accessWarning) toast.error(r.accessWarning);
-      await mutate();
+      await refresh();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -767,8 +1036,8 @@ function EmployeePoints() {
   if (!all) return <PageLoader />;
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-3">
-        <div className="w-56">
+      <div className="grid gap-3 sm:flex sm:flex-wrap">
+        <div className="sm:w-56">
           <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
             <option value="">All time</option>
             {lastMonths().map((m) => (
@@ -778,7 +1047,7 @@ function EmployeePoints() {
             ))}
           </Select>
         </div>
-        <div className="w-72">
+        <div className="sm:w-72">
           <Select value={codeId} onChange={(e) => setCodeId(e.target.value)} aria-label="Employee">
             <option value="">All employees</option>
             {all.employees.map((e) => (
@@ -792,12 +1061,27 @@ function EmployeePoints() {
 
       {codeId && one ? (
         <>
+          {picked && one.profile && (
+            <EmployeeProfile
+              e={picked}
+              profile={one.profile}
+              allTime={one.allTime}
+              sending={sending === picked.codeId}
+              onInvite={() => void invite(picked)}
+              onEdit={() => setEdit({ id: picked.codeId, code: picked.code, f: employeeForm(picked) })}
+              onToggle={() => void toggle(picked)}
+              onBack={() => setCodeId('')}
+            />
+          )}
           <SummaryCards s={one.totals} label={`${picked?.ownerName ?? ''} · ${month ? monthLabel(month) : 'All time'}`} />
-          <Card title="Month by month">
-            <MonthlyTable rows={one.monthly} onPick={setMonth} />
+          <Card
+            title={month ? `Athletes active in ${monthLabel(month)}` : 'Athletes who signed up with this code'}
+            subtitle="Who signed up, when, how far they have got and the points each one earned."
+          >
+            <HistoryTable rows={one.history} fullContact />
           </Card>
-          <Card title="Referral history">
-            <HistoryTable rows={one.history} />
+          <Card title="Month by month">
+            <MonthlyTable rows={one.monthly} onPick={setMonth} selected={month} />
           </Card>
         </>
       ) : (
@@ -806,9 +1090,41 @@ function EmployeePoints() {
           <SummaryCards s={all.totals} label={`All employees · ${month ? monthLabel(month) : 'All time'}`} />
           <Card
             title="Employees"
-            subtitle="100 points per referred athlete who buys a membership, 500 when they pay the admin fee — once each, after their profile is complete. Click a row for details. Change a number or switch a code off in Marketing → Referral codes."
+            subtitle="100 points per referred athlete who buys a membership, 500 when they pay the admin fee — once each, after their profile is complete. Click a row for the employee's full profile."
           >
-            <Table>
+            {all.employees.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">No employees yet. Invite your first one above.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100 lg:hidden">
+                {all.employees.map((e) => (
+                  <li key={e.codeId}>
+                    <button type="button" className="w-full py-3 text-left" onClick={() => setCodeId(e.codeId)}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">{e.ownerName}</p>
+                          <p className="truncate text-xs text-slate-500">{[e.designation, e.team, e.city].filter(Boolean).join(' · ') || 'No details yet'}</p>
+                          <p className="truncate font-mono text-xs text-slate-500">
+                            {e.code}
+                            {e.employeeId ? ` · ID ${e.employeeId}` : ''}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-lg font-black tabular-nums">{num(e.totalPoints)}</p>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">points</p>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-xs text-slate-600">{activityLine(e)}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {!e.active && <Badge tone="gray">Code off</Badge>}
+                        {e.portalAccess ? <Badge tone="green" dot>Login ready</Badge> : <Badge tone="gray">No login</Badge>}
+                        <span className="text-xs text-slate-400">{e.lastSentAt ? `Invite sent ${relative(e.lastSentAt)}` : 'Invite not sent'}</span>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Table className="hidden lg:block">
               <thead>
                 <tr>
                   <Th>Employee</Th>
@@ -831,6 +1147,9 @@ function EmployeePoints() {
                         {e.team ? ` · ${e.team}` : ''}
                         {!e.active && ' · switched off'}
                       </p>
+                      {(e.designation || e.employeeId || e.city) && (
+                        <p className="text-xs text-slate-500">{[e.designation, e.employeeId && `ID ${e.employeeId}`, e.city].filter(Boolean).join(' · ')}</p>
+                      )}
                       {(e.ownerPhone || e.ownerEmail) && <p className="text-xs text-slate-500">{[e.ownerPhone, e.ownerEmail].filter(Boolean).join(' · ')}</p>}
                     </Td>
                     <Td className="text-right tabular-nums">{num(e.referrals)}</Td>
@@ -877,10 +1196,34 @@ function EmployeePoints() {
             </Table>
           </Card>
           <Card title="All employees, month by month">
-            <MonthlyTable rows={all.monthly} onPick={setMonth} />
+            <MonthlyTable rows={all.monthly} onPick={setMonth} selected={month} />
           </Card>
         </>
       )}
+
+      <Modal
+        open={!!edit}
+        onClose={() => setEdit(null)}
+        title={edit ? `Edit ${edit.f.ownerName || 'employee'} (${edit.code})` : ''}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEdit(null)}>Cancel</Button>
+            <Button loading={saving} disabled={!edit || edit.f.ownerName.trim().length < 2} onClick={() => void saveEdit()}>Save</Button>
+          </>
+        }
+      >
+        {edit && (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <EmployeeFields f={edit.f} set={(f) => setEdit({ ...edit, f })} />
+            </div>
+            <Field label="Notes" hint="Only super admins see these">
+              <Textarea value={edit.f.notes} onChange={(e) => setEdit({ ...edit, f: { ...edit.f, notes: e.target.value } })} rows={3} maxLength={500} />
+            </Field>
+            <p className="text-xs text-slate-500">The code itself cannot change, so links already shared keep working.</p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -898,20 +1241,23 @@ const inviteText = (name: string, r: InviteResult) =>
 /** Adds an employee to the referral programme: a code, a staff-portal login (My referrals) on their mobile, and the invite. */
 function InviteEmployee({ onDone }: { onDone: () => void }) {
   const toast = useToast();
-  const blank = { ownerName: '', ownerPhone: '', ownerEmail: '', team: '', code: '' };
+  const blank: EmployeeForm = { ownerName: '', designation: '', employeeId: '', team: '', city: '', joinedOn: '', ownerPhone: '', ownerEmail: '', notes: '' };
   const [form, setForm] = useState(blank);
+  const [code, setCode] = useState('');
   const [saving, setSaving] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     try {
+      const p = profileBody(form);
       const r = await apiPost<{ code: string; ownerName: string; sent: InviteResult | null; sendError?: string; accessWarning?: string | null }>('/marketing/referral-codes', {
         ownerName: form.ownerName,
         ownerPhone: form.ownerPhone.trim(),
         ...(form.ownerEmail.trim() ? { ownerEmail: form.ownerEmail.trim() } : {}),
-        ...(form.team.trim() ? { team: form.team.trim() } : {}),
-        ...(form.code.trim() ? { code: form.code.trim() } : {}),
+        // Only filled-in profile fields on create.
+        ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)),
+        ...(code.trim() ? { code: code.trim() } : {}),
         send: true,
       });
       if (r.sent) toast.success(`${r.ownerName} added with code ${r.code}. ${inviteText(r.ownerName, r.sent)}.`);
@@ -919,6 +1265,7 @@ function InviteEmployee({ onDone }: { onDone: () => void }) {
       if (r.sendError) toast.error(`Invite not sent: ${r.sendError}`);
       if (r.accessWarning) toast.error(r.accessWarning);
       setForm(blank);
+      setCode('');
       onDone();
     } catch (err) {
       toast.error((err as Error).message);
@@ -933,26 +1280,9 @@ function InviteEmployee({ onDone }: { onDone: () => void }) {
       subtitle="Gives them a referral code and a login to the staff portal with their mobile number, where they only see their own referrals and points. The invite goes by WhatsApp, and by email if you add one."
     >
       <form onSubmit={submit} className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-start">
-        <Field label="Employee name" required>
-          <Input value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} placeholder="Rahul Sharma" required minLength={2} maxLength={120} />
-        </Field>
-        <Field label="Mobile (WhatsApp)" required hint="They sign in to the dashboard with this number">
-          <Input type="tel" value={form.ownerPhone} onChange={(e) => setForm({ ...form, ownerPhone: e.target.value })} placeholder="98765 43210" required maxLength={20} />
-        </Field>
-        <Field label="Email" hint="Optional">
-          <Input type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} placeholder="rahul@alumniindia.com" maxLength={200} />
-        </Field>
-        <Field label="Team / branch" hint="Optional">
-          <Input value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} placeholder="Delhi sales" maxLength={80} />
-        </Field>
+        <EmployeeFields f={form} set={setForm} mobileRequired />
         <Field label="Code" hint="Leave empty to make one">
-          <Input
-            value={form.code}
-            onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })}
-            placeholder="RAHUL245"
-            maxLength={40}
-            className="font-mono"
-          />
+          <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} placeholder="RAHUL245" maxLength={40} className="font-mono" />
         </Field>
         <div className="md:pt-7">
           <Button type="submit" loading={saving} className="w-full">

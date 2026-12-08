@@ -329,6 +329,21 @@ export const WA_MARKETING_TEMPLATES: WaTemplateDef[] = [
     samples: { name: 'Aarav', scholarshipCount: '6', topScholarship: 'Athletics Excellence Scholarship (LPU)' },
   },
   {
+    // Short sign-up invite for the imported contacts list. No name variable on purpose: some imported names are not fit to
+    // show, so everyone is greeted as "Athlete".
+    key: 'mkt_sports_scholarship_invite',
+    name: 'aci_sports_scholarship_invite',
+    category: 'MARKETING',
+    header: { text: 'Sports scholarships for higher studies' },
+    body:
+      'Hi Athlete,\n\nPlay a sport? You could study at a top university on a sports scholarship.\n\n' +
+      'Register free on *Alumni Connect India* and apply from your phone.',
+    params: [],
+    button: { text: 'Register now', portal: 'student', path: 'login?signup=1' },
+    quickReply: 'Stop promotions',
+    samples: {},
+  },
+  {
     key: 'mkt_profile_changes',
     name: 'aci_profile_changes_reminder',
     category: 'UTILITY',

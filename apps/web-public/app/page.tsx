@@ -1,115 +1,71 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { AppProgramCard, HeroDeck } from '@/components/app-cards';
-import { Icon, shortSport, sportIcon, type IconName } from '@/components/icons';
-import { PhoneSignup } from '@/components/phone-signup';
-import { Receipt } from '@/components/receipt';
-import { SignupButton } from '@/components/signup-sheet';
-import { DASHBOARD_URL, LOGIN_URL, PARTNER_UNIVERSITIES, SIGNUP_URL, START_URL } from '@/components/site';
-import { UniversityCard } from '@/components/university-card';
+import { COMPANY } from '@aci/web-shared';
+import { AthleteCard } from '@/components/home/athlete-card';
+import { HOME_CONTENT as C } from '@/components/home/content';
+import { Icon } from '@/components/icons';
 import { JsonLd } from '@/components/json-ld';
-import { SPORTS } from '@aci/contracts';
-import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
+import { DASHBOARD_URL, SIGNUP_URL, START_URL } from '@/components/site';
+import { athleteSignedIn, inr, publicApi, type CatalogUniversity } from '@/lib/api';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
 
-/*
- * One job: get a first-time visitor to register. The first screen is the sign-up itself (mobile number → code),
- * with the 30-second quiz for those not ready to; every later section ends in the same sign-up.
- */
+const rupees = (n: number) => inr(n * 100);
 
-/** Section title: small red kicker, short title, optional link on the right. */
-function Heading({ kicker, title, light = false, children }: { kicker: string; title: ReactNode; light?: boolean; children?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="max-w-2xl">
-        <p className={`app-kicker ${light ? 'text-gold' : 'text-brand-600'}`}>{kicker}</p>
-        <h2 className={`mt-2 text-[clamp(1.6rem,3.4vw,2.5rem)] font-extrabold leading-[1.1] tracking-[-0.03em] ${light ? 'text-chalk' : ''}`}>{title}</h2>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function MoreLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-1.5 font-bold text-brand-600 hover:text-brand-700">
-      {children} <Icon name="arrow-right" className="size-[18px]" />
-    </Link>
-  );
-}
-
-const POPULAR = ['Cricket', 'Football', 'Athletics', 'Kabaddi', 'Badminton', 'Hockey', 'Volleyball', 'Basketball'];
-
-const STEPS: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'whatsapp', title: 'Register free', text: 'Your mobile number and a code on WhatsApp. One minute, no password.' },
-  { icon: 'school', title: 'Apply free', text: 'Pick scholarships for your sport and age. We send your profile to the universities.' },
-  { icon: 'trophy-outline', title: 'Get selected', text: 'The university chooses. Only then you pay the one-time admin fee and sign online.' },
-];
-
-const PROMISES: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'currency-inr', title: 'No fee unless you are selected', text: 'Registering and applying are free. The admin fee is due only after a university approves you.' },
-  { icon: 'magnify', title: 'You see the money first', text: 'Every scholarship shows what it pays each year (fees, hostel, food) before you apply.' },
-  { icon: 'school', title: 'The university decides', text: 'We check and recommend your profile. Nobody can promise you a seat; be careful of anyone who does.' },
-  { icon: 'shield-check', title: 'Safe and in writing', text: 'Log in with a code, documents stored encrypted, agreements signed online and yours to download.' },
+const LANES = [
+  { title: 'Build your card', text: 'Sport, level, age, number. One minute.' },
+  { title: 'An advisor contacts you', text: 'On WhatsApp, to complete your profile. Free.' },
+  { title: 'Universities see it', text: 'We recommend you. The university decides.' },
+  { title: 'Selected, then sign', text: 'Accept the offer and sign your agreements online.' },
 ];
 
 const FAQS = [
+  { q: 'Is it really free to apply?', a: 'Yes. Building your card, creating your profile and applying cost ₹0. You pay only if a university selects you.' },
+  { q: 'Who decides if I get the scholarship?', a: 'The university. We verify your profile and recommend you; the partner university makes the final decision. No one can promise you a seat.' },
   {
-    q: 'Is it free?',
-    a: 'Yes. Registering and applying are free. You pay a one-time admin fee only if a university approves your scholarship — a share of the scholarship value plus GST, shown on every scholarship before you apply. No scholarship, no fee. An optional yearly membership lets you apply to more universities and puts your profile first.',
+    q: 'How is SGFI involved?',
+    a: 'Alumni Connect India is supported by the School Games Federation of India (SGFI), the body that runs school sport competitions across India.',
   },
   {
-    q: 'How long does it take to register?',
-    a: 'About a minute. Enter your mobile number and the code we send you. You can add your sports details and documents after that, at your own pace.',
+    q: 'Do I need the membership?',
+    a: 'No. Registering and applying are free without it. Membership (₹995 a year, GST included) shows your profile first and lets you apply to as many universities as you like.',
   },
-  {
-    q: 'Who decides whether I get the scholarship?',
-    a: 'The university. We check your profile and documents and recommend you, but the university makes the final choice. Nobody can guarantee a seat.',
-  },
-  {
-    q: 'What does a scholarship cover?',
-    a: 'Each scholarship shows, per year, what it pays for tuition, hostel, food and other costs, and who pays each part. You see the yearly and total value before you apply.',
-  },
-  {
-    q: 'I am under 18. Can I apply?',
-    a: 'Yes, if the scholarship’s age range includes you. A parent or guardian adds their details and ID to your profile.',
-  },
+  { q: 'How do I log in?', a: 'With your mobile number. We send a one-time code on WhatsApp or by SMS, so there is no password to create or forget.' },
+  { q: 'I am under 18. Can I apply?', a: 'Yes, if the program’s age range includes you. We ask for a parent or guardian’s details and ID as part of your profile.' },
 ];
 
+function Kicker({ children, light = false }: { children: ReactNode; light?: boolean }) {
+  return <p className={`eyebrow text-[0.7rem] sm:text-xs ${light ? 'text-gold' : 'text-brand-700'}`}>{children}</p>;
+}
+
+function Title({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <h2 className={`mt-2.5 text-[2rem] font-black uppercase leading-[0.95] [font-stretch:68%] sm:text-[clamp(2.5rem,5vw,4.5rem)] ${className}`}>{children}</h2>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('');
+
 export default async function HomePage() {
-  const [stats, programs, universities, signedIn] = await Promise.all([
-    publicApi<CatalogStats>('/catalog/stats'),
-    publicApi<{ items: CatalogProgram[] }>('/catalog/programs?pageSize=100'),
-    publicApi<CatalogUniversity[]>('/catalog/universities'),
-    athleteSignedIn(),
-  ]);
-  const open = programs?.items ?? [];
-  const featured = open.slice(0, 6);
-  const sample = featured[0];
-  const listed = stats?.sports?.length ? stats.sports : [...new Set(open.flatMap((p) => p.eligibleSports))];
-  const allSports = [...new Set([...listed, ...SPORTS])];
-  const chips = POPULAR.filter((s) => allSports.includes(s)).slice(0, 4);
-  const live = !!stats && stats.openPrograms > 0;
-  const heroUni = universities?.find((u) => u.featured && u.coverImageUrl) ?? universities?.find((u) => u.coverImageUrl);
-  // Live counts only when something is open: a row of zeros tells a first-time visitor there is nothing here.
-  const heroStats: [string, string][] = live
-    ? [
-        [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
-        [String(stats.openPrograms), 'Scholarships open'],
-        [String(stats.seatsLeft), 'Seats left'],
-        [inr(stats.availableValueInr, true), 'On offer'],
-      ]
-    : [
-        [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
-        ['100%', 'Top scholarship'],
-        ['₹0', 'To register and apply'],
-        ['1 min', 'To register'],
-      ];
+  const [universities, signedIn] = await Promise.all([publicApi<CatalogUniversity[]>('/catalog/universities'), athleteSignedIn()]);
+  // Only universities the team has marked featured and given a logo; the row stays hidden until there are some.
+  const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
+  // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
+  const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
+  // The office number takes calls only (its WhatsApp belongs to another company), so the button dials it.
+  // When the company has its own WhatsApp number, switch back to whatsappLink() from @aci/web-shared.
+  const call = `tel:${COMPANY.phone.replace(/[^\d+]/g, '')}`;
+  const paper = C.paperTrail.filter((p) => p.image);
 
   return (
-    <>
+    <div className="bg-ink text-chalk">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
@@ -118,283 +74,283 @@ export default async function HomePage() {
         }}
       />
 
-      {/* ---------------------------------------------------------------- Hero: the sign-up is the first thing */}
-      <section className="app-hero relative overflow-hidden text-chalk">
-        {heroUni?.coverImageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={heroUni.coverImageUrl} alt="" className="app-hero-photo absolute inset-0 h-full w-full object-cover" fetchPriority="high" />
-        )}
-        <div className="app-hero-shade absolute inset-0" aria-hidden />
-        <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 pb-10 pt-6 sm:px-6 sm:pt-10 lg:grid-cols-12 lg:items-center lg:gap-12 lg:pb-16 lg:pt-14">
-          <div className="lg:col-span-7">
-            <p className="hero-kicker flex items-center gap-3 text-gold">
-              <span className="h-[2px] w-7 bg-gold" aria-hidden />
-              Admissions open · 2026–27
-            </p>
-            <h1 className="mt-3 text-[clamp(2.15rem,6vw,4.4rem)] font-extrabold leading-[1.02] tracking-[-0.035em]">
-              Get up to <span className="text-gold">100% sports scholarship</span> for your degree.
-            </h1>
-            <p className="mt-3 max-w-xl text-[1.05rem] leading-relaxed text-chalk/80 sm:text-lg">
-              One free profile reaches {PARTNER_UNIVERSITIES}+ partner universities across India. You pay only if a university selects you.
-            </p>
-
-            {signedIn ? (
-              <div className="mt-7 flex flex-wrap gap-3">
-                <a href={DASHBOARD_URL} className="hero-cta" data-track="home: dashboard">
-                  Go to my dashboard <Icon name="arrow-right" className="size-5" />
-                </a>
-                <Link href="/scholarships" className="hero-ghost">
-                  See all scholarships
-                </Link>
-              </div>
-            ) : (
-              <>
-                <div id="hero-signup" className="mt-6 max-w-xl rounded-[22px] bg-chalk p-4 text-ink shadow-[0_30px_60px_-30px_rgb(0_0_0/0.7)] sm:p-5">
-                  <p className="mb-3 flex items-center justify-between gap-3 text-[15px] font-extrabold">
-                    Register free <span className="rounded-full bg-accent-500/15 px-2.5 py-1 text-xs font-bold text-accent-700">Takes 1 minute</span>
-                  </p>
-                  <PhoneSignup signupUrl={SIGNUP_URL} source="home hero" />
-                  <p className="mt-3 border-t border-ink/10 pt-3 text-sm text-ink/60">
-                    Already registered?{' '}
-                    <a href={LOGIN_URL} className="font-bold text-ink underline-offset-4 hover:underline">
-                      Log in
-                    </a>
-                  </p>
-                </div>
-
-                <div className="mt-6 max-w-xl">
-                  <p className="text-sm font-semibold text-chalk/75">
-                    Not ready yet?{' '}
-                    <Link href={START_URL} className="font-extrabold text-chalk underline decoration-gold decoration-2 underline-offset-4" data-track="home: quiz link">
-                      See your matches in 30 seconds
-                    </Link>
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {chips.map((s) => (
-                      <Link
-                        key={s}
-                        href={`${START_URL}?sport=${encodeURIComponent(s)}`}
-                        data-track="home: sport chip"
-                        className="inline-flex h-10 items-center gap-2 rounded-full bg-white/10 pl-2 pr-4 text-sm font-bold ring-1 ring-inset ring-white/25 backdrop-blur transition-colors hover:bg-white/20"
-                      >
-                        <span className="grid size-7 place-items-center rounded-full bg-chalk text-ink">
-                          <Icon name={sportIcon(s)} className="size-4" />
-                        </span>
-                        {shortSport(s)}
-                      </Link>
-                    ))}
-                    <Link
-                      href={START_URL}
-                      data-track="home: sport chip"
-                      className="inline-flex h-10 items-center rounded-full px-3 text-sm font-bold text-chalk/80 underline-offset-4 hover:text-chalk hover:underline"
-                    >
-                      Other sport →
-                    </Link>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="hidden lg:col-span-5 lg:block">
-            {open.length ? (
-              <HeroDeck items={open} />
-            ) : (
-              <div className="hero-deck mx-auto max-w-[26rem] rounded-[24px] bg-chalk p-7 text-ink shadow-[0_30px_70px_-25px_rgba(0,0,0,0.65)]">
-                <p className="app-kicker text-brand-600">What you get</p>
-                <ul className="mt-4 space-y-4">
-                  {[
-                    ['trophy-outline', 'Up to 100% of tuition', 'Plus hostel and food on many scholarships'],
-                    ['school', `${PARTNER_UNIVERSITIES}+ partner universities`, 'One profile, sent to the ones you pick'],
-                    ['currency-inr', '₹0 to register and apply', 'Admin fee only if you are selected'],
-                  ].map(([icon, t, s]) => (
-                    <li key={t} className="flex gap-3">
-                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-600 text-white">
-                        <Icon name={icon as IconName} className="size-6" />
-                      </span>
-                      <span>
-                        <span className="block font-extrabold">{t}</span>
-                        <span className="block text-sm text-ink/60">{s}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
+      {/* ------------------------------------------------------------------ Supported by SGFI */}
+      <div className="bg-gold text-ink">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-start gap-x-7 gap-y-1 px-4 py-2 text-[0.8rem] font-bold sm:justify-center sm:px-6 sm:py-2.5 sm:text-sm">
+          <span className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={C.sgfi.logo} alt="" width={28} height={28} className="size-6 shrink-0 rounded-full sm:size-7" />
+            Supported by the School Games Federation of India (SGFI)
+          </span>
+          <span className="hidden opacity-60 sm:inline" aria-hidden>
+            ·
+          </span>
+          <span className="hidden sm:inline">Pay only if a university selects you</span>
         </div>
+      </div>
 
-        <div className="relative border-t border-white/15 bg-black/10">
-          <dl className="mx-auto grid max-w-7xl grid-cols-2 gap-y-4 px-4 py-5 sm:grid-cols-4 sm:px-6">
-            {heroStats.map(([v, l], i) => (
-              <div key={l} className={`px-1 ${i % 2 ? 'border-l border-white/15 pl-4 sm:pl-5' : ''} ${i === 2 ? 'sm:border-l sm:border-white/15 sm:pl-5' : ''}`}>
-                <dt className="sr-only">{l}</dt>
-                <dd className="text-2xl font-extrabold tracking-tight sm:text-3xl">{v}</dd>
-                <dd className="text-[13px] text-chalk/70">{l}</dd>
-              </div>
-            ))}
-          </dl>
+      {/* ------------------------------------------------------------------ Hero: build your athlete card */}
+      <section id="build" className="relative overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={heroPhoto} alt="" className="absolute inset-0 h-full w-full object-cover object-[60%_center] opacity-80" fetchPriority="high" />
+        {/* Dark where the text sits (top on phones, left from lg up), the photo shows through on the card side. */}
+        <div className="hero-fade absolute inset-0" aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-ink" aria-hidden />
+        <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-5 sm:px-6 sm:pb-16 sm:pt-10 lg:pb-20 lg:pt-14">
+          <AthleteCard signupUrl={SIGNUP_URL} startUrl={START_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} goldPreview={!!C.membership} />
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- Open scholarships (swipe on phones and tablets) */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-20">
-        <Heading kicker={live ? 'Open now' : 'Coming soon'} title={live ? 'Scholarships you can apply for' : 'New scholarships are being added'}>
-          {live && <MoreLink href="/scholarships">All scholarships</MoreLink>}
-        </Heading>
-        {featured.length ? (
-          <div className="snap-row mt-6 lg:mt-10 lg:gap-5">
-            {featured.map((p) => (
-              <div key={p.id} className="flex">
-                <AppProgramCard p={p} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-6 flex flex-col gap-4 rounded-[22px] bg-chalk p-5 ring-1 ring-ink/10 sm:flex-row sm:items-center sm:p-6">
-            <p className="flex-1 text-ink/70">
-              <span className="block text-lg font-extrabold text-ink">Register now and be first to apply.</span>
-              We tell you on WhatsApp the day a scholarship for your sport opens.
-            </p>
-            {!signedIn && (
-              <SignupButton href={SIGNUP_URL} track="home: coming soon" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 font-bold text-white hover:bg-brand-700">
-                Register free <Icon name="arrow-right" className="size-5" />
-              </SignupButton>
+      {/* ------------------------------------------------------------------ Proof strip (each item only when real) */}
+      {(C.google || C.press.length > 0) && (
+        <section aria-label="Proof" className="border-y border-chalk/15">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-3 px-4 py-5 sm:px-6">
+            {C.google && (
+              <a href={C.google.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 font-bold hover:text-gold">
+                <span className="text-4xl font-black text-gold [font-stretch:68%]">{C.google.rating}</span>
+                out of 5 on Google · {C.google.count} reviews
+              </a>
+            )}
+            {C.press.length > 0 && (
+              <span className="flex flex-wrap items-center gap-x-7 gap-y-2 font-bold text-chalk/75">
+                <span className="eyebrow text-[0.7rem]">As seen in</span>
+                {C.press.map((p) => (
+                  <span key={p}>{p}</span>
+                ))}
+              </span>
             )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* ---------------------------------------------------------------- How it works: three steps */}
-      <section id="how-it-works" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-12 sm:px-6 lg:py-20">
-        <Heading kicker="How it works" title="Three steps, all on your phone" />
-        <ol className="relative mt-6 grid gap-3 md:mt-10 md:grid-cols-3 md:gap-5">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="flex gap-4 rounded-[22px] bg-chalk p-5 ring-1 ring-ink/[0.07] md:flex-col md:p-6">
-              <span className="relative grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white">
-                <Icon name={s.icon} className="size-6" />
-                <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-ink text-xs font-extrabold text-chalk">{i + 1}</span>
-              </span>
-              <span>
-                <span className="block text-lg font-extrabold tracking-tight">{s.title}</span>
-                <span className="mt-1 block text-[0.95rem] leading-relaxed text-ink/65">{s.text}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-        {!signedIn && (
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <SignupButton href={SIGNUP_URL} track="home: steps" className="inline-flex h-12 items-center gap-2 rounded-xl bg-ink px-5 font-bold text-chalk hover:bg-brand-600">
-              Start with step 1 <Icon name="arrow-right" className="size-5" />
-            </SignupButton>
-            <span className="text-sm text-ink/60">Free · 1 minute · no documents needed to start</span>
-          </div>
-        )}
-      </section>
-
-      {/* ---------------------------------------------------------------- Trust: promises + a real receipt (desktop) */}
-      <section className="app-hero-flat text-chalk">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-14 lg:py-20">
-          <div className={sample ? 'lg:col-span-7' : 'lg:col-span-12'}>
-            <Heading kicker="No small print" title={<>Free until a university <span className="text-gold">selects you.</span></>} light />
-            <ul className="mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4">
-              {PROMISES.map((p) => (
-                <li key={p.title} className="flex gap-3 rounded-[18px] bg-white/[0.07] p-4 ring-1 ring-inset ring-white/10">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-chalk text-brand-600">
-                    <Icon name={p.icon} className="size-5" />
-                  </span>
-                  <span>
-                    <span className="block font-extrabold leading-snug">{p.title}</span>
-                    <span className="mt-1 block text-sm text-chalk/70">{p.text}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-5 text-sm text-chalk/70">
-              The full fee and terms are on our{' '}
-              <Link href="/pricing" className="font-bold text-chalk underline underline-offset-4">
-                pricing page
-              </Link>
-              .
-            </p>
-          </div>
-          {sample && (
-            <div className="hidden justify-center lg:col-span-5 lg:flex">
-              <Receipt p={sample} />
+      {/* ------------------------------------------------------------------ Who is behind the cards */}
+      <section id="trust" className="bg-paper text-ink">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+          <Kicker>Who is behind the cards</Kicker>
+          <Title>{partners.length ? 'Real universities. A real federation. Named.' : 'A real federation. Named.'}</Title>
+          <div className="mt-8 flex flex-wrap gap-4">
+            <div className={`flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] bg-ink p-5 text-chalk sm:p-7 ${partners.length ? '' : 'max-w-xl'}`}>
+              <span className="eyebrow text-[0.65rem] text-gold">Supported by</span>
+              <div className="flex items-center gap-4 rounded-2xl bg-chalk p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={C.sgfi.logo} alt="School Games Federation of India logo" width={88} height={88} className="size-16 shrink-0 rounded-full sm:size-[88px]" />
+                <span className="text-lg font-extrabold leading-tight text-ink sm:text-xl">School Games Federation of India</span>
+              </div>
+              {C.sgfi.quote && (
+                <blockquote className="text-[0.95rem] leading-relaxed text-chalk/80">
+                  “{C.sgfi.quote}”
+                  {C.sgfi.quoteSource && <footer className="mt-1 text-sm text-chalk/55">{C.sgfi.quoteSource}</footer>}
+                </blockquote>
+              )}
             </div>
+            {partners.length > 0 && (
+              <ul className="grid flex-[2_1_560px] grid-cols-2 gap-3 sm:grid-cols-3">
+                {partners.map((u) => (
+                  <li key={u.id}>
+                    <Link
+                      href={`/universities/${u.slug}`}
+                      className="flex h-24 items-center justify-center rounded-2xl bg-chalk p-4 ring-1 ring-ink/5 transition-transform hover:-translate-y-0.5"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={u.logoUrl!} alt={u.name} className="max-h-full max-w-full object-contain" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {partners.length > 0 && (
+            <p className="mt-4 text-sm text-ink/60">Each logo links to that university’s page with its scholarships, seats and dates.</p>
+          )}
+
+          {paper.length > 0 && (
+            <>
+              <h3 className="mt-10 text-xl font-extrabold sm:text-2xl">See the paper, not just the logos.</h3>
+              <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {paper.map((p) => (
+                  <li key={p.title} className="rounded-2xl bg-chalk p-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.image} alt={p.title} className="h-44 w-full rounded-xl object-cover" />
+                    <p className="mt-2.5 font-extrabold">{p.title}</p>
+                    <p className="text-sm text-ink/60">{p.caption}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- Partner universities (swipe on phones and tablets) */}
-      {!!universities?.length && (
-        <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-20">
-          <Heading kicker="Partner universities" title={`One free profile. ${PARTNER_UNIVERSITIES}+ universities.`}>
-            <MoreLink href="/universities">All universities</MoreLink>
-          </Heading>
-          <ul className="snap-row mt-6 lg:mt-10 lg:gap-5">
-            {universities.slice(0, 6).map((u) => (
-              <li key={u.id} className="flex">
-                <UniversityCard u={u} />
+      {/* ------------------------------------------------------------------ Membership (hidden until it exists) */}
+      {C.membership && (
+        <section id="members" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+          <div className="flex flex-wrap items-center gap-8 rounded-3xl bg-brand-600 p-6 sm:p-10">
+            <div className="flex-[1_1_420px]">
+              <p className="eyebrow text-xs">Athlete membership</p>
+              <Title>Members’ cards go on top of the pile.</Title>
+              <ul className="mt-6 grid grid-cols-1 gap-2.5 font-bold sm:grid-cols-2">
+                {C.membership.perks.map((p) => (
+                  <li key={p} className="rounded-xl bg-black/20 p-3.5">
+                    {p}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex-[0_1_300px] rounded-[22px] bg-ink p-7 text-center">
+              <p className="text-7xl font-black text-gold [font-stretch:68%]">{rupees(C.membership.priceInr)}</p>
+              <p className="mt-1 text-chalk/75">a year, GST included</p>
+              <p className="mt-1 text-sm text-chalk/55">Optional. You do not need it to apply or to get a scholarship.</p>
+              <a href="#build" className="mt-5 flex h-14 items-center justify-center rounded-xl bg-gold font-extrabold text-ink">
+                Build my card, then join
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ------------------------------------------------------------------ From card to campus */}
+      <section className="bg-[#1c1a18]">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+          <Kicker light>From card to campus</Kicker>
+          <Title>Four lanes. One finish line.</Title>
+          <ol className="mt-8 grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+            {LANES.map((l, i) => (
+              <li key={l.title} className={`border-t-4 pt-4 ${i === 0 ? 'border-gold' : 'border-chalk/30'}`}>
+                <p className={`text-5xl font-black [font-stretch:68%] ${i === 0 ? 'text-gold' : ''}`}>0{i + 1}</p>
+                <p className="mt-1.5 text-lg font-extrabold sm:text-xl">{l.title}</p>
+                <p className="mt-1 leading-relaxed text-chalk/70">{l.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------------ Faces */}
+      <section className="bg-paper text-ink">
+        <div className="mx-auto flex max-w-7xl flex-wrap gap-10 px-4 py-14 sm:px-6 lg:py-20">
+          <div className="flex-[1_1_360px]">
+            <Kicker>Faces, not a form</Kicker>
+            <Title>The people who read your card.</Title>
+            <p className="mt-4 leading-relaxed text-ink/70 sm:text-lg">
+              {COMPANY.legalName}, Mumbai. CIN {COMPANY.cin} · GSTIN {COMPANY.gstin}. Every payment gets a GST invoice.
+            </p>
+            <a href={COMPANY.mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block font-bold text-brand-700 hover:text-brand-600">
+              Visit us in Kandivali East, Mumbai
+            </a>
+          </div>
+          <ul className="grid flex-[2_1_560px] grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {COMPANY.directors.map((d) => (
+              <li key={d} className="flex items-center gap-4 rounded-[18px] bg-chalk p-4">
+                {C.directorPhotos[d] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={C.directorPhotos[d]} alt={d} className="size-20 shrink-0 rounded-2xl object-cover" />
+                ) : (
+                  <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-ink text-2xl font-black text-gold" aria-hidden>
+                    {initials(d)}
+                  </span>
+                )}
+                <span>
+                  <span className="block text-lg font-extrabold leading-tight">{d}</span>
+                  <span className="text-ink/60">Director</span>
+                </span>
+              </li>
+            ))}
+            {C.founderVideo && (
+              <li className="overflow-hidden rounded-[18px] bg-chalk sm:col-span-2">
+                <iframe
+                  src={C.founderVideo}
+                  title="Why we started Alumni Connect India (in Hindi)"
+                  className="aspect-video w-full"
+                  allow="encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </li>
+            )}
+          </ul>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------------ Cards that made it (with consent only) */}
+      {C.selectedAthletes.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+          <Kicker light>Cards that made it</Kicker>
+          <Title>Athletes selected so far.</Title>
+          <ul className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {C.selectedAthletes.map((a) => (
+              <li key={a.name} className="rounded-[18px] border border-chalk/20 p-5">
+                <p className="eyebrow text-[0.7rem] text-gold">{a.sport}</p>
+                <p className="mt-2 text-xl font-extrabold">{a.name}</p>
+                <p className="mt-1 text-chalk/70">{a.detail}</p>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {/* ---------------------------------------------------------------- FAQ */}
-      <section className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:py-20">
-        <div className="lg:col-span-4">
-          <Heading kicker="FAQ" title="Questions, answered" />
-          <p className="mt-3 text-ink/70">
-            More in our{' '}
-            <Link href="/guides" className="font-bold text-brand-600 hover:text-brand-700">
-              free guides
-            </Link>{' '}
-            or{' '}
-            <Link href="/contact" className="font-bold text-brand-600 hover:text-brand-700">
-              talk to our team
-            </Link>
-            .
-          </p>
-        </div>
-        <div className="space-y-3 lg:col-span-8">
+      {/* ------------------------------------------------------------------ Reviews (copied from Google, unedited) */}
+      {C.reviews.length > 0 && (
+        <section className="bg-paper text-ink">
+          <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+            <Kicker>What families and coaches say</Kicker>
+            <Title>In their own words.</Title>
+            <ul className="mt-8 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+              {C.reviews.map((r) => (
+                <li key={r.name + r.quote.slice(0, 20)} className="rounded-[18px] bg-chalk p-5">
+                  <p className="leading-relaxed">“{r.quote}”</p>
+                  <p className="mt-3.5 font-extrabold">{r.name}</p>
+                  <p className="text-sm text-ink/60">{[r.role, r.source].filter(Boolean).join(' · ')}</p>
+                </li>
+              ))}
+            </ul>
+            {C.google && (
+              <a href={C.google.url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-bold text-brand-700">
+                Read every review on Google
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* ------------------------------------------------------------------ FAQ */}
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+        <Kicker light>Before you ask</Kicker>
+        <Title>Straight answers.</Title>
+        <div className="mt-8 max-w-3xl space-y-2.5">
           {FAQS.map((f) => (
-            <details key={f.q} className="faq rounded-2xl bg-chalk px-5 ring-1 ring-ink/[0.06]">
-              <summary className="flex items-center justify-between gap-6 py-4 text-[1.05rem] font-bold sm:py-5 sm:text-lg">
+            <details key={f.q} className="faq rounded-2xl border border-chalk/20 px-5">
+              <summary className="flex items-center justify-between gap-6 py-4 text-base font-extrabold sm:text-lg">
                 {f.q}
                 <span className="plus" aria-hidden />
               </summary>
-              <p className="max-w-2xl pb-5 pr-6 text-ink/70 sm:pr-10">{f.a}</p>
+              <p className="pb-5 pr-8 leading-relaxed text-chalk/75">{f.a}</p>
             </details>
           ))}
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- Final sign-up */}
-      <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:pb-20">
-        <div className="app-hero-flat relative overflow-hidden rounded-[28px] px-5 py-10 text-chalk sm:px-10 lg:grid lg:grid-cols-12 lg:items-center lg:gap-10 lg:px-14 lg:py-14">
-          <Icon name="trophy-outline" className="absolute -right-6 -top-6 size-56 text-white/[0.06]" />
-          <div className="relative lg:col-span-6">
-            <p className="hero-kicker flex items-center gap-3 text-gold">
-              <span className="h-[2px] w-7 bg-gold" aria-hidden />1 minute to register
-            </p>
-            <h2 className="mt-3 text-[clamp(1.9rem,4.4vw,3.2rem)] font-extrabold leading-[1.06] tracking-[-0.03em]">
-              Your sport can pay for <span className="text-gold">your degree.</span>
-            </h2>
-          </div>
-          <div className="relative mt-6 lg:col-span-6 lg:mt-0">
-            {signedIn ? (
-              <a href={DASHBOARD_URL} className="hero-cta">
-                Go to my dashboard <Icon name="arrow-right" className="size-5" />
-              </a>
-            ) : (
-              <PhoneSignup signupUrl={SIGNUP_URL} source="home final" tone="dark" label="Register free" />
-            )}
-          </div>
+      {/* ------------------------------------------------------------------ Final call */}
+      <section className="bg-gold text-ink">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-12 sm:px-6 lg:py-16">
+          <h2 className="flex-[1_1_520px] text-[2rem] font-black uppercase leading-[0.95] [font-stretch:68%] sm:text-[clamp(2.5rem,5.4vw,5rem)]">
+            Your card takes one minute. Your degree takes four years. Start now.
+          </h2>
+          <a href={signedIn ? DASHBOARD_URL : '#build'} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-ink px-7 text-lg font-extrabold text-chalk hover:bg-black">
+            {signedIn ? 'Go to my dashboard' : 'Build my athlete card'} <Icon name="arrow-right" className="size-5" />
+          </a>
         </div>
       </section>
 
-    </>
+      {/* ------------------------------------------------------------------ A person on the phone */}
+      <a
+        href={call}
+        aria-label={`Call the office on ${COMPANY.phone}`}
+        title={`${COMPANY.hours}`}
+        className="fixed bottom-5 right-5 z-30 hidden size-14 lg:flex w-auto items-center justify-center gap-2 rounded-full bg-accent-600 px-5 font-extrabold text-white shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:brightness-110"
+      >
+        <Icon name="phone" className="size-6" />
+        <span>Call {COMPANY.phone}</span>
+      </a>
+    </div>
   );
 }

@@ -28,7 +28,8 @@ export interface CampaignTemplate {
   body: string;
   bodyParams: string[];
   footer: string | null;
-  buttons: { index: number; type: string; text: string; url: string | null; dynamic: boolean }[];
+  /** sample: for a dynamic URL button, the page from the template's example (e.g. "login?signup=1"), used as the default link */
+  buttons: { index: number; type: string; text: string; url: string | null; dynamic: boolean; sample?: string | null }[];
   /** True when the server is not connected to Meta and this is a local sample, never sent to Meta */
   localSample?: boolean;
 }
@@ -175,15 +176,23 @@ export function parseMetaTemplate(raw: any): CampaignTemplate {
       text: String(x.text ?? ''),
       url: x.url ?? null,
       dynamic: (x.type === 'URL' && HAS_VAR.test(String(x.url ?? ''))) || x.type === 'COPY_CODE',
+      sample: x.type === 'URL' ? urlSample(String(x.url ?? ''), Array.isArray(x.example) ? String(x.example[0] ?? '') : '') : null,
     })),
   };
+}
+
+/** The variable part of a URL button's example: "https://a.b/{{1}}" with example "https://a.b/login?signup=1" gives "login?signup=1". */
+export function urlSample(url: string, example: string): string | null {
+  const at = url.search(/\{\{/);
+  if (at < 0 || !example || !example.startsWith(url.slice(0, at))) return null;
+  return example.slice(at) || null;
 }
 
 /** One of our template definitions as Meta would return it once approved. */
 export function defToTemplate(d: WaTemplateDef, lang: string, baseUrl: string, footer: string, status = 'LOCAL_SAMPLE'): CampaignTemplate {
   const base = baseUrl.replace(/\/$/, '');
   const buttons: CampaignTemplate['buttons'] = [];
-  if (d.button) buttons.push({ index: buttons.length, type: 'URL', text: d.button.text, url: `${base}/{{1}}`, dynamic: true });
+  if (d.button) buttons.push({ index: buttons.length, type: 'URL', text: d.button.text, url: `${base}/{{1}}`, dynamic: true, sample: d.button.path });
   if (d.quickReply) buttons.push({ index: buttons.length, type: 'QUICK_REPLY', text: d.quickReply, url: null, dynamic: false });
   return {
     name: d.name,

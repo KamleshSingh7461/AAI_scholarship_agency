@@ -21,6 +21,15 @@ export interface WhatsAppProvider {
   sendTemplate?(to: string, name: string, components: unknown[]): Promise<SendResult>;
   /** Uploads a file (e.g. a PDF) for use in a template's DOCUMENT header; returns the media id. */
   uploadMedia?(bytes: Buffer, mimeType: string, fileName: string): Promise<string>;
+  /**
+   * Free-form text reply. WhatsApp only allows these within 24 hours of the person's last message (the "customer
+   * service window"); outside it a template must be used.
+   */
+  sendText?(to: string, body: string, opts?: { replyTo?: string }): Promise<SendResult>;
+  /** Shows the person's message as read (blue ticks) once staff open the chat. */
+  markRead?(providerMessageId: string): Promise<void>;
+  /** Downloads an attachment the person sent (Meta media id). */
+  downloadMedia?(mediaId: string): Promise<{ bytes: Buffer; mimeType: string }>;
 }
 
 /** True when Meta refused a template send because the template is not (yet) approved / does not match. */

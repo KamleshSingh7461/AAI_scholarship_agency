@@ -1,15 +1,19 @@
 'use client';
 import clsx from 'clsx';
-import { MessageCircle, Smartphone } from 'lucide-react';
+import { Mail, MessageCircle, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 import { useAuth, type SessionUser } from './auth';
 import { Alert, Button, Field, Input } from './ui';
 
+type Channel = 'WHATSAPP' | 'SMS' | 'EMAIL';
+const CHANNEL_LABEL: Record<Channel, string> = { WHATSAPP: 'WhatsApp', SMS: 'SMS', EMAIL: 'email' };
+
 interface ChallengeResponse {
   challengeId: string;
-  channel: 'SMS' | 'WHATSAPP';
-  maskedPhone: string;
+  channel: Channel;
+  maskedPhone?: string;
+  maskedEmail?: string;
   expiresInSeconds: number;
   resendAfterSeconds: number;
   devCode?: string;
@@ -17,7 +21,8 @@ interface ChallengeResponse {
 
 /**
  * Passwordless login: phone number → 6-digit code by WhatsApp (default) or SMS.
- * `audience="staff"` only lets existing staff in; `audience="student"` also creates new athlete accounts.
+ * `audience="staff"` only lets existing staff in, and can also send the code to the account's email address;
+ * `audience="student"` also creates new athlete accounts.
  */
 export function OtpLogin({
   audience,
@@ -44,11 +49,13 @@ export function OtpLogin({
 }) {
   const { setSession } = useAuth();
   const [phone, setPhone] = useState(initialPhone ?? '');
+  const [email, setEmail] = useState('');
   const [refCode, setRefCode] = useState(referral?.initial ?? '');
   const [refOpen, setRefOpen] = useState(!!referral?.open || !!referral?.initial);
   const [refError, setRefError] = useState<string | null>(null);
   const [refOk, setRefOk] = useState(false);
-  const [channel, setChannel] = useState<'WHATSAPP' | 'SMS'>('WHATSAPP');
+  const [channel, setChannel] = useState<Channel>('WHATSAPP');
+  const channels: Channel[] = audience === 'staff' ? ['WHATSAPP', 'SMS', 'EMAIL'] : ['WHATSAPP', 'SMS'];
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +98,7 @@ export function OtpLogin({
     if (e && !(await checkReferral())) return;
     setLoading(true);
     try {
-      const r = await api<ChallengeResponse>('/auth/otp/request', { method: 'POST', body: { phone, channel: ch, audience } });
+      const r = await api<ChallengeResponse>('/auth/otp/request', { method: 'POST', body: ch === 'EMAIL' ? { email: email.trim(), channel: ch, audience } : { phone, channel: ch, audience } });
       setChallenge(r);
       setDigits(Array(6).fill(''));
       setCooldown(r.resendAfterSeconds);
@@ -164,22 +171,26 @@ export function OtpLogin({
             {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
           </div>
         )}
-        <Field label="Mobile number" hint="Indian numbers can be entered without +91">
-          <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} required autoFocus />
-        </Field>
+        {channel === 'EMAIL' ? (
+          <Field label="Email address" hint="The email registered for your login">
+            <Input type="email" inputMode="email" autoComplete="email" placeholder="name@university.edu" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          </Field>
+        ) : (
+          <Field label="Mobile number" hint="Indian numbers can be entered without +91">
+            <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} required autoFocus />
+          </Field>
+        )}
         <div>
           <p className="mb-2 text-sm font-medium text-slate-700">Send the code by</p>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['WHATSAPP', 'WhatsApp', <MessageCircle key="w" data-ui="icon" className="size-4" />],
-                ['SMS', 'SMS', <Smartphone key="s" data-ui="icon" className="size-4" />],
-              ] as const
-            ).map(([v, label, icon]) => (
+          <div className={clsx('grid gap-2', channels.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+            {channels.map((v) => (
               <button
                 type="button"
                 key={v}
-                onClick={() => setChannel(v)}
+                onClick={() => {
+                  setChannel(v);
+                  setError(null);
+                }}
                 data-ui="choice"
                 aria-pressed={channel === v}
                 className={clsx(
@@ -187,8 +198,8 @@ export function OtpLogin({
                   channel === v ? 'bg-brand-50 text-brand-700 ring-brand-500' : 'bg-white text-slate-600 ring-slate-300 hover:bg-slate-50',
                 )}
               >
-                {icon}
-                {label}
+                {v === 'WHATSAPP' ? <MessageCircle data-ui="icon" className="size-4" /> : v === 'SMS' ? <Smartphone data-ui="icon" className="size-4" /> : <Mail data-ui="icon" className="size-4" />}
+                {v === 'EMAIL' ? 'Email' : CHANNEL_LABEL[v]}
               </button>
             ))}
           </div>
@@ -232,7 +243,8 @@ export function OtpLogin({
       <div>
         <h1 data-ui="otp-title" className="text-2xl font-bold tracking-tight text-slate-900">Enter your code</h1>
         <p className="mt-1 text-sm text-slate-500">
-          We sent a 6-digit code by {challenge.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'} to <span className="font-semibold text-slate-800">{challenge.maskedPhone}</span>.
+          We sent a 6-digit code by {CHANNEL_LABEL[challenge.channel]} to <span className="font-semibold text-slate-800">{challenge.maskedEmail ?? challenge.maskedPhone}</span>.
+          {challenge.channel === 'EMAIL' && ' Check your spam folder if it has not arrived.'}
         </p>
       </div>
       <div className="flex justify-between gap-2">
@@ -265,7 +277,7 @@ export function OtpLogin({
       </Button>
       <div className="flex items-center justify-between text-sm">
         <button className="text-slate-500 hover:text-slate-800" onClick={() => setChallenge(null)}>
-          ← Change number
+          ← {challenge.channel === 'EMAIL' ? 'Change email' : 'Change number'}
         </button>
         {cooldown > 0 ? (
           <span className="text-slate-400">Resend in {cooldown}s</span>
@@ -274,9 +286,21 @@ export function OtpLogin({
             <button className="font-semibold text-brand-700 hover:underline" onClick={() => request(undefined, challenge.channel)}>
               Resend
             </button>
-            <button className="font-semibold text-slate-600 hover:underline" onClick={() => request(undefined, challenge.channel === 'WHATSAPP' ? 'SMS' : 'WHATSAPP')}>
-              Use {challenge.channel === 'WHATSAPP' ? 'SMS' : 'WhatsApp'}
-            </button>
+            {challenge.channel === 'EMAIL' ? (
+              <button
+                className="font-semibold text-slate-600 hover:underline"
+                onClick={() => {
+                  setChannel('WHATSAPP');
+                  setChallenge(null);
+                }}
+              >
+                Use mobile instead
+              </button>
+            ) : (
+              <button className="font-semibold text-slate-600 hover:underline" onClick={() => request(undefined, challenge.channel === 'WHATSAPP' ? 'SMS' : 'WHATSAPP')}>
+                Use {challenge.channel === 'WHATSAPP' ? 'SMS' : 'WhatsApp'}
+              </button>
+            )}
           </div>
         )}
       </div>

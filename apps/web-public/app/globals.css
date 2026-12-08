@@ -687,6 +687,35 @@ body {
   .hero-result {
     animation: rise-in 0.35s cubic-bezier(0.2, 0.7, 0.1, 1) both;
   }
+  /* ---- Homepage athlete card --------------------------------------------------------------- */
+  .hero-fade {
+    background: linear-gradient(180deg, rgb(18 17 16 / 0.55) 0%, rgb(18 17 16 / 0.82) 35%, rgb(18 17 16 / 0.92) 60%, #121110 100%);
+  }
+  @media (min-width: 1024px) {
+    .hero-fade {
+      background: linear-gradient(90deg, #121110 0%, rgb(18 17 16 / 0.92) 38%, rgb(18 17 16 / 0.45) 70%, rgb(18 17 16 / 0.6) 100%);
+    }
+  }
+  .chip-strip {
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .chip-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .chip-strip > * {
+    scroll-snap-align: start;
+  }
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .card-tilt {
+      transform: perspective(1400px) rotateY(-9deg) rotateX(4deg);
+      transition: transform 0.5s ease, padding 0.3s ease;
+    }
+    .card-tilt:hover {
+      transform: none;
+    }
+  }
+
   .hero-sports {
     scrollbar-width: none;
   }

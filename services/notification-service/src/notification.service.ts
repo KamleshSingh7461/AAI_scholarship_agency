@@ -3,6 +3,7 @@ import { maskPhone, NotificationChannel, OtpChannel } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
+import { noteOutbound } from './inbox-outbound';
 import { DEFAULT_TEMPLATES, TEMPLATE_UPGRADES, render } from './templates';
 import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
@@ -114,6 +115,50 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
     }
   }
 
+  /** Synchronous login code by email (staff & university portal). The code is never written to the log. */
+  async sendEmailOtp(email: string, code: string, ttlMinutes: number) {
+    const subject = `${code} is your ${this.config.env.COMPANY_BRAND_NAME} login code`;
+    const text = [
+      `Use this code to log in to the ${this.config.env.COMPANY_BRAND_NAME} staff & university portal:`,
+      code,
+      `It expires in ${ttlMinutes} minutes. Do not share it with anyone; our team will never ask for it.`,
+      'If you did not try to log in, you can ignore this email.',
+    ].join('\n\n');
+    const html = renderEmailHtml({
+      key: 'otp',
+      subject: 'Your login code',
+      text,
+      vars: {},
+      company: this.emailCompany(),
+      footerNote: 'You are receiving this email because someone tried to log in to the staff & university portal with this address.',
+    });
+    try {
+      const res = await this.email.send(email, subject, text, html, [{ filename: 'logo.png', content: LOGO, contentType: 'image/png', cid: LOGO_CID }]);
+      await this.prisma.notificationLog.create({
+        data: { templateKey: 'otp', channel: 'EMAIL', recipient: email, body: `OTP ****** (valid ${ttlMinutes} min)`, status: 'SENT', provider: res.provider, providerMessageId: res.messageId, attempts: 1, sentAt: new Date() },
+      });
+      return { delivered: true, channel: 'EMAIL', provider: res.provider };
+    } catch (err) {
+      this.logger.warn(`OTP via EMAIL failed: ${(err as Error).message}`);
+      await this.prisma.notificationLog.create({
+        data: { templateKey: 'otp', channel: 'EMAIL', recipient: email, body: 'OTP ******', status: 'FAILED', error: (err as Error).message.slice(0, 500), attempts: 1 },
+      });
+      return { delivered: false, channel: 'EMAIL', provider: 'none' };
+    }
+  }
+
+  private emailCompany() {
+    const e = this.config.env;
+    return {
+      legalName: e.COMPANY_LEGAL_NAME,
+      address: e.COMPANY_ADDRESS,
+      cin: e.COMPANY_CIN,
+      gstin: e.COMPANY_GSTIN,
+      supportEmail: e.COMPANY_EMAIL,
+      studentPortalUrl: this.config.studentWebUrl.replace(/\/$/, ''),
+    };
+  }
+
   /** Renders templates and queues one log row per channel. Pass `tx` to commit atomically with an inbox marker. */
   async enqueue(input: EnqueueInput, tx?: any): Promise<number> {
     const db = tx ?? this.prisma;
@@ -212,6 +257,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
           where: { id },
           data: { status: 'SENT', provider: res.provider, providerMessageId: res.messageId, attempts: { increment: 1 }, sentAt: new Date(), error: null },
         });
+        await noteOutbound(this.prisma, { phone: log.recipient, body: log.body, userId: log.userId });
         return;
       }
       if (log.channel === 'EMAIL') {
@@ -222,21 +268,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
           }),
         );
         const subject = log.subject ?? this.config.env.COMPANY_BRAND_NAME;
-        const e = this.config.env;
-        const html = renderEmailHtml({
-          key: log.templateKey,
-          subject,
-          text: log.body,
-          vars: meta.vars ?? {},
-          company: {
-            legalName: e.COMPANY_LEGAL_NAME,
-            address: e.COMPANY_ADDRESS,
-            cin: e.COMPANY_CIN,
-            gstin: e.COMPANY_GSTIN,
-            supportEmail: e.COMPANY_EMAIL,
-            studentPortalUrl: this.config.studentWebUrl.replace(/\/$/, ''),
-          },
-        });
+        const html = renderEmailHtml({ key: log.templateKey, subject, text: log.body, vars: meta.vars ?? {}, company: this.emailCompany() });
         res = await this.email.send(log.recipient, subject, log.body, html, [
           { filename: 'logo.png', content: LOGO, contentType: 'image/png', cid: LOGO_CID },
           ...attachments,
@@ -248,6 +280,8 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
         where: { id },
         data: { status: 'SENT', provider: res.provider, providerMessageId: res.messageId, attempts: { increment: 1 }, sentAt: new Date(), error: null },
       });
+      // Show it on the person's WhatsApp inbox chat (login codes are left out)
+      if (log.channel === 'WHATSAPP' && log.templateKey !== 'otp') await noteOutbound(this.prisma, { phone: log.recipient, body: log.body, userId: log.userId });
     } catch (err) {
       const attempts = log.attempts + 1;
       const msg = (err as Error).message ?? '';

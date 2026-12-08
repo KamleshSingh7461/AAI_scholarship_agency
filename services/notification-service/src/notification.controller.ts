@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { NotificationChannel, OtpChannel, Role } from '@aci/contracts';
 import { API, AuditService, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
@@ -22,6 +22,18 @@ class OtpDto {
   @IsOptional()
   @IsBoolean()
   fallbackToSms?: boolean;
+}
+
+class EmailOtpDto {
+  @IsEmail()
+  @MaxLength(200)
+  email: string;
+  @Matches(/^\d{4,8}$/)
+  code: string;
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  ttlMinutes: number;
 }
 
 class NotifyDto {
@@ -219,6 +231,13 @@ export class InternalNotificationController {
   @HttpCode(200)
   otp(@Body() dto: OtpDto) {
     return this.notify.sendOtp(dto.phone, dto.channel, dto.code, dto.ttlMinutes, dto.fallbackToSms ?? true);
+  }
+
+  /** Staff & university portal login code by email. */
+  @Post('otp-email')
+  @HttpCode(200)
+  otpEmail(@Body() dto: EmailOtpDto) {
+    return this.notify.sendEmailOtp(dto.email, dto.code, dto.ttlMinutes);
   }
 
   @Post('notify')

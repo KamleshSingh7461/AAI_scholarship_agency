@@ -8,7 +8,9 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { PortalFooter, ProfilePhoto } from '@aci/web-shared/ui';
 import { AthleteBib } from './race';
-import { Coin, EliteBadge, LimitPitch, MemberBadge, MemberStrip, inr, useMembership } from './membership-promo';
+import { NativeFrame, useCompact } from '@/native-web/compact';
+import { Coin, EliteBadge, LimitPitch, MemberBadge, inr, useMembership } from './membership-promo';
+import { MemberPayBar, PAY_BAR_HIDDEN } from './member-pay-bar';
 
 const PUBLIC_SITE = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 /** The public website, for athletes who want to browse universities or scholarships while logged in. */
@@ -87,9 +89,6 @@ const SECTIONS: Section[] = [
   { key: 'profile', href: '/profile', label: 'My profile', paths: ['/profile', '/onboarding'] },
 ];
 
-/** No membership strip where it would get in the way: the membership page itself and payment/signing steps. */
-const STRIP_HIDDEN = ['/membership', '/payments', '/agreements', '/receipt'];
-
 const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(p + '/');
 const inSection = (s: Section, pathname: string) => s.paths.some((p) => (p === '/' ? pathname === '/' : under(pathname, p)));
 
@@ -122,7 +121,15 @@ function SectionTabs({ pathname, pendingSign }: { pathname: string; pendingSign:
   );
 }
 
+/** Phones and tablets get the athlete app's own screens and navigation; desktops keep the portal layout. */
 export function PortalShell({ children }: { children: ReactNode }) {
+  const compact = useCompact();
+  if (compact === null) return <div className="min-h-screen bg-paper" />;
+  if (compact) return <NativeFrame>{children}</NativeFrame>;
+  return <DesktopShell>{children}</DesktopShell>;
+}
+
+function DesktopShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -238,13 +245,17 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </button>
       </aside>
 
-      {/* ---------------------------------------------------------------- Mobile bar (phones and tablets), with the membership strip under it */}
-      <div className="sticky top-0 z-30 lg:hidden print:hidden">
-      <header className="flex h-16 items-center justify-between border-b border-ink/15 bg-paper/90 px-4 backdrop-blur-md">
+      {/* ---------------------------------------------------------------- Mobile bar */}
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-ink/15 bg-paper/90 px-4 backdrop-blur-md lg:hidden print:hidden">
         <Link href="/" aria-label="Athlete portal home">
           <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-8 w-auto" />
         </Link>
         <span className="flex items-center gap-2.5">
+        {pitch && (
+          <Link href="/membership" className="eyebrow hidden h-10 items-center gap-1.5 rounded-[4px] bg-brand-600 pl-1.5 pr-3 text-[0.62rem] font-bold text-white min-[400px]:flex">
+            <Coin size={24} /> Join
+          </Link>
+        )}
         {member && <MemberBadge className="hidden min-[400px]:inline-flex" />}
         <Link href="/profile" aria-label="My profile">
           <ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={36} ring={false} />
@@ -260,8 +271,6 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </button>
         </span>
       </header>
-      {!STRIP_HIDDEN.some((p) => under(pathname, p)) && <MemberStrip m={ms} />}
-      </div>
       {open && (
         <div id="portal-menu" className="fixed inset-0 z-50 overflow-y-auto bg-ink px-5 pb-10 pt-4 text-paper lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="flex h-12 items-center justify-between">
@@ -270,20 +279,6 @@ export function PortalShell({ children }: { children: ReactNode }) {
               Close
             </button>
           </div>
-          {pitch && (
-            <Link
-              href="/membership"
-              onClick={() => setOpen(false)}
-              className="mt-5 flex items-center gap-3 rounded-[6px] border border-brand-500/50 bg-brand-600/20 p-4"
-            >
-              <Coin size={34} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold">Become a member · {inr(ms.price.amountInr)}/yr</span>
-                <span className="block text-[13px] text-paper/70">More universities, shown first, {ms.welcomeCoins.toLocaleString('en-IN')} coins + a coupon</span>
-              </span>
-              <span className="arrow">→</span>
-            </Link>
-          )}
           <div className="mt-6 max-w-xs">
             <AthleteBib code={me?.profile.athleteCode} name={name} notch="var(--color-ink)" photo={<ProfilePhoto documentId={me?.profile.profilePhotoDocumentId} name={name} size={52} />} />
           </div>
@@ -325,12 +320,15 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
+      <div className="min-w-0 flex-1">
+      {pitch && ms && !PAY_BAR_HIDDEN.some((re) => re.test(pathname)) && <MemberPayBar m={ms} />}
       <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-12 lg:py-12">
         <SectionTabs pathname={pathname} pendingSign={pendingSign} />
         {(pathname === '/programs' || pathname === '/applications') && <LimitPitch m={ms} />}
         {children}
         <PortalFooter siteUrl={PUBLIC_SITE} />
       </main>
+      </div>
     </div>
   );
 }
