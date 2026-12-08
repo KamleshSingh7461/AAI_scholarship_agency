@@ -136,7 +136,7 @@ export function SignupSheet({
           {title}
         </h2>
         <ul className="mt-4 space-y-2 text-[15px] text-ink/75">
-          {[`Up to 100% scholarships at ${partners}+ universities`, 'Free to register and apply', 'Pay only if a university selects you'].map((t) => (
+          {[partners ? `Up to 100% scholarships at ${partners} universities` : 'Up to 100% scholarships at universities across India', 'Free to register and apply', 'Pay only if a university selects you'].map((t) => (
             <li key={t} className="flex items-center gap-2.5">
               <Icon name="check-decagram" className="size-5 shrink-0 text-accent-600" />
               {t}
@@ -197,7 +197,7 @@ export function SignupBar({ href, watch, partners }: { href: string; watch: stri
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-extrabold text-ink">Register free · 1 minute</span>
-          <span className="block truncate text-xs text-ink/60">Up to 100% scholarship · {partners}+ universities</span>
+          <span className="block truncate text-xs text-ink/60">Up to 100% scholarship · {partners ? `${partners} universities` : 'free to apply'}</span>
         </span>
         <span className="rounded-lg bg-ink px-3 py-2 text-sm font-bold text-chalk">Start</span>
       </SignupButton>

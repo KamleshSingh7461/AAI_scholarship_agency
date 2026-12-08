@@ -1,6 +1,8 @@
 import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SignupButton } from '@/components/signup-sheet';
+import { INTAKE, SIGNUP_URL, START_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { publicApi, type CatalogUniversity } from '@/lib/api';
 
@@ -40,6 +42,7 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
         </p>
       </div>
 
+      {all.length > 0 && (
       <form className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 sm:mt-8 sm:gap-3 md:grid-cols-[minmax(0,1fr)_14rem_auto]" action="/universities" role="search">
         <label className="col-span-2 md:col-span-1">
           <span className="sr-only">Search by name or city</span>
@@ -56,8 +59,27 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
         </label>
         <button className="btn btn-ink h-12">Search</button>
       </form>
+      )}
 
-      {list.length === 0 ? (
+      {all.length === 0 ? (
+        // Nothing listed yet: say so plainly and give the visitor something to do, instead of "No universities found".
+        <div className="mx-auto mt-10 max-w-xl rounded-2xl border border-ink/15 bg-paper-2/60 p-6 text-center sm:mt-14 sm:p-10">
+          <p className="eyebrow text-brand-600">Registering for {INTAKE}</p>
+          <p className="mt-3 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">Our partner universities are being added here</p>
+          <p className="mt-3 text-ink/70">
+            Each university appears with its campus, sports and scholarships once its {INTAKE} places are confirmed. Register free now and we tell you on
+            WhatsApp the day one opens for your sport.
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <SignupButton href={SIGNUP_URL} track="universities: empty" className="inline-flex h-12 items-center justify-center rounded-xl bg-brand-600 px-6 font-bold text-white hover:bg-brand-700">
+              Register free
+            </SignupButton>
+            <Link href={START_URL} className="inline-flex h-12 items-center justify-center rounded-xl border border-ink/25 px-6 font-bold hover:border-ink">
+              Check my sport in 30 seconds
+            </Link>
+          </div>
+        </div>
+      ) : list.length === 0 ? (
         <div className="mt-16 text-center">
           <p className="display text-4xl">No universities found</p>
           {(q || sport) && (
