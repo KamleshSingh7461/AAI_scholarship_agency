@@ -258,7 +258,7 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                 <label htmlFor="start-phone" className="text-lg font-extrabold">
                   {matches.length ? 'Where should we send your matches?' : 'Register free to be ready'}
                 </label>
-                <p className="text-sm text-ink/60">Your mobile number. We send a 6-digit code on WhatsApp or SMS. No password.</p>
+                <p className="text-sm text-ink/60">Your mobile number. Next, you type the 6-digit code we send you on WhatsApp. No password.</p>
                 <div className={`mt-3 flex h-14 items-center gap-2 rounded-2xl bg-paper px-4 ring-1 focus-within:ring-2 ${phoneError ? 'ring-brand-600' : 'ring-ink/15 focus-within:ring-brand-600'}`}>
                   <span className="font-bold text-ink/60">+91</span>
                   <input
