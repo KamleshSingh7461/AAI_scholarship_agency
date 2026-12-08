@@ -329,19 +329,19 @@ export const WA_MARKETING_TEMPLATES: WaTemplateDef[] = [
     samples: { name: 'Aarav', scholarshipCount: '6', topScholarship: 'Athletics Excellence Scholarship (LPU)' },
   },
   {
-    // Short, plain sign-up notice for the imported contacts list. Submitted as UTILITY as the team asked; Meta may
-    // still classify it as MARKETING at review, in which case it is sent and charged as marketing.
-    key: 'mkt_registration_open',
-    name: 'aci_athlete_registration_open',
-    category: 'UTILITY',
-    header: { text: 'Athlete registration is open' },
+    // Short sign-up invite for the imported contacts list. No name variable on purpose: some imported names are not fit to
+    // show, so everyone is greeted as "Athlete".
+    key: 'mkt_sports_scholarship_invite',
+    name: 'aci_sports_scholarship_invite',
+    category: 'MARKETING',
+    header: { text: 'Sports scholarships for higher studies' },
     body:
-      'Hi {{1}},\n\nAthlete registration on *Alumni Connect India* is now open.\n\n' +
-      'Sign up with your mobile number to create your athlete account and apply for sports scholarships at our partner universities.',
-    params: ['name'],
-    button: { text: 'Sign up', portal: 'student', path: 'login?signup=1' },
+      'Hi Athlete,\n\nPlay a sport? You could study at a top university on a sports scholarship.\n\n' +
+      'Register free on *Alumni Connect India* and apply from your phone.',
+    params: [],
+    button: { text: 'Register now', portal: 'student', path: 'login?signup=1' },
     quickReply: 'Stop promotions',
-    samples: { name: 'Aarav' },
+    samples: {},
   },
   {
     key: 'mkt_profile_changes',
