@@ -144,6 +144,59 @@ export function MembershipHero({ m, compact = false, usage }: { m: MembershipVie
   );
 }
 
+/**
+ * Slim "Become a member" bar under the top bar on phones and tablets (no side rail there), on every portal page.
+ * Non-members only; nothing while loading or when membership is off.
+ */
+export function MemberStrip({ m }: { m: MembershipView | undefined }) {
+  if (!m || m.member || !m.canBuy) return null;
+  const lapsed = m.current && m.current.status !== 'ACTIVE';
+  return (
+    <Link
+      href="/membership"
+      data-track="portal: member strip"
+      className="flex items-center gap-3 border-b border-ink bg-ink px-4 py-2.5 text-paper transition-colors hover:bg-[#23211f] lg:hidden print:hidden"
+    >
+      <Coin size={26} />
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-[14px] font-bold">{lapsed ? 'Renew your membership' : 'Become a member'}</span>
+        <span className="block truncate text-[12px] text-paper/65">
+          More universities, shown first<span className="hidden sm:inline"> · {num(m.welcomeCoins)} ACI Coins + a coupon</span>
+        </span>
+      </span>
+      <span className="shrink-0 rounded-[4px] bg-brand-600 px-3 py-1.5 text-[13px] font-bold text-white">
+        {inr(m.price.amountInr)}/yr <span className="arrow">→</span>
+      </span>
+    </Link>
+  );
+}
+
+/** On a scholarship page: what a membership changes for this university. Non-members only. */
+export function MemberEdge({ m, university }: { m: MembershipView | undefined; university?: string | null }) {
+  if (!m || m.member || !m.canBuy) return null;
+  const lim = limitText(m.limits);
+  return (
+    <Link href="/membership" data-track="portal: member edge" className="scoreboard group relative block p-5 pr-8">
+      <span className="checker absolute inset-y-0 right-0 w-2.5" aria-hidden />
+      <p className="eyebrow flex items-center gap-2 text-[0.62rem] text-brand-400">
+        <Coin size={20} /> Members go first
+      </p>
+      <p className="display mt-2 text-2xl leading-tight">Be at the top of {university ? `${university}’s` : 'the'} list</p>
+      <ul className="mt-3 space-y-1.5 text-sm text-paper/75">
+        <li className="flex gap-2">
+          <Tick className="!size-4 text-brand-400" /> Members are shown first when universities review athletes
+        </li>
+        <li className="flex gap-2">
+          <Tick className="!size-4 text-brand-400" /> {lim ? `No university limit (free: ${lim})` : 'No university limit'}
+        </li>
+      </ul>
+      <p className="mt-4 font-bold text-paper">
+        Become a member · {inr(m.price.amountInr)}/yr <span className="arrow">→</span>
+      </p>
+    </Link>
+  );
+}
+
 /** A slim card confirming membership, with the coupon. For members only. */
 export function MemberCard({ m }: { m: MembershipView | undefined }) {
   const toast = useToast();
