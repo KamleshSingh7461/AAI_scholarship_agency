@@ -32,8 +32,8 @@ export default function MembershipPage() {
 
   const lim = limitText(m.limits);
   const benefits: { icon: IconName; title: string; body: string; tag?: string }[] = [
-    { icon: 'rocket', title: 'Shown first to universities', body: 'Your applications sit at the top when coaches and universities review athletes.' },
-    { icon: 'school', title: 'Unlimited universities', body: lim ? `Free accounts stop at ${lim}. Members apply everywhere.` : 'Apply to every university you like.' },
+    { icon: 'school', title: 'Apply to more universities', body: lim ? `Free accounts can apply to ${lim}. Members have no limit.` : 'Apply to every university you like.' },
+    { icon: 'rocket', title: 'Shown first to universities', body: 'When a university looks at athletes, your application is at the top of the list.' },
     { icon: 'coin', title: `${num(m.welcomeCoins)} ACI Coins`, body: 'Welcome reward in your wallet once your profile is complete.' },
     { icon: 'percent', title: 'FGSN Learn coupon', body: 'Your own discount coupon for FGSN Learn courses.' },
     { icon: 'cap', title: 'Free masterclasses', body: 'Invite athletes who become members: up to 10x coins and free FGSN Masterclasses.', tag: 'Through Rewards & coupons' },
@@ -54,13 +54,13 @@ export default function MembershipPage() {
     <div className="space-y-10">
       <header className="border-b-2 border-ink pb-6">
         <p className="eyebrow flex items-center gap-3 text-brand-600">Athlete membership {m.member && <MemberBadge />}</p>
-        <h1 className="display rise mt-3 text-[clamp(2.6rem,7vw,5rem)]">{m.member ? 'You are a member.' : 'Get seen first. Apply everywhere.'}</h1>
+        <h1 className="display rise mt-3 text-[clamp(2.6rem,7vw,5rem)]">{m.member ? 'You are a member.' : 'More universities. More chances.'}</h1>
         <p className="mt-4 max-w-2xl text-slate-600">
           {m.member && m.current?.endsAt
             ? `Membership ${m.current.membershipNo}, valid until ${date(m.current.endsAt)}. Your applications are shown first to universities.`
-            : `One year for ${inr(m.price.amountInr)}, GST included (about ${inr(Math.round(m.price.amountInr / 12))} a month). ${
-                lim ? `Free accounts stop at ${lim}; members` : 'Members'
-              } apply everywhere, are shown first, and get ${num(m.welcomeCoins)} ACI Coins and an FGSN Learn coupon.`}
+            : `${lim ? `Free accounts can apply to ${lim}. ` : ''}Members apply to as many universities as they like and are shown first. One year costs ${inr(
+                m.price.amountInr,
+              )} with GST — about ${inr(Math.round(m.price.amountInr / 12))} a month — and you also get ${num(m.welcomeCoins)} ACI Coins and an FGSN Learn coupon.`}
         </p>
       </header>
 
@@ -155,7 +155,7 @@ export default function MembershipPage() {
             </p>
             {m.canBuy ? (
               <Button className="mt-4 w-full" loading={busy} onClick={buy}>
-                {m.member ? 'Renew for another year' : 'Pay and become a member'}
+                {m.member ? 'Renew for another year' : `Become a member · ${inr(m.price.amountInr)}`}
               </Button>
             ) : (
               <p className="mt-4 text-sm text-slate-600">{m.buyBlockedReason}</p>

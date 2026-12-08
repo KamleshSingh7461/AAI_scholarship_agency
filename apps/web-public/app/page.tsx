@@ -8,6 +8,7 @@ import { Receipt } from '@/components/receipt';
 import { DASHBOARD_URL, SIGNUP_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
+import { SPORTS } from '@aci/contracts';
 import { GUIDES } from '@/lib/guides';
 import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
@@ -64,50 +65,54 @@ function Tile({ href, icon, title, value, sub, from, to }: { href: string; icon:
 }
 
 const LANES = [
-  { title: 'Build your profile', text: 'Sign up with your mobile number using a WhatsApp or SMS code. Add your personal, academic and sports details and upload your documents.' },
-  { title: 'Apply', text: 'Pick a program at a partner university and apply free. We pitch your profile to the university; selection is not guaranteed.' },
-  { title: 'Get approved', text: 'Our team verifies your profile and recommends you. The university takes the final decision.' },
-  { title: 'Pay & sign', text: 'Once approved, pay our admin fee (a share of the total scholarship value, agreed when you apply) and sign your agreements online. Your scholarship then becomes active.' },
-  { title: 'Renew yearly', text: 'Confirm your enrolment and re-sign once a year to keep your scholarship. We remind you on WhatsApp before it is due.' },
+  { title: 'Register free', text: 'Enter your mobile number and the code we send on WhatsApp or SMS. Then add your sport, studies and documents.' },
+  { title: 'Apply free', text: 'Pick a scholarship that fits your sport and age. We send your profile to the university.' },
+  { title: 'Get selected', text: 'We check your profile and recommend you. The university makes the final choice.' },
+  { title: 'Pay & sign', text: 'Only if you are selected: pay the one-time admin fee and sign online. Your scholarship starts.' },
+  { title: 'Renew each year', text: 'Confirm you are still studying and sign again once a year. We remind you on WhatsApp.' },
 ];
 
 const RULES = [
-  { title: 'The university has the final say.', text: 'We verify every profile and recommend candidates. The university makes the decision — no one can promise you a seat.' },
-  { title: 'You see the money before you pay.', text: 'Every scholarship lists what it covers each year — tuition, room, food, other — and who pays for each part.' },
-  { title: 'No passwords.', text: 'You log in with a one-time code sent to your WhatsApp or by SMS. There is nothing to remember and nothing to steal.' },
-  { title: 'Your documents stay private.', text: 'Uploads are stored encrypted and are visible only to our review team and the university you apply to.' },
-  { title: 'Every signature has a trail.', text: 'Both agreements are signed electronically with a full audit trail. Download your signed copies any time.' },
-  { title: 'One year at a time.', text: 'Scholarships are released one academic year at a time. We remind you 30 days before your renewal is due.' },
+  { title: 'No fee unless you are selected.', text: 'Registering and applying are free. The admin fee is due only after a university approves your scholarship.' },
+  { title: 'You see the money first.', text: 'Every scholarship shows what it pays each year — fees, hostel, food — before you apply.' },
+  { title: 'The university decides.', text: 'We check your profile and recommend you. The university chooses. Nobody can promise you a seat — be careful of anyone who does.' },
+  { title: 'No passwords to forget.', text: 'You log in with a code sent on WhatsApp or SMS. Nothing to remember, nothing to steal.' },
+  { title: 'Your documents are safe.', text: 'They are stored encrypted. Only our review team and the universities you apply to can see them.' },
+  { title: 'Everything in writing.', text: 'You sign your agreements online and can download them any time. We remind you 30 days before each yearly renewal.' },
 ];
 
 const FAQS = [
   {
+    q: 'Is it free?',
+    a: 'Yes. Registering and applying are free. You pay a one-time admin fee only if a university approves your scholarship — a share of the scholarship value plus GST, shown on every scholarship before you apply. No scholarship, no fee. An optional yearly membership lets you apply to more universities and puts your profile first.',
+  },
+  {
+    q: 'How long does it take to register?',
+    a: 'About a minute. Enter your mobile number and the code we send you. You can add your sports details and documents after that, at your own pace.',
+  },
+  {
     q: 'Who decides whether I get the scholarship?',
-    a: 'The university. Our team verifies your profile and documents and recommends eligible athletes; the partner university makes the final decision on every candidate.',
+    a: 'The university. We check your profile and documents and recommend you, but the university makes the final choice. Nobody can guarantee a seat.',
   },
   {
-    q: 'Is there a fee to apply?',
-    a: 'No. Applying is free. You pay our admin fee only if a university approves your scholarship: a percentage of the total scholarship value, shown on every scholarship page and agreed when you apply, plus GST. No scholarship, no fee. We pitch your profile to universities but cannot guarantee selection.',
-  },
-  {
-    q: 'What exactly does a scholarship cover?',
-    a: 'Each scholarship lists tuition, accommodation, food and other benefits per year, and says whether the university, Alumni Connect India or the student pays for each. You see the yearly and total value before you apply.',
+    q: 'What does a scholarship cover?',
+    a: 'Each scholarship shows, per year, what it pays for tuition, hostel, food and other costs, and who pays each part. You see the yearly and total value before you apply.',
   },
   {
     q: 'How do I log in?',
-    a: 'With your mobile number. We send a one-time code on WhatsApp or by SMS — there is no password to create or forget.',
+    a: 'With your mobile number. We send a code on WhatsApp or SMS. There is no password.',
   },
   {
     q: 'What will I sign?',
-    a: 'Two agreements: the Scholarship Award Agreement and the Representation Agreement. You sign both online, and you can download your signed copies from the portal whenever you need them.',
+    a: 'Two agreements, only after you are selected: the Scholarship Award Agreement and the Representation Agreement. You sign both online and can download them any time.',
   },
   {
     q: 'Does my scholarship renew automatically?',
-    a: 'No — it is released one academic year at a time. Each year you confirm your enrolment and re-sign on the portal. We remind you on WhatsApp 30 days before it is due.',
+    a: 'No. It runs one study year at a time. Each year you confirm you are still enrolled and sign again online. We remind you on WhatsApp 30 days before.',
   },
   {
     q: 'I am under 18. Can I apply?',
-    a: 'Yes, if the program’s age range includes you. We will ask for a parent or guardian’s details and ID as part of your profile.',
+    a: 'Yes, if the scholarship’s age range includes you. A parent or guardian adds their details and ID to your profile.',
   },
 ];
 
@@ -121,7 +126,10 @@ export default async function HomePage() {
   const open = programs?.items ?? [];
   const featured = open.slice(0, 6);
   const sample = featured[0];
-  const sports = stats?.sports ?? [...new Set(open.flatMap((p) => p.eligibleSports))].sort();
+  // Fall back to the platform sport list so the eligibility check always has sports to pick, even when nothing is open.
+  const listed = stats?.sports?.length ? stats.sports : [...new Set(open.flatMap((p) => p.eligibleSports))].sort();
+  const sports = listed.length ? listed : [...SPORTS];
+  const live = !!stats && stats.openPrograms > 0;
   const eligibility: EligibilityProgram[] = open
     .filter((p) => p.isOpen)
     .map((p) => ({
@@ -136,12 +144,20 @@ export default async function HomePage() {
     }));
   const cta = signedIn ? DASHBOARD_URL : SIGNUP_URL;
   const heroUni = universities?.find((u) => u.featured && u.coverImageUrl) ?? universities?.find((u) => u.coverImageUrl);
-  const heroStats: [string, string][] = [
-    [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
-    [stats ? String(stats.openPrograms) : '–', 'Open now'],
-    [stats ? String(stats.seatsLeft) : '–', 'Seats left'],
-    [stats ? inr(stats.availableValueInr, true) : '–', 'On offer'],
-  ];
+  // Live counts only when something is open: a row of zeros tells a first-time visitor there is nothing here.
+  const heroStats: [string, string][] = live
+    ? [
+        [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
+        [String(stats.openPrograms), 'Open now'],
+        [String(stats.seatsLeft), 'Seats left'],
+        [inr(stats.availableValueInr, true), 'On offer'],
+      ]
+    : [
+        [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
+        ['100%', 'Top scholarship'],
+        ['₹0', 'To register and apply'],
+        ['1 min', 'To register'],
+      ];
 
   return (
     <>
@@ -167,7 +183,7 @@ export default async function HomePage() {
               programs={eligibility}
               stats={heroStats}
               ctaUrl={cta}
-              ctaLabel={signedIn ? 'Go to my dashboard' : 'Create free profile'}
+              ctaLabel={signedIn ? 'Go to my dashboard' : 'Register free'}
               signupUrl={SIGNUP_URL}
               partners={PARTNER_UNIVERSITIES}
             />
@@ -182,15 +198,15 @@ export default async function HomePage() {
       <div className="relative -mt-8 rounded-t-[28px] bg-paper">
         <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:pt-10">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <Tile href="/scholarships" icon="trophy-outline" value={stats ? String(stats.openPrograms) : undefined} title="Scholarships" sub="open now" from="#d0262e" to="#7f1218" />
+            <Tile href="/scholarships" icon="trophy-outline" value={live ? String(stats.openPrograms) : undefined} title="Scholarships" sub={live ? 'open now' : 'See what is open'} from="#d0262e" to="#7f1218" />
             <Tile href="/universities" icon="school" value={`${PARTNER_UNIVERSITIES}+`} title="Universities" sub="partners across India" from="#4c1d95" to="#1e2540" />
-            <Tile href={cta} icon="whatsapp" title={signedIn ? 'My dashboard' : 'Create profile'} sub="Mobile + one-time code" from="#16913c" to="#0b5e2a" />
-            <Tile href="/pricing" icon="currency-inr" title="Free to apply" sub="Pay only after approval" from="#e08a00" to="#b4400b" />
+            <Tile href={cta} icon="whatsapp" title={signedIn ? 'My dashboard' : 'Register free'} sub="Mobile number + code · 1 min" from="#16913c" to="#0b5e2a" />
+            <Tile href="/pricing" icon="currency-inr" title="Free to apply" sub="Pay only if you are selected" from="#e08a00" to="#b4400b" />
           </div>
         </section>
 
         <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-          <AppHeading kicker="Open now" title="Scholarships you can apply for" sub="Real seats at partner universities, with the full value shown up front.">
+          <AppHeading kicker="Open now" title="Scholarships you can apply for" sub="Real seats at partner universities. You see exactly what each one pays before you apply.">
             <MoreLink href="/scholarships">All scholarships</MoreLink>
           </AppHeading>
           {featured.length ? (
@@ -204,11 +220,11 @@ export default async function HomePage() {
           ) : (
             <div className="mt-10 flex flex-col items-start gap-4 rounded-[22px] bg-chalk p-6 ring-1 ring-ink/10 sm:flex-row sm:items-center">
               <div className="flex-1">
-                <p className="text-xl font-extrabold">New scholarships are being added.</p>
-                <p className="mt-1 text-ink/65">Create your profile now so you are ready to apply the day they open.</p>
+                <p className="text-xl font-extrabold">New scholarships are being added. Be first in line.</p>
+                <p className="mt-1 text-ink/65">Register free today and finish your profile, so you can apply the day they open.</p>
               </div>
               <a href={SIGNUP_URL} className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand-600 px-5 font-bold text-white hover:bg-brand-700">
-                Create free profile <Icon name="arrow-right" className="size-5" />
+                Register free <Icon name="arrow-right" className="size-5" />
               </a>
             </div>
           )}
@@ -218,7 +234,7 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- How it works */}
       <section id="how-it-works" className="bg-chalk">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-          <AppHeading kicker="How it works" title="From your phone to campus in five steps" sub="Everything happens online. The portal always tells you what comes next." />
+          <AppHeading kicker="How it works" title="Five simple steps, all on your phone" sub="No office visits. The athlete portal tells you what to do next." />
           <ol className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {LANES.map((l, i) => (
               <li key={l.title} className="reveal relative rounded-[22px] bg-paper p-5 ring-1 ring-ink/[0.06]">
@@ -238,11 +254,11 @@ export default async function HomePage() {
             <div className="lg:col-span-6">
               <AppHeading kicker="No small print" title={<>Every rupee, <span className="text-gold">on the record.</span></>} light />
               <p className="mt-6 max-w-lg text-lg text-chalk/75">
-                Before you apply, each scholarship shows what it covers every year, who pays for each part, and the admin fee you pay only if you are awarded.
-                This one is straight from today’s catalogue.
+                Before you apply, every scholarship shows what it pays each year, who pays each part, and the admin fee — which you pay only if you are selected.
+                This one is from today’s list.
               </p>
               <ul className="mt-8 space-y-3">
-                {['Tuition, room, food and other costs listed separately', 'Free to apply; admin fee only if you are awarded', 'Signed agreements you can download any time'].map((t) => (
+                {['Tuition, room, food and other costs listed separately', 'Free to apply; admin fee only if you are selected', 'Signed agreements you can download any time'].map((t) => (
                   <li key={t} className="flex items-center gap-3 font-semibold">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-chalk text-accent-600">
                       <Icon name="shield-check" className="size-4" />
@@ -261,7 +277,7 @@ export default async function HomePage() {
 
       {/* ---------------------------------------------------------------- Rulebook */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-        <AppHeading kicker="Our promise" title="Six rules we play by" />
+        <AppHeading kicker="Our promise" title="Why athletes and parents trust us" />
         <ul className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {RULES.map((r) => (
             <li key={r.title} className="reveal rounded-[22px] bg-chalk p-6 ring-1 ring-ink/[0.07]">
@@ -280,9 +296,9 @@ export default async function HomePage() {
         <div className="mx-auto grid grid-cols-1 max-w-7xl gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-20">
           <div className="lg:col-span-5">
             <div className="lg:sticky lg:top-28">
-              <AppHeading kicker="Before you start" title="Keep these documents ready" />
+              <AppHeading kicker="After you register" title="Documents you will need later" />
               <p className="mt-6 max-w-md text-lg text-ink/70">
-                Your profile takes about 15 minutes. These are the documents the athlete portal asks for — tick them off as you find them.
+                You do not need these to register. Register first, then upload them from your phone when you are ready. Tick them off as you find them.
               </p>
             </div>
           </div>
@@ -295,7 +311,7 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- Partner universities */}
       {!!universities?.length && (
         <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:pt-20">
-          <AppHeading kicker="Partner universities" title={`${PARTNER_UNIVERSITIES}+ universities, one profile`}>
+          <AppHeading kicker="Partner universities" title={`One free profile. ${PARTNER_UNIVERSITIES}+ universities.`}>
             <MoreLink href="/universities">All universities</MoreLink>
           </AppHeading>
           {/* Featured partners first (the API sorts them to the top), up to six. */}
@@ -311,7 +327,7 @@ export default async function HomePage() {
 
       {/* ---------------------------------------------------------------- Guides */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-        <AppHeading kicker="Guides" title="Know the game off the field">
+        <AppHeading kicker="Guides" title="Free guides for athletes and parents">
           <MoreLink href="/guides">All guides</MoreLink>
         </AppHeading>
         <ul className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -337,7 +353,7 @@ export default async function HomePage() {
             <p className="mt-6 text-ink/70">
               Still unsure?{' '}
               <Link href="/contact" className="font-bold text-brand-600 hover:text-brand-700">
-                Talk to our athlete support team
+                Talk to our team
               </Link>
               .
             </p>
@@ -362,20 +378,20 @@ export default async function HomePage() {
           <Icon name="trophy-outline" className="absolute -right-6 -top-6 size-56 text-white/[0.06]" />
           <p className="hero-kicker flex items-center gap-3">
             <span className="h-[2px] w-7 bg-gold" aria-hidden />
-            15 minutes to start
+            1 minute to register
           </p>
           <h2 className="mt-4 max-w-3xl text-[clamp(2rem,4.6vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em]">
             Your sport can pay for <span className="text-gold">your degree.</span>
           </h2>
           <p className="mt-4 max-w-xl text-lg text-chalk/75">
-            One free athlete profile, {PARTNER_UNIVERSITIES}+ partner universities. Log in with a WhatsApp or SMS code — no passwords.
+            One free profile reaches {PARTNER_UNIVERSITIES}+ partner universities. Register with your mobile number. No fees to apply, no passwords.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a href={cta} className="hero-cta">
-              {signedIn ? 'Go to my dashboard' : 'Create free profile'} <Icon name="arrow-right" className="size-5" />
+              {signedIn ? 'Go to my dashboard' : 'Register free'} <Icon name="arrow-right" className="size-5" />
             </a>
             <a href="#eligibility" className="hero-ghost">
-              Check eligibility
+              See my scholarships
             </a>
           </div>
         </div>
@@ -389,8 +405,8 @@ export default async function HomePage() {
               <Icon name="whatsapp" className="size-6" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-extrabold text-ink">Create your free athlete profile</span>
-              <span className="block truncate text-xs text-ink/60">Up to 100% scholarship · {PARTNER_UNIVERSITIES}+ universities</span>
+              <span className="block truncate font-extrabold text-ink">Register free in 1 minute</span>
+              <span className="block truncate text-xs text-ink/60">Up to 100% scholarship · {PARTNER_UNIVERSITIES}+ universities · Free to apply</span>
             </span>
             <Icon name="arrow-right" className="size-5 shrink-0 text-brand-600" />
           </a>

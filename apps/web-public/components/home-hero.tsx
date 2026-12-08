@@ -64,8 +64,8 @@ export function HomeHero({ sports, programs, stats, ctaUrl, ctaLabel, signupUrl,
         Get up to <span className="text-gold">100% sports scholarship</span> for your degree.
       </h1>
       <p className="mt-4 max-w-xl text-[1.05rem] leading-relaxed text-chalk/80 sm:text-lg">
-        Alumni Connect India is partnered with <strong className="font-bold text-chalk">{partners}+ universities</strong> across India. Create your free
-        profile and check your eligibility in a minute.
+        We help school and college athletes win sports scholarships at <strong className="font-bold text-chalk">{partners}+ universities</strong> across
+        India. Pick your sport and age to see what you can get. Registering is free and takes 1 minute.
       </p>
 
       {/* Eligibility check, shaped like the app's search bar */}
@@ -99,7 +99,7 @@ export function HomeHero({ sports, programs, stats, ctaUrl, ctaLabel, signupUrl,
           </select>
         </label>
         <button type="submit" className="hero-check">
-          Check eligibility
+          See my scholarships
           <Icon name="arrow-right" className="size-[18px]" />
         </button>
       </form>
@@ -114,7 +114,7 @@ export function HomeHero({ sports, programs, stats, ctaUrl, ctaLabel, signupUrl,
               {matches.length ? (
                 <>
                   <p className="text-lg font-extrabold tracking-tight">
-                    You are eligible for {matches.length} scholarship{matches.length === 1 ? '' : 's'}
+                    Good news: {matches.length} scholarship{matches.length === 1 ? '' : 's'} match{matches.length === 1 ? 'es' : ''} you
                   </p>
                   <p className="text-sm text-ink/65">
                     {shortSport(sport)} · age {age}
@@ -131,13 +131,13 @@ export function HomeHero({ sports, programs, stats, ctaUrl, ctaLabel, signupUrl,
                 </>
               ) : (
                 <>
-                  <p className="text-lg font-extrabold tracking-tight">Nothing open for {shortSport(sport)} at {age} right now</p>
-                  <p className="text-sm text-ink/65">New scholarships open through the year. Create your profile and we will match you first.</p>
+                  <p className="text-lg font-extrabold tracking-tight">No {shortSport(sport)} scholarship open for age {age} today</p>
+                  <p className="text-sm text-ink/65">New scholarships open through the year. Register free now so you can apply the day one opens.</p>
                 </>
               )}
             </div>
             <a href={signupUrl} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 font-bold text-white transition-colors hover:bg-brand-700">
-              Create free profile <Icon name="arrow-right" className="size-[18px]" />
+              {matches.length ? 'Register free to apply' : 'Register free'} <Icon name="arrow-right" className="size-[18px]" />
             </a>
           </div>
         )}
@@ -182,10 +182,10 @@ export function HomeHero({ sports, programs, stats, ctaUrl, ctaLabel, signupUrl,
           {ctaLabel} <Icon name="arrow-right" className="size-5" />
         </a>
         <Link href="/scholarships" className="hero-ghost">
-          <Icon name="trophy-outline" className="size-5" /> Browse scholarships
+          <Icon name="trophy-outline" className="size-5" /> See all scholarships
         </Link>
       </div>
-      <p className="mt-4 text-[0.82rem] font-medium text-chalk/70">Free to apply · Pay only after approval · Verified universities</p>
+      <p className="mt-4 text-[0.82rem] font-medium text-chalk/70">Free to register and apply · Pay only if a university selects you · No passwords</p>
     </div>
   );
 }
