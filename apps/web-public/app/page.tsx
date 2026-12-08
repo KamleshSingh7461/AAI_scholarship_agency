@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { COMPANY, whatsappLink } from '@aci/web-shared';
+import { COMPANY } from '@aci/web-shared';
 import { AthleteCard } from '@/components/home/athlete-card';
 import { HOME_CONTENT as C } from '@/components/home/content';
 import { Icon } from '@/components/icons';
@@ -59,8 +59,9 @@ export default async function HomePage() {
   const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
   // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
   const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
-  // Pre-filled so the staff inbox can tag chats that start here as "website"
-  const whatsapp = whatsappLink();
+  // The office number takes calls only (its WhatsApp belongs to another company), so the button dials it.
+  // When the company has its own WhatsApp number, switch back to whatsappLink() from @aci/web-shared.
+  const call = `tel:${COMPANY.phone.replace(/[^\d+]/g, '')}`;
   const paper = C.paperTrail.filter((p) => p.image);
 
   return (
@@ -340,16 +341,15 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ------------------------------------------------------------------ A person on WhatsApp */}
+      {/* ------------------------------------------------------------------ A person on the phone */}
       <a
-        href={whatsapp}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Talk to a person on WhatsApp"
+        href={call}
+        aria-label={`Call the office on ${COMPANY.phone}`}
+        title={`${COMPANY.hours}`}
         className="fixed bottom-5 right-5 z-30 hidden size-14 lg:flex w-auto items-center justify-center gap-2 rounded-full bg-accent-600 px-5 font-extrabold text-white shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:brightness-110"
       >
-        <Icon name="whatsapp" className="size-6" />
-        <span>Talk to a person</span>
+        <Icon name="phone" className="size-6" />
+        <span>Call {COMPANY.phone}</span>
       </a>
     </div>
   );
