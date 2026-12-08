@@ -204,6 +204,26 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
           </div>
         </aside>
       </div>
+
+      {/* Phones and tablets: the Apply button sits far down the page, so it also rides along at the bottom. */}
+      {p.isOpen && (
+        <>
+          <a
+            href={`${STUDENT_APP_URL}/programs/${p.id}`}
+            data-track="scholarship: apply bar"
+            className="mobile-cta lg:hidden md:left-1/2 md:right-auto md:w-[34rem] md:-translate-x-1/2"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-extrabold text-ink">{inr(p.benefitsInr.totalValue)} scholarship</span>
+              <span className="block truncate text-xs text-ink/60">
+                {p.seatsLeft} of {p.seatsTotal} seats left · free to apply
+              </span>
+            </span>
+            <span className="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-extrabold text-white">Apply free →</span>
+          </a>
+          <div className="h-20 lg:hidden" aria-hidden />
+        </>
+      )}
     </div>
   );
 }

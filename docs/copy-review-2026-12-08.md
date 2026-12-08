@@ -3,6 +3,28 @@
 Branch `copy/simple-conversion`, cut from `mobileapp` (f21c716). Copy and small presentation changes only: no pricing, payment or backend changes.
 Not pushed, not deployed. The live site runs from `v2`, so to ship these commits they must be cherry-picked onto `v2` (leave out `apps/mobile`, as before).
 
+## Homepage revamp: sign-up first (latest)
+
+Goal: as many sign-ups as possible from people who open the site. The homepage now has one job, and the rest of the public site points at the same one-field sign-up.
+
+What changed, top to bottom (phone and tablet first):
+
+1. **The first screen is the sign-up.** Under a shorter headline sits a white card: "Register free · Takes 1 minute", `+91 [mobile number]` and **Get my scholarships**. The number is handed to the athlete portal in a 30-minute first-party cookie (never in the URL), and the portal's sign-up page sends the code at once, so the visitor lands straight on "Enter your code". One field on our site, one code, done.
+2. **Not ready to sign up yet?** "See your matches in 30 seconds" plus four sport chips (Cricket, Football…) go to the /start quiz with the sport already picked.
+3. **Soft gate.** On every public page except /start, /contact and the legal pages, a sign-up sheet opens after 8 seconds or half a page of scrolling. It is a bottom sheet on phones and a centred box on tablets and desktop. "Maybe later" or × closes it for the rest of the visit; it comes back on the next visit. Visitors who did the quiz see "Your N Cricket matches are waiting". It never shows to signed-in athletes.
+4. **Phones and tablets: a "Register free · 1 minute" bar** at the bottom of every public page. On the homepage it appears only once the hero form has scrolled away. It opens the sign-up sheet. Scholarship pages get an **"Apply free →"** bar with the value and seats left instead, because their Apply button is far down the page.
+5. **Phone header:** a red **Register free** button next to Menu (before, phones had only Menu). The menu opens with a big Register free card; Log in moved to the bottom.
+6. **Shorter page.** Phone height went from about 12,800 px to about 5,300 px. Kept: open scholarships (swipeable on phones and tablets), how it works (3 steps instead of 5), "Free until a university selects you" (4 promises, plus the real fee receipt on desktop), partner universities (swipeable), 5 FAQs, and a final sign-up with the number field. Removed from the homepage: the four colour tiles, the documents checklist, the guides row and three FAQs (guides and the rest are still in the menu and footer).
+7. **Other pages on phones:** smaller page titles on Scholarships, Universities, Guides and Contact. The scholarship filters now take two rows instead of four. The footer is tighter.
+
+Checked against the local mock: the sheet opens by itself at about 8 s (phone, tablet, desktop), stays closed after "Maybe later" on reload, opens again from the bottom bar, rejects "12345", and a good number goes to the portal and shows "Enter your code" with the code already sent. Signed-in visitors get "Go to my dashboard" and no sheet or bar. Screenshots `home-v3-*` and `signup-*` are in the session notes folder.
+
+Things to watch after release: the sheet is a pop-up, so check that Google Ads and Meta accept the landing page. It waits 8 s and closes easily, which is what both allow. In marketing, compare the share of visits that reach the portal sign-up page before and after.
+
+Files: `apps/web-public/app/page.tsx`, `app/layout.tsx`, `app/globals.css`, `components/phone-signup.tsx` and `components/signup-sheet.tsx` (new), `components/site.tsx`, `components/mobile-nav.tsx`, `components/quiz-reminder.tsx`, `app/scholarships/page.tsx`, `app/scholarships/[slug]/page.tsx`, `app/universities/page.tsx`, `app/guides/page.tsx`, `app/contact/page.tsx`. Removed: `components/home-hero.tsx`, `components/kit-list.tsx`. Shared: `packages/web-shared/src/tracking.tsx` (saveSignupPhone). Portal: `apps/web-student/app/login/page.tsx` (sends the code for a number from any website form, not only the quiz).
+
+The "Homepage" copy table further down describes the earlier pass; the hero form and several sections it lists are replaced by the above.
+
 ## The /start quiz (added after the copy review)
 
 A one-question-per-screen funnel at **`/start`**, meant as the landing page for every ad and campaign link.

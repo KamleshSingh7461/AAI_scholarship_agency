@@ -21,14 +21,14 @@ function LoginInner() {
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
   // Staff referral code from ?ref= or an earlier ?ref= link on the public site (read after mount: it uses cookies).
   const [referral, setReferral] = useState<{ initial: string } | null>(null);
-  // Number and answers from the public site's /start quiz (cookies, read after mount).
+  // Number (and quiz answers, if any) typed on the public site: the /start quiz or a homepage sign-up form (cookies, read after mount).
   const [quiz, setQuiz] = useState<{ phone: string; matches: number; sport: string } | null>(null);
   useEffect(() => {
     setReferral({ initial: getReferralCode() });
     const a = getQuizAnswers();
     const phone = getQuizPhone();
-    if (a && phone) {
-      setQuiz({ phone, matches: a.matches, sport: a.sport.replace(/\s*\(.*\)\s*$/, '') });
+    if (phone) {
+      setQuiz({ phone, matches: a?.matches ?? 0, sport: a?.sport.replace(/\s*\(.*\)\s*$/, '') ?? '' });
       // The code is sent once, now: a reload must not send another one.
       clearQuiz();
     }
@@ -95,12 +95,24 @@ function LoginInner() {
               initialPhone={quiz?.phone}
               autoSend={!!quiz}
               title={
-                quiz ? (quiz.matches ? `Your ${quiz.matches} match${quiz.matches === 1 ? ' is' : 'es are'} ready` : 'Register free to be ready') : signup ? 'Register free' : 'Log in to your athlete account'
+                quiz
+                  ? quiz.matches
+                    ? `Your ${quiz.matches} match${quiz.matches === 1 ? ' is' : 'es are'} ready`
+                    : quiz.sport
+                      ? 'Register free to be ready'
+                      : 'Register free'
+                  : signup
+                    ? 'Register free'
+                    : 'Log in to your athlete account'
               }
               subtitle={
                 quiz
-                  ? `Tap "Send code" and type the 6-digit code we send you. ${
-                      quiz.matches ? `Then you will see your ${quiz.sport} matches.` : `Your answers are saved for when ${quiz.sport} scholarships open.`
+                  ? `Type the 6-digit code we send you.${
+                      quiz.matches
+                        ? ` Then you will see your ${quiz.sport} matches.`
+                        : quiz.sport
+                          ? ` Your answers are saved for when ${quiz.sport} scholarships open.`
+                          : ' Then you can see the scholarships for your sport.'
                     }`
                   : signup
                     ? 'Enter your mobile number. We will send you a 6-digit code on WhatsApp or SMS.'

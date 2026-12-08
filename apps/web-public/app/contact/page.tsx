@@ -22,11 +22,11 @@ export default function ContactPage() {
   const office = { label: 'Office', value: companyAddress(', '), href: COMPANY.mapsUrl };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-12 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
       <div className="grid grid-cols-1 gap-6 border-b-2 border-ink pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Athlete support</p>
-          <h1 className="display mt-3 text-[clamp(3.5rem,11vw,9rem)]">Talk to us.</h1>
+          <h1 className="display mt-3 text-[clamp(2.8rem,11vw,9rem)]">Talk to us.</h1>
         </div>
         <p className="text-ink/70 lg:col-span-4">
           Questions about a scholarship, your application or your yearly renewal? Include your Athlete ID (for example AC-01042) if you have one — it helps

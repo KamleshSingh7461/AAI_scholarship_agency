@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 import { QuizReminder } from '@/components/quiz-reminder';
-import { Footer, Header, START_URL } from '@/components/site';
+import { SignupSheet, SiteSignupBar } from '@/components/signup-sheet';
+import { Footer, Header, LOGIN_URL, PARTNER_UNIVERSITIES, SIGNUP_URL, START_URL } from '@/components/site';
 import { athleteSignedIn, savedQuiz } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
 import { Tracker } from '@/components/tracker';
@@ -52,6 +53,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main id="main">{children}</main>
         <Footer />
         {quiz && !signedIn && <QuizReminder sport={quiz.sport} matches={quiz.matches} startUrl={START_URL} />}
+        {/* Phones and tablets: "Register free" bar; visitors who did the quiz get their result bar instead. */}
+        {!signedIn && !quiz && <SiteSignupBar href={SIGNUP_URL} partners={PARTNER_UNIVERSITIES} />}
+        {!signedIn && <SignupSheet signupUrl={SIGNUP_URL} loginUrl={LOGIN_URL} partners={PARTNER_UNIVERSITIES} quiz={quiz ? { sport: quiz.sport, matches: quiz.matches } : null} />}
         <JsonLd data={[organizationLd(), websiteLd()]} />
         <Tracker />
       </body>

@@ -12,7 +12,8 @@ export function QuizReminder({ sport, matches, startUrl }: { sport: string; matc
   const pathname = usePathname();
   const [closed, setClosed] = useState(true);
   useEffect(() => setClosed(sessionStorage.getItem('aci_quiz_bar') === 'closed'), []);
-  if (closed || pathname === startUrl) return null;
+  // Not on /start, nor on a scholarship page, which has its own Apply bar.
+  if (closed || pathname === startUrl || /^\/scholarships\/[^/]+/.test(pathname)) return null;
   const name = shortSport(sport);
   return (
     <>
