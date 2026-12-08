@@ -41,10 +41,11 @@ For signed-in athletes who are not members (and only when membership is on sale)
 - Desktop keeps the existing side-rail card. Prices, limits and coins come from `/marketing/membership`, as before. No payment or backend change.
 
 - **The membership page (/membership)** now opens on the offer, not on a headline. Gone: the big "More universities. More chances." title and the long paragraph. In their place, first on phones and tablets (right column on desktop) is a price card: ₹995 / year, "about ₹83 a month · GST included", the "Free universities used 0 of 3" meter and the Become a member button. Then "What you get": the seven perks as short cards, with the first two (every university, shown first) in a heavier border. The free-vs-member table is folded into "Compare free and member". On phones and tablets a buy bar slides up at the bottom once the price card has scrolled away. Members see a small "You are a member" header and the same perks, coupon and invoices as before.
+- **Rewards & coupons (/rewards)** opens with a small balance line ("0 ACI Coins") instead of a huge title. "Your coupons & prizes" comes next, so the locked FGSN Learn coupon with "Unlock with membership · ₹995/yr" is on the first screen. Then the invite card, with "Invite on WhatsApp" and "Copy invite link" right under its heading and the code on one line. The four zero-count boxes, the "Nobody yet" box and an empty coin history are hidden until there is something in them.
 
-Files: `apps/web-student/app/(portal)/membership/page.tsx`, `apps/web-student/components/membership-promo.tsx` (MemberStrip, MemberEdge), `components/shell.tsx`, `app/(portal)/page.tsx`, `app/(portal)/programs/[id]/page.tsx`.
+Files: `apps/web-student/app/(portal)/rewards/page.tsx`, `apps/web-student/app/(portal)/membership/page.tsx`, `apps/web-student/components/membership-promo.tsx` (MemberStrip, MemberEdge), `components/shell.tsx`, `app/(portal)/page.tsx`, `app/(portal)/programs/[id]/page.tsx`.
 
-Checked against a local mock (a made-up non-member athlete) at phone 390, tablet 820 and desktop 1440: Home, scholarship page and phone menu. Screenshots `portal-*` and `membership-before-*`/`membership-after-*` are in the session notes folder. The member (already paid) view of /membership was not checked on screen. The mobile app is not changed yet.
+Checked against a local mock (a made-up non-member athlete) at phone 390, tablet 820 and desktop 1440: Home, scholarship page and phone menu. Screenshots `portal-*` and `membership-before-*`/`membership-after-*`, `rewards-before-*`/`rewards-after-*` are in the session notes folder. The member (already paid) view of /membership was not checked on screen. The mobile app is not changed yet.
 
 ## Problems found, biggest first
 
