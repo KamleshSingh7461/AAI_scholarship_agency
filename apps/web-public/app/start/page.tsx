@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { SPORTS } from '@aci/contracts';
+import { Icon, type IconName } from '@/components/icons';
 import { StartQuiz } from '@/components/start-quiz';
 import { DASHBOARD_URL, LOGIN_URL, PARTNER_UNIVERSITIES, SIGNUP_URL } from '@/components/site';
 import { athleteSignedIn, publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
@@ -31,30 +32,62 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // Every platform sport can be picked (an athlete whose sport is not open yet still registers); open ones first.
   const sports = [...new Set([...listed.sort(), ...SPORTS])];
 
+  const points: [IconName, string, string][] = [
+    ['school', `${PARTNER_UNIVERSITIES}+ partner universities`, 'One free profile reaches all of them.'],
+    ['currency-inr', 'Free to register and apply', 'You pay the admin fee only if a university selects you.'],
+    ['whatsapp', 'No password', 'You log in with a code on WhatsApp or SMS.'],
+  ];
+
   return (
-    <section className="app-hero-flat relative min-h-[calc(100vh-7rem)] overflow-hidden px-4 pb-20 pt-10 text-chalk sm:px-6 lg:pt-14">
-      <div className="mx-auto max-w-xl text-center">
-        <p className="hero-kicker flex items-center justify-center gap-3">
-          <span className="h-[2px] w-7 bg-gold" aria-hidden />
-          Admissions open · 2026–27
-          <span className="h-[2px] w-7 bg-gold" aria-hidden />
-        </p>
-        <h1 className="mt-4 text-[clamp(2rem,5.5vw,3.2rem)] font-extrabold leading-[1.06] tracking-[-0.03em]">
-          Find your <span className="text-gold">sports scholarship</span> in 30 seconds
-        </h1>
-        <p className="mt-3 text-chalk/80">{sp.sport && sp.age ? 'One more question.' : '3 quick questions.'} Up to 100% scholarship at {PARTNER_UNIVERSITIES}+ universities across India. Free.</p>
-      </div>
-      <div className="mt-8">
-        <StartQuiz
-          sports={sports}
-          programs={eligibilityList(open)}
-          partners={PARTNER_UNIVERSITIES}
-          signupUrl={SIGNUP_URL}
-          loginUrl={LOGIN_URL}
-          portalUrl={signedIn ? `${DASHBOARD_URL}programs` : null}
-          initialSport={sp.sport}
-          initialAge={sp.age ? Number(sp.age) : undefined}
-        />
+    <section className="app-hero-flat relative overflow-hidden px-4 pb-16 pt-6 text-chalk sm:px-6 sm:pt-10 lg:pb-24 lg:pt-16">
+      <div className="mx-auto grid max-w-2xl grid-cols-1 gap-6 lg:max-w-7xl lg:grid-cols-12 lg:items-start lg:gap-14">
+        {/* Phones and tablets: short headline above the card. Desktop: a left column with the reasons to register. */}
+        <div className="text-center lg:col-span-5 lg:pt-10 lg:text-left">
+          <p className="hero-kicker flex items-center justify-center gap-3 text-[0.7rem] sm:text-[0.78rem] lg:justify-start">
+            <span className="h-[2px] w-7 bg-gold" aria-hidden />
+            Admissions open · 2026–27
+          </p>
+          <h1 className="mt-3 text-[clamp(1.75rem,6vw,3.4rem)] font-extrabold leading-[1.06] tracking-[-0.03em]">
+            Find your <span className="text-gold">sports scholarship</span> in 30 seconds
+          </h1>
+          <p className="mt-2 text-chalk/80 sm:text-lg">
+            {sp.sport && sp.age ? 'One more question.' : '3 quick questions.'} Up to 100% scholarship. Free.
+          </p>
+          <ul className="mt-10 hidden space-y-5 lg:block">
+            {points.map(([icon, title, text]) => (
+              <li key={title} className="flex gap-4">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-chalk/10 text-gold">
+                  <Icon name={icon} className="size-6" />
+                </span>
+                <span>
+                  <span className="block text-lg font-extrabold">{title}</span>
+                  <span className="block text-chalk/70">{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="lg:col-span-7">
+          <StartQuiz
+            sports={sports}
+            programs={eligibilityList(open)}
+            partners={PARTNER_UNIVERSITIES}
+            signupUrl={SIGNUP_URL}
+            loginUrl={LOGIN_URL}
+            portalUrl={signedIn ? `${DASHBOARD_URL}programs` : null}
+            initialSport={sp.sport}
+            initialAge={sp.age ? Number(sp.age) : undefined}
+          />
+          <ul className="mt-6 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3 lg:hidden">
+            {points.map(([icon, title]) => (
+              <li key={title} className="flex items-center gap-2.5 rounded-xl bg-chalk/10 px-3 py-2.5 font-semibold text-chalk/85">
+                <Icon name={icon} className="size-5 shrink-0 text-gold" />
+                {title}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   );
