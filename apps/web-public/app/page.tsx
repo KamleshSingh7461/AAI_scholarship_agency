@@ -5,7 +5,7 @@ import { Icon, shortSport, sportIcon, type IconName } from '@/components/icons';
 import { PhoneSignup } from '@/components/phone-signup';
 import { Receipt } from '@/components/receipt';
 import { SignupButton } from '@/components/signup-sheet';
-import { DASHBOARD_URL, LOGIN_URL, PARTNER_UNIVERSITIES, SIGNUP_URL, START_URL } from '@/components/site';
+import { DASHBOARD_URL, INTAKE, LOGIN_URL, partnersPhrase, SIGNUP_URL, START_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
 import { SPORTS } from '@aci/contracts';
@@ -101,13 +101,13 @@ export default async function HomePage() {
   // Live counts only when something is open: a row of zeros tells a first-time visitor there is nothing here.
   const heroStats: [string, string][] = live
     ? [
-        [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
+        [String(stats.universities), stats.universities === 1 ? 'Partner university' : 'Partner universities'],
         [String(stats.openPrograms), 'Scholarships open'],
         [String(stats.seatsLeft), 'Seats left'],
         [inr(stats.availableValueInr, true), 'On offer'],
       ]
     : [
-        [`${PARTNER_UNIVERSITIES}+`, 'Partner universities'],
+        [INTAKE, 'Intake, registering now'],
         ['100%', 'Top scholarship'],
         ['₹0', 'To register and apply'],
         ['1 min', 'To register'],
@@ -132,13 +132,13 @@ export default async function HomePage() {
           <div className="lg:col-span-7">
             <p className="hero-kicker flex items-center gap-3 text-gold">
               <span className="h-[2px] w-7 bg-gold" aria-hidden />
-              Admissions open · 2026–27
+              Now registering · {INTAKE} intake
             </p>
             <h1 className="mt-3 text-[clamp(2.15rem,6vw,4.4rem)] font-extrabold leading-[1.02] tracking-[-0.035em]">
               Get up to <span className="text-gold">100% sports scholarship</span> for your degree.
             </h1>
             <p className="mt-3 max-w-xl text-[1.05rem] leading-relaxed text-chalk/80 sm:text-lg">
-              One free profile reaches {PARTNER_UNIVERSITIES}+ partner universities across India. You pay only if a university selects you.
+              One free profile reaches {partnersPhrase(stats?.universities)} across India. You pay only if a university selects you.
             </p>
 
             {signedIn ? (
@@ -208,7 +208,7 @@ export default async function HomePage() {
                 <ul className="mt-4 space-y-4">
                   {[
                     ['trophy-outline', 'Up to 100% of tuition', 'Plus hostel and food on many scholarships'],
-                    ['school', `${PARTNER_UNIVERSITIES}+ partner universities`, 'One profile, sent to the ones you pick'],
+                    ['school', stats?.universities ? partnersPhrase(stats.universities) : 'Universities across India', 'One profile, sent to the ones you pick'],
                     ['currency-inr', '₹0 to register and apply', 'Admin fee only if you are selected'],
                   ].map(([icon, t, s]) => (
                     <li key={t} className="flex gap-3">
@@ -332,7 +332,7 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- Partner universities (swipe on phones and tablets) */}
       {!!universities?.length && (
         <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-20">
-          <Heading kicker="Partner universities" title={`One free profile. ${PARTNER_UNIVERSITIES}+ universities.`}>
+          <Heading kicker="Partner universities" title={`One free profile. ${universities.length} ${universities.length === 1 ? 'university' : 'universities'}.`}>
             <MoreLink href="/universities">All universities</MoreLink>
           </Heading>
           <ul className="snap-row mt-6 lg:mt-10 lg:gap-5">

@@ -227,7 +227,7 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
 
         {step === 'checking' && (
           <div className="py-4" aria-live="polite">
-            <h2 className="text-2xl font-extrabold tracking-tight">Checking {partners}+ universities…</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight">{partners ? `Checking ${partners} universities…` : 'Checking open scholarships…'}</h2>
             <ul className="mt-5 space-y-3">
               {[`Sport: ${shortSport(sport)}`, `Age: ${ageLabel}`, 'Open seats and closing dates'].map((t, i) => (
                 <li key={t} className="hero-result flex items-center gap-3 font-semibold" style={{ animationDelay: `${i * 0.45}s` }}>
@@ -256,7 +256,7 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                 <p className="mt-1.5 text-ink/65">
                   {matches.length
                     ? `${shortSport(sport)} · age ${ageLabel}${best ? ` · up to ${best}% of tuition covered` : ''}`
-                    : `New scholarships are added through the year at our ${partners}+ partner universities. Register free now and your answers are saved, so ${subject} can apply the day one opens.`}
+                    : `New scholarships are added through the year at our ${partners === 1 ? '1 partner university' : `${partners || ''} partner universities`.trim()}. Register free now and your answers are saved, so ${subject} can apply the day one opens.`}
                 </p>
               </div>
             </div>

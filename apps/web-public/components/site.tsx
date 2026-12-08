@@ -17,8 +17,17 @@ export const NAV = [
 export const SIGNUP_URL = `${STUDENT_APP_URL}/login?signup=1`;
 /** The "find my scholarship" quiz: where ads and the main buttons should send first-time visitors. */
 export const START_URL = '/start';
-/** Partner network size used in the headline claims (signed partners, not only those with programs listed online). */
-export const PARTNER_UNIVERSITIES = 45;
+/** The intake athletes register for now. Move it on each year once that year's admissions close (about August). */
+export const INTAKE = '2027–28';
+
+/**
+ * "12 partner universities", or just "partner universities" while none is listed online. The count is always the live
+ * catalogue's, so the site never claims a number a visitor cannot see on /universities.
+ */
+export function partnersPhrase(count: number | null | undefined) {
+  const n = count ?? 0;
+  return n > 0 ? `${n} partner ${n === 1 ? 'university' : 'universities'}` : 'partner universities';
+}
 export const LOGIN_URL = `${STUDENT_APP_URL}/login`;
 export const DASHBOARD_URL = `${STUDENT_APP_URL}/`;
 
@@ -40,9 +49,9 @@ export function Logo({ light = false, className = 'h-10' }: { light?: boolean; c
 export async function Header() {
   const [stats, signedIn] = await Promise.all([publicApi<CatalogStats>('/catalog/stats'), athleteSignedIn()]);
   const ticker = [
-    'Intake 2026–27 open',
+    `Now registering for ${INTAKE}`,
     'Up to 100% sports scholarship',
-    '45+ partner universities',
+    ...(stats?.universities ? [partnersPhrase(stats.universities)] : []),
     'Free to register and apply',
     ...(stats && stats.openPrograms > 0
       ? [
