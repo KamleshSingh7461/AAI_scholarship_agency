@@ -1,22 +1,19 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { AppProgramCard, HeroDeck } from '@/components/app-cards';
-import { HomeHero, type EligibilityProgram } from '@/components/home-hero';
+import { HomeHero } from '@/components/home-hero';
 import { Icon, type IconName } from '@/components/icons';
 import { KitList } from '@/components/kit-list';
 import { Receipt } from '@/components/receipt';
-import { DASHBOARD_URL, SIGNUP_URL } from '@/components/site';
+import { DASHBOARD_URL, PARTNER_UNIVERSITIES, SIGNUP_URL, START_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
 import { SPORTS } from '@aci/contracts';
 import { GUIDES } from '@/lib/guides';
-import { athleteSignedIn, inr, publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
+import { athleteSignedIn, inr, publicApi, savedQuiz, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
-
-/** Partner network size used in the headline claims (signed partners, not only those with programs listed online). */
-const PARTNER_UNIVERSITIES = 45;
 
 /** Section title in the app's style: small red kicker, sentence-case title, short red rule. */
 function AppHeading({ kicker, title, sub, light = false, children }: { kicker: string; title: ReactNode; sub?: ReactNode; light?: boolean; children?: ReactNode }) {
@@ -117,11 +114,12 @@ const FAQS = [
 ];
 
 export default async function HomePage() {
-  const [stats, programs, universities, signedIn] = await Promise.all([
+  const [stats, programs, universities, signedIn, quiz] = await Promise.all([
     publicApi<CatalogStats>('/catalog/stats'),
     publicApi<{ items: CatalogProgram[] }>('/catalog/programs?pageSize=100'),
     publicApi<CatalogUniversity[]>('/catalog/universities'),
     athleteSignedIn(),
+    savedQuiz(),
   ]);
   const open = programs?.items ?? [];
   const featured = open.slice(0, 6);
@@ -130,19 +128,9 @@ export default async function HomePage() {
   const listed = stats?.sports?.length ? stats.sports : [...new Set(open.flatMap((p) => p.eligibleSports))].sort();
   const sports = listed.length ? listed : [...SPORTS];
   const live = !!stats && stats.openPrograms > 0;
-  const eligibility: EligibilityProgram[] = open
-    .filter((p) => p.isOpen)
-    .map((p) => ({
-      slug: p.slug,
-      name: p.name,
-      university: p.university?.shortName ?? p.university?.name ?? null,
-      sports: p.eligibleSports,
-      minAge: p.minAge,
-      maxAge: p.maxAge,
-      gender: p.genderEligibility,
-      tuitionPct: Math.round(p.tuitionCoverageBps / 100),
-    }));
   const cta = signedIn ? DASHBOARD_URL : SIGNUP_URL;
+  // First-time visitors go through the 30-second quiz, which ends at sign-up with their number filled in.
+  const heroCta = signedIn ? DASHBOARD_URL : START_URL;
   const heroUni = universities?.find((u) => u.featured && u.coverImageUrl) ?? universities?.find((u) => u.coverImageUrl);
   // Live counts only when something is open: a row of zeros tells a first-time visitor there is nothing here.
   const heroStats: [string, string][] = live
@@ -180,11 +168,10 @@ export default async function HomePage() {
           <div className="lg:col-span-7">
             <HomeHero
               sports={sports}
-              programs={eligibility}
               stats={heroStats}
-              ctaUrl={cta}
-              ctaLabel={signedIn ? 'Go to my dashboard' : 'Register free'}
-              signupUrl={SIGNUP_URL}
+              ctaUrl={heroCta}
+              ctaLabel={signedIn ? 'Go to my dashboard' : 'Find my scholarship'}
+              startUrl={START_URL}
               partners={PARTNER_UNIVERSITIES}
             />
           </div>
@@ -387,25 +374,28 @@ export default async function HomePage() {
             One free profile reaches {PARTNER_UNIVERSITIES}+ partner universities. Register with your mobile number. No fees to apply, no passwords.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href={cta} className="hero-cta">
-              {signedIn ? 'Go to my dashboard' : 'Register free'} <Icon name="arrow-right" className="size-5" />
+            <a href={heroCta} className="hero-cta" data-track="home: final cta">
+              {signedIn ? 'Go to my dashboard' : 'Find my scholarship'} <Icon name="arrow-right" className="size-5" />
             </a>
-            <a href="#eligibility" className="hero-ghost">
-              See my scholarships
-            </a>
+            {!signedIn && (
+              <a href={SIGNUP_URL} className="hero-ghost">
+                Register free
+              </a>
+            )}
           </div>
         </div>
       </section>
 
       {/* Floating sign-up bar on phones, like the app's */}
-      {!signedIn && (
+      {/* Visitors who already did the quiz get the layout's "your result is waiting" bar instead. */}
+      {!signedIn && !quiz && (
         <>
-          <a href={SIGNUP_URL} className="mobile-cta md:hidden">
+          <a href={START_URL} className="mobile-cta md:hidden" data-track="home: phone bar">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white">
               <Icon name="whatsapp" className="size-6" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-extrabold text-ink">Register free in 1 minute</span>
+              <span className="block truncate font-extrabold text-ink">Find my scholarship · 30 seconds</span>
               <span className="block truncate text-xs text-ink/60">Up to 100% scholarship · {PARTNER_UNIVERSITIES}+ universities · Free to apply</span>
             </span>
             <Icon name="arrow-right" className="size-5 shrink-0 text-brand-600" />

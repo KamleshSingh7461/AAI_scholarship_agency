@@ -22,6 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     page('/', 1, 'daily'),
+    page('/start', 0.9, 'daily'),
     page('/scholarships', 0.9, 'daily'),
     page('/universities', 0.9, 'weekly'),
     page('/guides', 0.8, 'weekly'),

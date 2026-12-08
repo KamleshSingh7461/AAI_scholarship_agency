@@ -3,6 +3,33 @@
 Branch `copy/simple-conversion`, cut from `mobileapp` (f21c716). Copy and small presentation changes only: no pricing, payment or backend changes.
 Not pushed, not deployed. The live site runs from `v2`, so to ship these commits they must be cherry-picked onto `v2` (leave out `apps/mobile`, as before).
 
+## The /start quiz (added after the copy review)
+
+A one-question-per-screen funnel at **`/start`**, meant as the landing page for every ad and campaign link.
+
+1. **Who is the scholarship for?** Me (boy) · Me (girl) · My son · My daughter. One tap gives the gender and whether a parent is filling it in, and the wording changes to match ("Which sport does your daughter play?").
+2. **Which sport?** Icon grid with every sport (sports that are open come first).
+3. **How old?** 14–25, or 26+.
+4. **"Checking 45+ universities…"** for under 2 seconds.
+5. **Result:**
+   - With matches: "Good news: 3 scholarships match your daughter", the best tuition cover, and the university names blurred, each marked "Register to see". Button: **Show my matches**.
+   - With no matches (today's live data): "Cricket scholarships for age 17 are not open yet… register free now and your answers are saved". Button: **Register free**.
+   - Both ask for the mobile number on the same card ("Where should we send your matches?").
+6. The number is handed to the sign-up page through a 30-minute first-party cookie (not in the URL). The sign-up page opens as **"Last step — Your 3 matches are ready"** with the number filled in, so the visitor only taps "Send code" and types the code.
+7. After the code: athletes with matches land on **Scholarships** (as promised; the apply page already asks them to finish the profile), the others on the profile form. Primary sport and gender are pre-filled there from the quiz.
+
+Also:
+- Homepage: the sport + age bar now opens `/start` with both answers, so only "who" is left. The main hero button and the final button are **Find my scholarship** (→ `/start`), and the phone sticky bar says "Find my scholarship · 30 seconds". The header **Register free** button still goes straight to sign-up for people who are ready.
+- **Return-visit reminder:** anyone who did the quiz but did not register sees a small bar on every page: "Your 3 Cricket matches are waiting — Register free to see them". It can be closed for the session.
+- Funnel measurement with no backend change: each quiz button has a `data-track` label (`start: who …`, `start: sport`, `start: age`, `start: phone (matches|no match)`, `home: hero check`, `reminder: open result`), so the existing click tracking records them per campaign in /marketing.
+- `/start` is in the sitemap.
+
+**To do (you):** in super-admin /marketing, point campaign links and ads at `https://interested.alumniindia.com/start` (keep the UTM tags).
+
+Files: `apps/web-public/app/start/page.tsx`, `components/start-quiz.tsx`, `components/quiz-reminder.tsx`, `lib/eligibility.ts`, `lib/api.ts` (savedQuiz), `app/layout.tsx`, `app/page.tsx`, `components/home-hero.tsx`; shared `packages/web-shared/src/tracking.tsx` (saveQuiz/getQuizAnswers/getQuizPhone/clearQuiz) and `otp-login.tsx` (initialPhone); athlete app `app/login/page.tsx`, `components/onboarding/steps.tsx`.
+
+Checked locally: the whole flow against live data (no matches) and against a local mock catalogue with three made-up programmes (matches), on phone and desktop. Wrong numbers are rejected. The OTP itself was not sent: no backend was running locally.
+
 ## Problems found, biggest first
 
 These are not copy problems, but they matter more than any wording. You decide on each one.

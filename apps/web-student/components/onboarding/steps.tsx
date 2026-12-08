@@ -2,6 +2,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ATHLETE_SPORT_OPTIONS, canonicalSport } from '@aci/contracts';
 import { apiPut } from '@aci/web-shared';
+import { getQuizAnswers } from '@aci/web-shared/tracking';
 import { Alert, Button, Checkbox, Field, Input, Select, Textarea, useToast } from '@aci/web-shared/ui';
 import { FileUpload } from '@/components/file-upload';
 import type { AcademicRecord, AthleteProfile, MeResponse, Reference, SportsProfile } from '@/lib/types';
@@ -49,7 +50,7 @@ export function PersonalStep({ profile, onSaved, locked }: { profile: AthletePro
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     dateOfBirth: profile.dateOfBirth?.slice(0, 10) ?? '',
-    gender: profile.gender ?? '',
+    gender: profile.gender ?? getQuizAnswers()?.gender ?? '',
     nationality: profile.nationality ?? 'Indian',
     profilePhotoDocumentId: profile.profilePhotoDocumentId ?? '',
     email: profile.email ?? '',
@@ -257,7 +258,8 @@ export function SportsStep({ profile, onSaved, locked }: { profile: AthleteProfi
   const s = profile.sports;
   const [f, setF] = useState<SportsProfile>({
     // Older profiles may hold e.g. "Swimming": show it as the shared catalogue name.
-    primarySport: s?.primarySport ? canonicalSport(s.primarySport) : '',
+    // Older profiles may hold e.g. "Swimming"; a new athlete starts with the sport picked in the website quiz.
+    primarySport: s?.primarySport ? canonicalSport(s.primarySport) : (getQuizAnswers()?.sport ?? ''),
     currentClub: s?.currentClub ?? '',
     coachName: s?.coachName ?? '',
     coachContact: s?.coachContact ?? '',
