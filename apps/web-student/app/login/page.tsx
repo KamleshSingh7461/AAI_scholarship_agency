@@ -45,7 +45,9 @@ function LoginInner() {
     if (status === 'authenticated' && (compact === false || wasIn)) router.replace(safeNext ?? '/');
   }, [status, router, safeNext, compact, wasIn]);
 
-  if (compact && status !== 'loading' && !wasIn) return <NativeFrame />;
+  // Except when a number came from the public site (homepage form, sign-up sheet or quiz): then this page's own form,
+  // which sends the code at once, so the number is never asked twice. After the code, the app screens take over.
+  if (compact && status !== 'loading' && !wasIn && !quiz) return <NativeFrame />;
   if (status === 'loading' || !referral || compact === null) return <PageLoader />;
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
