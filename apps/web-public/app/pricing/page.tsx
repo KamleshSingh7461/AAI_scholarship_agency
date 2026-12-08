@@ -20,17 +20,21 @@ export default function PricingPage() {
   const gst = Math.round((fee * ADMIN_FEE.gstPercent) / 100);
   return (
     <ProsePage eyebrow="Pricing" title="Simple, upfront pricing" updated={LEGAL_UPDATED}>
-      <p>There are no subscriptions and no hidden charges. You pay only if a university approves a scholarship for you.</p>
+      <p>Registering and applying are free. You pay the admin fee only if a university approves a scholarship for you. There are no hidden charges.</p>
 
       <h2>What you pay</h2>
       <ul>
         <li><strong>Athlete account:</strong> free.</li>
-        <li><strong>Profile review and applications:</strong> free — apply to every scholarship you are eligible for.</li>
+        <li><strong>Profile review and applications:</strong> free. A free account can apply to a limited number of universities at a time.</li>
         <li>
           <strong>Admin fee (only if a scholarship is approved):</strong> {ADMIN_FEE.percent}% of the total value of the scholarship awarded, plus{' '}
           {ADMIN_FEE.gstPercent}% GST. Paid once, online, after the university approves.
         </li>
         <li><strong>Yearly renewals:</strong> free — no further admin fee.</li>
+        <li>
+          <strong>Athlete membership (optional):</strong> ₹995 a year, GST included. Members apply to as many universities as they like and are shown
+          first. You do not need it to apply or to receive a scholarship.
+        </li>
       </ul>
       <p>
         The exact admin fee for each scholarship is shown on its page before you apply, and you accept it when you apply. All prices are in Indian Rupees

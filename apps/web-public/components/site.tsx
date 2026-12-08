@@ -39,15 +39,15 @@ export async function Header() {
     'Intake 2026–27 open',
     'Up to 100% sports scholarship',
     '45+ partner universities',
-    'Free profile & eligibility check',
-    ...(stats
+    'Free to register and apply',
+    ...(stats && stats.openPrograms > 0
       ? [
           `${stats.openPrograms} program${stats.openPrograms === 1 ? '' : 's'} taking applications`,
           `${stats.seatsLeft} seats left`,
         ]
       : []),
     'Log in with a WhatsApp or SMS code',
-    'Scholarships renewed every year',
+    'Pay only if you are selected',
   ];
   const run = (hidden: boolean) => (
     <span className="flex shrink-0 items-center" aria-hidden={hidden || undefined}>
@@ -87,7 +87,7 @@ export async function Header() {
               <>
                 <a href={LOGIN_URL} className="link-grow font-semibold">Log in</a>
                 <a href={SIGNUP_URL} className="btn btn-ink btn-sm">
-                  Create profile <span className="arrow">→</span>
+                  Register free <span className="arrow">→</span>
                 </a>
               </>
             )}
@@ -107,7 +107,7 @@ export function Footer() {
         { href: '/scholarships', label: 'Browse scholarships' },
         { href: '/universities', label: 'Partner universities' },
         { href: '/guides', label: 'Scholarship guides' },
-        { href: SIGNUP_URL, label: 'Create your profile', external: true },
+        { href: SIGNUP_URL, label: 'Register free', external: true },
         { href: LOGIN_URL, label: 'Athlete log-in', external: true },
       ],
     },

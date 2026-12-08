@@ -64,8 +64,8 @@ export function limitText(l: MembershipView['limits']): string | null {
 export function memberPerks(m: MembershipView): { title: string; body: string }[] {
   const lim = limitText(m.limits);
   return [
-    { title: 'Unlimited universities', body: lim ? `Free accounts stop at ${lim}. Members apply everywhere.` : 'Send your profile to every university you like.' },
-    { title: 'Shown first to universities', body: 'Your applications sit at the top when coaches and universities review athletes.' },
+    { title: 'Apply to more universities', body: lim ? `Free accounts can apply to ${lim}. Members have no limit.` : 'Send your profile to every university you like.' },
+    { title: 'Shown first to universities', body: 'When a university looks at athletes, your application is at the top of the list.' },
     { title: `${num(m.welcomeCoins)} ACI Coins welcome`, body: 'Credited to your wallet once your athlete profile is complete.' },
     { title: 'FGSN Learn coupon', body: 'Your own discount coupon for courses on FGSN Learn.' },
     { title: 'Scholarships first', body: 'Hear about new scholarships you are eligible for before everyone else.' },
@@ -96,10 +96,11 @@ export function MembershipHero({ m, compact = false, usage }: { m: MembershipVie
         <div>
           <p className="eyebrow text-[0.66rem] text-brand-400">{lapsed ? 'Your membership has ended' : 'Athlete membership'}</p>
           <h2 className="display mt-3 text-[clamp(2.25rem,4.5vw,3.5rem)] leading-[0.95]">
-            {lapsed ? 'Come back to the front of the queue.' : 'Get seen first. Apply everywhere.'}
+            {lapsed ? 'Get back to the top of the list.' : 'More universities. More chances.'}
           </h2>
           <p className="mt-4 max-w-md text-paper/70">
-            Members are shown first to universities, apply to as many as they like, and get{' '}
+            {limitText(m.limits) ? `Free accounts can apply to ${limitText(m.limits)}. ` : ''}Members apply to as many universities as they like, are shown
+            first, and get{' '}
             <strong className="whitespace-nowrap text-paper">
               <Coin size={18} className="-mt-0.5 mr-1 align-middle" />
               {num(m.welcomeCoins)} ACI Coins
@@ -327,13 +328,13 @@ export function ProfileMembershipCard({ m }: { m: MembershipView | undefined }) 
     <Link href="/membership" className="group relative block overflow-hidden rounded-[6px] border-2 border-ink bg-chalk p-5 transition-colors hover:bg-paper">
       <span className="checker absolute inset-x-0 top-0 h-2" aria-hidden />
       <p className="eyebrow mt-1 text-[0.6rem] text-brand-600">Free profile</p>
-      <p className="display mt-2 text-2xl leading-none">Make this profile go further</p>
+      <p className="display mt-2 text-2xl leading-none">Get more chances</p>
       <ul className="mt-3 space-y-1.5 text-[13px] text-slate-700">
         <li className="flex gap-2">
           <Tick className="!size-4 text-brand-600" /> Shown first to universities
         </li>
         <li className="flex gap-2">
-          <Tick className="!size-4 text-brand-600" /> {lim ? `Unlimited universities (free: ${lim})` : 'Unlimited universities'}
+          <Tick className="!size-4 text-brand-600" /> {lim ? `No university limit (free: ${lim})` : 'No university limit'}
         </li>
         <li className="flex gap-2">
           <Tick className="!size-4 text-brand-600" /> {num(m.welcomeCoins)} coins + FGSN Learn coupon
@@ -412,7 +413,9 @@ export function LimitPitch({ m }: { m: MembershipView | undefined }) {
       <div className="min-w-0">
         <p className={clsx('eyebrow text-[0.62rem]', full ? 'text-brand-600' : 'text-slate-500')}>{full ? 'Free limit reached' : 'Free account'}</p>
         <p className="mt-1 font-semibold text-ink">
-          {full ? 'You cannot apply to more universities on a free account.' : 'Members apply to every university and are shown first.'}
+          {full
+            ? 'You have used your free applications. Become a member to apply to more universities and be shown first.'
+            : `${limitText(m.limits) ? `Free accounts can apply to ${limitText(m.limits)}. ` : ''}Members have no limit and are shown first.`}
         </p>
         {meters.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">

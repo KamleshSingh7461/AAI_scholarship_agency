@@ -42,7 +42,7 @@ export function MobileNav({ nav, loginUrl, signupUrl, dashboardUrl }: { nav: { h
           ) : (
             <div className="mt-6 grid grid-cols-2 gap-3">
               <a href={loginUrl} className="btn btn-sm border border-ink">Log in</a>
-              <a href={signupUrl} className="btn btn-sm btn-ink">Create profile</a>
+              <a href={signupUrl} className="btn btn-sm btn-ink">Register free</a>
             </div>
           )}
         </div>

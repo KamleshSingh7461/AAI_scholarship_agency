@@ -62,7 +62,7 @@ export default function OnboardingPage() {
         <p className="eyebrow text-brand-600">
           {doneCount} of 4 laps complete · progress saved after each step
         </p>
-        <h1 className="display rise mt-3 text-[clamp(3rem,8vw,6rem)]">Athlete sign-up</h1>
+        <h1 className="display rise mt-3 text-[clamp(3rem,8vw,6rem)]">Complete your profile</h1>
       </header>
 
       <ol className="mb-10 grid grid-cols-4 gap-1.5" aria-label="Sign-up steps">

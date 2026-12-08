@@ -10,7 +10,7 @@ import { NativeFrame, useCompact } from '@/native-web/compact';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
-const POINTS = ['Log in with a code on WhatsApp or SMS — no passwords', 'Apply, pay and sign agreements online', 'Renewal reminders every year on WhatsApp'];
+const POINTS = ['See scholarships that match your sport and age', 'Apply free — pay only if a university selects you', 'Log in with a code on WhatsApp or SMS — no passwords'];
 
 function LoginInner() {
   const router = useRouter();
@@ -78,17 +78,27 @@ function LoginInner() {
         </a>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-md">
-            <p className="eyebrow mb-4 text-brand-600">{signup ? 'New athlete' : 'Welcome back'}</p>
+            <p className="eyebrow mb-4 text-brand-600">{signup ? 'Free · takes 1 minute' : 'Welcome back'}</p>
             <OtpLogin
               audience="student"
-              title={signup ? 'Create your athlete account' : 'Log in to your athlete account'}
-              subtitle={signup ? 'Start with your mobile number. We will verify it with a one-time code.' : 'New here? Just enter your number — we will create your account.'}
-              referral={{ initial: referral.initial, open: signup }}
+              title={signup ? 'Register free' : 'Log in to your athlete account'}
+              subtitle={signup ? 'Enter your mobile number. We will send you a 6-digit code on WhatsApp or SMS.' : 'New here? Just enter your number — we will create your free account.'}
+              // Closed unless a code came with the link: an open optional field on a sign-up form makes people stop and look for a code.
+              referral={{ initial: referral.initial, open: false }}
               onSuccess={(_user, isNew) => {
                 if (isNew) clearReferralCode();
                 window.location.replace(isNew ? '/onboarding' : safeNext ?? '/');
               }}
             />
+            {/* Phones never see the left panel, so the reasons to register go under the form. */}
+            <ul className="mt-8 space-y-2 border-t border-ink/10 pt-6 text-sm text-slate-600 lg:hidden">
+              {POINTS.map((t) => (
+                <li key={t} className="flex gap-2">
+                  <span className="font-bold text-brand-600" aria-hidden>✓</span>
+                  {t}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </div>

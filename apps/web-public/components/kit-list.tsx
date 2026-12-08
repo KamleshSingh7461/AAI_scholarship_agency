@@ -72,9 +72,9 @@ export function KitList({ signupUrl }: { signupUrl: string }) {
       ))}
 
       <div className={`mt-8 flex flex-wrap items-center justify-between gap-4 rounded-[6px] p-5 transition-colors ${ready ? 'bg-ink text-paper' : 'bg-paper-2'}`}>
-        <p className="font-semibold">{ready ? 'Must-haves packed. You’re ready to go.' : 'You can sign up now — documents are uploaded in the last step.'}</p>
+        <p className="font-semibold">{ready ? 'Must-haves ready. Register and start applying.' : 'Register now — you upload documents later.'}</p>
         <a href={signupUrl} className={`btn btn-sm ${ready ? 'btn-red' : 'btn-ink'}`}>
-          Create profile <span className="arrow">→</span>
+          Register free <span className="arrow">→</span>
         </a>
       </div>
     </div>
