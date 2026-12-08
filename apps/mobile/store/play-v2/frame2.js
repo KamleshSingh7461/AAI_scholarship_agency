@@ -5,7 +5,7 @@ const path = require('path');
 const [kind, outPrefix, W, H] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
 const dir = __dirname;
 const SLIDES = [
-  { shot: '1-home', kicker: 'SPORTS SCHOLARSHIPS', l1: 'Your sport can', l2: 'pay for your degree', chip: ['₹13.1 L', 'on offer right now'], side: 'right', tilt: -4, word: 'SCHOLARSHIP' },
+  { shot: '1-home', kicker: 'SPORTS SCHOLARSHIPS', l1: 'Your sport can', l2: 'pay for your degree', chip: ['₹97 L', 'in scholarships on offer'], side: 'right', tilt: -4, word: 'SCHOLARSHIP' },
   { shot: '2-scholarships', kicker: 'DISCOVER', l1: 'Find the right', l2: 'scholarship, fast', chip: ['30 sports', 'filter in one tap'], side: 'left', tilt: 4, word: 'SPORT' },
   { shot: '3-scholarship', kicker: 'NO SURPRISES', l1: 'See exactly', l2: 'what you get', chip: ['Free to apply', 'pay only if approved'], side: 'right', tilt: -4, word: 'VALUE' },
   { shot: '4-universities', kicker: 'PARTNERS', l1: 'Top universities,', l2: 'one place', chip: ['Verified', 'partner universities'], side: 'left', tilt: 4, word: 'CAMPUS' },
@@ -13,7 +13,7 @@ const SLIDES = [
 ];
 const esc = (t) => t.replace(/&/g, '&amp;');
 async function headLayer(s) {
-  const kfs = Math.round(H * 0.0135), fs1 = Math.round(H * 0.043), top = Math.round(H * 0.07);
+  const kfs = Math.round(W * 0.024), fs1 = Math.round(W * 0.076), top = Math.round(H * 0.07);
   return Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
     <rect x="${W * 0.08}" y="${top}" width="${W * 0.06}" height="${H * 0.003}" fill="#f4c65a"/>
     <text x="${W * 0.16}" y="${top + kfs * 0.45}" font-family="Arial, sans-serif" font-weight="700" font-size="${kfs}" letter-spacing="${kfs * 0.25}" fill="#f4c65a">${esc(s.kicker)}</text>
@@ -26,21 +26,23 @@ async function phoneImage(shotFile, screenW, screenH) {
   const meta = await sharp(shotFile).metadata();
   const bez = Math.round(screenW * 0.028);
   const fw = screenW + bez * 2, fh = screenH + bez * 2;
-  const rOuter = kind === 'ios' ? Math.round(fw * 0.14) : Math.round(fw * 0.08);
+  const rOuter = kind === 'ios' ? Math.round(fw * 0.14) : kind === 'duo' ? Math.round(fw * 0.055) : Math.round(fw * 0.08);
   const rInner = rOuter - bez;
-  const sbH = Math.round(screenH * 0.035);
+  const sbH = Math.round(screenH * (kind === 'duo' ? 0.03 : 0.035));
   const px = await sharp(shotFile).extract({ left: Math.round(meta.width / 2), top: 4, width: 1, height: 1 }).raw().toBuffer();
   const ink = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2] < 150 ? '#ffffff' : '#121110';
   const fsb = Math.round(sbH * 0.5);
   const sb = Buffer.from(`<svg width="${screenW}" height="${sbH}" xmlns="http://www.w3.org/2000/svg"><rect width="${screenW}" height="${sbH}" fill="rgb(${px[0]},${px[1]},${px[2]})"/>
-    <text x="${kind === 'ios' ? screenW * 0.13 : screenW * 0.06}" y="${sbH * 0.7}" font-family="Arial, sans-serif" font-weight="700" font-size="${fsb}" fill="${ink}">9:41</text>
+    <text x="${kind === 'ios' ? screenW * 0.13 : screenW * 0.05}" y="${sbH * 0.7}" font-family="Arial, sans-serif" font-weight="700" font-size="${fsb}" fill="${ink}">9:41</text>
     <g fill="${ink}"><rect x="${screenW * 0.8}" y="${sbH * 0.38}" width="${fsb * 0.25}" height="${fsb * 0.5}" rx="1"/><rect x="${screenW * 0.8 + fsb * 0.35}" y="${sbH * 0.3}" width="${fsb * 0.25}" height="${fsb * 0.6}" rx="1"/><rect x="${screenW * 0.8 + fsb * 0.7}" y="${sbH * 0.22}" width="${fsb * 0.25}" height="${fsb * 0.7}" rx="1"/>
     <rect x="${screenW * 0.875}" y="${sbH * 0.28}" width="${fsb * 1.6}" height="${fsb * 0.76}" rx="${fsb * 0.2}" fill="none" stroke="${ink}" stroke-width="2"/><rect x="${screenW * 0.875 + 3}" y="${sbH * 0.28 + 3}" width="${fsb * 1.6 - 6}" height="${fsb * 0.76 - 6}" rx="${fsb * 0.12}"/></g></svg>`);
   const body = await sharp(shotFile).resize(screenW, screenH - sbH, { fit: 'fill' }).png().toBuffer();
   const raw = await sharp({ create: { width: screenW, height: screenH, channels: 4, background: '#fffdf8' } }).composite([{ input: sb, top: 0, left: 0 }, { input: body, top: sbH, left: 0 }]).png().toBuffer();
   const mask = Buffer.from(`<svg width="${screenW}" height="${screenH}"><rect width="${screenW}" height="${screenH}" rx="${rInner}"/></svg>`);
   const screen = await sharp(raw).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
-  const cam = kind === 'ios'
+  const cam = kind === 'duo'
+    ? `<circle cx="${fw * 0.75}" cy="${bez + sbH * 0.5}" r="${sbH * 0.3}" fill="#000"/><rect x="${fw / 2 - 1.5}" y="${bez}" width="3" height="${screenH}" fill="rgba(0,0,0,0.07)"/>`
+    : kind === 'ios'
     ? `<rect x="${fw / 2 - screenW * 0.15}" y="${bez + screenH * 0.009}" width="${screenW * 0.3}" height="${screenW * 0.08}" rx="${screenW * 0.04}" fill="#000"/>`
     : `<circle cx="${fw / 2}" cy="${bez + sbH * 0.5}" r="${sbH * 0.32}" fill="#000"/>`;
   const frame = Buffer.from(`<svg width="${fw}" height="${fh}" xmlns="http://www.w3.org/2000/svg">
@@ -65,7 +67,7 @@ async function phoneImage(shotFile, screenW, screenH) {
     const tilted = await sharp(withShadow).rotate(s.tilt, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
     const tMeta = await sharp(tilted).metadata();
 
-    const kfs = Math.round(H * 0.0135), fs1 = Math.round(H * 0.043);
+    const kfs = Math.round(W * 0.024), fs1 = Math.round(W * 0.076);
     const top = Math.round(H * 0.07);
     const bg = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -79,7 +81,7 @@ async function phoneImage(shotFile, screenW, screenH) {
       <text x="${W * 0.08}" y="${top + fs1 * 2.7}" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="${fs1}" fill="#f4c65a" letter-spacing="-1">${esc(s.l2)}</text>
     </svg>`);
     // callout chip
-    const cw = Math.round(W * 0.42), chH = Math.round(H * 0.075), cfs1 = Math.round(H * 0.022), cfs2 = Math.round(H * 0.0125);
+    const cw = Math.round(W * 0.46), chH = Math.round(W * 0.133), cfs1 = Math.round(W * 0.039), cfs2 = Math.round(W * 0.0222);
     const chip = Buffer.from(`<svg width="${cw + 40}" height="${chH + 50}" xmlns="http://www.w3.org/2000/svg">
       <defs><filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.3"/></filter></defs>
       <rect x="20" y="10" width="${cw}" height="${chH}" rx="${chH * 0.28}" fill="#fffdf8" filter="url(#s)"/>
@@ -91,7 +93,7 @@ async function phoneImage(shotFile, screenW, screenH) {
     const phoneTop = Math.round(H * 0.25);
     const phoneLeft = Math.round((W - tMeta.width) / 2);
     const chipTop = Math.round(H * 0.55);
-    const chipLeft = s.side === 'right' ? W - cw - Math.round(W * 0.02) : -Math.round(W * 0.0);
+    const chipLeft = s.side === 'right' ? W - cw - 40 - Math.round(W * 0.03) : Math.round(W * 0.0);
     const out = path.join(dir, `${outPrefix}-${i + 1}.png`);
     // ---- photo duotone base + giant outlined word + gold arc + spotlight
     const photo = await sharp(path.join(dir, 'bgphoto.jpg')).resize(W, H, { fit: 'cover' }).blur(18).grayscale().modulate({ brightness: 0.9 }).png().toBuffer();
