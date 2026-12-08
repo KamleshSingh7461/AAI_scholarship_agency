@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getQuizAnswers, saveQuiz, type QuizAnswers } from '@aci/web-shared/tracking';
 import { matchPrograms, type EligibilityProgram } from '@/lib/eligibility';
 import { Icon, shortSport, sportIcon } from './icons';
@@ -14,6 +14,11 @@ const WHO: { who: Who; gender: 'MALE' | 'FEMALE'; label: string; sub: string }[]
   { who: 'daughter', gender: 'FEMALE', label: 'My daughter', sub: 'I am a parent' },
 ];
 const AGES = Array.from({ length: 12 }, (_, i) => i + 14); // 14–25
+/** Shown first: the sports most Indian school and college athletes play. The rest sit behind "Show all sports". */
+const POPULAR = ['Cricket', 'Football', 'Athletics', 'Kabaddi', 'Badminton', 'Hockey', 'Volleyball', 'Basketball', 'Wrestling', 'Boxing', 'Table Tennis', 'Chess'];
+const STEP_LABELS: Record<'who' | 'sport' | 'age', string> = { who: 'Who', sport: 'Sport', age: 'Age' };
+/** Long enough to see the tap land, short enough not to feel slow. */
+const TAP_DELAY = 180;
 
 interface Props {
   sports: string[];
@@ -28,18 +33,21 @@ interface Props {
 }
 
 /**
- * The /start funnel: three one-tap questions, a short "checking" screen, then the matches with the university names
- * held back until the athlete registers. The mobile number typed at the end is handed to the sign-up form (cookie,
- * 30 minutes) so registering is one tap plus the code. Everything runs in the browser on the live catalogue.
+ * The /start funnel: one-tap questions, a short "checking" screen, then the matches with the university names held
+ * back until the athlete registers. The mobile number typed at the end is handed to the sign-up page (cookie, 30
+ * minutes), which sends the code at once. Built phone-first: big targets, no scrolling inside the card, and the card
+ * stays where it is between questions.
  */
 export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, portalUrl, initialSport, initialAge }: Props) {
   const [who, setWho] = useState<(typeof WHO)[number] | null>(null);
   const [sport, setSport] = useState(initialSport && sports.includes(initialSport) ? initialSport : '');
   const [age, setAge] = useState<number | null>(initialAge && initialAge >= 10 && initialAge <= 40 ? initialAge : null);
   const [step, setStep] = useState<Step>('who');
+  const [allSports, setAllSports] = useState(false);
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
   // Questions still to ask: sport and age may already come from the homepage's search bar.
   const [questions] = useState<Step[]>(() => ['who', ...(sport ? [] : (['sport'] as Step[])), ...(age ? [] : (['age'] as Step[]))]);
 
@@ -60,16 +68,25 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
   const best = matches.reduce((m, p) => Math.max(m, p.tuitionPct), 0);
   const unis = [...new Map(matches.map((m) => [m.university ?? m.name, m])).values()];
 
+  const popular = POPULAR.filter((s) => sports.includes(s));
+  const shownSports = allSports ? sports : [...popular, ...sports.filter((s) => !popular.includes(s))].slice(0, popular.length || 12);
+  const hiddenCount = sports.length - shownSports.length;
+
+  /** Next screen. The page only scrolls when the top of the card has gone under the sticky header. */
   const go = (next: Step) => {
     setStep(next);
-    top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const el = top.current;
+    if (!el) return;
+    const y = el.getBoundingClientRect().top;
+    if (y < 90) window.scrollTo({ top: window.scrollY + y - 96, behavior: 'smooth' });
   };
-  // After a pick, move on to the first question still unanswered.
-  const after = (has: { who?: boolean; sport?: boolean; age?: boolean }) => {
-    if (!(has.sport ?? sport)) return go('sport');
-    if (!(has.age ?? age)) return go('age');
-    go('checking');
-  };
+  // After a pick, move on to the first question still unanswered (after a short beat so the tap shows).
+  const after = (has: { sport?: boolean; age?: boolean }) =>
+    setTimeout(() => {
+      if (!(has.sport ?? sport)) return go('sport');
+      if (!(has.age ?? age)) return go('age');
+      go('checking');
+    }, TAP_DELAY);
 
   useEffect(() => {
     if (step !== 'checking') return;
@@ -78,19 +95,24 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
   }, [step]);
 
   useEffect(() => {
-    if (step === 'result' && who && sport && age) saveQuiz({ who: who.who, gender: who.gender, sport, age, matches: matches.length });
+    if (step !== 'result' || !who || !sport || !age) return;
+    saveQuiz({ who: who.who, gender: who.gender, sport, age, matches: matches.length });
+    // Keyboard straight up on desktop; on touch screens it would cover the result.
+    if (window.matchMedia('(pointer: fine)').matches) phoneRef.current?.focus({ preventScroll: true });
   }, [step, who, sport, age, matches.length]);
 
   const subject = who?.who === 'son' ? 'your son' : who?.who === 'daughter' ? 'your daughter' : 'you';
-  const qIndex = Math.max(0, questions.indexOf(step));
-  const qCount = Math.max(questions.length, qIndex + 1);
-  const progress = step === 'checking' || step === 'result' ? 100 : ((qIndex + 0.5) / (qCount + 1)) * 100;
+  const prevOf = (s: Step): Step | null => {
+    const i = questions.indexOf(s);
+    return i > 0 ? questions[i - 1] : null;
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
     if (!/^[6-9]\d{9}$/.test(digits)) {
       setPhoneError('Enter a 10-digit Indian mobile number, for example 98765 43210.');
+      phoneRef.current?.focus();
       return;
     }
     if (!who || !sport || !age) return;
@@ -98,23 +120,18 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
     window.location.href = `${signupUrl}&from=start`;
   };
 
-  return (
-    <div ref={top} className="mx-auto w-full max-w-xl scroll-mt-28">
-      {/* progress */}
-      <div className="flex items-center justify-between text-[0.8rem] font-bold text-chalk/75">
-        <span>{step === 'result' ? 'Your result' : step === 'checking' ? 'Checking…' : qCount === 1 ? 'Just one question' : `Question ${qIndex + 1} of ${qCount}`}</span>
-        <span>Free · 30 seconds</span>
-      </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-chalk/20" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
-        <span className="block h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${progress}%` }} />
-      </div>
+  const pick = (selected: boolean) =>
+    `rounded-2xl ring-1 transition active:scale-[0.97] ${selected ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-paper ring-ink/10 hover:ring-brand-600'}`;
+  const ageLabel = age === 26 ? '26+' : String(age);
 
-      <div className="hero-result mt-6 rounded-[24px] bg-chalk p-5 text-ink shadow-[0_30px_70px_-25px_rgba(0,0,0,0.65)] sm:p-7" key={step}>
+  return (
+    <div ref={top} className="w-full">
+      <Progress questions={questions} step={step} />
+
+      <div className="hero-result mt-4 rounded-[24px] bg-chalk p-5 text-ink shadow-[0_30px_70px_-25px_rgba(0,0,0,0.65)] sm:p-7" key={step}>
         {step === 'who' && (
-          <>
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Who is the scholarship for?</h2>
-            <p className="mt-1 text-ink/60">Tap one.</p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
+          <Question title="Who is the scholarship for?" hint="Tap one.">
+            <div className="grid grid-cols-2 gap-3">
               {WHO.map((w) => (
                 <button
                   key={w.label + w.sub}
@@ -122,25 +139,29 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                   data-track={`start: who ${w.who} ${w.gender.toLowerCase()}`}
                   onClick={() => {
                     setWho(w);
-                    after({ who: true });
+                    after({});
                   }}
-                  className={`flex flex-col items-start gap-1 rounded-2xl p-4 text-left ring-1 transition hover:-translate-y-0.5 hover:ring-brand-600 ${who === w ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-paper ring-ink/10'}`}
+                  className={`flex min-h-[7.5rem] flex-col items-start justify-between gap-2 p-4 text-left ${pick(who === w)}`}
                 >
                   <Icon name={w.who === 'self' ? 'run-fast' : 'account-group'} className="size-7 text-brand-600" />
-                  <span className="text-lg font-extrabold">{w.label}</span>
-                  <span className="text-sm text-ink/60">{w.sub}</span>
+                  <span>
+                    <span className="block text-lg font-extrabold leading-tight">{w.label}</span>
+                    <span className="block text-sm text-ink/60">{w.sub}</span>
+                  </span>
                 </button>
               ))}
             </div>
-          </>
+          </Question>
         )}
 
         {step === 'sport' && (
-          <>
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Which sport {who?.who === 'self' ? 'do you play' : `does ${subject} play`}?</h2>
-            <p className="mt-1 text-ink/60">Pick the main one.</p>
-            <div className="mt-5 grid max-h-[26rem] grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-4">
-              {sports.map((s) => (
+          <Question
+            back={prevOf('sport') ? () => go(prevOf('sport')!) : undefined}
+            title={`Which sport ${who?.who === 'self' ? 'do you play' : `does ${subject} play`}?`}
+            hint="Pick the main one."
+          >
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+              {shownSports.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -149,22 +170,32 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                     setSport(s);
                     after({ sport: true });
                   }}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3 text-center ring-1 transition hover:ring-brand-600 ${sport === s ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-paper ring-ink/10'}`}
+                  className={`flex min-h-[5.5rem] flex-col items-center justify-center gap-1.5 px-1 py-3 text-center ${pick(sport === s)}`}
                 >
                   <Icon name={sportIcon(s)} className="size-7" />
-                  <span className="w-full truncate text-[0.8rem] font-bold">{shortSport(s)}</span>
+                  <span className="w-full text-[0.8rem] font-bold leading-tight">{shortSport(s)}</span>
                 </button>
               ))}
             </div>
-            <BackLink onClick={() => go('who')} />
-          </>
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setAllSports(true)}
+                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ink/20 font-bold text-ink/70 hover:border-brand-600 hover:text-brand-600"
+              >
+                Show all sports (+{hiddenCount})
+              </button>
+            )}
+          </Question>
         )}
 
         {step === 'age' && (
-          <>
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">How old {who?.who === 'self' ? 'are you' : `is ${subject}`}?</h2>
-            <p className="mt-1 text-ink/60">Age today.</p>
-            <div className="mt-5 grid grid-cols-4 gap-2.5">
+          <Question
+            back={prevOf('age') ? () => go(prevOf('age')!) : undefined}
+            title={`How old ${who?.who === 'self' ? 'are you' : `is ${subject}`}?`}
+            hint="Age today."
+          >
+            <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-6">
               {AGES.map((n) => (
                 <button
                   key={n}
@@ -174,7 +205,7 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                     setAge(n);
                     after({ age: true });
                   }}
-                  className={`h-14 rounded-2xl text-xl font-extrabold ring-1 transition hover:ring-brand-600 ${age === n ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-paper ring-ink/10'}`}
+                  className={`h-14 text-xl font-extrabold ${pick(age === n)}`}
                 >
                   {n}
                 </button>
@@ -186,20 +217,19 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                   setAge(26);
                   after({ age: true });
                 }}
-                className="col-span-4 h-12 rounded-2xl bg-paper font-bold ring-1 ring-ink/10 transition hover:ring-brand-600"
+                className={`col-span-4 h-12 font-bold sm:col-span-6 ${pick(age === 26)}`}
               >
                 26 or older
               </button>
             </div>
-            <BackLink onClick={() => go('sport')} />
-          </>
+          </Question>
         )}
 
         {step === 'checking' && (
-          <div className="py-4">
+          <div className="py-4" aria-live="polite">
             <h2 className="text-2xl font-extrabold tracking-tight">Checking {partners}+ universities…</h2>
             <ul className="mt-5 space-y-3">
-              {[`Sport: ${shortSport(sport)}`, `Age: ${age === 26 ? '26+' : age}`, 'Open seats and closing dates'].map((t, i) => (
+              {[`Sport: ${shortSport(sport)}`, `Age: ${ageLabel}`, 'Open seats and closing dates'].map((t, i) => (
                 <li key={t} className="hero-result flex items-center gap-3 font-semibold" style={{ animationDelay: `${i * 0.45}s` }}>
                   <Icon name="check-decagram" className="size-6 text-accent-600" />
                   {t}
@@ -210,43 +240,39 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
         )}
 
         {step === 'result' && (
-          <>
-            {matches.length ? (
-              <>
-                <span className="grid size-12 place-items-center rounded-full bg-accent-50 text-accent-600">
-                  <Icon name="check-decagram" className="size-7" />
-                </span>
-                <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-                  Good news: {matches.length} scholarship{matches.length === 1 ? '' : 's'} match{matches.length === 1 ? 'es' : ''} {subject}
+          <div aria-live="polite">
+            <div className="sm:flex sm:items-start sm:gap-4">
+              <span
+                className={`grid size-12 shrink-0 place-items-center rounded-full ${matches.length ? 'bg-accent-50 text-accent-600' : 'bg-[#f8ecd4] text-[#7a4b00]'}`}
+              >
+                <Icon name={matches.length ? 'check-decagram' : 'clock-outline'} className="size-7" />
+              </span>
+              <div className="mt-3 sm:mt-0">
+                <h2 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-[1.75rem]">
+                  {matches.length
+                    ? `Good news: ${matches.length} scholarship${matches.length === 1 ? '' : 's'} match${matches.length === 1 ? 'es' : ''} ${subject}`
+                    : `${shortSport(sport)} scholarships for age ${ageLabel} are not open yet`}
                 </h2>
-                <p className="mt-1 text-ink/65">
-                  {shortSport(sport)} · age {age === 26 ? '26+' : age}
-                  {best ? ` · up to ${best}% of tuition covered` : ''}
+                <p className="mt-1.5 text-ink/65">
+                  {matches.length
+                    ? `${shortSport(sport)} · age ${ageLabel}${best ? ` · up to ${best}% of tuition covered` : ''}`
+                    : `New scholarships are added through the year at our ${partners}+ partner universities. Register free now and your answers are saved, so ${subject} can apply the day one opens.`}
                 </p>
-                <ul className="mt-4 space-y-2" aria-label="Matching universities, shown after you register">
-                  {unis.slice(0, 3).map((m) => (
-                    <li key={m.slug} className="flex items-center gap-3 rounded-xl bg-paper px-4 py-3 ring-1 ring-ink/[0.06]">
-                      <Icon name="school" className="size-5 shrink-0 text-ink/50" />
-                      <span className="select-none font-bold blur-[5px]" aria-hidden>
-                        {m.university ?? m.name}
-                      </span>
-                      <span className="ml-auto shrink-0 text-xs font-bold uppercase tracking-wider text-brand-600">Register to see</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <>
-                <span className="grid size-12 place-items-center rounded-full bg-[#f8ecd4] text-[#7a4b00]">
-                  <Icon name="clock-outline" className="size-7" />
-                </span>
-                <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-                  {shortSport(sport)} scholarships for age {age === 26 ? '26+' : age} are not open yet
-                </h2>
-                <p className="mt-2 text-ink/70">
-                  New scholarships are added through the year at our {partners}+ partner universities. Register free now and your answers are saved, so {subject} can apply the day one opens.
-                </p>
-              </>
+              </div>
+            </div>
+
+            {matches.length > 0 && (
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="Matching universities, shown after you register">
+                {unis.slice(0, 4).map((m) => (
+                  <li key={m.slug} className="flex items-center gap-3 rounded-xl bg-paper px-4 py-3 ring-1 ring-ink/[0.06]">
+                    <Icon name="school" className="size-5 shrink-0 text-ink/50" />
+                    <span className="min-w-0 flex-1 select-none truncate font-bold blur-[5px]" aria-hidden>
+                      {m.university ?? m.name}
+                    </span>
+                    <span className="shrink-0 text-[0.7rem] font-bold uppercase tracking-wider text-brand-600">Register to see</span>
+                  </li>
+                ))}
+              </ul>
             )}
 
             {portalUrl ? (
@@ -255,42 +281,47 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
               </a>
             ) : (
               <form onSubmit={submit} className="mt-6 border-t border-ink/10 pt-5" noValidate>
-                <label htmlFor="start-phone" className="text-lg font-extrabold">
+                <label htmlFor="start-phone" className="block text-lg font-extrabold">
                   {matches.length ? 'Where should we send your matches?' : 'Register free to be ready'}
                 </label>
                 <p className="text-sm text-ink/60">Your mobile number. Next, you type the 6-digit code we send you on WhatsApp. No password.</p>
-                <div className={`mt-3 flex h-14 items-center gap-2 rounded-2xl bg-paper px-4 ring-1 focus-within:ring-2 ${phoneError ? 'ring-brand-600' : 'ring-ink/15 focus-within:ring-brand-600'}`}>
-                  <span className="font-bold text-ink/60">+91</span>
-                  <input
-                    id="start-phone"
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel-national"
-                    placeholder="98765 43210"
-                    value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 14));
-                      setPhoneError(null);
-                    }}
-                    className="h-full min-w-0 flex-1 bg-transparent text-lg font-bold tracking-wide outline-none"
-                    aria-invalid={!!phoneError}
-                    aria-describedby={phoneError ? 'start-phone-error' : undefined}
-                  />
+                <div className="mt-3 flex flex-col gap-3 md:flex-row">
+                  <div
+                    className={`flex h-14 flex-1 items-center gap-2 rounded-2xl bg-paper px-4 ring-1 focus-within:ring-2 ${phoneError ? 'ring-brand-600' : 'ring-ink/15 focus-within:ring-brand-600'}`}
+                  >
+                    <span className="font-bold text-ink/60">+91</span>
+                    <input
+                      ref={phoneRef}
+                      id="start-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      placeholder="98765 43210"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 14));
+                        setPhoneError(null);
+                      }}
+                      className="h-full min-w-0 flex-1 bg-transparent text-lg font-bold tracking-wide !outline-none"
+                      aria-invalid={!!phoneError}
+                      aria-describedby={phoneError ? 'start-phone-error' : undefined}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    data-track={matches.length ? 'start: phone (matches)' : 'start: phone (no match)'}
+                    className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 px-6 text-lg font-extrabold text-white transition-colors hover:bg-brand-700"
+                  >
+                    {matches.length ? 'Show my matches' : 'Register free'} <Icon name="arrow-right" className="size-5" />
+                  </button>
                 </div>
                 {phoneError && (
                   <p id="start-phone-error" className="mt-2 text-sm font-semibold text-brand-600">
                     {phoneError}
                   </p>
                 )}
-                <button
-                  type="submit"
-                  data-track={matches.length ? 'start: phone (matches)' : 'start: phone (no match)'}
-                  className="mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 text-lg font-extrabold text-white transition-colors hover:bg-brand-700"
-                >
-                  {matches.length ? 'Show my matches' : 'Register free'} <Icon name="arrow-right" className="size-5" />
-                </button>
-                <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-ink/55">
-                  <Icon name="shield-check" className="size-4" /> Free to register and apply. We use your number only for your account.
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-ink/55">
+                  <Icon name="shield-check" className="size-4 shrink-0" /> Free to register and apply. We use your number only for your account.
                 </p>
               </form>
             )}
@@ -314,17 +345,42 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                 </a>
               )}
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-function BackLink({ onClick }: { onClick: () => void }) {
+/** Labelled steps above the card: Who · Sport · Age · Result (only the questions still to ask). */
+function Progress({ questions, step }: { questions: Step[]; step: Step }) {
+  const labels = [...questions.map((q) => STEP_LABELS[q as keyof typeof STEP_LABELS]), 'Result'];
+  const at = step === 'checking' || step === 'result' ? labels.length - 1 : Math.max(0, questions.indexOf(step));
   return (
-    <button type="button" onClick={onClick} className="mt-5 text-sm font-semibold text-ink/55 hover:text-ink">
-      ← Back
-    </button>
+    <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }} aria-label="Progress">
+      {labels.map((l, i) => (
+        <li key={l} aria-current={i === at ? 'step' : undefined}>
+          <span className={`block h-1.5 rounded-full transition-colors duration-300 ${i <= at ? 'bg-gold' : 'bg-chalk/20'}`} />
+          <span className={`mt-1.5 block text-[0.75rem] font-bold ${i === at ? 'text-chalk' : 'text-chalk/55'}`}>
+            {i + 1}. {l}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Question({ title, hint, back, children }: { title: string; hint: string; back?: () => void; children: ReactNode }) {
+  return (
+    <>
+      {back && (
+        <button type="button" onClick={back} className="-mt-1 mb-2 text-sm font-semibold text-ink/55 hover:text-ink">
+          ← Back
+        </button>
+      )}
+      <h2 className="text-[1.6rem] font-extrabold leading-tight tracking-tight sm:text-3xl">{title}</h2>
+      <p className="mt-1 text-ink/60">{hint}</p>
+      <div className="mt-5">{children}</div>
+    </>
   );
 }
