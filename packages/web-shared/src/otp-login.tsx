@@ -30,6 +30,7 @@ export function OtpLogin({
   title,
   subtitle,
   referral,
+  initialPhone,
 }: {
   audience: 'student' | 'staff';
   onSuccess: (user: SessionUser, isNewUser: boolean) => void;
@@ -40,9 +41,11 @@ export function OtpLogin({
    * a pre-filled code); otherwise it sits behind a "Have a referral code?" link. The code is kept only for new accounts.
    */
   referral?: { initial?: string; open?: boolean };
+  /** Number already typed elsewhere (the public site's quiz), so the athlete only has to tap "Send code". */
+  initialPhone?: string;
 }) {
   const { setSession } = useAuth();
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(initialPhone ?? '');
   const [email, setEmail] = useState('');
   const [refCode, setRefCode] = useState(referral?.initial ?? '');
   const [refOpen, setRefOpen] = useState(!!referral?.open || !!referral?.initial);

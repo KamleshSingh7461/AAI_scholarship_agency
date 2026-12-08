@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@aci/web-shared/auth';
 import { OtpLogin } from '@aci/web-shared/otp-login';
-import { clearReferralCode, getReferralCode } from '@aci/web-shared/tracking';
+import { clearQuiz, clearReferralCode, getQuizAnswers, getQuizPhone, getReferralCode } from '@aci/web-shared/tracking';
 import { PageLoader } from '@aci/web-shared/ui';
 import { NativeFrame, useCompact } from '@/native-web/compact';
 
@@ -21,7 +21,14 @@ function LoginInner() {
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
   // Staff referral code from ?ref= or an earlier ?ref= link on the public site (read after mount: it uses cookies).
   const [referral, setReferral] = useState<{ initial: string } | null>(null);
-  useEffect(() => setReferral({ initial: getReferralCode() }), []);
+  // Number and answers from the public site's /start quiz (cookies, read after mount).
+  const [quiz, setQuiz] = useState<{ phone: string; matches: number; sport: string } | null>(null);
+  useEffect(() => {
+    setReferral({ initial: getReferralCode() });
+    const a = getQuizAnswers();
+    const phone = getQuizPhone();
+    if (a && phone) setQuiz({ phone, matches: a.matches, sport: a.sport.replace(/\s*\(.*\)\s*$/, '') });
+  }, []);
 
   // Phones and tablets: the app's login screen, which moves on by itself once the code is verified.
   const compact = useCompact();
@@ -78,16 +85,29 @@ function LoginInner() {
         </a>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-md">
-            <p className="eyebrow mb-4 text-brand-600">{signup ? 'Free · takes 1 minute' : 'Welcome back'}</p>
+            <p className="eyebrow mb-4 text-brand-600">{quiz ? 'Last step' : signup ? 'Free · takes 1 minute' : 'Welcome back'}</p>
             <OtpLogin
               audience="student"
-              title={signup ? 'Register free' : 'Log in to your athlete account'}
-              subtitle={signup ? 'Enter your mobile number. We will send you a 6-digit code on WhatsApp or SMS.' : 'New here? Just enter your number — we will create your free account.'}
+              initialPhone={quiz?.phone}
+              title={
+                quiz ? (quiz.matches ? `Your ${quiz.matches} match${quiz.matches === 1 ? ' is' : 'es are'} ready` : 'Register free to be ready') : signup ? 'Register free' : 'Log in to your athlete account'
+              }
+              subtitle={
+                quiz
+                  ? `Tap "Send code" and type the 6-digit code we send you. ${
+                      quiz.matches ? `Then you will see your ${quiz.sport} matches.` : `Your answers are saved for when ${quiz.sport} scholarships open.`
+                    }`
+                  : signup
+                    ? 'Enter your mobile number. We will send you a 6-digit code on WhatsApp or SMS.'
+                    : 'New here? Just enter your number — we will create your free account.'
+              }
               // Closed unless a code came with the link: an open optional field on a sign-up form makes people stop and look for a code.
               referral={{ initial: referral.initial, open: false }}
               onSuccess={(_user, isNew) => {
                 if (isNew) clearReferralCode();
-                window.location.replace(isNew ? '/onboarding' : safeNext ?? '/');
+                clearQuiz();
+                // From the quiz with matches: show the scholarships first, as promised; the profile is asked when they apply.
+                window.location.replace(isNew ? (quiz?.matches ? '/programs' : '/onboarding') : safeNext ?? '/');
               }}
             />
             {/* Phones never see the left panel, so the reasons to register go under the form. */}

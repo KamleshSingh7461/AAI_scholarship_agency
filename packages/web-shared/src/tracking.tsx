@@ -212,6 +212,56 @@ export function clearReferralCode() {
   if (typeof document !== 'undefined') deleteCookie(REF);
 }
 
+/** Answers from the public site's /start quiz. Not tracking: kept only so the athlete does not have to type them again. */
+export interface QuizAnswers {
+  who: 'self' | 'son' | 'daughter';
+  gender: 'MALE' | 'FEMALE';
+  sport: string;
+  age: number;
+  /** How many open scholarships matched when the quiz was done. */
+  matches: number;
+}
+
+const QUIZ = 'aci_quiz';
+const QUIZ_PHONE = 'aci_quiz_phone';
+const QUIZ_TTL = 30 * 86_400;
+const QUIZ_PHONE_TTL = 30 * 60;
+
+/** Saves the quiz answers (30 days) and, when given, the mobile number typed at the end (30 minutes, for the sign-up form only). */
+export function saveQuiz(answers: QuizAnswers, phone?: string) {
+  writeCookie(QUIZ, JSON.stringify(answers), QUIZ_TTL);
+  if (phone) writeCookie(QUIZ_PHONE, phone, QUIZ_PHONE_TTL);
+}
+
+export function getQuizAnswers(): QuizAnswers | null {
+  return parseQuiz(readCookie(QUIZ));
+}
+
+/** Parses the quiz cookie value (also used by server components, which read the cookie themselves). */
+export function parseQuiz(raw: string | null | undefined): QuizAnswers | null {
+  if (!raw) return null;
+  try {
+    const q = JSON.parse(raw) as Partial<QuizAnswers>;
+    if (typeof q.sport !== 'string' || typeof q.age !== 'number' || !['self', 'son', 'daughter'].includes(q.who ?? '')) return null;
+    return { who: q.who!, gender: q.gender === 'FEMALE' ? 'FEMALE' : 'MALE', sport: q.sport.slice(0, 80), age: q.age, matches: Number(q.matches) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+/** The mobile number typed at the end of the quiz, if it was in the last 30 minutes. */
+export function getQuizPhone(): string {
+  const v = readCookie(QUIZ_PHONE) ?? '';
+  return /^\+?[\d ]{10,16}$/.test(v) ? v : '';
+}
+
+/** Forget the quiz once the account exists (the phone number at once; the answers after onboarding has used them). */
+export function clearQuiz(all = false) {
+  if (typeof document === 'undefined') return;
+  deleteCookie(QUIZ_PHONE);
+  if (all) deleteCookie(QUIZ);
+}
+
 /**
  * Mount once per app (in the root layout). Records page views on every route change and tracked clicks.
  * `siteUrls`: the public site and portal URLs, used to share the cookies across both subdomains.

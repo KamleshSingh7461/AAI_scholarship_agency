@@ -8,6 +8,22 @@ export async function athleteSignedIn(): Promise<boolean> {
   return (await cookies()).get('aci_signed_in')?.value === 'athlete';
 }
 
+/**
+ * The /start quiz result saved in this browser (cookie aci_quiz, written by @aci/web-shared/tracking saveQuiz), or null.
+ * Read here as well because server components cannot call the client-side helper.
+ */
+export async function savedQuiz(): Promise<{ sport: string; matches: number } | null> {
+  const { cookies } = await import('next/headers');
+  const raw = (await cookies()).get('aci_quiz')?.value;
+  if (!raw) return null;
+  try {
+    const q = JSON.parse(decodeURIComponent(raw)) as { sport?: unknown; matches?: unknown };
+    return typeof q.sport === 'string' ? { sport: q.sport.slice(0, 80), matches: Number(q.matches) || 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function publicApi<T>(path: string, revalidate = 60): Promise<T | null> {
   try {
     const res = await fetch(`${API}/api/v1${path}`, { next: { revalidate } });

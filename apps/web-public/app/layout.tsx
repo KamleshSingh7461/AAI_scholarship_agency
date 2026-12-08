@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
-import { Footer, Header } from '@/components/site';
+import { QuizReminder } from '@/components/quiz-reminder';
+import { Footer, Header, START_URL } from '@/components/site';
+import { athleteSignedIn, savedQuiz } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
 import { Tracker } from '@/components/tracker';
 import { DEFAULT_DESCRIPTION, KEYWORDS, organizationLd, SITE_NAME, SITE_URL, websiteLd } from '@/lib/seo';
@@ -40,7 +42,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#121110', width: 'device-width', initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [quiz, signedIn] = await Promise.all([savedQuiz(), athleteSignedIn()]);
   return (
     <html lang="en-IN" className={`${archivo.variable} ${plexMono.variable}`}>
       <body className="min-h-screen antialiased">
@@ -48,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Header />
         <main id="main">{children}</main>
         <Footer />
+        {quiz && !signedIn && <QuizReminder sport={quiz.sport} matches={quiz.matches} startUrl={START_URL} />}
         <JsonLd data={[organizationLd(), websiteLd()]} />
         <Tracker />
       </body>

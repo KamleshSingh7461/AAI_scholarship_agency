@@ -15,6 +15,10 @@ export const NAV = [
 ];
 
 export const SIGNUP_URL = `${STUDENT_APP_URL}/login?signup=1`;
+/** The "find my scholarship" quiz: where ads and the main buttons should send first-time visitors. */
+export const START_URL = '/start';
+/** Partner network size used in the headline claims (signed partners, not only those with programs listed online). */
+export const PARTNER_UNIVERSITIES = 45;
 export const LOGIN_URL = `${STUDENT_APP_URL}/login`;
 export const DASHBOARD_URL = `${STUDENT_APP_URL}/`;
 
