@@ -10,7 +10,6 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import AsyncStorage from './async-storage';
 import { AlertHost, ScrollView, StyleSheet, View } from './rn';
-import { MemberBar } from './member-bar';
 import { HeaderContext, RouterBridge, router, type ScreenOptions } from './router';
 import { fromWeb, type NativeRoute } from './routes';
 import { NativeScreen } from './screens';
@@ -125,7 +124,7 @@ export default function NativeFrame({ children }: { children?: ReactNode }) {
 
   let defaultHeader: ReactNode = null;
   if (tab) defaultHeader = TAB_HEADERS[route!] ?? null;
-  else if (route === 'welcome') defaultHeader = null;
+  else if (route === 'welcome' || route === 'start') defaultHeader = null;
   else if (route) defaultHeader = custom ? null : <StackHeader options={{ title: route === 'login' ? '' : DEFAULT_TITLE[route] ?? '' }} />;
   else defaultHeader = <StackHeader options={{ title: webPage?.[1] ?? '' }} />;
 
@@ -137,7 +136,6 @@ export default function NativeFrame({ children }: { children?: ReactNode }) {
           <ShortlistProvider>
             <HeaderContext.Provider value={header}>
               <View style={st.root2}>
-                <MemberBar route={route} />
                 <View style={st.headerSlot} ref={(el: Element | null) => setSlot(el)} />
                 {defaultHeader}
                 <View style={st.screen}>

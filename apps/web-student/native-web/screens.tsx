@@ -32,6 +32,7 @@ const SCREENS: Record<NativeRoute, ComponentType> = {
   'profile/documents': load(() => import('@/native/app/profile/documents')),
   login: load(() => import('@/native/app/login')),
   welcome: load(() => import('@/native/app/welcome')),
+  start: load(() => import('@/native/app/start')),
   about: load(() => import('@/native/app/about')),
   contact: load(() => import('@/native/app/contact')),
   membership: load(() => import('@/native/app/membership')),

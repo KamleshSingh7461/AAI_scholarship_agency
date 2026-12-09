@@ -67,7 +67,7 @@ export async function Header() {
       {ticker.map((t) => (
         <span key={t} className="flex items-center">
           <span className="px-6">{t}</span>
-          <span className="text-brand-400">/</span>
+          <span className="text-chalk/45">/</span>
         </span>
       ))}
     </span>
@@ -75,7 +75,7 @@ export async function Header() {
 
   return (
     <>
-      <div className="ticker eyebrow bg-ink py-2.5 text-[0.7rem] text-paper/85">
+      <div className="ticker eyebrow bg-brand-700 py-2.5 text-[0.7rem] text-chalk/90">
         <div className="ticker-track">
           {run(false)}
           {run(true)}

@@ -51,8 +51,8 @@ export function MembershipBody() {
     ['Support', 'Standard', 'Priority'],
   ];
   const perks: { icon: keyof typeof Ionicons.glyphMap | 'aci-coin'; title: string; body: string }[] = [
-    { icon: 'rocket-outline', title: 'Priority with universities', body: 'Your applications are shown first when universities review athletes.' },
-    { icon: 'school-outline', title: 'Unlimited universities', body: without ? `Apply to as many as you like. Without a membership: ${without}.` : 'Apply to as many universities as you like.' },
+    { icon: 'school-outline', title: 'Apply to more universities', body: without ? `Free accounts can apply to ${without}. Members have no limit.` : 'Apply to as many universities as you like.' },
+    { icon: 'rocket-outline', title: 'Shown first to universities', body: 'When a university looks at athletes, your application is at the top of the list.' },
     { icon: 'aci-coin', title: `${num(m.welcomeCoins)} ACI Coins`, body: 'A welcome reward, credited once your profile is complete.' },
     { icon: 'pricetag-outline', title: 'FGSN Learn coupon', body: 'Your own discount coupon for courses on FGSN Learn.' },
     { icon: 'school', title: 'Free masterclasses', body: 'Invite athletes who become members and unlock free FGSN Masterclass coupons.' },
@@ -66,12 +66,12 @@ export function MembershipBody() {
       <View style={st.hero}>
         <Eyebrow color={colors.onInkMuted}>Athlete membership</Eyebrow>
         <Display size={40} color={colors.chalk} style={{ marginTop: space.sm }}>
-          {m.member ? 'You are a member.' : 'Get seen first. Apply everywhere.'}
+          {m.member ? 'You are a member.' : 'More universities. More chances.'}
         </Display>
         <Text style={st.heroText}>
           {m.member && m.current?.endsAt
             ? `${m.current.membershipNo}, valid until ${date(m.current.endsAt)}. Your applications are shown first.`
-            : `One year for ${inr(m.price.amountInr)}, GST included (about ${inr(Math.round(m.price.amountInr / 12))} a month).`}
+            : `Apply to as many universities as you like and be shown first. One year costs ${inr(m.price.amountInr)} with GST — about ${inr(Math.round(m.price.amountInr / 12))} a month.`}
         </Text>
       </View>
 
@@ -137,7 +137,7 @@ export function MembershipBody() {
           for {m.price.durationMonths} months · includes {inr(m.price.gstInr)} GST ({m.price.gstPercent}%)
         </Text>
         {m.canBuy ? (
-          <PayButton kind="membership" title={m.member ? 'Renew for another year' : 'Pay and become a member'} amount={Math.round(m.price.amountInr * 100)} style={{ marginTop: space.lg }} />
+          <PayButton kind="membership" title={m.member ? 'Renew for another year' : `Become a member · ${inr(m.price.amountInr)}`} amount={Math.round(m.price.amountInr * 100)} style={{ marginTop: space.lg }} />
         ) : (
           <Text style={[st.muted, { marginTop: space.md }]}>{m.buyBlockedReason}</Text>
         )}

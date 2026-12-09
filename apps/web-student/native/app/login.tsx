@@ -7,6 +7,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import { normalizePhone } from '@aci/contracts';
 import { useAuth } from '@/native-web/overrides/auth-context';
 import { ApiError, requestOtp } from '@/native-web/overrides/api';
+import { getQuiz } from '@/native/src/lib/quiz';
 import type { OtpChallenge } from '@/native/src/lib/types';
 import { Button, Notice } from '@/native/src/ui/components';
 import { Display, Eyebrow, Text, TextInput } from '@/native/src/ui/text';
@@ -22,10 +23,11 @@ export default function LoginScreen() {
   const toast = useToast();
   const { signIn } = useAuth();
   // A shared invite link can open the app at /login?ref=CODE.
-  const params = useLocalSearchParams<{ ref?: string }>();
+  // The start quiz and the welcome screen open /login?phone=… : the code is sent straight away.
+  const params = useLocalSearchParams<{ ref?: string; phone?: string }>();
   const [referral, setReferral] = useState(() => (typeof params.ref === 'string' ? params.ref.toUpperCase().slice(0, 20) : ''));
   const [showReferral, setShowReferral] = useState(() => !!params.ref);
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(() => (typeof params.phone === 'string' ? params.phone.replace(/[^\d+ ]/g, '').slice(0, 18) : ''));
   const [channel, setChannel] = useState<Channel>('WHATSAPP');
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
   const [code, setCode] = useState('');
@@ -67,6 +69,15 @@ export default function LoginScreen() {
     }
   };
 
+  // A number handed over from the quiz or the welcome screen: send the code at once (asked for once, not twice).
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (autoSent.current || typeof params.phone !== 'string' || !params.phone) return;
+    autoSent.current = true;
+    void send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const verify = async (value = code) => {
     if (!challenge || value.length !== 6) return;
     setError(null);
@@ -74,7 +85,9 @@ export default function LoginScreen() {
     try {
       const { isNewUser } = await signIn(challenge.challengeId, value, referral || undefined);
       toast(isNewUser ? 'Welcome! Your athlete account is ready.' : 'Welcome back!');
-      router.dismissTo('/me');
+      // New athletes who did the quiz: straight to their matches, or to the profile (pre-filled) when nothing matches yet.
+      const quiz = isNewUser ? getQuiz() : null;
+      router.dismissTo(quiz ? (quiz.matches > 0 ? '/scholarships' : '/profile') : '/me');
     } catch (err) {
       setError((err as Error).message);
       haptic('error');
@@ -98,11 +111,11 @@ export default function LoginScreen() {
         {!challenge ? (
           <>
             <View>
-              <Eyebrow color={colors.brand600}>No password needed</Eyebrow>
+              <Eyebrow color={colors.brand600}>Free · takes 1 minute</Eyebrow>
               <Display size={40} style={{ marginTop: space.sm }}>
-                Log in or sign up
+                Register free or log in
               </Display>
-              <Text style={st.sub}>Enter your mobile number. We send you a one-time code.</Text>
+              <Text style={st.sub}>Enter your mobile number. We send you a 6-digit code on WhatsApp or SMS. No password needed.</Text>
             </View>
 
             <View style={{ gap: 6 }}>
