@@ -369,6 +369,25 @@ export const WA_MARKETING_TEMPLATES: WaTemplateDef[] = [
     button: { text: 'Complete my profile', portal: 'student', path: 'onboarding' },
     samples: { name: 'Aarav', stepsLeft: '2' },
   },
+  {
+    // Membership benefits for signed-up athletes who are not members. Asked for as Utility, but inviting someone to buy
+    // a paid plan is Marketing under Meta's rules (and Meta reclassed even the plain profile check-in), so it is
+    // submitted as Marketing with the opt-out button. No price in the text: it lives on the membership page, so a
+    // price change never needs a new template. Curiosity comes from a true fact about how universities see the list,
+    // with no urgency, no "free"/"guaranteed" and no money promises, so it does not read as spam.
+    key: 'mkt_membership_benefits',
+    name: 'aci_membership_benefits',
+    category: 'MARKETING',
+    header: { text: 'Who do universities see first?' },
+    body:
+      'Hi {{1}},\n\nWhen a partner university opens its list of athlete applications, *ACI members are at the top*.\n\n' +
+      'Members can also apply to every partner university and get ACI Coins and an FGSN Learn coupon.\n\n' +
+      'See what membership includes for you.',
+    params: ['name'],
+    button: { text: "See what's included", portal: 'student', path: 'membership' },
+    quickReply: 'Stop promotions',
+    samples: { name: 'Aarav' },
+  },
 ];
 
 /**
