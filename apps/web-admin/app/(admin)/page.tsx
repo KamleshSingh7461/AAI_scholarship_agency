@@ -32,6 +32,59 @@ const PERIODS = [
   { value: 'all', label: 'All time' },
 ] as const;
 
+type RefSummary = { referrals: number; profilesCompleted: number; memberships: number; adminFees: number; totalPoints: number };
+interface MyReferrals {
+  codes: { id: string; code: string }[];
+  allTime: RefSummary | null;
+  period: RefSummary | null;
+}
+
+/** Staff who also own an employee referral code see their referral numbers here, next to their main work. */
+function MyReferralsCard() {
+  const { user } = useAuth();
+  const isStaff = !!user && user.role !== 'EMPLOYEE' && user.role !== 'UNIVERSITY_REP';
+  const { data: has } = useApi<{ has: boolean }>(isStaff ? '/marketing/my-referrals/has' : null);
+  const month = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 7); // IST
+  const { data } = useApi<MyReferrals>(has?.has ? '/marketing/my-referrals' : null, { month });
+  if (!data?.allTime || !data.period) return null;
+  const n = (v: number) => v.toLocaleString('en-IN');
+  const tiles = [
+    { label: 'Sign-ups this month', value: data.period.referrals },
+    { label: 'Memberships this month', value: data.period.memberships },
+    { label: 'Points this month', value: data.period.totalPoints },
+    { label: 'Points all time', value: data.allTime.totalPoints },
+  ];
+  return (
+    <section aria-labelledby="my-referrals-title">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 id="my-referrals-title" className="eyebrow text-brand-600">
+          My referrals
+        </h2>
+        <span className="eyebrow text-[0.62rem] text-slate-500">
+          Code{data.codes.length === 1 ? '' : 's'} {data.codes.map((c) => c.code).join(', ')}
+        </span>
+      </div>
+      <Link
+        href="/my-referrals"
+        className="group grid grid-cols-2 gap-px overflow-hidden rounded-[8px] bg-slate-200 shadow-[0_0_0_1px_rgb(18_17_16/0.08)] hover:shadow-[0_0_0_1.5px_var(--color-ink)] lg:grid-cols-4"
+      >
+        {tiles.map((t) => (
+          <span key={t.label} className="flex flex-col bg-chalk p-4">
+            <span className={`display text-4xl leading-none ${t.value === 0 ? 'text-slate-300' : ''}`}>{n(t.value)}</span>
+            <span className="mt-2 text-sm font-semibold">{t.label}</span>
+          </span>
+        ))}
+      </Link>
+      <p className="mt-2 text-xs text-slate-500">
+        {n(data.allTime.referrals)} athletes signed up with your code so far.{' '}
+        <Link href="/my-referrals" className="font-semibold text-ink underline-offset-2 hover:underline">
+          Open My referrals →
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 type QueueItem = { label: string; hint: string; count: number; href: string };
 
 /** What needs attention, in the order this role works through it. The first item is the role's main job. */
@@ -114,6 +167,8 @@ export default function DashboardPage() {
           })}
         </ul>
       </section>
+
+      <MyReferralsCard />
 
       <section aria-label="Totals" className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
