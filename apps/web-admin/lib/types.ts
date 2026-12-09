@@ -33,7 +33,6 @@ export interface Award {
   annualValue: number;
   totalValue: number;
   usdInrRate4: number;
-  commissionBps: number;
   status: string;
   currentYear: number;
   offeredAt: string;
@@ -217,8 +216,6 @@ export interface Program {
   feeMaxInr: number;
   taxBps: number;
   feeRefundableOnRejection: boolean;
-  commissionBps: number;
-  universityCommissionShareBps: number;
   seatsTotal: number;
   seatsReserved: number;
   seatsAwarded: number;

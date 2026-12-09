@@ -86,8 +86,6 @@ export class CreateAgreementDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(60) noticePeriodMonths?: number;
   @ApiPropertyOptional({ description: 'basis points, 8000 = 80%' }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) universityRevenueShareBps?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) companyRevenueShareBps?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) agencyCommissionBps?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) universityCommissionShareBps?: number;
   @ApiPropertyOptional() @IsOptional() @IsUUID() documentId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(4000) notes?: string;
 }
@@ -150,9 +148,6 @@ export class CreateProgramDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) feeMaxInr?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(5000) taxBps?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() feeRefundableOnRejection?: boolean;
-
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) commissionBps?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) universityCommissionShareBps?: number;
 
   @ApiProperty() @Type(() => Number) @IsInt() @Min(1) @Max(100000) seatsTotal: number;
 }

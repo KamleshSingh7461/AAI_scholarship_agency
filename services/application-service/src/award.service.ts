@@ -280,7 +280,6 @@ export class AwardService {
       otherPerYear: fmt(a.otherPerYear, a.currency),
       annualValue: fmt(a.annualValue, a.currency),
       totalValue: fmt(a.totalValue, a.currency),
-      commissionPct: (a.commissionBps / 100).toFixed(2).replace(/\.00$/, ''),
       date: fmtDate(new Date()),
       periodStart: fmtDate(year?.periodStart),
       periodEnd: fmtDate(year?.periodEnd),

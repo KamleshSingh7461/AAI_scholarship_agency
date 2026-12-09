@@ -102,7 +102,7 @@ export default function AwardDetailPage() {
             ))}
           </dl>
           <p className="mt-4 text-xs text-slate-500">
-            FX snapshot 1 USD = ₹{(a.usdInrRate4 / 10000).toFixed(2)} · Commission {(a.commissionBps / 100).toFixed(2)}% · {a.programName} ({a.academicYear})
+            FX snapshot 1 USD = ₹{(a.usdInrRate4 / 10000).toFixed(2)} · {a.programName} ({a.academicYear})
           </p>
         </Card>
         <Card title="Signed agreements">

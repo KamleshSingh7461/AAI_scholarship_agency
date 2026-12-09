@@ -8,7 +8,7 @@ The platform is built so each of these is a **setting, not a code change**. Curr
 | 2 | Is the fee **refunded** if the university rejects the athlete? | Per program | Not refundable |
 | 3 | **Unused seats at year end**: the IES *Scholarship Transfer Letter* says they are **forfeited**; the *Valuation Letter* says they **roll over**. Which applies? | Per annual allocation | Forfeit |
 | 4 | **Revenue recognition**: booking the full multi-year value on the signing date (management's instruction) is aggressive under Ind AS 115 / ASC 606. Please confirm with the statutory auditor. | `REVENUE_RECOGNITION_POLICY` | `FULL_AT_GRANT` (alt: `RATABLE`) |
-| 5 | **Agency commission (8%)**: who pays it — the university, deducted from the scholarship, or the athlete? The Agency Agreement text has a placeholder. | Per program + agreement template | 8%, university share 0% |
+| 5 | ~~Agency commission (8%)~~ **Decided 2026-12-09: removed.** No commission is charged or booked; athletes pay only the 6% admin fee. | — | — |
 | 6 | **Agreement texts**: seeded Scholarship Award / Agency / renewal texts are drafts. Counsel must approve the final text. | Settings → Agreement templates (versioned) | Draft v1 |
 | 7 | **Minors (U14/U17)**: guardians co-sign in person on the athlete's device. Acceptable, or must guardians sign remotely? | esign-service | In-person co-sign |
 | 8 | **Renewal timing**: reminder 30 days before, renewal forms on the anniversary, 14-day grace, then suspension. | env `RENEWAL_*` | As listed |

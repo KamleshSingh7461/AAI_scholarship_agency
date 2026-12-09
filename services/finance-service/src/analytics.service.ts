@@ -41,7 +41,7 @@ export class AnalyticsService {
     const [awards, schedule, journals, disb] = await Promise.all([
       this.prisma.awardLedger.findMany(),
       this.prisma.expenseSchedule.findMany({ include: { award: { select: { usdInrRate4: true, durationYears: true, currency: true } } } }),
-      this.prisma.journalEntry.findMany({ where: { type: { in: ['SCHOLARSHIP_GRANT', 'RATABLE_REVENUE', 'REVENUE_REVERSAL', 'COMMISSION', 'FEE_INCOME', 'FEE_REFUND'] } }, include: { lines: true } }),
+      this.prisma.journalEntry.findMany({ where: { type: { in: ['SCHOLARSHIP_GRANT', 'RATABLE_REVENUE', 'REVENUE_REVERSAL', 'FEE_INCOME', 'FEE_REFUND'] } }, include: { lines: true } }),
       this.prisma.disbursement.findMany(),
     ]);
 
@@ -85,15 +85,6 @@ export class AnalyticsService {
       const amt = n(s.amount);
       add(row.counted, amt, s.currency, s.award.usdInrRate4);
       add(s.status === 'RECOGNIZED' ? row.paidOut : row.stillToPay, amt, s.currency, s.award.usdInrRate4);
-    }
-
-    const commission = { gross: zero(), companyNet: zero(), universityShare: zero() };
-    for (const j of journals.filter((x) => x.type === 'COMMISSION')) {
-      for (const l of j.lines) {
-        const target =
-          l.account.startsWith('1400') ? commission.gross : l.account.startsWith('4300') ? commission.companyNet : l.account.startsWith('2300') ? commission.universityShare : null;
-        if (target) add(target, n(l.debit) + n(l.credit), j.currency, j.usdInrRate4);
-      }
     }
 
     const confirmation = { confirmed: zero(), awaiting: zero(), disputed: zero() };
@@ -154,7 +145,6 @@ export class AnalyticsService {
         .sort((a, b) => a.fy.localeCompare(b.fy))
         .map((r) => ({ fiscalYear: r.fy, amount: r.amount, recognized: r.recognized, studentsOnScholarship: r.awards.size })),
       byType: [...byType.values()].sort((a, b) => b.durationYears - a.durationYears),
-      commission,
       confirmation: { ...confirmation, confirmedPct },
       quarterly: quarters,
     };
