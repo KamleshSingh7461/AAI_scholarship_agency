@@ -92,7 +92,7 @@ export default async function HomePage() {
       {/* ------------------------------------------------------------------ Hero: build your athlete card */}
       <section id="build" className="relative overflow-hidden bg-crimson text-chalk">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={heroPhoto} alt="" className="absolute inset-0 h-full w-full object-cover object-[60%_center] opacity-80" fetchPriority="high" />
+        <img src={heroPhoto} alt="" className="absolute inset-x-0 top-0 h-[680px] w-full object-cover object-[60%_center] lg:inset-0 lg:h-full" fetchPriority="high" />
         {/* Dark where the text sits (top on phones, left from lg up), the photo shows through on the card side. */}
         <div className="hero-fade absolute inset-0" aria-hidden />
         <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-crimson" aria-hidden />

@@ -29,7 +29,7 @@ import { ProgrammeCard, UniversityCard } from '@/native/src/ui/cards';
 import { Carousel, PressableScale, Reveal, Shimmer, useCountUp } from '@/native/src/ui/motion';
 import { Display, Eyebrow, Text } from '@/native/src/ui/text';
 import { MembershipPromo, type MembershipView } from '@/native/src/membership/promo';
-import { AthleteCardHero, CAMPUS_PHOTO, FinalCall, INTAKE, SgfiBand, WhoIsBehind } from '@/native/src/home/web-sections';
+import { AthleteCardHero, CAMPUS_PHOTO, CampusBackdrop, FinalCall, INTAKE, SgfiBand, WhoIsBehind } from '@/native/src/home/web-sections';
 import { colors, fonts, radius, shadow, space } from '@/native/src/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -154,12 +154,7 @@ export default function HomeScreen() {
         {!authed ? (
           /* Visitors: the website's hero. SGFI strip and "Build your athlete card" over a dark campus photo. */
           <View style={st.cardHero} onLayout={(e) => (heroEnd.value = e.nativeEvent.layout.height)}>
-            {heroPhoto ? (
-              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
-                <LinearGradient colors={['rgba(18,17,16,0.5)', 'rgba(155,28,36,0.75)', HERO_RED]} locations={[0, 0.3, 0.55]} style={StyleSheet.absoluteFill} />
-              </View>
-            ) : null}
+            <CampusBackdrop source={heroPhoto} height={insets.top + 620} />
             <View style={{ paddingTop: insets.top + 72, paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right, gap: space.lg }}>
               <Reveal index={0}>
                 <SgfiBand />
@@ -172,16 +167,7 @@ export default function HomeScreen() {
         ) : (
         /* Athletes: campus photo with parallax, ink gradient, greeting, search, live numbers. */
         <View style={[st.hero, { minHeight: HERO_H + insets.top }]} onLayout={(e) => (heroEnd.value = e.nativeEvent.layout.height)}>
-          {heroPhoto ? (
-            <View pointerEvents="none" style={[st.heroPhotoWrap, { height: insets.top + 560 }]}>
-              <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
-              <LinearGradient
-                colors={['rgba(18,17,16,0.5)', 'rgba(18,17,16,0.35)', 'rgba(155,28,36,0.55)', HERO_RED]}
-                locations={[0, 0.45, 0.75, 1]}
-                style={StyleSheet.absoluteFill}
-              />
-            </View>
-          ) : null}
+          <CampusBackdrop source={heroPhoto} height={insets.top + 560} />
           <HeroMotion top={insets.top} />
           <Animated.View
             style={[

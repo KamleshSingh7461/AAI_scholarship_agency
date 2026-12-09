@@ -84,7 +84,7 @@ export default function StartQuiz() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: HERO_RED }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerShown: false }} />
-      <CampusBackdrop height={insets.top + 520} />
+      <CampusBackdrop height={insets.top + 600} />
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
         <View style={st.topRow}>
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">

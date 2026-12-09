@@ -38,7 +38,7 @@ export default function Welcome() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: HERO_RED }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
-      <CampusBackdrop height={insets.top + 520} />
+      <CampusBackdrop height={insets.top + 600} />
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
         <View style={st.top}>
           <Animated.View entering={FadeIn.duration(500)} style={st.brand}>
