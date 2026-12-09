@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
-import { AthleteCardHero, SgfiBand } from '@/home/web-sections';
+import { AthleteCardHero, CampusBackdrop, HERO_RED, SgfiBand } from '@/home/web-sections';
 import { Text } from '@/ui/text';
 import { colors, fonts, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
@@ -35,8 +35,9 @@ export default function Welcome() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#9b1c24' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: HERO_RED }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
+      <CampusBackdrop height={insets.top + 520} />
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
         <View style={st.top}>
           <Animated.View entering={FadeIn.duration(500)} style={st.brand}>

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -16,6 +17,23 @@ import { haptic } from '@/ui/toast';
  */
 
 const SGFI_LOGO = require('../../assets/sgfi-logo.jpg');
+/** The LPU campus photo the website uses behind its hero: the app's hero background whenever no university has its own. */
+export const CAMPUS_PHOTO = require('../../assets/hero-campus.jpg');
+export const HERO_RED = '#9b1c24';
+
+/** Campus photo fading into the brand red, behind the top of a screen (welcome, quiz). */
+export function CampusBackdrop({ height = 560 }: { height?: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height }}>
+      <Image source={CAMPUS_PHOTO} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <LinearGradient
+        colors={['rgba(18,17,16,0.6)', 'rgba(18,17,16,0.5)', 'rgba(155,28,36,0.82)', HERO_RED]}
+        locations={[0, 0.3, 0.62, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  );
+}
 const SPORTS = ['Cricket', 'Football', 'Athletics', 'Kabaddi', 'Hockey', 'Badminton', 'Wrestling', 'Volleyball', 'Basketball', 'Other'];
 const LEVELS = ['District', 'State', 'National', 'International'];
 const AGES = ['16', '17', '18', '19', '20+'];

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ATHLETE_SPORT_OPTIONS } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { shortSport, sportIcon } from '@/home/sports';
+import { CampusBackdrop, HERO_RED } from '@/home/web-sections';
 import { matchPrograms, saveQuiz, type QuizAnswers } from '@/lib/quiz';
 import type { CatalogProgram, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
@@ -80,8 +81,9 @@ export default function StartQuiz() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#9b1c24' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: HERO_RED }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerShown: false }} />
+      <CampusBackdrop height={insets.top + 520} />
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
         <View style={st.topRow}>
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">

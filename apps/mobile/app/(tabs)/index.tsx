@@ -28,7 +28,7 @@ import { ProgrammeCard, UniversityCard } from '@/ui/cards';
 import { Carousel, PressableScale, Reveal, Shimmer, useCountUp } from '@/ui/motion';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { MembershipPromo, type MembershipView } from '@/membership/promo';
-import { AthleteCardHero, FinalCall, INTAKE, SgfiBand, WhoIsBehind } from '@/home/web-sections';
+import { AthleteCardHero, CAMPUS_PHOTO, FinalCall, INTAKE, SgfiBand, WhoIsBehind } from '@/home/web-sections';
 import { colors, fonts, radius, shadow, space } from '@/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -124,7 +124,8 @@ export default function HomeScreen() {
   const sports = stats.data?.sports ?? [];
   const mine = mineKey ? sports.find((s) => sportKey(s) === mineKey) : undefined;
   const heroUni = unis.data?.find((u) => u.featured && u.coverImageUrl) ?? unis.data?.find((u) => u.coverImageUrl);
-  const heroPhoto = absoluteApiUrl(heroUni?.coverImageUrl);
+  // A featured university's cover photo, else the LPU campus photo the website uses.
+  const heroPhoto = absoluteApiUrl(heroUni?.coverImageUrl) ?? CAMPUS_PHOTO;
   const orderedSports = mine ? [mine, ...sports.filter((s) => s !== mine)] : sports;
 
   const banners = buildBanners(items, unis.data ?? []);
