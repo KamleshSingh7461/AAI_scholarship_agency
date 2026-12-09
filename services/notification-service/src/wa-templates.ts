@@ -16,7 +16,7 @@ export interface WaTemplateDef {
   /** Notification variables that fill {{1}}, {{2}}, ... in order */
   params: string[];
   /** Button opening a portal page: base URL + path (the dynamic suffix; `{{var}}` in it is filled from the notification data) */
-  button?: { text: string; portal: 'student' | 'admin'; path: string };
+  button?: { text: string; portal: 'student' | 'admin' | 'university'; path: string };
   /** Optional second button to a fixed page of the public website (no parameter at send time) */
   siteButton?: { text: string; path: string };
   /** Example values for Meta's review, by variable name ({{studentWebUrl}} in a value becomes the athlete portal address) */
@@ -252,6 +252,17 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     params: ['role'],
     button: { text: 'Open staff portal', portal: 'admin', path: 'login' },
     samples: { role: 'Reviewer' },
+  },
+  {
+    key: 'university_access',
+    name: 'aci_university_access',
+    header: { text: 'University portal access' },
+    body:
+      'Dear {{1}},\n\nYou can now manage *{{2}}* on the *Alumni Connect India* university portal: athletes, applications, scholarship awards and your university profile.\n\n' +
+      'Sign in with this mobile number. A one-time code will be sent to you; there is no password.',
+    params: ['name', 'universityName'],
+    button: { text: 'Open university portal', portal: 'university', path: 'login' },
+    samples: { name: 'Dr. Meera Iyer', universityName: 'IES University, Bhopal' },
   },
   {
     key: 'referral_code',

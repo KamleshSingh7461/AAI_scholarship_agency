@@ -40,7 +40,7 @@ export class TokenService {
   private async signAccess(user: User, sessionId: string): Promise<string> {
     return new SignJWT({
       role: user.role,
-      phone: user.phone,
+      phone: user.phone ?? undefined,
       sid: sessionId,
       uni: user.universityId ?? undefined,
       name: user.fullName ?? undefined,

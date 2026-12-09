@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PRISMA } from './tokens';
 import type { AuthUser } from './auth/decorators';
+import { actorRoleOf } from './auth/act-as';
 
 export interface AuditEntry {
   action: string;
@@ -25,7 +26,7 @@ export class AuditService {
     await db.auditLog.create({
       data: {
         actorId: actor?.id ?? null,
-        actorRole: actor?.role ?? 'SYSTEM',
+        actorRole: actorRoleOf(actor),
         action: entry.action,
         entityType: entry.entityType,
         entityId: entry.entityId,

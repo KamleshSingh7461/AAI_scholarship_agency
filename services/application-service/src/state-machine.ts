@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { APPLICATION_TRANSITIONS, Events, type ApplicationStatus, type ApplicationStatusChangedEvent } from '@aci/contracts';
-import { OutboxService, type AuthUser } from '@aci/nest-common';
+import { actorRoleOf, OutboxService, type AuthUser } from '@aci/nest-common';
 import type { Application, Prisma } from './generated/prisma';
 
 @Injectable()
@@ -26,7 +26,7 @@ export class ApplicationStateMachine {
     const res = await tx.application.updateMany({ where: { id: app.id, status: from }, data: { ...extra, status: to } });
     if (res.count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
     await tx.applicationStatusHistory.create({
-      data: { applicationId: app.id, fromStatus: from, toStatus: to, actorId: actor?.id, actorRole: actor?.role ?? 'SYSTEM', note },
+      data: { applicationId: app.id, fromStatus: from, toStatus: to, actorId: actor?.id, actorRole: actorRoleOf(actor ?? undefined), note },
     });
     await this.outbox.add<ApplicationStatusChangedEvent>(tx, Events.ApplicationStatusChanged, {
       applicationId: app.id,

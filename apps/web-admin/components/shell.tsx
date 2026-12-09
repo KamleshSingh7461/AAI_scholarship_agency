@@ -39,7 +39,7 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, actingAs, stopActingAs } = useAuth();
   const [open, setOpen] = useState(false);
   const role = (user?.role ?? 'REVIEWER') as Role;
   // Staff of any role can also be an employee who owns a referral code.
@@ -92,6 +92,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <Image src="/wordmark.png" alt="Alumni Connect India Private Limited" width={983} height={285} className="h-9 w-auto invert" priority />
       </Link>
       <p className="eyebrow mt-3 px-2 text-[0.6rem] text-paper/45">{portal}</p>
+      {actingAs && <p className="mt-1 truncate px-2 text-xs font-semibold text-amber-300" title={actingAs.name}>{actingAs.name}</p>}
       <div className="mt-8 flex-1 overflow-y-auto">{nav}</div>
       <div className="mt-4 space-y-3 border-t border-paper/10 pt-4">
         <CurrencyToggle dark />
@@ -99,7 +100,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Avatar name={user?.fullName ?? user?.phone} size={34} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{user?.fullName ?? user?.phone}</p>
-            <p className="eyebrow text-[0.58rem] text-paper/50">{statusLabel(user?.role)}</p>
+            <p className="eyebrow text-[0.58rem] text-paper/50">{actingAs ? 'Super admin, for the university' : statusLabel(user?.role)}</p>
           </div>
         </div>
         <button onClick={() => logout()} className="eyebrow px-0.5 text-[0.62rem] text-paper/55 hover:text-paper">
@@ -136,6 +137,20 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        {actingAs && (
+          <div role="status" className="-mx-4 -mt-6 mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-10 lg:-mt-9 lg:mb-8 lg:px-10 print:hidden">
+            <p className="text-sm text-amber-950">
+              <span className="font-semibold">Managing {actingAs.name} for ACI.</span>{' '}
+              <span className="text-amber-900/80">You see and do what the university&apos;s own login would; every change is recorded as yours, for this university.</span>
+            </p>
+            <button
+              onClick={() => stopActingAs(`/universities/${actingAs.id}`)}
+              className="eyebrow shrink-0 rounded-[4px] border border-amber-400 bg-white px-3 py-1.5 text-[0.66rem] font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Back to staff portal
+            </button>
+          </div>
+        )}
         {role === 'EMPLOYEE' && !pathname.startsWith('/my-referrals') ? null : children}
         {/* The inbox fills the screen like WhatsApp Web */}
         {!pathname.startsWith('/inbox') && <PortalFooter siteUrl={PUBLIC_SITE} />}

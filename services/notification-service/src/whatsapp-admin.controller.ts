@@ -57,6 +57,7 @@ export class WhatsAppAdminController {
       lang: e.META_WA_TEMPLATE_LANG,
       studentWebUrl: config.studentWebUrl,
       adminWebUrl: config.adminWebUrl,
+      universityWebUrl: config.universityWebUrl,
       publicWebUrl: config.publicWebUrl,
     });
   }
@@ -115,7 +116,8 @@ export class WhatsAppAdminController {
     const local = await this.prisma.notificationTemplate.findMany({ where: { channel: 'WHATSAPP' }, select: { key: true, active: true, providerTemplate: true } });
     const byKey = new Map(local.map((t) => [t.key, t]));
     const e = this.config.env;
-    const base = (portal: 'student' | 'admin') => (portal === 'student' ? this.config.studentWebUrl : this.config.adminWebUrl).replace(/\/$/, '');
+    const base = (portal: 'student' | 'admin' | 'university') =>
+      (portal === 'student' ? this.config.studentWebUrl : portal === 'university' ? this.config.universityWebUrl : this.config.adminWebUrl).replace(/\/$/, '');
 
     const marketingNames = new Set(WA_MARKETING_TEMPLATES.map((t) => t.name));
     const ours = [...WA_TEMPLATES, ...WA_MARKETING_TEMPLATES].map((t) => ({

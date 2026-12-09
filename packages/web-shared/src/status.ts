@@ -68,6 +68,8 @@ const MAP: Record<string, [string, Tone]> = {
 
 export function statusLabel(s: string | null | undefined): string {
   if (!s) return '—';
+  // Audit/history role of a super admin managing a university account (see nest-common act-as.ts).
+  if (/^SUPER_ADMIN@UNIVERSITY:/.test(s)) return 'Super admin, for the university';
   return MAP[s]?.[0] ?? s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
 

@@ -13,6 +13,8 @@ export interface MetaGraphOptions {
   lang: string;
   studentWebUrl: string;
   adminWebUrl: string;
+  /** University portal; falls back to adminWebUrl (same app) */
+  universityWebUrl?: string;
   publicWebUrl: string;
 }
 
@@ -91,8 +93,9 @@ export class MetaGraph {
     return this.headerHandle;
   }
 
-  private base(portal: 'student' | 'admin') {
-    return (portal === 'student' ? this.o.studentWebUrl : this.o.adminWebUrl).replace(/\/$/, '');
+  private base(portal: 'student' | 'admin' | 'university') {
+    const url = portal === 'student' ? this.o.studentWebUrl : portal === 'university' ? this.o.universityWebUrl || this.o.adminWebUrl : this.o.adminWebUrl;
+    return url.replace(/\/$/, '');
   }
 
   /** The components Meta needs to review a template, with our sample values. */

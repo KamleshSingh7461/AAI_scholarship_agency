@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Events, Role, sportEligible } from '@aci/contracts';
-import { APP_CONFIG, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
+import { actorRoleOf, APP_CONFIG, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { Clients, type AthleteSummary, type ProgramView } from './clients';
@@ -162,7 +162,7 @@ export class ApplicationService {
             applicationId: app.id,
             toStatus: 'DRAFT',
             actorId: user.id,
-            actorRole: user.role,
+            actorRole: actorRoleOf(user),
             note: `Admin fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
           },
         });
@@ -198,7 +198,7 @@ export class ApplicationService {
           createdByStaffId: actor.id,
         },
       });
-      await tx.applicationStatusHistory.create({ data: { applicationId: created.id, toStatus: 'DRAFT', actorId: actor.id, actorRole: actor.role, note: dto.note ?? 'Created by staff' } });
+      await tx.applicationStatusHistory.create({ data: { applicationId: created.id, toStatus: 'DRAFT', actorId: actor.id, actorRole: actorRoleOf(actor), note: dto.note ?? 'Created by staff' } });
       await this.audit.log(actor, { action: 'application.staff_create', entityType: 'Application', entityId: created.id, after: dto }, tx);
       if (!waive) return this.sm.transition(tx, created, 'PAYMENT_PENDING', actor, 'Created by staff; awaiting fee');
       let a = await this.sm.transition(tx, created, 'SUBMITTED', actor, dto.note ?? 'Created by staff', { submittedAt: new Date() });

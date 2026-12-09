@@ -74,6 +74,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       studentPortalUrl: this.config.studentWebUrl,
       publicSiteUrl: this.config.publicWebUrl,
       adminPortalUrl: this.config.adminWebUrl,
+      universityPortalUrl: this.config.universityWebUrl.replace(/\/$/, ''),
     };
   }
 

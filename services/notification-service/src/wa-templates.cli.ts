@@ -19,6 +19,7 @@ const meta = new MetaGraph({
   lang: env.META_WA_TEMPLATE_LANG || 'en',
   studentWebUrl: env.STUDENT_WEB_URL ?? '',
   adminWebUrl: env.ADMIN_WEB_URL ?? '',
+  universityWebUrl: env.UNIVERSITY_WEB_URL || env.ADMIN_WEB_URL || '',
   publicWebUrl: env.PUBLIC_WEB_URL ?? '',
 });
 

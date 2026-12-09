@@ -7,7 +7,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { FileButton } from '@/components/file-button';
-import { UniversityLogins } from '@/components/university-logins';
+import { PocBadge, UniversityPocs, usePocSummary } from '@/components/university-pocs';
 import { UniversityProfileEditor } from '@/components/university-profile-editor';
 import type { Program, University } from '@/lib/types';
 
@@ -57,8 +57,10 @@ const AGREEMENT_TYPES: Record<string, string> = {
 export default function UniversityPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, startActingAs } = useAuth();
   const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const { byUniversity: pocs, reload: reloadPocs } = usePocSummary(isAdmin);
   const [tab, setTab] = useState<'agreements' | 'allocations' | 'programs' | 'details' | 'profile' | 'logins'>('allocations');
   const { data: u, mutate } = useApi<Detail>(`/universities/${id}`);
   const { data: allocations, mutate: reloadAlloc } = useApi<Allocation[]>(`/universities/${id}/allocations`);
@@ -145,7 +147,21 @@ export default function UniversityPage() {
       <Link href="/universities" className="eyebrow link-grow inline-block text-slate-600 hover:text-ink">
         ← Universities
       </Link>
-      <PageHeader title={u.name} subtitle={[u.city, u.state, u.website].filter(Boolean).join(' · ')} actions={<StatusBadge status={u.status} />} />
+      <PageHeader
+        title={u.name}
+        subtitle={[u.city, u.state, u.website].filter(Boolean).join(' · ')}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && pocs && <PocBadge summary={pocs.get(u.id)} />}
+            <StatusBadge status={u.status} />
+            {isSuperAdmin && (
+              <Button size="sm" variant="dark" onClick={() => startActingAs({ id: u.id, name: u.name })} title="Open this university's own portal: its dashboard, athletes, applications, awards and profile, acting for the university">
+                Manage as this university
+              </Button>
+            )}
+          </div>
+        }
+      />
       <Tabs
         tabs={[
           { value: 'allocations' as const, label: 'Annual allocations', count: allocations?.length },
@@ -153,7 +169,7 @@ export default function UniversityPage() {
           { value: 'programs' as const, label: 'Programs', count: u.programs.length },
           { value: 'details' as const, label: 'Details' },
           { value: 'profile' as const, label: 'Public profile' },
-          ...(isAdmin ? [{ value: 'logins' as const, label: 'Portal logins' }] : []),
+          ...(isAdmin ? [{ value: 'logins' as const, label: 'Point of contact', count: pocs ? pocs.get(u.id)?.active ?? 0 : undefined }] : []),
         ]}
         value={tab}
         onChange={setTab}
@@ -266,7 +282,7 @@ export default function UniversityPage() {
       )}
 
       {tab === 'profile' && <UniversityProfileEditor key={u.id} university={u} isAdmin={isAdmin} onSaved={() => void mutate()} />}
-      {tab === 'logins' && isAdmin && <UniversityLogins universityId={u.id} universityName={u.name} canManage={isAdmin} />}
+      {tab === 'logins' && isAdmin && <UniversityPocs universityId={u.id} universityName={u.name} canManage={isAdmin} onChange={() => void reloadPocs()} />}
 
       {tab === 'details' && (
         <Card title="Details" actions={isAdmin && !edit && <Button size="sm" variant="secondary" onClick={() => setEdit(u)}>Edit</Button>}>

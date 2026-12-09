@@ -2,7 +2,7 @@
  * Branded HTML email. Table-based with inline styles so it renders the same in Gmail, Outlook and Apple Mail.
  * The logo is an inline (CID) attachment, so it shows without loading remote images.
  */
-import { EMAIL_BY_KEY, type EmailDef } from './email-templates';
+import { ctaHref, EMAIL_BY_KEY, type EmailDef } from './email-templates';
 
 export const LOGO_CID = 'aci-logo@alumniindia';
 
@@ -16,7 +16,7 @@ export interface EmailCompany {
 }
 
 /** Emails that go to staff (employees, the support inbox), not athletes: their footer and greeting say so. */
-const STAFF_EMAILS = new Set(['referral_code', 'account_deletion_requested']);
+const STAFF_EMAILS = new Set(['referral_code', 'account_deletion_requested', 'university_access']);
 
 const C = {
   page: '#f3f4f6',
@@ -112,7 +112,7 @@ ${p(`Dear ${esc(name)},`)}
 ${def.intro.map((t) => p(fill(t, v))).join('')}
 ${rows.length ? detailsTable(rows) : ''}
 ${(def.outro ?? []).map((t) => p(fill(t, v))).join('')}
-${def.cta ? button(def.cta.label, `${company.studentPortalUrl}/${def.cta.path.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => encodeURIComponent(String(v[k as keyof typeof v] ?? '')))}`) : ''}`;
+${def.cta ? button(def.cta.label, ctaHref(def.cta, company.studentPortalUrl, v)) : ''}`;
   } else {
     preheader = text.split('\n').find((l) => l.trim()) ?? subject;
     inner = `<h1 style="margin:0 0 20px;font-family:${FONT};font-size:22px;line-height:30px;font-weight:700;color:${C.ink};">${esc(subject)}</h1>${textToHtml(text)}`;

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Logger, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { normalizePhone, Role } from '@aci/contracts';
@@ -8,6 +8,7 @@ import { PrismaService } from './prisma.service';
 import { TokenService } from './token.service';
 import { publicUser } from './auth.controller';
 import type { Prisma } from './generated/prisma';
+import { sendUniversityAccess } from './university-poc.controller';
 
 class UserQuery extends PageQuery {
   @IsOptional()
@@ -38,6 +39,8 @@ const ROLE_NAMES: Partial<Record<Role, string>> = {
 @Controller(`${API}/auth/users`)
 @Roles(Role.ADMIN)
 export class UsersController {
+  private readonly logger = new Logger(UsersController.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
@@ -49,9 +52,15 @@ export class UsersController {
    * Tells the person on WhatsApp that they have staff-portal access and with which role. Best effort: the account
    * change has happened either way, and a failed message shows in WhatsApp & messages → delivery logs.
    */
-  private async notifyAccess(user: { id: string; phone: string; fullName: string | null; role: string }) {
+  private async notifyAccess(user: { id: string; phone: string | null; email: string | null; fullName: string | null; role: string; universityId: string | null }) {
+    // A university login gets the university-portal message (sign-in address and university name), not the staff one.
+    if (user.role === Role.UNIVERSITY_REP && user.universityId) {
+      const uni = await this.http.get<{ name: string }>('university', `/internal/universities/${user.universityId}`).catch(() => null);
+      if (uni) await sendUniversityAccess(this.http, user, uni.name, this.logger);
+      return;
+    }
     const role = ROLE_NAMES[user.role as Role];
-    if (!role) return;
+    if (!role || !user.phone) return;
     try {
       await this.http.post('notification', '/internal/notify', {
         templateKey: 'staff_invite',

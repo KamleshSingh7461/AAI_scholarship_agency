@@ -8,6 +8,7 @@ import { RedisService } from '../redis/redis.service';
 import { IS_INTERNAL, IS_PUBLIC, ROLES, type AuthUser } from './decorators';
 import { revokedSessionKey, revokedUserKey } from './revocation';
 import { JwtVerifier } from './jwt-verifier';
+import { ACT_AS_UNIVERSITY_HEADER, applyActAsUniversity } from './act-as';
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
@@ -76,6 +77,8 @@ export class AuthGuard implements CanActivate {
     if (await this.revoked(req.user)) {
       throw new UnauthorizedException({ message: 'Your session has ended. Please log in again.', code: 'SESSION_REVOKED' });
     }
+    // A super admin managing a university account runs as that university's rep from here on (roles, scoping).
+    req.user = applyActAsUniversity(req.user, req.headers[ACT_AS_UNIVERSITY_HEADER]);
     // A rep's data is filtered by universityId everywhere; without one those filters would match everything.
     if (req.user.role === Role.UNIVERSITY_REP && !req.user.universityId) {
       throw new ForbiddenException({ message: 'Your account is not linked to a university', code: 'NO_UNIVERSITY' });

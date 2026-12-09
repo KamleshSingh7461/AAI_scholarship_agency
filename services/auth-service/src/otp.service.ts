@@ -216,7 +216,7 @@ export class OtpService {
       });
       await this.outbox.add<UserRegisteredEvent>(tx, Events.UserRegistered, {
         userId: created.id,
-        phone: created.phone,
+        phone,
         role: Role.ATHLETE,
         ...(input.referralCode ? { referralCode: input.referralCode.trim().toUpperCase() } : {}),
       });

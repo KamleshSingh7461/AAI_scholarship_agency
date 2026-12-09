@@ -12,8 +12,8 @@ export interface EmailDef {
   /** [label, value, emphasise?] — rows whose value is empty are left out */
   rows?: [string, string, boolean?][];
   outro?: string[];
-  /** Button to a page of the athlete portal */
-  cta?: { label: string; path: string };
+  /** Button to a page of the athlete portal, or with `url` to any address (filled from the data, not encoded) */
+  cta?: { label: string; path: string; url?: boolean };
 }
 
 export const EMAIL_TEMPLATES: EmailDef[] = [
@@ -154,6 +154,28 @@ export const EMAIL_TEMPLATES: EmailDef[] = [
     outro: ['Athletes can also type the code in the *Referral code* box when they create their account.'],
     cta: { label: 'Open my sign-up link', path: 'login?signup=1&ref={{code}}' },
   },
+  {
+    key: 'university_access',
+    tone: 'success',
+    preheader: 'You can now manage {{universityName}} on the Alumni Connect India university portal.',
+    title: 'Your university portal access',
+    intro: [
+      'You have been added as a point of contact for *{{universityName}}* on the *Alumni Connect India* university portal. From there you can follow athletes and applications, confirm scholarship awards and keep your university profile up to date.',
+    ],
+    rows: [
+      ['University', '{{universityName}}', true],
+      ['Portal', '{{universityPortalUrl}}'],
+      ['Sign in with', '{{loginWith}}'],
+    ],
+    outro: ['A one-time code is sent to you each time you sign in; there is no password. If you were not expecting this, please ignore this email.'],
+    cta: { label: 'Open the university portal', path: '{{universityPortalUrl}}/login', url: true },
+  },
 ];
 
 export const EMAIL_BY_KEY = new Map(EMAIL_TEMPLATES.map((t) => [t.key, t]));
+
+/** A CTA's address: a page of the athlete portal (values URL-encoded), or with `url` a whole address from the data. */
+export function ctaHref(cta: { path: string; url?: boolean }, studentPortalUrl: string, vars: Record<string, unknown>): string {
+  const filled = cta.path.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => (cta.url ? String(vars[k] ?? '') : encodeURIComponent(String(vars[k] ?? ''))));
+  return cta.url ? filled : `${studentPortalUrl}/${filled}`;
+}

@@ -89,7 +89,7 @@ app.use((req, res, next) => {
     res.setHeader('vary', 'Origin');
     if (req.method === 'OPTIONS') {
       res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      res.setHeader('access-control-allow-headers', 'authorization,content-type,x-aci-client,x-request-id');
+      res.setHeader('access-control-allow-headers', 'authorization,content-type,x-aci-client,x-request-id,x-aci-act-as-university');
       res.setHeader('access-control-max-age', '600');
       return res.status(204).end();
     }

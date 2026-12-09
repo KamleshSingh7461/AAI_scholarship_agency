@@ -17,6 +17,34 @@ export class ApiError extends Error {
 
 type Listener = (token: string | null) => void;
 
+/**
+ * "Manage as this university": while set, a super admin's requests carry the university in a header and the API
+ * answers them as that university's portal login would be answered. Kept per browser tab (sessionStorage), so the
+ * normal staff view stays open in other tabs.
+ */
+export interface ActingUniversity {
+  id: string;
+  name: string;
+}
+const ACT_AS_KEY = 'aci_act_as_university';
+const ACT_AS_HEADER = 'x-aci-act-as-university';
+
+export function getActingUniversity(): ActingUniversity | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(ACT_AS_KEY) ?? 'null');
+    return v && typeof v.id === 'string' && typeof v.name === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setActingUniversity(u: ActingUniversity | null) {
+  if (typeof window === 'undefined') return;
+  if (u) window.sessionStorage.setItem(ACT_AS_KEY, JSON.stringify({ id: u.id, name: u.name }));
+  else window.sessionStorage.removeItem(ACT_AS_KEY);
+}
+
 let accessToken: string | null = null;
 let refreshing: Promise<string | null> | null = null;
 const listeners = new Set<Listener>();
@@ -77,6 +105,7 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
   const url = new URL(path.startsWith('/api') ? path : `/api/v1${path.startsWith('/') ? '' : '/'}${path}`, window.location.origin);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
 
+  const acting = getActingUniversity();
   const doFetch = (token: string | null) =>
     fetch(url, {
       method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
@@ -86,6 +115,7 @@ export async function api<T = any>(path: string, opts: RequestOptions = {}): Pro
         ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
         'x-aci-client': 'web',
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(acting ? { [ACT_AS_HEADER]: acting.id } : {}),
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });

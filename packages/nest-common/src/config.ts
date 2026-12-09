@@ -87,6 +87,8 @@ export interface BaseConfig {
   publicWebUrl: string;
   studentWebUrl: string;
   adminWebUrl: string;
+  /** The university portal (same app as the staff portal, on its own domain). Defaults to ADMIN_WEB_URL. */
+  universityWebUrl: string;
   apiPublicUrl: string;
 }
 
@@ -104,6 +106,7 @@ const baseSchema = z.object({
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:3000'),
   STUDENT_WEB_URL: z.string().url().default('http://localhost:3001'),
   ADMIN_WEB_URL: z.string().url().default('http://localhost:3002'),
+  UNIVERSITY_WEB_URL: z.string().url().optional(),
   API_PUBLIC_URL: z.string().url().default('http://localhost:8080'),
 });
 
@@ -180,6 +183,7 @@ export function loadConfig<S extends z.ZodRawShape>(
     publicWebUrl: b.PUBLIC_WEB_URL,
     studentWebUrl: b.STUDENT_WEB_URL,
     adminWebUrl: b.ADMIN_WEB_URL,
+    universityWebUrl: b.UNIVERSITY_WEB_URL ?? b.ADMIN_WEB_URL,
     apiPublicUrl: b.API_PUBLIC_URL,
     env: ext.data,
   };

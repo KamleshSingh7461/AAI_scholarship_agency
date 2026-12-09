@@ -52,7 +52,7 @@ export class AccountDeletionController {
       action: 'user.deletion_requested',
       entityType: 'User',
       entityId: user.id,
-      after: { phone: maskPhone(user.phone), role: user.role, requestedAt, reason },
+      after: { phone: user.phone ? maskPhone(user.phone) : null, role: user.role, requestedAt, reason },
       ip,
     });
 
@@ -64,7 +64,7 @@ export class AccountDeletionController {
         data: {
           userId: user.id,
           name: user.fullName ?? '(no name yet)',
-          phone: user.phone,
+          phone: user.phone ?? '(none)',
           email: user.email ?? '(none)',
           role: user.role,
           requestedAt,
@@ -73,7 +73,7 @@ export class AccountDeletionController {
       });
     } catch (err) {
       // The audit entry is the record of the request; the email is a convenience for the team.
-      this.logger.error(`Deletion request email failed for ${maskPhone(user.phone)}: ${(err as Error).message}`);
+      this.logger.error(`Deletion request email failed for ${user.phone ? maskPhone(user.phone) : user.id}: ${(err as Error).message}`);
     }
 
     return {

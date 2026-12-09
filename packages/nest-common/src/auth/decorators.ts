@@ -23,6 +23,8 @@ export interface AuthUser {
   name?: string;
   /** When the access token was issued (seconds since epoch); used to refuse tokens issued before a sign-out everywhere. */
   issuedAt?: number;
+  /** Set while a super admin manages a university on its behalf (see act-as.ts): role/universityId are the rep view. */
+  actingFor?: { universityId: string; realRole: Role };
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser | undefined => {

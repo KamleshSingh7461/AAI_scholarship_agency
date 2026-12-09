@@ -58,6 +58,15 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   { key: 'referral_code', channel: 'EMAIL', subject: 'Your {{brand}} referral code: {{code}}', body: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}{{dashboardLine}}\n\n{{brand}}' },
 
   { key: 'staff_invite', channel: 'WHATSAPP', body: 'You have been added to the {{brand}} admin portal as {{role}}. Log in with this number: {{adminPortalUrl}}' },
+
+  // University point of contact: sent when ACI hands a university's account to them (Universities → Point of contact).
+  { key: 'university_access', channel: 'WHATSAPP', body: 'Dear {{name}}, you can now manage {{universityName}} on the {{brand}} university portal. Sign in with this mobile number (a one-time code is sent to you, no password): {{universityPortalUrl}}/login' },
+  {
+    key: 'university_access',
+    channel: 'EMAIL',
+    subject: 'Your {{brand}} university portal access for {{universityName}}',
+    body: 'Dear {{name}},\n\nYou can now manage {{universityName}} on the {{brand}} university portal: athletes, applications, scholarship awards and your university profile.\n\nSign in at {{universityPortalUrl}}/login with {{loginWith}}. A one-time code is sent to you each time; there is no password.\n\n{{brand}}',
+  },
 ];
 
 /**
