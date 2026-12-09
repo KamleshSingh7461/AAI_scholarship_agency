@@ -67,6 +67,8 @@ export default function HomeScreen() {
   const [pulling, setPulling] = useState(false);
 
   const scrollY = useSharedValue(0);
+  // Bottom of the hero: the visitor's athlete-card hero is taller than the athlete's own.
+  const heroEnd = useSharedValue(HERO_H);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
   });
@@ -85,13 +87,22 @@ export default function HomeScreen() {
     }, [pastHero]),
   );
   useAnimatedReaction(
-    () => scrollY.value > HERO_H - 160,
+    () => scrollY.value > heroEnd.value - 160,
     (now, before) => {
       if (now !== before) runOnJS(setPastHero)(now);
     },
   );
   const heroText = useAnimatedStyle(() => ({ opacity: 1 }));
-  const barBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [HERO_H - 220, HERO_H - 120], [0, 1], Extrapolation.CLAMP) }));
+  // Visitors' hero is long and busy, so the bar fills (ink) as soon as it scrolls; athletes' fills as the photo leaves.
+  const visitor = !authed;
+  const barBg = useAnimatedStyle(
+    () => ({
+      opacity: visitor
+        ? interpolate(scrollY.value, [8, 64], [0, 1], Extrapolation.CLAMP)
+        : interpolate(scrollY.value, [heroEnd.value - 220, heroEnd.value - 120], [0, 1], Extrapolation.CLAMP),
+    }),
+    [visitor],
+  );
   const barLight = useAnimatedStyle(() => ({ opacity: 1 }));
   const barDark = useAnimatedStyle(() => ({ opacity: 0 }));
 
@@ -138,8 +149,27 @@ export default function HomeScreen() {
         contentContainerStyle={{ paddingBottom: floating ? 110 : space.xxl }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.ink} progressViewOffset={insets.top + 40} />}
       >
-        {/* Hero: campus photo with parallax, ink gradient, headline, live numbers. */}
-        <View style={[st.hero, { minHeight: HERO_H + insets.top }]}>
+        {!authed ? (
+          /* Visitors: the website's hero. SGFI strip and "Build your athlete card" over a dark campus photo. */
+          <View style={st.cardHero} onLayout={(e) => (heroEnd.value = e.nativeEvent.layout.height)}>
+            {heroPhoto ? (
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
+                <LinearGradient colors={['rgba(18,17,16,0.6)', 'rgba(18,17,16,0.82)', colors.ink]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
+              </View>
+            ) : null}
+            <View style={{ paddingTop: insets.top + 72, paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right, gap: space.lg }}>
+              <Reveal index={0}>
+                <SgfiBand />
+              </Reveal>
+              <Reveal index={1}>
+                <AthleteCardHero authed={false} flat />
+              </Reveal>
+            </View>
+          </View>
+        ) : (
+        /* Athletes: campus photo with parallax, ink gradient, greeting, search, live numbers. */
+        <View style={[st.hero, { minHeight: HERO_H + insets.top }]} onLayout={(e) => (heroEnd.value = e.nativeEvent.layout.height)}>
           {heroPhoto ? (
             <View pointerEvents="none" style={[st.heroPhotoWrap, { height: insets.top + 560 }]}>
               <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
@@ -229,14 +259,12 @@ export default function HomeScreen() {
             </Reveal>
           </Animated.View>
         </View>
+        )}
 
         <View style={st.sheet}>
-          <Reveal index={1}>
-            <SgfiBand />
-          </Reveal>
-          {!authed ? (
-            <Reveal index={2}>
-              <AthleteCardHero authed={false} heading={false} />
+          {authed ? (
+            <Reveal index={1}>
+              <SgfiBand />
             </Reveal>
           ) : null}
           {authed ? <Reveal index={2}>{step ? <NextStepCard step={step} onPortal={() => WebBrowser.openBrowserAsync(ATHLETE_PORTAL_URL)} /> : <NextStepSkeleton />}</Reveal> : null}
@@ -442,7 +470,7 @@ export default function HomeScreen() {
 
       {/* Top bar: transparent over the photo, fills with paper once the photo scrolls away. */}
       <View style={[st.bar, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
-        <Animated.View style={[StyleSheet.absoluteFill, st.barBg, barBg]} pointerEvents="none" />
+        <Animated.View style={[StyleSheet.absoluteFill, st.barBg, !authed && { backgroundColor: colors.ink }, barBg]} pointerEvents="none" />
         <Image source={LOGO} style={st.barLogo} contentFit="contain" />
         <View style={{ flex: 1 }}>
           <Animated.Text style={[st.barTitle, { color: colors.chalk }, barLight]}>Alumni Connect India</Animated.Text>
@@ -645,6 +673,7 @@ const st = StyleSheet.create({
   slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: HERO_RED, overflow: 'hidden' },
+  cardHero: { backgroundColor: colors.ink, overflow: 'hidden', paddingBottom: space.xxl },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start' },
   heroRule: { width: 22, height: 2, borderRadius: 1, backgroundColor: colors.gold },

@@ -35,7 +35,7 @@ export function SgfiBand({ style }: { style?: object }) {
  * Build your athlete card: tap sport, level and age, then send it with your mobile number (login sends the code at
  * once). Signed-in athletes get "Go to my dashboard" instead of the number.
  */
-export function AthleteCardHero({ authed, onExplore, heading = true }: { authed: boolean; onExplore?: () => void; heading?: boolean }) {
+export function AthleteCardHero({ authed, onExplore, heading = true, flat = false }: { authed: boolean; onExplore?: () => void; heading?: boolean; flat?: boolean }) {
   const router = useRouter();
   const [sport, setSport] = useState('');
   const [level, setLevel] = useState('');
@@ -57,7 +57,7 @@ export function AthleteCardHero({ authed, onExplore, heading = true }: { authed:
   };
 
   return (
-    <View style={st.heroWrap}>
+    <View style={[st.heroWrap, flat && st.heroFlat]}>
       {heading ? (
         <>
           <Eyebrow color={colors.gold}>{`${INTAKE} intake · registering now`}</Eyebrow>
@@ -230,6 +230,7 @@ const st = StyleSheet.create({
   bandLogo: { width: 26, height: 26, borderRadius: 13 },
   bandText: { flex: 1, fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   heroWrap: { backgroundColor: colors.ink, borderRadius: 24, padding: space.lg },
+  heroFlat: { backgroundColor: 'transparent', borderRadius: 0, padding: 0 },
   heroLead: { marginTop: space.sm, fontSize: 14.5, lineHeight: 21, color: 'rgba(255,253,248,0.75)' },
   hindi: { marginTop: 4, fontSize: 13.5, fontFamily: fonts.medium, color: 'rgba(232,182,76,0.85)' },
   cardFrame: { marginTop: space.lg, borderRadius: 20, padding: 3, backgroundColor: '#8f8b84' },
