@@ -355,6 +355,20 @@ export const WA_MARKETING_TEMPLATES: WaTemplateDef[] = [
     button: { text: 'Update my profile', portal: 'student', path: 'profile' },
     samples: { name: 'Aarav' },
   },
+  {
+    // Account-status check-in for athletes who signed up but have not finished their profile. A short question about
+    // their own account (no offers, no urgency) so Meta keeps it in the Utility category; aci_finish_profile is the
+    // Marketing version. Replies land in the WhatsApp inbox.
+    key: 'mkt_profile_incomplete',
+    name: 'aci_profile_incomplete',
+    category: 'UTILITY',
+    body:
+      'Hi {{1}}, your athlete profile stopped at *{{2}} of 4 steps left*.\n\n' +
+      'Did something go wrong? Reply here and we will help, or continue below.',
+    params: ['name', 'stepsLeft'],
+    button: { text: 'Complete my profile', portal: 'student', path: 'onboarding' },
+    samples: { name: 'Aarav', stepsLeft: '2' },
+  },
 ];
 
 /**
