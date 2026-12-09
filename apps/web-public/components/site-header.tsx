@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { COMPANY, whatsappLink } from '@aci/web-shared';
 
 export interface ScoreMessage {
   text: string;
@@ -16,7 +17,6 @@ interface Props {
   loginUrl: string;
   signupUrl: string;
   dashboardUrl?: string;
-  phone: string;
 }
 
 /**
@@ -26,7 +26,7 @@ interface Props {
  *  - Dark glass over a page's dark photo hero (an element with data-dark-hero), light glass once the page scrolls.
  *  - The menu is a full-screen red panel with the links sliding in one after another.
  */
-export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, phone }: Props) {
+export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl }: Props) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -55,7 +55,8 @@ export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, p
   }, [open]);
 
   const dark = darkHero && !scrolled && !open;
-  const tel = `tel:${phone.replace(/[^\d+]/g, '')}`;
+  // Our WhatsApp number (lands in the staff WhatsApp inbox); the office phone takes calls only.
+  const chat = whatsappLink();
 
   return (
     <>
@@ -110,7 +111,7 @@ export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, p
         </div>
       </div>
 
-      {open && <Menu nav={nav} pathname={pathname} loginUrl={loginUrl} signupUrl={signupUrl} dashboardUrl={dashboardUrl} tel={tel} phone={phone} onClose={() => setOpen(false)} />}
+      {open && <Menu nav={nav} pathname={pathname} loginUrl={loginUrl} signupUrl={signupUrl} dashboardUrl={dashboardUrl} chat={chat} whatsapp={COMPANY.whatsapp} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -162,15 +163,15 @@ function MenuButton({ open, dark, onClick }: { open: boolean; dark: boolean; onC
   );
 }
 
-/** Full-screen red menu: the links slide in one after another, then sign-up, log-in and a call button. */
+/** Full-screen red menu: the links slide in one after another, then sign-up, log-in and a WhatsApp button. */
 function Menu({
   nav,
   pathname,
   loginUrl,
   signupUrl,
   dashboardUrl,
-  tel,
-  phone,
+  chat,
+  whatsapp,
   onClose,
 }: {
   nav: { href: string; label: string }[];
@@ -178,8 +179,8 @@ function Menu({
   loginUrl: string;
   signupUrl: string;
   dashboardUrl?: string;
-  tel: string;
-  phone: string;
+  chat: string;
+  whatsapp: string;
   onClose: () => void;
 }) {
   return (
@@ -224,8 +225,8 @@ function Menu({
               </a>
             </>
           )}
-          <a href={tel} className="mt-5 flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/30 font-bold">
-            Call {phone} · Mon–Sat
+          <a href={chat} target="_blank" rel="noopener noreferrer" data-track="menu: whatsapp" className="mt-5 flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/30 font-bold">
+            WhatsApp {whatsapp} · Mon–Sat
           </a>
           <p className="mt-6 flex items-center justify-center gap-2 text-sm text-white/70">
             <Image src="/sgfi-logo.jpg" alt="" width={22} height={22} className="size-[22px] rounded-full" />

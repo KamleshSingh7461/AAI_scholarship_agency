@@ -64,7 +64,6 @@ export async function Header() {
       loginUrl={LOGIN_URL}
       signupUrl={SIGNUP_URL}
       dashboardUrl={signedIn ? DASHBOARD_URL : undefined}
-      phone={COMPANY.phone}
     />
   );
 }

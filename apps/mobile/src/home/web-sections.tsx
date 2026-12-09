@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Animated, { FadeInRight, ZoomIn } from 'react-native-reanimated';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COMPANY } from '@/lib/company';
-import { callSupport } from '@/lib/links';
+import { whatsappSupport } from '@/lib/links';
 import { Display, Eyebrow, Text, TextInput } from '@/ui/text';
 import { colors, fonts, radius, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
@@ -460,9 +460,9 @@ export function FinalCall({ authed }: { authed: boolean }) {
         <Text style={st.finalBtnText}>{authed ? 'Go to my dashboard' : 'Build my athlete card'}</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
       </Pressable>
-      <Pressable onPress={callSupport} style={st.callBtn} accessibilityRole="button" accessibilityLabel={`Call the office on ${COMPANY.phone}`}>
-        <Ionicons name="call" size={18} color={colors.ink} />
-        <Text style={st.callText}>{`Call ${COMPANY.phone}`}</Text>
+      <Pressable onPress={whatsappSupport} style={st.callBtn} accessibilityRole="button" accessibilityLabel={`Chat with us on WhatsApp at ${COMPANY.whatsapp}`}>
+        <Ionicons name="logo-whatsapp" size={18} color={colors.ink} />
+        <Text style={st.callText}>{`WhatsApp ${COMPANY.whatsapp}`}</Text>
       </Pressable>
     </View>
   );

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 const EMAIL = COMPANY.email;
 const PHONE = COMPANY.phone;
-const WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? '';
+const WHATSAPP = COMPANY.whatsapp;
 
 export default function ContactPage() {
   const channels = [

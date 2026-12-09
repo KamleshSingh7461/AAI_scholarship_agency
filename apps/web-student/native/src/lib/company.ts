@@ -9,8 +9,8 @@ export const COMPANY = {
   addressLines: ['Ground Floor, Shop No. 06/A, Ambica Darshan Society', 'C.P. Road, Near Station Bus Depo, Kandivali East', 'Mumbai, Maharashtra 400101, India'],
   email: process.env.EXPO_PUBLIC_SUPPORT_EMAIL || 'support@alumniindia.com',
   phone: process.env.EXPO_PUBLIC_SUPPORT_PHONE || '+91 86558 51749',
-  /** Shown only when set, as on the website (NEXT_PUBLIC_SUPPORT_WHATSAPP). */
-  whatsapp: process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP || '',
+  /** Our WhatsApp number (connected to the staff WhatsApp inbox), as on the website. The office phone takes calls only. */
+  whatsapp: process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP || '+1 555-892-5060',
   hours: 'Monday to Saturday, 10:00 AM to 6:00 PM IST (except public holidays)',
   cin: 'U93190MH2025PTC449922',
   gstin: '27ABDCA0682P1ZA',

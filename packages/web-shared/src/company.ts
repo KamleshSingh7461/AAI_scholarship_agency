@@ -8,6 +8,8 @@ export const COMPANY = {
   addressLines: ['Ground Floor, Shop No. 06/A, Ambica Darshan Society', 'C.P. Road, Near Station Bus Depo, Kandivali East', 'Mumbai, Maharashtra 400101, India'],
   email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@alumniindia.com',
   phone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+91 86558 51749',
+  /** The company's WhatsApp number (the one connected to the staff WhatsApp inbox). The office phone takes calls only. */
+  whatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '+1 555-892-5060',
   /** Support hours shown on the contact page and policies */
   hours: 'Monday to Saturday, 10:00 AM to 6:00 PM IST (except public holidays)',
   cin: 'U93190MH2025PTC449922',
@@ -30,6 +32,6 @@ export const ADMIN_FEE = { percent: 6, gstPercent: 18 } as const;
 export const WEBSITE_WA_TEXT = 'Hi Alumni Connect India, I found you on your website and would like to talk to a person.';
 
 /** wa.me link to our WhatsApp number, with a pre-filled message. */
-export const whatsappLink = (text: string = WEBSITE_WA_TEXT, phone: string = COMPANY.phone) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+export const whatsappLink = (text: string = WEBSITE_WA_TEXT, phone: string = COMPANY.whatsapp) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 
 export const companyAddress = (sep = ', ') => COMPANY.addressLines.join(sep);
