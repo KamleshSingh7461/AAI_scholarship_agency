@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { COMPANY } from '@aci/web-shared';
 import { athleteSignedIn, inr, publicApi, STUDENT_APP_URL, type CatalogProgram, type CatalogStats } from '@/lib/api';
-import { MobileNav } from './mobile-nav';
+import { SiteHeader, type ScoreMessage } from './site-header';
 
 export const NAV = [
   { href: '/scholarships', label: 'Scholarships' },
@@ -48,78 +48,24 @@ export function Logo({ light = false, className = 'h-10' }: { light?: boolean; c
 
 export async function Header() {
   const [stats, signedIn] = await Promise.all([publicApi<CatalogStats>('/catalog/stats'), athleteSignedIn()]);
-  const ticker = [
-    `Now registering for ${INTAKE}`,
-    'Up to 100% sports scholarship',
-    ...(stats?.universities ? [partnersPhrase(stats.universities)] : []),
-    'Free to register and apply',
-    ...(stats && stats.openPrograms > 0
-      ? [
-          `${stats.openPrograms} program${stats.openPrograms === 1 ? '' : 's'} taking applications`,
-          `${stats.seatsLeft} seats left`,
-        ]
-      : []),
-    'Log in with a WhatsApp or SMS code',
-    'Pay only if you are selected',
+  const messages: ScoreMessage[] = [
+    { text: 'Supported by SGFI', sgfi: true },
+    { text: `${INTAKE} intake is open` },
+    { text: 'Up to 100% scholarship' },
+    ...(stats?.universities ? [{ text: partnersPhrase(stats.universities) }] : []),
+    ...(stats && stats.openPrograms > 0 ? [{ text: `${stats.seatsLeft} seats left` }] : []),
+    { text: 'Free to register & apply' },
+    { text: 'Pay only if selected' },
   ];
-  const run = (hidden: boolean) => (
-    <span className="flex shrink-0 items-center" aria-hidden={hidden || undefined}>
-      {ticker.map((t) => (
-        <span key={t} className="flex items-center">
-          <span className="px-6">{t}</span>
-          <span className="text-chalk/45">/</span>
-        </span>
-      ))}
-    </span>
-  );
-
   return (
-    <>
-      <div className="ticker eyebrow bg-brand-700 py-2.5 text-[0.7rem] text-chalk/90">
-        <div className="ticker-track">
-          {run(false)}
-          {run(true)}
-        </div>
-      </div>
-      <header className="sticky top-0 z-40 border-b border-ink/15 bg-paper/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[4.5rem] sm:gap-6 sm:px-6">
-          <Logo className="h-9 sm:h-10 lg:h-11" />
-          <nav className="eyebrow hidden items-center gap-8 text-ink/80 lg:flex" aria-label="Main">
-            {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="link-grow hover:text-ink">
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="hidden items-center gap-5 sm:flex sm:ml-auto lg:ml-0">
-            {signedIn ? (
-              <a href={DASHBOARD_URL} className="btn btn-ink btn-sm">
-                My dashboard <span className="arrow">→</span>
-              </a>
-            ) : (
-              <>
-                <a href={LOGIN_URL} className="link-grow font-semibold">Log in</a>
-                <a href={SIGNUP_URL} className="btn btn-ink btn-sm">
-                  Register free <span className="arrow">→</span>
-                </a>
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-2 lg:hidden">
-            {signedIn ? (
-              <a href={DASHBOARD_URL} className="btn btn-ink btn-sm !px-3 sm:hidden">
-                Dashboard
-              </a>
-            ) : (
-              <a href={SIGNUP_URL} className="inline-flex h-11 items-center rounded-[4px] bg-brand-600 px-3.5 text-sm font-extrabold text-white sm:hidden" data-track="header: register">
-                Register free
-              </a>
-            )}
-            <MobileNav nav={NAV} loginUrl={LOGIN_URL} signupUrl={SIGNUP_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} />
-          </div>
-        </div>
-      </header>
-    </>
+    <SiteHeader
+      nav={NAV}
+      messages={messages}
+      loginUrl={LOGIN_URL}
+      signupUrl={SIGNUP_URL}
+      dashboardUrl={signedIn ? DASHBOARD_URL : undefined}
+      phone={COMPANY.phone}
+    />
   );
 }
 

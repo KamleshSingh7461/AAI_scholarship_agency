@@ -39,7 +39,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   ];
 
   return (
-    <section className="app-hero-flat relative overflow-hidden px-4 pb-16 pt-6 text-chalk sm:px-6 sm:pt-10 lg:pb-24 lg:pt-16">
+    <section data-dark-hero className="app-hero-flat relative -mt-[68px] overflow-hidden px-4 pb-16 pt-[92px] text-chalk sm:px-6 sm:pt-[108px] lg:-mt-[84px] lg:pb-24 lg:pt-[148px]">
       <div className="mx-auto grid max-w-2xl grid-cols-1 gap-6 lg:max-w-7xl lg:grid-cols-12 lg:items-start lg:gap-14">
         {/* Phones and tablets: short headline above the card. Desktop: a left column with the reasons to register. */}
         <div className="text-center lg:col-span-5 lg:pt-10 lg:text-left">
