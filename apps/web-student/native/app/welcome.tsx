@@ -7,7 +7,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import Animated, { FadeIn, FadeInDown } from '@/native-web/reanimated';
 import { useSafeAreaInsets } from '@/native-web/safe-area';
 import { useAuth } from '@/native-web/overrides/auth-context';
-import { AthleteCardHero, CampusBackdrop, HERO_RED, SgfiBand } from '@/native/src/home/web-sections';
+import { AthleteCardHero, CampusBackdrop, HERO_RED } from '@/native/src/home/web-sections';
 import { Text } from '@/native/src/ui/text';
 import { colors, fonts, space } from '@/native/src/ui/theme';
 import { haptic } from '@/native/src/ui/toast';
@@ -49,9 +49,6 @@ export default function Welcome() {
             <Text style={st.skip}>Skip</Text>
           </Pressable>
         </View>
-        <Animated.View entering={FadeInDown.delay(80).duration(450)}>
-          <SgfiBand />
-        </Animated.View>
         <Animated.View entering={FadeInDown.delay(160).duration(500)}>
           <AthleteCardHero authed={status === 'authenticated'} onExplore={explore} flat />
         </Animated.View>
