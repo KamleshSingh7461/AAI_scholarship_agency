@@ -372,7 +372,7 @@ class Entering {
   _delay = 0;
   _duration: number;
   constructor(
-    readonly kind: 'FadeIn' | 'FadeInDown' | 'FadeOutUp' | 'ZoomIn',
+    readonly kind: 'FadeIn' | 'FadeInDown' | 'FadeInRight' | 'FadeOutUp' | 'ZoomIn',
     duration = 300,
   ) {
     this._duration = duration;
@@ -405,7 +405,9 @@ class Entering {
     const frames: Record<string, Record<string, unknown>> =
       this.kind === 'FadeInDown'
         ? { '0%': { opacity: 0, transform: 'translateY(25px)' }, '100%': { opacity: 1, transform: 'translateY(0px)' } }
-        : this.kind === 'ZoomIn'
+        : this.kind === 'FadeInRight'
+          ? { '0%': { opacity: 0, transform: 'translateX(24px)' }, '100%': { opacity: 1, transform: 'translateX(0px)' } }
+          : this.kind === 'ZoomIn'
           ? { '0%': { transform: 'scale(0)' }, '70%': { transform: 'scale(1.08)' }, '100%': { transform: 'scale(1)' } }
           : this.kind === 'FadeOutUp'
             ? { '0%': { opacity: 1 }, '100%': { opacity: 1 } }
@@ -421,6 +423,7 @@ class Entering {
 }
 export const FadeIn = new Entering('FadeIn');
 export const FadeInDown = new Entering('FadeInDown');
+export const FadeInRight = new Entering('FadeInRight');
 export const FadeOutUp = new Entering('FadeOutUp');
 export const ZoomIn = new Entering('ZoomIn');
 
