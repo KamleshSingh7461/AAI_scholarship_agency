@@ -27,6 +27,7 @@ export type NativeRoute =
   | 'profile/documents'
   | 'login'
   | 'welcome'
+  | 'start'
   | 'about'
   | 'contact'
   | 'membership'
@@ -61,6 +62,7 @@ const TABLE: [string, string, NativeRoute][] = [
   ['/profile/documents', '/documents', 'profile/documents'],
   ['/login', '/login', 'login'],
   ['/welcome', '/welcome', 'welcome'],
+  ['/start', '/start', 'start'],
   ['/about', '/about', 'about'],
   ['/contact', '/contact', 'contact'],
   ['/membership', '/membership', 'membership'],

@@ -36,7 +36,7 @@ const FAQS = [
 ];
 
 function Kicker({ children, light = false }: { children: ReactNode; light?: boolean }) {
-  return <p className={`eyebrow text-[0.7rem] sm:text-xs ${light ? 'text-gold' : 'text-brand-700'}`}>{children}</p>;
+  return <p className={`eyebrow text-[0.7rem] sm:text-xs ${light ? 'text-chalk/85' : 'text-brand-700'}`}>{children}</p>;
 }
 
 function Title({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -65,7 +65,7 @@ export default async function HomePage() {
   const paper = C.paperTrail.filter((p) => p.image);
 
   return (
-    <div className="bg-ink text-chalk">
+    <div className="bg-paper text-ink">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
@@ -75,7 +75,7 @@ export default async function HomePage() {
       />
 
       {/* ------------------------------------------------------------------ Supported by SGFI */}
-      <div className="bg-gold text-ink">
+      <div className="border-b border-ink/10 bg-chalk text-ink">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-start gap-x-7 gap-y-1 px-4 py-2 text-[0.8rem] font-bold sm:justify-center sm:px-6 sm:py-2.5 sm:text-sm">
           <span className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -90,12 +90,12 @@ export default async function HomePage() {
       </div>
 
       {/* ------------------------------------------------------------------ Hero: build your athlete card */}
-      <section id="build" className="relative overflow-hidden">
+      <section id="build" className="relative overflow-hidden bg-crimson text-chalk">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={heroPhoto} alt="" className="absolute inset-0 h-full w-full object-cover object-[60%_center] opacity-80" fetchPriority="high" />
         {/* Dark where the text sits (top on phones, left from lg up), the photo shows through on the card side. */}
         <div className="hero-fade absolute inset-0" aria-hidden />
-        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-ink" aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-crimson" aria-hidden />
         <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-5 sm:px-6 sm:pb-16 sm:pt-10 lg:pb-20 lg:pt-14">
           <AthleteCard signupUrl={SIGNUP_URL} startUrl={START_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} goldPreview={!!C.membership} />
         </div>
@@ -103,16 +103,16 @@ export default async function HomePage() {
 
       {/* ------------------------------------------------------------------ Proof strip (each item only when real) */}
       {(C.google || C.press.length > 0) && (
-        <section aria-label="Proof" className="border-y border-chalk/15">
+        <section aria-label="Proof" className="border-b border-ink/10">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-3 px-4 py-5 sm:px-6">
             {C.google && (
-              <a href={C.google.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 font-bold hover:text-gold">
-                <span className="text-4xl font-black text-gold [font-stretch:68%]">{C.google.rating}</span>
+              <a href={C.google.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 font-bold hover:text-brand-700">
+                <span className="text-4xl font-black text-brand-700 [font-stretch:68%]">{C.google.rating}</span>
                 out of 5 on Google · {C.google.count} reviews
               </a>
             )}
             {C.press.length > 0 && (
-              <span className="flex flex-wrap items-center gap-x-7 gap-y-2 font-bold text-chalk/75">
+              <span className="flex flex-wrap items-center gap-x-7 gap-y-2 font-bold text-ink/70">
                 <span className="eyebrow text-[0.7rem]">As seen in</span>
                 {C.press.map((p) => (
                   <span key={p}>{p}</span>
@@ -129,8 +129,8 @@ export default async function HomePage() {
           <Kicker>Who is behind the cards</Kicker>
           <Title>{partners.length ? 'Real universities. A real federation. Named.' : 'A real federation. Named.'}</Title>
           <div className="mt-8 flex flex-wrap gap-4">
-            <div className={`flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] bg-ink p-5 text-chalk sm:p-7 ${partners.length ? '' : 'max-w-xl'}`}>
-              <span className="eyebrow text-[0.65rem] text-gold">Supported by</span>
+            <div className={`flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] bg-brand-700 p-5 text-chalk sm:p-7 ${partners.length ? '' : 'max-w-xl'}`}>
+              <span className="eyebrow text-[0.65rem] text-chalk/85">Supported by</span>
               <div className="flex items-center gap-4 rounded-2xl bg-chalk p-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={C.sgfi.logo} alt="School Games Federation of India logo" width={88} height={88} className="size-16 shrink-0 rounded-full sm:size-[88px]" />
@@ -184,7 +184,7 @@ export default async function HomePage() {
       {/* ------------------------------------------------------------------ Membership (hidden until it exists) */}
       {C.membership && (
         <section id="members" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
-          <div className="flex flex-wrap items-center gap-8 rounded-3xl bg-brand-600 p-6 sm:p-10">
+          <div className="flex flex-wrap items-center gap-8 rounded-3xl bg-brand-600 p-6 text-chalk sm:p-10">
             <div className="flex-[1_1_420px]">
               <p className="eyebrow text-xs">Athlete membership</p>
               <Title>Members’ cards go on top of the pile.</Title>
@@ -196,11 +196,11 @@ export default async function HomePage() {
                 ))}
               </ul>
             </div>
-            <div className="flex-[0_1_300px] rounded-[22px] bg-ink p-7 text-center">
-              <p className="text-7xl font-black text-gold [font-stretch:68%]">{rupees(C.membership.priceInr)}</p>
-              <p className="mt-1 text-chalk/75">a year, GST included</p>
-              <p className="mt-1 text-sm text-chalk/55">Optional. You do not need it to apply or to get a scholarship.</p>
-              <a href="#build" className="mt-5 flex h-14 items-center justify-center rounded-xl bg-gold font-extrabold text-ink">
+            <div className="flex-[0_1_300px] rounded-[22px] bg-chalk p-7 text-center text-ink">
+              <p className="text-7xl font-black text-brand-700 [font-stretch:68%]">{rupees(C.membership.priceInr)}</p>
+              <p className="mt-1 text-ink/70">a year, GST included</p>
+              <p className="mt-1 text-sm text-ink/55">Optional. You do not need it to apply or to get a scholarship.</p>
+              <a href="#build" className="mt-5 flex h-14 items-center justify-center rounded-xl bg-brand-600 font-extrabold text-white hover:bg-brand-700">
                 Build my card, then join
               </a>
             </div>
@@ -209,16 +209,16 @@ export default async function HomePage() {
       )}
 
       {/* ------------------------------------------------------------------ From card to campus */}
-      <section className="bg-[#1c1a18]">
+      <section className="bg-brand-700 text-chalk">
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
           <Kicker light>From card to campus</Kicker>
           <Title>Four lanes. One finish line.</Title>
           <ol className="mt-8 grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
             {LANES.map((l, i) => (
-              <li key={l.title} className={`border-t-4 pt-4 ${i === 0 ? 'border-gold' : 'border-chalk/30'}`}>
-                <p className={`text-5xl font-black [font-stretch:68%] ${i === 0 ? 'text-gold' : ''}`}>0{i + 1}</p>
+              <li key={l.title} className={`border-t-4 pt-4 ${i === 0 ? 'border-chalk' : 'border-chalk/35'}`}>
+                <p className={`text-5xl font-black [font-stretch:68%] ${i === 0 ? '' : 'text-chalk/80'}`}>0{i + 1}</p>
                 <p className="mt-1.5 text-lg font-extrabold sm:text-xl">{l.title}</p>
-                <p className="mt-1 leading-relaxed text-chalk/70">{l.text}</p>
+                <p className="mt-1 leading-relaxed text-chalk/85">{l.text}</p>
               </li>
             ))}
           </ol>
@@ -245,7 +245,7 @@ export default async function HomePage() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={C.directorPhotos[d]} alt={d} className="size-20 shrink-0 rounded-2xl object-cover" />
                 ) : (
-                  <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-ink text-2xl font-black text-gold" aria-hidden>
+                  <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-brand-600 text-2xl font-black text-white" aria-hidden>
                     {initials(d)}
                   </span>
                 )}
@@ -274,14 +274,14 @@ export default async function HomePage() {
       {/* ------------------------------------------------------------------ Cards that made it (with consent only) */}
       {C.selectedAthletes.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
-          <Kicker light>Cards that made it</Kicker>
+          <Kicker>Cards that made it</Kicker>
           <Title>Athletes selected so far.</Title>
           <ul className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {C.selectedAthletes.map((a) => (
-              <li key={a.name} className="rounded-[18px] border border-chalk/20 p-5">
-                <p className="eyebrow text-[0.7rem] text-gold">{a.sport}</p>
+              <li key={a.name} className="rounded-[18px] bg-chalk p-5 ring-1 ring-ink/5">
+                <p className="eyebrow text-[0.7rem] text-brand-700">{a.sport}</p>
                 <p className="mt-2 text-xl font-extrabold">{a.name}</p>
-                <p className="mt-1 text-chalk/70">{a.detail}</p>
+                <p className="mt-1 text-ink/65">{a.detail}</p>
               </li>
             ))}
           </ul>
@@ -314,28 +314,28 @@ export default async function HomePage() {
 
       {/* ------------------------------------------------------------------ FAQ */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
-        <Kicker light>Before you ask</Kicker>
+        <Kicker>Before you ask</Kicker>
         <Title>Straight answers.</Title>
         <div className="mt-8 max-w-3xl space-y-2.5">
           {FAQS.map((f) => (
-            <details key={f.q} className="faq rounded-2xl border border-chalk/20 px-5">
+            <details key={f.q} className="faq rounded-2xl bg-chalk px-5 ring-1 ring-ink/5">
               <summary className="flex items-center justify-between gap-6 py-4 text-base font-extrabold sm:text-lg">
                 {f.q}
                 <span className="plus" aria-hidden />
               </summary>
-              <p className="pb-5 pr-8 leading-relaxed text-chalk/75">{f.a}</p>
+              <p className="pb-5 pr-8 leading-relaxed text-ink/70">{f.a}</p>
             </details>
           ))}
         </div>
       </section>
 
       {/* ------------------------------------------------------------------ Final call */}
-      <section className="bg-gold text-ink">
+      <section className="bg-brand-600 text-chalk">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-12 sm:px-6 lg:py-16">
           <h2 className="flex-[1_1_520px] text-[2rem] font-black uppercase leading-[0.95] [font-stretch:68%] sm:text-[clamp(2.5rem,5.4vw,5rem)]">
             Your card takes one minute. Your degree takes four years. Start now.
           </h2>
-          <a href={signedIn ? DASHBOARD_URL : '#build'} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-ink px-7 text-lg font-extrabold text-chalk hover:bg-black">
+          <a href={signedIn ? DASHBOARD_URL : '#build'} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-chalk px-7 text-lg font-extrabold text-brand-700 hover:bg-white">
             {signedIn ? 'Go to my dashboard' : 'Build my athlete card'} <Icon name="arrow-right" className="size-5" />
           </a>
         </div>

@@ -8,6 +8,7 @@ import type { AthleteProfile, MeResponse } from '@/native/src/lib/types';
 import { FileRow } from '@/native/src/profile/file-row';
 import { AGE_GROUPS, compact, FITNESS_LEVELS, RANKING_LEVELS, SPORTS } from '@/native/src/profile/options';
 import { StepScreen } from '@/native/src/profile/step-screen';
+import { getQuiz } from '@/native/src/lib/quiz';
 import { useMe } from '@/native/src/profile/use-me';
 import { ErrorState, Loader } from '@/native/src/ui/components';
 import { Section, SelectField, SwitchRow, TextField } from '@/native/src/ui/form';
@@ -46,7 +47,7 @@ function SportsForm({ profile, locked }: { profile: AthleteProfile; locked: bool
   const s = profile.sports;
   const [f, setF] = useState({
     // Older profiles may hold e.g. "Swimming": show it as the shared catalogue name.
-    primarySport: s?.primarySport ? canonicalSport(s.primarySport) : '',
+    primarySport: s?.primarySport ? canonicalSport(s.primarySport) : (getQuiz()?.sport ?? ''), // new athletes: the sport from the start quiz
     currentClub: str(s?.currentClub),
     coachName: str(s?.coachName),
     coachContact: str(s?.coachContact),

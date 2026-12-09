@@ -68,17 +68,17 @@ export function AthleteCard({ signupUrl, startUrl, dashboardUrl, goldPreview = f
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center lg:gap-12">
       <div className="lg:col-span-7">
-        <p className="eyebrow text-[0.65rem] text-gold sm:text-xs">2027–28 intake · registering now</p>
+        <p className="eyebrow text-[0.65rem] text-chalk/90 sm:text-xs">2027–28 intake · registering now</p>
         <h1 className="mt-2.5 text-[1.9rem] font-black uppercase leading-[0.98] [font-stretch:68%] sm:text-5xl lg:mt-4 lg:text-[clamp(3.5rem,6.4vw,6rem)] lg:leading-[0.9]">
           Build your athlete card. <span className="text-gold">Universities pick from the cards.</span>
         </h1>
-        <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-chalk/75 sm:text-lg lg:mt-5">
+        <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-chalk/90 sm:text-lg lg:mt-5">
           <span className="lg:hidden">Up to 100% sports scholarships. Free to build, free to send.</span>
           <span className="hidden lg:inline">
             Tap your sport, level and age. Your card goes to partner universities offering up to 100% sports scholarships. Free to build, free to send.
           </span>
         </p>
-        <p lang="hi" className="mt-1 text-[0.8rem] font-medium text-gold/85 sm:text-base lg:mt-2 lg:font-semibold">
+        <p lang="hi" className="mt-1 text-[0.8rem] font-medium text-chalk/85 sm:text-base lg:mt-2 lg:font-semibold">
           अपना कार्ड बनाइए, यूनिवर्सिटी चुनेंगी।
         </p>
         <div className="mt-8 hidden lg:block">{pickers(false)}</div>
@@ -87,23 +87,23 @@ export function AthleteCard({ signupUrl, startUrl, dashboardUrl, goldPreview = f
       <div className="flex flex-col items-center gap-3 lg:col-span-5 lg:gap-4">
         <div
           id="hero-signup"
-          className={`card-tilt w-full max-w-[420px] rounded-[20px] p-[3px] shadow-[0_30px_70px_-30px_rgba(0,0,0,0.9)] lg:rounded-[28px] ${gold ? 'p-[5px]' : ''}`}
+          className={`card-tilt w-full max-w-[420px] rounded-[20px] p-[3px] shadow-[0_30px_70px_-30px_rgba(0,0,0,0.6)] lg:rounded-[28px] ${gold ? 'p-[5px]' : ''}`}
           style={{
             background: gold
               ? 'linear-gradient(135deg,#ffe08a,#b8862a 40%,#fff1c2 60%,#c9952f)'
-              : 'linear-gradient(135deg,#d8d4cc,#6f6b64 45%,#d8d4cc)',
+              : 'linear-gradient(135deg,#fffdf8,#e9e3d6 45%,#fffdf8)',
           }}
         >
-          <div className="flex flex-col overflow-hidden rounded-[17px] bg-[#1c1a18] p-4 lg:aspect-[5/7] lg:rounded-[25px] lg:p-6">
+          <div className="flex flex-col overflow-hidden rounded-[17px] bg-chalk p-4 text-ink lg:aspect-[5/7] lg:rounded-[25px] lg:p-6">
             <div className="flex items-center justify-between">
-              <span className="eyebrow text-[0.6rem] text-gold lg:text-[0.7rem]">ACI athlete card</span>
+              <span className="eyebrow text-[0.6rem] text-brand-700 lg:text-[0.7rem]">ACI athlete card</span>
               {gold ? (
                 <span className="eyebrow rounded-md bg-gold px-2 py-1 text-[0.6rem] font-semibold text-ink">Member</span>
               ) : (
-                <span className="eyebrow text-[0.6rem] text-chalk/60 lg:text-[0.7rem]">2027–28</span>
+                <span className="eyebrow text-[0.6rem] text-ink/50 lg:text-[0.7rem]">2027–28</span>
               )}
             </div>
-            <div className="mt-2.5 flex h-[60px] items-end justify-between gap-2 rounded-xl bg-[#b9282b] px-3 py-2.5 lg:mt-5 lg:h-[150px] lg:rounded-2xl lg:bg-brand-600 lg:p-4">
+            <div className="mt-2.5 flex h-[60px] items-end justify-between gap-2 rounded-xl bg-brand-600 px-3 py-2.5 text-chalk lg:mt-5 lg:h-[150px] lg:rounded-2xl lg:bg-brand-600 lg:p-4">
               <span className="truncate text-[1.75rem] font-black uppercase leading-[0.85] [font-stretch:68%] lg:text-6xl">{sport || 'Sport'}</span>
               <span className="shrink-0 text-right text-xs font-bold leading-snug text-chalk/90 lg:hidden">
                 {level || 'Level'}
@@ -119,7 +119,7 @@ export function AthleteCard({ signupUrl, startUrl, dashboardUrl, goldPreview = f
                 ['Cost to apply', '₹0'],
               ].map(([k, v]) => (
                 <div key={k}>
-                  <dt className="eyebrow text-[0.62rem] text-chalk/60">{k}</dt>
+                  <dt className="eyebrow text-[0.62rem] text-ink/55">{k}</dt>
                   <dd className="mt-1 text-xl font-extrabold">{v}</dd>
                 </div>
               ))}
@@ -130,10 +130,10 @@ export function AthleteCard({ signupUrl, startUrl, dashboardUrl, goldPreview = f
             <div className="mt-3.5 lg:mt-auto">
               <div className="flex justify-between text-[0.7rem] font-semibold lg:text-sm lg:font-bold">
                 <span>Card ready</span>
-                <span className="text-gold">{pct}%{pct < 100 && digits.length !== 10 ? ' · add your number' : ''}</span>
+                <span className="text-brand-700">{pct}%{pct < 100 && digits.length !== 10 ? ' · add your number' : ''}</span>
               </div>
-              <div className="mt-1.5 h-1.5 rounded-full bg-chalk/15 lg:mt-2 lg:h-2">
-                <div className="h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${pct}%` }} />
+              <div className="mt-1.5 h-1.5 rounded-full bg-ink/10 lg:mt-2 lg:h-2">
+                <div className="h-full rounded-full bg-brand-600 transition-[width] duration-500" style={{ width: `${pct}%` }} />
               </div>
             </div>
 
@@ -144,9 +144,9 @@ export function AthleteCard({ signupUrl, startUrl, dashboardUrl, goldPreview = f
         <div className="hidden w-full max-w-[420px] lg:block">{action(false)}</div>
 
         {!dashboardUrl && (
-          <p className="text-center text-sm text-chalk/70">
+          <p className="text-center text-sm text-chalk/85">
             Not ready yet?{' '}
-            <a href={startUrl} data-track="home: quiz link" className="font-bold text-chalk underline decoration-gold decoration-2 underline-offset-4">
+            <a href={startUrl} data-track="home: quiz link" className="font-bold text-chalk underline decoration-chalk decoration-2 underline-offset-4">
               See your matches in 30 seconds
             </a>
           </p>
@@ -157,7 +157,7 @@ export function AthleteCard({ signupUrl, startUrl, dashboardUrl, goldPreview = f
             type="button"
             onClick={() => setGold((g) => !g)}
             aria-pressed={gold}
-            className="min-h-11 w-full max-w-[420px] rounded-xl border border-gold/60 bg-ink/60 text-sm font-semibold text-gold hover:bg-ink"
+            className="min-h-11 w-full max-w-[420px] rounded-xl border border-chalk/50 bg-white/10 text-sm font-semibold text-chalk hover:bg-white/20"
           >
             {gold ? 'Show the free card' : 'Preview my member card'}
           </button>
@@ -171,7 +171,7 @@ function Chips({ label, items, value, onPick, compact }: { label: string; items:
   const id = useId();
   return (
     <div role="group" aria-labelledby={id}>
-      <p id={id} className={`eyebrow ${compact ? 'mb-1.5 text-[0.56rem] text-chalk/60' : 'mb-2.5 text-[0.7rem] text-chalk/70'}`}>
+      <p id={id} className={`eyebrow ${compact ? 'mb-1.5 text-[0.56rem] text-ink/55' : 'mb-2.5 text-[0.7rem] text-chalk/85'}`}>
         {label}
       </p>
       <div className={compact ? 'chip-strip -mr-4 flex gap-1.5 overflow-x-auto pb-0.5 pr-4' : 'flex flex-wrap gap-2.5'}>
@@ -185,7 +185,15 @@ function Chips({ label, items, value, onPick, compact }: { label: string; items:
               onClick={() => onPick(it)}
               className={`shrink-0 rounded-full border font-semibold transition-colors ${
                 compact ? 'min-h-9 px-3 text-[0.8rem]' : 'min-h-11 border-2 px-4 text-[0.95rem]'
-              } ${on ? 'border-gold bg-gold text-ink' : 'border-chalk/30 bg-ink/50 text-chalk hover:border-chalk/60'}`}
+              } ${
+                compact
+                  ? on
+                    ? 'border-brand-600 bg-brand-600 text-white'
+                    : 'border-ink/20 bg-white text-ink hover:border-ink/40'
+                  : on
+                    ? 'border-chalk bg-chalk text-brand-700'
+                    : 'border-chalk/40 bg-white/10 text-chalk hover:border-chalk/70'
+              }`}
             >
               {it}
             </button>
@@ -210,7 +218,7 @@ function PhoneForm({
   onSubmit: (e: FormEvent) => void;
 }) {
   const id = useId();
-  const box = inCard ? 'border-chalk/25 bg-ink text-chalk' : 'border-[#cfc7b6] bg-white text-ink';
+  const box = inCard ? 'border-ink/20 bg-white text-ink' : 'border-[#cfc7b6] bg-white text-ink';
   return (
     <form onSubmit={onSubmit} noValidate className={inCard ? 'mt-3.5' : 'rounded-[20px] bg-chalk p-4 text-ink'}>
       <label htmlFor={id} className={`block font-semibold ${inCard ? 'text-[0.8rem]' : 'font-bold'}`}>
@@ -228,18 +236,18 @@ function PhoneForm({
           onChange={(e) => setPhone(e.target.value)}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-err` : undefined}
-          className={`h-11 min-w-0 flex-1 rounded-[10px] border px-3 text-base font-medium outline-none focus:border-gold ${box} ${inCard ? '' : 'lg:h-[52px] lg:text-[1.05rem]'}`}
+          className={`h-11 min-w-0 flex-1 rounded-[10px] border px-3 text-base font-medium outline-none focus:border-brand-600 ${box} ${inCard ? '' : 'lg:h-[52px] lg:text-[1.05rem]'}`}
         />
       </div>
       {error && (
-        <p id={`${id}-err`} role="alert" className={`mt-1.5 text-xs font-semibold ${inCard ? 'text-brand-400' : 'text-brand-700'}`}>
+        <p id={`${id}-err`} role="alert" className={`mt-1.5 text-xs font-semibold text-brand-700`}>
           {error}
         </p>
       )}
       <button type="submit" data-track="home card: register" className={`mt-2.5 w-full rounded-xl bg-brand-600 font-bold text-white hover:bg-brand-700 ${inCard ? 'h-[46px] text-[0.95rem]' : 'h-14 text-[1.05rem] font-extrabold'}`}>
         Send my card to universities
       </button>
-      <p className={`mt-1.5 text-[0.7rem] leading-snug ${inCard ? 'text-chalk/60' : 'text-[0.8rem] text-ink/60'}`}>
+      <p className={`mt-1.5 text-[0.7rem] leading-snug ${inCard ? 'text-ink/55' : 'text-[0.8rem] text-ink/60'}`}>
         We send a 6-digit code on WhatsApp. No password, no fee to apply.
       </p>
     </form>

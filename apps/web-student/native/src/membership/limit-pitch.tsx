@@ -6,7 +6,7 @@ import { useApi } from '@/native/src/lib/use-api';
 import { Eyebrow, Text } from '@/native/src/ui/text';
 import { colors, fonts, radius, space } from '@/native/src/ui/theme';
 import { Coin } from './coin';
-import { inr, type MembershipView } from './promo';
+import { inr, limitText, type MembershipView } from './promo';
 
 const DEAD = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 const TERMINAL = ['AWARDED', ...DEAD];
@@ -52,7 +52,11 @@ export function LimitPitch() {
   return (
     <View style={[st.box, full && st.boxFull]}>
       <Eyebrow color={full ? colors.brand600 : colors.slate500}>{full ? 'Free limit reached' : 'Free account'}</Eyebrow>
-      <Text style={st.title}>{full ? 'You cannot apply to more universities on a free account.' : 'Members apply to every university and are shown first.'}</Text>
+      <Text style={st.title}>
+        {full
+          ? 'You have used your free applications. Become a member to apply to more universities and be shown first.'
+          : `${limitText(m.limits) ? `Free accounts can apply to ${limitText(m.limits)}. ` : ''}Members have no limit and are shown first.`}
+      </Text>
       <View style={st.meters}>
         {maxU !== null ? <Meter label="Universities" used={unis} max={maxU} /> : null}
         {maxO !== null ? <Meter label="Open applications" used={open} max={maxO} /> : null}
