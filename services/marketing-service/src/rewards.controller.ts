@@ -304,6 +304,13 @@ export class EmployeeReferralsController {
     private readonly http: InternalHttpClient,
   ) {}
 
+  /** Whether this login owns an employee referral code: staff of any role can also be an employee. */
+  @Get('has')
+  async has(@CurrentUser() u: AuthUser) {
+    const n = await this.prisma.referralCode.count({ where: { ownerType: 'EMPLOYEE', ownerUserId: u.id } });
+    return { has: n > 0 };
+  }
+
   @Get()
   async mine(@CurrentUser() u: AuthUser, @Query() q: MonthQ) {
     const codes = await this.prisma.referralCode.findMany({ where: { ownerType: 'EMPLOYEE', ownerUserId: u.id }, orderBy: { createdAt: 'asc' } });

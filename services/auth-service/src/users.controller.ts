@@ -67,8 +67,19 @@ export class UsersController {
       throw new BadRequestException({ message: 'University reps must be linked to a university', code: 'UNIVERSITY_REQUIRED' });
     }
     const existing = await this.prisma.user.findUnique({ where: { phone } });
-    if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
     const email = dto.email?.trim().toLowerCase() || undefined;
+    // An employee (referral-code login) can be given a staff role too: the referral code stays linked to the same account.
+    if (existing?.role === Role.EMPLOYEE && dto.role !== Role.EMPLOYEE) {
+      await this.assertEmailFree(email, existing.id);
+      const user = await this.prisma.user.update({
+        where: { id: existing.id },
+        data: { fullName: dto.fullName, email: email ?? existing.email, role: dto.role, universityId: dto.universityId, status: 'ACTIVE' },
+      });
+      await this.tokens.revokeAllForUser(user.id, 'ADMIN_CHANGE');
+      await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: user.id, before: publicUser(existing), after: publicUser(user), ip });
+      return publicUser(user);
+    }
+    if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
     await this.assertEmailFree(email);
     const user = await this.prisma.user.create({
       data: { phone, fullName: dto.fullName, email, role: dto.role, universityId: dto.universityId, createdById: actor.id },
@@ -159,7 +170,8 @@ export class InternalUsersController {
 
   /**
    * Staff-portal login for an employee who owns a referral code (Employee role: sees only their own referrals).
-   * A number that already has an account keeps it as it is; the caller decides what to do with an athlete's number.
+   * A number that already has an account keeps it as it is, so a reviewer/finance/admin stays in that role and also
+   * gets My referrals; the caller decides what to do with an athlete's number.
    */
   @Post('ensure-employee')
   @HttpCode(200)
