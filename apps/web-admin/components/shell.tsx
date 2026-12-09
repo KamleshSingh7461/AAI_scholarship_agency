@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@aci/web-shared/auth';
+import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, PortalFooter } from '@aci/web-shared/ui';
 import { statusLabel } from '@aci/web-shared';
 import { CurrencyToggle } from './money';
@@ -41,7 +42,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const role = (user?.role ?? 'REVIEWER') as Role;
-  const items = NAV.filter((n) => n.roles.includes(role));
+  // Staff of any role can also be an employee who owns a referral code.
+  const { data: refs } = useApi<{ has: boolean }>(role !== 'EMPLOYEE' && role !== 'UNIVERSITY_REP' && user ? '/marketing/my-referrals/has' : null);
+  const items = NAV.filter((n) => n.roles.includes(role) || (n.href === '/my-referrals' && refs?.has));
   const portal = role === 'UNIVERSITY_REP' ? 'University portal' : 'Staff portal';
 
   // Employees only have their referral dashboard.

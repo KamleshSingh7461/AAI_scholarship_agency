@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { normalizePhone, Role } from '@aci/contracts';
-import { API, AuditService, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, ClientIp, CurrentUser, Internal, InternalHttpClient, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { CreateStaffDto, EnsureAthleteDto, UpdateUserDto } from './dto';
 import { PrismaService } from './prisma.service';
 import { TokenService } from './token.service';
@@ -25,6 +25,15 @@ const ASSIGNABLE: Partial<Record<Role, Role[]>> = {
   [Role.ADMIN]: [Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP],
 };
 
+/** How a role reads in the staff-access WhatsApp ("...staff portal with the role *Reviewer*"). */
+const ROLE_NAMES: Partial<Record<Role, string>> = {
+  [Role.SUPER_ADMIN]: 'Super admin',
+  [Role.ADMIN]: 'Admin',
+  [Role.FINANCE]: 'Finance',
+  [Role.REVIEWER]: 'Reviewer',
+  [Role.UNIVERSITY_REP]: 'University representative',
+};
+
 @ApiTags('users (staff)')
 @Controller(`${API}/auth/users`)
 @Roles(Role.ADMIN)
@@ -33,7 +42,28 @@ export class UsersController {
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
+    private readonly http: InternalHttpClient,
   ) {}
+
+  /**
+   * Tells the person on WhatsApp that they have staff-portal access and with which role. Best effort: the account
+   * change has happened either way, and a failed message shows in WhatsApp & messages → delivery logs.
+   */
+  private async notifyAccess(user: { id: string; phone: string; fullName: string | null; role: string }) {
+    const role = ROLE_NAMES[user.role as Role];
+    if (!role) return;
+    try {
+      await this.http.post('notification', '/internal/notify', {
+        templateKey: 'staff_invite',
+        channels: ['WHATSAPP'],
+        userId: user.id,
+        to: { whatsapp: user.phone, phone: user.phone },
+        data: { name: user.fullName ?? 'there', role },
+      });
+    } catch {
+      /* best effort */
+    }
+  }
 
   private assertCanAssign(actor: AuthUser, role: Role) {
     if (actor.role === Role.SUPER_ADMIN) return;
@@ -67,13 +97,26 @@ export class UsersController {
       throw new BadRequestException({ message: 'University reps must be linked to a university', code: 'UNIVERSITY_REQUIRED' });
     }
     const existing = await this.prisma.user.findUnique({ where: { phone } });
-    if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
     const email = dto.email?.trim().toLowerCase() || undefined;
+    // An employee (referral-code login) can be given a staff role too: the referral code stays linked to the same account.
+    if (existing?.role === Role.EMPLOYEE && dto.role !== Role.EMPLOYEE) {
+      await this.assertEmailFree(email, existing.id);
+      const user = await this.prisma.user.update({
+        where: { id: existing.id },
+        data: { fullName: dto.fullName, email: email ?? existing.email, role: dto.role, universityId: dto.universityId, status: 'ACTIVE' },
+      });
+      await this.tokens.revokeAllForUser(user.id, 'ADMIN_CHANGE');
+      await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: user.id, before: publicUser(existing), after: publicUser(user), ip });
+      await this.notifyAccess(user);
+      return publicUser(user);
+    }
+    if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
     await this.assertEmailFree(email);
     const user = await this.prisma.user.create({
       data: { phone, fullName: dto.fullName, email, role: dto.role, universityId: dto.universityId, createdById: actor.id },
     });
     await this.audit.log(actor, { action: 'user.create', entityType: 'User', entityId: user.id, after: publicUser(user), ip });
+    await this.notifyAccess(user);
     return publicUser(user);
   }
 
@@ -99,6 +142,7 @@ export class UsersController {
       await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
     }
     await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: id, before: publicUser(before), after: publicUser(user), ip });
+    if (user.status === 'ACTIVE' && (user.role !== before.role || before.status !== 'ACTIVE')) await this.notifyAccess(user);
     return publicUser(user);
   }
 
@@ -159,7 +203,8 @@ export class InternalUsersController {
 
   /**
    * Staff-portal login for an employee who owns a referral code (Employee role: sees only their own referrals).
-   * A number that already has an account keeps it as it is; the caller decides what to do with an athlete's number.
+   * A number that already has an account keeps it as it is, so a reviewer/finance/admin stays in that role and also
+   * gets My referrals; the caller decides what to do with an athlete's number.
    */
   @Post('ensure-employee')
   @HttpCode(200)
