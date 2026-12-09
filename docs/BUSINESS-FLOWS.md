@@ -4,7 +4,7 @@
 
 1. **Universities → Add university** (e.g. IES University, Bhopal).
 2. **MoUs & letters**: record the *Agreement for the Establishment of Alumni Association* (5-year term, auto-renew,
-   80/20 donation split, 8% agency commission), the *Scholarship Transfer Letter* and the *Valuation Letter*, and upload
+   80/20 donation split), the *Scholarship Transfer Letter* and the *Valuation Letter*, and upload
    the signed PDFs.
 3. **Annual allocations**: one row per academic year with the seats transferred (IES: 50), the fair value per seat
    (₹37,500/yr), and the unused-seat policy (forfeit or roll over). *Close year* applies the policy.
@@ -55,7 +55,6 @@ Worked example: $2,000 tuition + $250 food + $200 room = $2,450/yr × 4 = **$9,8
 | Event | Journal |
 | --- | --- |
 | Award activated | Dr Scholarship rights / Cr Scholarship revenue — full value |
-| | Dr Commission receivable / Cr Commission income (our share) / Cr Commission payable to university |
 | Each year renewed (year 1 at grant) | Dr Scholarship expense / Cr Scholarship obligation — that year's value |
 | | Dr Scholarship obligation / Cr Scholarship rights — the university-funded part, delivered in kind |
 | Cash disbursement (e.g. hostel paid) | Dr Scholarship obligation / Cr Bank |

@@ -55,8 +55,6 @@ function initial(p?: Program, universityId?: string) {
     feeMax: p ? String(fromMinorUnits(p.feeMaxInr)) : '0',
     taxPct: p ? String(p.taxBps / 100) : '18',
     feeRefundableOnRejection: p?.feeRefundableOnRejection ?? false,
-    commissionPct: p ? String(p.commissionBps / 100) : '8',
-    universityCommissionSharePct: p ? String(p.universityCommissionShareBps / 100) : '0',
   };
 }
 
@@ -119,8 +117,6 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
         feeMaxInr: toMinorUnits(f.feeMax),
         taxBps: bps(f.taxPct),
         feeRefundableOnRejection: f.feeRefundableOnRejection,
-        commissionBps: bps(f.commissionPct),
-        universityCommissionShareBps: bps(f.universityCommissionSharePct),
         seatsTotal: Number(f.seatsTotal),
         otherCostsNote: f.otherCostsNote || undefined,
       };
@@ -263,13 +259,6 @@ export function ProgramForm({ program, universityId, onSubmit, frozen, usdInrRat
             <strong>{agencyPct}% of the total scholarship value</strong>. The scholarship activates once it is paid and both agreements are signed. The rate is set
             on the server (AGENCY_FEE_BPS).
           </p>
-        </Card>
-
-        <Card title="Commission">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Commission % of scholarship value"><Input type="number" min={0} step="0.01" value={f.commissionPct} onChange={set('commissionPct')} /></Field>
-            <Field label="University's share of the commission %"><Input type="number" min={0} step="0.01" value={f.universityCommissionSharePct} onChange={set('universityCommissionSharePct')} /></Field>
-          </div>
         </Card>
       </div>
 

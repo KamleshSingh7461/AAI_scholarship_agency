@@ -13,7 +13,6 @@ interface Summary {
   totals: { counted: M; paidOutFy: M; paidOutToDate: M; stillToPay: M; cashDisbursed: M; cashDisbursedFy: M; applicationFeesCollected: M; activeStudents: number; awards: number };
   fySchedule: { fiscalYear: string; amount: M; recognized: M; studentsOnScholarship: number }[];
   byType: { durationYears: number; count: number; counted: M; paidOut: M; stillToPay: M }[];
-  commission: { gross: M; companyNet: M; universityShare: M };
   confirmation: { confirmed: M; awaiting: M; disputed: M; confirmedPct: number };
   quarterly: { quarter: number; label: string; newScholarships: number; booked: M; confirmed: M; paidOut: M }[];
 }
@@ -33,7 +32,6 @@ export default function FinancePage() {
   const pick = (m: M) => (display === 'INR' ? m.inr : m.usd);
   const max = Math.max(1, ...data.fySchedule.map((r) => pick(r.amount)));
   const sel = data.fySchedule.find((r) => r.fiscalYear === (selected ?? data.fiscalYear));
-  const totalAgreements = data.totals.awards;
 
   return (
     <div className="space-y-6">
@@ -117,15 +115,7 @@ export default function FinancePage() {
         </Table>
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card title="Our commission" subtitle="Every signed Representation Agreement makes us the athlete's representative, earning a commission on the scholarship value, split with the university per its partnership agreement">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div><p className="text-xs font-semibold uppercase text-slate-500">Total commission</p><p className="text-lg font-bold"><MoneyPair value={data.commission.gross} compact /></p></div>
-            <div><p className="text-xs font-semibold uppercase text-slate-500">Our share</p><p className="text-lg font-bold text-accent-700"><MoneyPair value={data.commission.companyNet} compact /></p></div>
-            <div><p className="text-xs font-semibold uppercase text-slate-500">University share</p><p className="text-lg font-bold"><MoneyPair value={data.commission.universityShare} compact /></p></div>
-          </div>
-          <p className="mt-4 text-xs text-slate-500">Representation agreements signed: {totalAgreements}</p>
-        </Card>
+      <div>
         <Card title="Audit — value confirmed by university" subtitle="Every amount we book should be backed by the university's own confirmation, not just our paperwork">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div><p className="text-xs font-semibold uppercase text-slate-500">Confirmed</p><p className="text-lg font-bold text-accent-700"><MoneyPair value={data.confirmation.confirmed} compact /></p></div>

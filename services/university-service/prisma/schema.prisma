@@ -173,8 +173,8 @@ model ScholarshipProgram {
   taxBps                       Int                    @default(1800)
   feeRefundableOnRejection     Boolean                @default(false)
 
-  // ---- Agency commission ----------------------------------------------------
-  commissionBps                Int                    @default(800)
+  // ---- Agency commission: discontinued 2026-12-09 (athletes pay only the admin fee). Kept for old rows, always 0. ----
+  commissionBps                Int                    @default(0)
   universityCommissionShareBps Int                    @default(0)
 
   // ---- Seat inventory -------------------------------------------------------

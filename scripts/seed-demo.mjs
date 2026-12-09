@@ -34,8 +34,6 @@ if (!ies) {
     noticePeriodMonths: 12,
     universityRevenueShareBps: 8000,
     companyRevenueShareBps: 2000,
-    agencyCommissionBps: 800,
-    universityCommissionShareBps: 0,
     notes: 'Clause 4.1: donations/sponsorship 80% university / 20% EUSAIT. Disputes: arbitration in Delhi.',
   });
   const transfer = await admin.post(`/api/v1/universities/${ies.id}/agreements`, {
@@ -88,7 +86,6 @@ if (!detail.programs.length) {
     eligibilityCriteria: 'State or national level representation, or district-level medal. Must meet IES admission criteria.',
     courses: ['B.Tech', 'BBA', 'B.Com', 'B.Sc', 'BPES'],
     applicationClosesAt: '2027-03-31T18:29:59.000Z',
-    commissionBps: 800,
   };
   const p4 = await admin.post('/api/v1/programs', {
     ...base,

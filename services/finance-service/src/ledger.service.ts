@@ -12,13 +12,10 @@ import type { Prisma } from './generated/prisma';
 export const Account = {
   SCHOLARSHIP_RIGHTS: '1300 Scholarship rights (asset from university transfer)',
   BANK: '1100 Bank',
-  COMMISSION_RECEIVABLE: '1400 Agency commission receivable',
   SCHOLARSHIP_OBLIGATION: '2100 Scholarship obligation (benefits owed this year)',
   GST_PAYABLE: '2200 GST payable',
-  COMMISSION_PAYABLE_UNIVERSITY: '2300 Commission payable to university',
   SCHOLARSHIP_REVENUE: '4100 Scholarship revenue',
   FEE_INCOME: '4200 Application fee income',
-  COMMISSION_INCOME: '4300 Agency commission income',
   SCHOLARSHIP_EXPENSE: '5100 Scholarship expense',
 } as const;
 

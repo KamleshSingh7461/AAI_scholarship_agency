@@ -7,6 +7,5 @@ export const config = loadConfig('university', {
   AGENCY_FEE_BPS: z.coerce.number().int().min(0).max(5000).default(600),
   /** GST on the admin fee, in bps (same variable as application-service) */
   AGENCY_FEE_TAX_BPS: z.coerce.number().int().min(0).max(5000).default(0),
-  DEFAULT_AGENCY_COMMISSION_BPS: z.coerce.number().int().min(0).max(10000).default(800),
 });
 export type UniversityConfig = typeof config;

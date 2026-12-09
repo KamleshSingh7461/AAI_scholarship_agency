@@ -43,7 +43,7 @@
 | `payment.succeeded` / `.failed` / `.refunded` | payment | application (submit), finance (fee income), notification, marketing (admin-fee conversion) |
 | `award.offered` | application | notification (sign agreements) |
 | `esign.envelope.signed` / `.declined` / `.viewed` / `.expired` | esign | application (activate / renew) |
-| `award.activated` | application | finance (book revenue, schedule, commission), notification |
+| `award.activated` | application | finance (book revenue, schedule), notification |
 | `award.renewal_due` / `.renewal_opened` / `.renewed` | application | notification, finance (recognise year) |
 | `award.suspended` / `.reinstated` / `.revoked` / `.completed` / `.expired` | application | finance, notification |
 | `award.university_confirmed` | application | finance (audit view) |

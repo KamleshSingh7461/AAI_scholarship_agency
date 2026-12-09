@@ -222,8 +222,6 @@ export class ProgramService {
       feeMinInr: 0n,
       feeMaxInr: 0n,
       feeRefundableOnRejection: false,
-      commissionBps: d.commissionBps,
-      universityCommissionShareBps: d.universityCommissionShareBps,
     };
     if (d.tuitionFullPerYear !== undefined && d.tuitionCoverageBps !== undefined) {
       out.tuitionPerYear = this.computeTuition(Number(d.tuitionFullPerYear), Number(d.tuitionCoverageBps));

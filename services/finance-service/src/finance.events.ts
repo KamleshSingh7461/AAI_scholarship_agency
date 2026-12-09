@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
-  applyBps,
   Events,
   type AwardSnapshot,
   type AwardStatusEvent,
@@ -111,22 +110,6 @@ export class FinanceEvents {
         ],
       });
     }
-
-    // Commission on the full scholarship value, split with the university.
-    const gross = applyBps(a.totalValue, a.commissionBps);
-    const uniShare = applyBps(gross, a.universityCommissionShareBps);
-    await this.ledger.post(tx, {
-      ...common,
-      type: 'COMMISSION',
-      idempotencyKey: `commission:${a.awardId}`,
-      date: grant,
-      memo: `${a.awardNo} commission ${(a.commissionBps / 100).toFixed(2)}% (university share ${(a.universityCommissionShareBps / 100).toFixed(2)}%)`,
-      lines: [
-        { account: Account.COMMISSION_RECEIVABLE, debit: gross },
-        { account: Account.COMMISSION_INCOME, credit: gross - uniShare },
-        { account: Account.COMMISSION_PAYABLE_UNIVERSITY, credit: uniShare },
-      ],
-    });
 
     // Year 1 is delivered from the grant.
     await this.recognizeYear(tx, a.awardId, 1, grant);

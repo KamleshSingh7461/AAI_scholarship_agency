@@ -307,7 +307,7 @@ function AgreementsTab() {
         {edit && (
           <div className="space-y-4">
             <Field label="Title"><Input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
-            <Field label="Body" hint="# Heading · ## Section · - bullet · blank line = paragraph · merge fields like {{athleteName}}, {{universityName}}, {{totalValue}}, {{commissionPct}}, {{yearNumber}}">
+            <Field label="Body" hint="# Heading · ## Section · - bullet · blank line = paragraph · merge fields like {{athleteName}}, {{universityName}}, {{totalValue}}, {{yearNumber}}">
               <Textarea className="min-h-[420px] font-mono text-xs" value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} />
             </Field>
             <Checkbox checked={edit.activate} onChange={(e) => setEdit({ ...edit, activate: e.target.checked })} label="Make this the active version for new envelopes" />

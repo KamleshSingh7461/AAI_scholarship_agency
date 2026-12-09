@@ -186,7 +186,7 @@ export class ReportsService {
     if (type === 'REVENUE') {
       const entries = await this.prisma.journalEntry.findMany({
         where: {
-          type: { in: ['SCHOLARSHIP_GRANT', 'RATABLE_REVENUE', 'REVENUE_REVERSAL', 'COMMISSION', 'FEE_INCOME', 'FEE_REFUND'] },
+          type: { in: ['SCHOLARSHIP_GRANT', 'RATABLE_REVENUE', 'REVENUE_REVERSAL', 'FEE_INCOME', 'FEE_REFUND'] },
           ...(f.universityId ? { universityId: f.universityId } : {}),
           ...(f.dateFrom || f.dateTo ? { entryDate: { ...(f.dateFrom ? { gte: new Date(f.dateFrom) } : {}), ...(f.dateTo ? { lte: new Date(f.dateTo) } : {}) } } : {}),
         },
