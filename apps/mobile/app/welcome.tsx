@@ -35,7 +35,7 @@ export default function Welcome() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.ink }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#9b1c24' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
         <View style={st.top}>
@@ -51,7 +51,7 @@ export default function Welcome() {
           <SgfiBand />
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(160).duration(500)}>
-          <AthleteCardHero authed={status === 'authenticated'} onExplore={explore} />
+          <AthleteCardHero authed={status === 'authenticated'} onExplore={explore} flat />
         </Animated.View>
         <Text style={st.login}>
           Already registered?{' '}
@@ -70,7 +70,7 @@ const st = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   logo: { width: 32, height: 32, borderRadius: 8 },
   brandText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.chalk },
-  skip: { fontSize: 15, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.7)' },
-  login: { textAlign: 'center', fontSize: 14, color: 'rgba(255,253,248,0.7)' },
+  skip: { fontSize: 15, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.85)' },
+  login: { textAlign: 'center', fontSize: 14, color: 'rgba(255,253,248,0.85)' },
   loginLink: { fontFamily: fonts.bold, color: colors.chalk, textDecorationLine: 'underline' },
 });

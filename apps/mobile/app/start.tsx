@@ -80,7 +80,7 @@ export default function StartQuiz() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.ink }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#9b1c24' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
         <View style={st.topRow}>
@@ -280,9 +280,9 @@ const st = StyleSheet.create({
   wrap: { paddingHorizontal: space.lg, gap: space.lg, flexGrow: 1 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   progress: { flexDirection: 'row', gap: 8 },
-  progressBar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,253,248,0.2)' },
-  progressOn: { backgroundColor: '#e8b64c' },
-  progressText: { marginTop: 6, fontSize: 12, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.55)' },
+  progressBar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,253,248,0.25)' },
+  progressOn: { backgroundColor: colors.chalk },
+  progressText: { marginTop: 6, fontSize: 12, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.7)' },
   card: { backgroundColor: colors.chalk, borderRadius: 24, padding: space.lg },
   hint: { marginTop: 4, fontSize: 15, color: colors.slate500 },
   grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

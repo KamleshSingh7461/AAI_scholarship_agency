@@ -93,7 +93,7 @@ export default function HomeScreen() {
     },
   );
   const heroText = useAnimatedStyle(() => ({ opacity: 1 }));
-  // Visitors' hero is long and busy, so the bar fills (ink) as soon as it scrolls; athletes' fills as the photo leaves.
+  // Visitors' hero is long and busy, so the bar fills as soon as it scrolls; athletes' fills as the photo leaves.
   const visitor = !authed;
   const barBg = useAnimatedStyle(
     () => ({
@@ -155,7 +155,7 @@ export default function HomeScreen() {
             {heroPhoto ? (
               <View pointerEvents="none" style={StyleSheet.absoluteFill}>
                 <Image source={heroPhoto} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} />
-                <LinearGradient colors={['rgba(18,17,16,0.6)', 'rgba(18,17,16,0.82)', colors.ink]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={['rgba(18,17,16,0.5)', 'rgba(155,28,36,0.75)', HERO_RED]} locations={[0, 0.3, 0.55]} style={StyleSheet.absoluteFill} />
               </View>
             ) : null}
             <View style={{ paddingTop: insets.top + 72, paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right, gap: space.lg }}>
@@ -470,7 +470,7 @@ export default function HomeScreen() {
 
       {/* Top bar: transparent over the photo, fills with paper once the photo scrolls away. */}
       <View style={[st.bar, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
-        <Animated.View style={[StyleSheet.absoluteFill, st.barBg, !authed && { backgroundColor: colors.ink }, barBg]} pointerEvents="none" />
+        <Animated.View style={[StyleSheet.absoluteFill, st.barBg, barBg]} pointerEvents="none" />
         <Image source={LOGO} style={st.barLogo} contentFit="contain" />
         <View style={{ flex: 1 }}>
           <Animated.Text style={[st.barTitle, { color: colors.chalk }, barLight]}>Alumni Connect India</Animated.Text>
@@ -673,7 +673,7 @@ const st = StyleSheet.create({
   slDaysText: { color: colors.chalk, fontSize: 12, fontWeight: '800' },
   center: { alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: HERO_RED, overflow: 'hidden' },
-  cardHero: { backgroundColor: colors.ink, overflow: 'hidden', paddingBottom: space.xxl },
+  cardHero: { backgroundColor: HERO_RED, overflow: 'hidden', paddingBottom: space.xxl },
   heroInner: { justifyContent: 'flex-end', paddingBottom: 56, gap: space.lg },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start' },
   heroRule: { width: 22, height: 2, borderRadius: 1, backgroundColor: colors.gold },

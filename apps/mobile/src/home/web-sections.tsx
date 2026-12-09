@@ -60,7 +60,7 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
     <View style={[st.heroWrap, flat && st.heroFlat]}>
       {heading ? (
         <>
-          <Eyebrow color={colors.gold}>{`${INTAKE} intake · registering now`}</Eyebrow>
+          <Eyebrow color={colors.chalk}>{`${INTAKE} intake · registering now`}</Eyebrow>
           <Display size={34} color={colors.chalk} style={{ marginTop: space.sm, lineHeight: 34 }}>
             Build your athlete card. <Text style={{ color: colors.gold, fontFamily: fonts.display }}>Universities pick from the cards.</Text>
           </Display>
@@ -72,8 +72,8 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
       <View style={st.cardFrame}>
         <View style={st.card}>
           <View style={st.cardTop}>
-            <Eyebrow color={colors.gold}>ACI athlete card</Eyebrow>
-            <Eyebrow color="rgba(255,253,248,0.6)">{INTAKE}</Eyebrow>
+            <Eyebrow color={colors.brand700}>ACI athlete card</Eyebrow>
+            <Eyebrow color={colors.slate500}>{INTAKE}</Eyebrow>
           </View>
           <View style={st.sportPanel}>
             <Display size={30} color={colors.chalk} numberOfLines={1} style={{ flex: 1 }}>
@@ -88,7 +88,7 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
 
           <View style={st.readyRow}>
             <Text style={st.ready}>Card ready</Text>
-            <Text style={[st.ready, { color: colors.gold }]}>{`${pct}%${pct < 100 && digits.length !== 10 ? ' · add your number' : ''}`}</Text>
+            <Text style={[st.ready, { color: colors.brand700 }]}>{`${pct}%${pct < 100 && digits.length !== 10 ? ' · add your number' : ''}`}</Text>
           </View>
           <View style={st.track}>
             <View style={[st.fill, { width: `${pct}%` }]} />
@@ -107,11 +107,11 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
                   <Text style={st.ccText}>+91</Text>
                 </View>
                 <TextInput
-                  style={[st.phoneInput, !!error && { borderColor: colors.brand400 }]}
+                  style={[st.phoneInput, !!error && { borderColor: colors.brand600 }]}
                   value={phone}
                   onChangeText={(v) => (setPhone(v.replace(/[^\d ]/g, '').slice(0, 14)), setError(null))}
                   placeholder="98765 43210"
-                  placeholderTextColor="rgba(255,253,248,0.4)"
+                  placeholderTextColor="rgba(18,17,16,0.35)"
                   keyboardType="phone-pad"
                   autoComplete="tel"
                   textContentType="telephoneNumber"
@@ -156,7 +156,7 @@ function Chips({ label, items, value, onPick }: { label: string; items: string[]
           const on = value === it;
           return (
             <Pressable key={it} onPress={() => (haptic('select'), onPick(it))} style={[st.chip, on && st.chipOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-              <Text style={[st.chipText, on && { color: colors.ink }]}>{it}</Text>
+              <Text style={[st.chipText, on && { color: '#ffffff' }]}>{it}</Text>
             </Pressable>
           );
         })}
@@ -226,38 +226,38 @@ export function FinalCall({ authed }: { authed: boolean }) {
 
 const GOLD = colors.gold;
 const st = StyleSheet.create({
-  band: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: GOLD, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 },
+  band: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.chalk, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.line },
   bandLogo: { width: 26, height: 26, borderRadius: 13 },
   bandText: { flex: 1, fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
-  heroWrap: { backgroundColor: colors.ink, borderRadius: 24, padding: space.lg },
+  heroWrap: { backgroundColor: colors.brand700, borderRadius: 24, padding: space.lg },
   heroFlat: { backgroundColor: 'transparent', borderRadius: 0, padding: 0 },
-  heroLead: { marginTop: space.sm, fontSize: 14.5, lineHeight: 21, color: 'rgba(255,253,248,0.75)' },
-  hindi: { marginTop: 4, fontSize: 13.5, fontFamily: fonts.medium, color: 'rgba(232,182,76,0.85)' },
-  cardFrame: { marginTop: space.lg, borderRadius: 20, padding: 3, backgroundColor: '#8f8b84' },
-  card: { borderRadius: 17, backgroundColor: '#1c1a18', padding: space.md, overflow: 'hidden' },
+  heroLead: { marginTop: space.sm, fontSize: 14.5, lineHeight: 21, color: 'rgba(255,253,248,0.88)' },
+  hindi: { marginTop: 4, fontSize: 13.5, fontFamily: fonts.medium, color: 'rgba(255,253,248,0.88)' },
+  cardFrame: { marginTop: space.lg, borderRadius: 20, padding: 3, backgroundColor: 'rgba(255,253,248,0.35)' },
+  card: { borderRadius: 17, backgroundColor: colors.chalk, padding: space.md, overflow: 'hidden' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sportPanel: { marginTop: 10, flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 60, borderRadius: 12, backgroundColor: '#b9282b', paddingHorizontal: 12, paddingVertical: 8 },
+  sportPanel: { marginTop: 10, flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 60, borderRadius: 12, backgroundColor: colors.brand600, paddingHorizontal: 12, paddingVertical: 8 },
   panelSide: { fontSize: 12, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.9)', textAlign: 'right', lineHeight: 16 },
-  chipLabel: { fontSize: 10.5, fontFamily: fonts.bold, letterSpacing: 1, textTransform: 'uppercase', color: 'rgba(255,253,248,0.6)', marginBottom: 6 },
-  chip: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,253,248,0.3)', backgroundColor: 'rgba(18,17,16,0.5)', justifyContent: 'center' },
-  chipOn: { backgroundColor: GOLD, borderColor: GOLD },
-  chipText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.chalk },
+  chipLabel: { fontSize: 10.5, fontFamily: fonts.bold, letterSpacing: 1, textTransform: 'uppercase', color: colors.slate500, marginBottom: 6 },
+  chip: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: '#ffffff', justifyContent: 'center' },
+  chipOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
+  chipText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.ink },
   readyRow: { marginTop: space.md, flexDirection: 'row', justifyContent: 'space-between' },
-  ready: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.chalk },
-  track: { marginTop: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,253,248,0.15)', overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3, backgroundColor: GOLD },
-  phoneLabel: { marginTop: space.md, fontSize: 13, fontFamily: fonts.semibold, color: colors.chalk },
+  ready: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.ink },
+  track: { marginTop: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(18,17,16,0.08)', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3, backgroundColor: colors.brand600 },
+  phoneLabel: { marginTop: space.md, fontSize: 13, fontFamily: fonts.semibold, color: colors.ink },
   phoneRow: { marginTop: 8, flexDirection: 'row', gap: 8 },
-  cc: { borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,253,248,0.25)', backgroundColor: colors.ink, paddingHorizontal: 10, justifyContent: 'center' },
-  ccText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.chalk },
-  phoneInput: { flex: 1, height: 46, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,253,248,0.25)', backgroundColor: colors.ink, paddingHorizontal: 12, fontSize: 16, fontFamily: fonts.medium, color: colors.chalk },
-  error: { marginTop: 6, fontSize: 12, fontFamily: fonts.semibold, color: colors.brand400 },
+  cc: { borderRadius: 10, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: colors.paper, paddingHorizontal: 10, justifyContent: 'center' },
+  ccText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.ink },
+  phoneInput: { flex: 1, height: 46, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: '#ffffff', paddingHorizontal: 12, fontSize: 16, fontFamily: fonts.medium, color: colors.ink },
+  error: { marginTop: 6, fontSize: 12, fontFamily: fonts.semibold, color: colors.brand700 },
   send: { marginTop: 10, minHeight: 48, borderRadius: 12, backgroundColor: colors.brand600, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sendText: { fontSize: 15.5, fontFamily: fonts.bold, color: '#ffffff' },
-  small: { marginTop: 6, fontSize: 11.5, lineHeight: 16, color: 'rgba(255,253,248,0.6)' },
-  notReady: { marginTop: space.md, textAlign: 'center', fontSize: 14, color: 'rgba(255,253,248,0.7)' },
-  notReadyLink: { fontFamily: fonts.bold, color: colors.chalk, textDecorationLine: 'underline', textDecorationColor: GOLD },
-  explore: { fontSize: 14.5, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.75)' },
+  small: { marginTop: 6, fontSize: 11.5, lineHeight: 16, color: colors.slate500 },
+  notReady: { marginTop: space.md, textAlign: 'center', fontSize: 14, color: 'rgba(255,253,248,0.85)' },
+  notReadyLink: { fontFamily: fonts.bold, color: colors.chalk, textDecorationLine: 'underline', textDecorationColor: colors.chalk },
+  explore: { fontSize: 14.5, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.85)' },
   fedCard: { backgroundColor: colors.ink, borderRadius: 20, padding: space.lg, gap: space.sm },
   fedRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.chalk, borderRadius: 16, padding: space.md },
   fedLogo: { width: 64, height: 64, borderRadius: 32 },
