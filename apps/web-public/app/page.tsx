@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { COMPANY } from '@aci/web-shared';
-import { AthleteCard } from '@/components/home/athlete-card';
+import { DraftCard } from '@/components/home/draft-card';
 import { HOME_CONTENT as C } from '@/components/home/content';
 import { Icon } from '@/components/icons';
 import { JsonLd } from '@/components/json-ld';
@@ -74,30 +74,16 @@ export default async function HomePage() {
         }}
       />
 
-      {/* ------------------------------------------------------------------ Supported by SGFI */}
-      <div className="border-b border-ink/10 bg-chalk text-ink">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-start gap-x-7 gap-y-1 px-4 py-2 text-[0.8rem] font-bold sm:justify-center sm:px-6 sm:py-2.5 sm:text-sm">
-          <span className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={C.sgfi.logo} alt="" width={28} height={28} className="size-6 shrink-0 rounded-full sm:size-7" />
-            Supported by the School Games Federation of India (SGFI)
-          </span>
-          <span className="hidden opacity-60 sm:inline" aria-hidden>
-            ·
-          </span>
-          <span className="hidden sm:inline">Pay only if a university selects you</span>
-        </div>
-      </div>
-
       {/* ------------------------------------------------------------------ Hero: build your athlete card */}
-      <section id="build" className="relative overflow-hidden bg-crimson text-chalk">
+      {/* Pulled up under the floating header, which turns to dark glass over it (data-dark-hero). */}
+      <section id="build" data-dark-hero className="relative -mt-[68px] overflow-hidden bg-crimson pt-[68px] text-chalk lg:-mt-[84px] lg:pt-[84px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={heroPhoto} alt="" className="absolute inset-x-0 top-0 h-[680px] w-full object-cover object-[60%_center] lg:inset-0 lg:h-full" fetchPriority="high" />
         {/* Dark where the text sits (top on phones, left from lg up), the photo shows through on the card side. */}
         <div className="hero-fade absolute inset-0" aria-hidden />
         <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-crimson" aria-hidden />
         <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-5 sm:px-6 sm:pb-16 sm:pt-10 lg:pb-20 lg:pt-14">
-          <AthleteCard signupUrl={SIGNUP_URL} startUrl={START_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} goldPreview={!!C.membership} />
+          <DraftCard signupUrl={SIGNUP_URL} startUrl={START_URL} dashboardUrl={signedIn ? DASHBOARD_URL : undefined} />
         </div>
       </section>
 

@@ -871,3 +871,136 @@ body {
     animation: none;
   }
 }
+
+/* ---- Homepage hero "draft card" (components/home/draft-card.tsx) ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .draft-pop {
+    animation: draft-pop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  }
+  .draft-stamp {
+    animation: draft-stamp 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  }
+  .draft-step {
+    animation: draft-step 0.3s ease-out both;
+  }
+  .draft-float {
+    animation: draft-float 6s ease-in-out infinite;
+  }
+  .draft-shine {
+    background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.55) 48%, transparent 58%);
+    background-size: 260% 100%;
+    animation: draft-shine 4.5s ease-in-out infinite;
+  }
+}
+@keyframes draft-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes draft-stamp {
+  from {
+    transform: rotate(-12deg) scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes draft-step {
+  from {
+    transform: translateX(14px);
+    opacity: 0;
+  }
+}
+@keyframes draft-float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes draft-shine {
+  0%,
+  55% {
+    background-position: 130% 0;
+  }
+  100% {
+    background-position: -40% 0;
+  }
+}
+
+/* ---- Floating header (components/site-header.tsx) ---- */
+.score-window {
+  perspective: 300px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .score-flap {
+    transform-origin: 50% 0;
+    animation: score-flap 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .menu-panel {
+    animation: menu-in 0.3s ease-out both;
+  }
+  .menu-item {
+    animation: menu-item 0.45s cubic-bezier(0.2, 1, 0.3, 1) both;
+  }
+}
+@keyframes score-flap {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+}
+@keyframes menu-in {
+  from {
+    clip-path: circle(0% at calc(100% - 2.5rem) 2.5rem);
+  }
+  to {
+    clip-path: circle(150% at calc(100% - 2.5rem) 2.5rem);
+  }
+}
+@keyframes menu-item {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
+
+/* ---- Athlete card foil edge (components/home/draft-card.tsx) ---- */
+@property --foil-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.card-foil {
+  background: conic-gradient(from var(--foil-angle), #f4c65a, #fff7df, #d0262e, #f4c65a, #ffffff, #ae1c23, #f4c65a);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card-foil {
+    animation: foil-turn 6s linear infinite;
+  }
+}
+@keyframes foil-turn {
+  to {
+    --foil-angle: 360deg;
+  }
+}
+
+/* ---- Header foil ring + LED scoreboard (components/site-header.tsx) ---- */
+.foil-ring {
+  position: relative;
+}
+.foil-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--foil-angle), #f4c65a, #fff7df, #d0262e, #f4c65a, #ffffff, #ae1c23, #f4c65a);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.55;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .foil-ring::before {
+    animation: foil-turn 6s linear infinite;
+  }
+}

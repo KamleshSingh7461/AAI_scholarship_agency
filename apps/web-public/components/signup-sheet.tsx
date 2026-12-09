@@ -81,6 +81,13 @@ export function SignupSheet({
     let done = false;
     const show = () => {
       if (done) return;
+      // Not over the homepage card while it is on screen or once the visitor has started it (it is a sign-up
+      // already); a later scroll can still open the sheet.
+      const hero = document.getElementById('hero-signup');
+      if (hero) {
+        const r = hero.getBoundingClientRect();
+        if (hero.dataset.started === '1' || (r.bottom > 0 && r.top < window.innerHeight)) return;
+      }
       done = true;
       // Not over a number someone is typing into a sign-up form already.
       const el = document.activeElement;
