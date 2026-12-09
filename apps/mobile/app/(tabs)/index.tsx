@@ -151,14 +151,11 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={colors.ink} progressViewOffset={insets.top + 40} />}
       >
         {!authed ? (
-          /* Visitors: the website's hero. SGFI strip and "Build your athlete card" over a dark campus photo. */
+          /* Visitors: the website's draft-card hero over the campus photo (the SGFI seal sits on the card). */
           <View style={st.cardHero} onLayout={(e) => (heroEnd.value = e.nativeEvent.layout.height)}>
             <CampusBackdrop source={heroPhoto} height={insets.top + 620} />
             <View style={{ paddingTop: insets.top + 72, paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right, gap: space.lg }}>
               <Reveal index={0}>
-                <SgfiBand />
-              </Reveal>
-              <Reveal index={1}>
                 <AthleteCardHero authed={false} flat />
               </Reveal>
             </View>

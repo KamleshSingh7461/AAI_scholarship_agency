@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
-import { AthleteCardHero, CampusBackdrop, HERO_RED, SgfiBand } from '@/home/web-sections';
+import { AthleteCardHero, CampusBackdrop, HERO_RED } from '@/home/web-sections';
 import { Text } from '@/ui/text';
 import { colors, fonts, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
@@ -48,9 +48,6 @@ export default function Welcome() {
             <Text style={st.skip}>Skip</Text>
           </Pressable>
         </View>
-        <Animated.View entering={FadeInDown.delay(80).duration(450)}>
-          <SgfiBand />
-        </Animated.View>
         <Animated.View entering={FadeInDown.delay(160).duration(500)}>
           <AthleteCardHero authed={status === 'authenticated'} onExplore={explore} flat />
         </Animated.View>
