@@ -649,7 +649,7 @@ body {
   /* The quiz: the LPU campus photo (as on the homepage) fading into the brand red. */
   .app-hero-flat {
     background:
-      linear-gradient(180deg, rgb(18 17 16 / 0.6) 0%, rgb(18 17 16 / 0.45) 160px, rgb(155 28 36 / 0.85) 400px, var(--color-crimson) 640px),
+      linear-gradient(180deg, rgb(18 17 16 / 0.55) 0%, rgb(18 17 16 / 0.4) 180px, rgb(18 17 16 / 0.3) 360px, rgb(155 28 36 / 0.45) 500px, var(--color-crimson) 640px),
       url('/hero-campus.jpg') center top / max(100%, 900px) auto no-repeat,
       var(--color-crimson);
   }
@@ -692,12 +692,15 @@ body {
     animation: rise-in 0.35s cubic-bezier(0.2, 0.7, 0.1, 1) both;
   }
   /* ---- Homepage athlete card --------------------------------------------------------------- */
+  /* Light dark scrim so white text reads; the photo stays clear; red only where the photo ends. */
   .hero-fade {
-    background: linear-gradient(180deg, rgb(18 17 16 / 0.45) 0%, rgb(155 28 36 / 0.82) 32%, rgb(155 28 36 / 0.95) 55%, var(--color-crimson) 100%);
+    background: linear-gradient(180deg, rgb(18 17 16 / 0.55) 0px, rgb(18 17 16 / 0.4) 220px, rgb(18 17 16 / 0.3) 420px, rgb(155 28 36 / 0.45) 560px, var(--color-crimson) 680px);
   }
   @media (min-width: 1024px) {
     .hero-fade {
-      background: linear-gradient(90deg, var(--color-crimson) 0%, rgb(155 28 36 / 0.92) 38%, rgb(155 28 36 / 0.5) 70%, rgb(155 28 36 / 0.65) 100%);
+      background:
+        linear-gradient(90deg, rgb(18 17 16 / 0.6) 0%, rgb(18 17 16 / 0.35) 50%, rgb(18 17 16 / 0.15) 100%),
+        linear-gradient(180deg, transparent 70%, var(--color-crimson) 100%);
     }
   }
   .chip-strip {

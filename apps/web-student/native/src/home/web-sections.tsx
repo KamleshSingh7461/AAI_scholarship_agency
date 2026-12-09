@@ -22,14 +22,17 @@ const SGFI_LOGO = '/native/assets/sgfi-logo.jpg';
 export const CAMPUS_PHOTO = '/native/assets/hero-campus.jpg';
 export const HERO_RED = '#9b1c24';
 
-/** Campus photo fading into the brand red, behind the top of a screen (welcome, quiz). */
-export function CampusBackdrop({ height = 560 }: { height?: number }) {
+/**
+ * Campus photo behind the top of a screen: a light dark scrim so white text reads, the photo itself left clear, and
+ * the brand red only where the photo ends.
+ */
+export function CampusBackdrop({ height = 560, source = CAMPUS_PHOTO }: { height?: number; source?: unknown }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height }}>
-      <Image source={CAMPUS_PHOTO} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <Image source={source as never} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
       <LinearGradient
-        colors={['rgba(18,17,16,0.6)', 'rgba(18,17,16,0.5)', 'rgba(155,28,36,0.82)', HERO_RED]}
-        locations={[0, 0.3, 0.62, 1]}
+        colors={['rgba(18,17,16,0.55)', 'rgba(18,17,16,0.4)', 'rgba(18,17,16,0.3)', 'rgba(155,28,36,0.45)', HERO_RED]}
+        locations={[0, 0.35, 0.65, 0.85, 1]}
         style={StyleSheet.absoluteFill}
       />
     </View>
