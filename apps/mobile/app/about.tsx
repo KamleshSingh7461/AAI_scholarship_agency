@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/ui/text';
 import { COMPANY, FAQS, ADMIN_FEE } from '@/lib/company';
-import { LEGAL_PAGES, openSite } from '@/lib/links';
+import { GUIDES, LEGAL_PAGES, openGuide, openSite } from '@/lib/links';
 import { Card, Row } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
 
@@ -41,6 +41,16 @@ export default function AboutScreen() {
           <Row label={`GST (${ADMIN_FEE.gstPercent}%)`} value={inr(gst)} />
           <Row label="Total, paid once" value={inr(fee + gst)} />
         </View>
+      </Card>
+
+      <Card title="Guides for athletes and parents">
+        {GUIDES.map((g, i) => (
+          <Pressable key={g.slug} onPress={() => openGuide(g.slug)} style={({ pressed }) => [st.guideRow, i > 0 && st.linkBorder, pressed && { backgroundColor: colors.slate50 }]} accessibilityRole="link">
+            <Ionicons name="book-outline" size={18} color={colors.brand600} />
+            <Text style={st.guideText}>{g.title}</Text>
+            <Ionicons name="open-outline" size={16} color={colors.slate500} />
+          </Pressable>
+        ))}
       </Card>
 
       <Card title="Questions">
@@ -96,5 +106,7 @@ const st = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space.lg },
   linkBorder: { borderTopWidth: 1, borderTopColor: colors.slate100 },
   linkText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  guideRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md },
+  guideText: { flex: 1, fontSize: 14.5, lineHeight: 20, fontWeight: '600', color: colors.ink },
   chev: { fontSize: 20, color: colors.slate400 },
 });

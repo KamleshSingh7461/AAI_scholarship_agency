@@ -2,7 +2,7 @@ import { router, useSegments } from 'expo-router';
 import { Dock, DOCK_HREF } from './dock';
 
 /** Screens that are a focused flow (log in, apply, sign, pay) keep the whole screen; everything else shows the dock. */
-const HIDDEN = new Set(['login', 'apply', 'payment', 'agreements', 'welcome']);
+const HIDDEN = new Set(['login', 'apply', 'payment', 'agreements', 'welcome', 'start']);
 
 /** Which dock section a pushed screen belongs to, so the dock shows where you are. The profile has no section: it is the avatar. */
 const OWNER: Record<string, string> = {

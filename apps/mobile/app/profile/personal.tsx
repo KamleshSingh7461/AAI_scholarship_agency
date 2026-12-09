@@ -12,6 +12,7 @@ import { ErrorState, Loader, Notice } from '@/ui/components';
 import { Section, SelectField, TextField } from '@/ui/form';
 import { colors } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
+import { getQuiz } from '@/lib/quiz';
 
 export default function PersonalScreen() {
   const me = useMe();
@@ -26,7 +27,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     dob: isoToDmy(profile.dateOfBirth),
-    gender: profile.gender ?? '',
+    gender: profile.gender ?? getQuiz()?.gender ?? '', // new athletes: from the start quiz
     nationality: profile.nationality ?? 'Indian',
     profilePhotoDocumentId: profile.profilePhotoDocumentId ?? '',
     email: profile.email ?? '',

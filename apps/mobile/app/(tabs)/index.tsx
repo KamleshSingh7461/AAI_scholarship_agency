@@ -20,7 +20,7 @@ import { ADMIN_FEE, COMPANY, HOW_IT_WORKS, PROMISES } from '@/lib/company';
 import { eligibilityFor } from '@/lib/eligibility';
 import { absoluteApiUrl, ATHLETE_PORTAL_URL } from '@/lib/config';
 import { date, daysUntil, money } from '@/lib/format';
-import { callSupport, emailSupport, whatsappSupport } from '@/lib/links';
+import { callSupport, emailSupport, GUIDES, openGuide, whatsappSupport } from '@/lib/links';
 import type { Application, Award, CatalogProgram, CatalogStats, CatalogUniversity, Envelope, MeResponse, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { useShortlist } from '@/lib/shortlist';
@@ -28,6 +28,7 @@ import { ProgrammeCard, UniversityCard } from '@/ui/cards';
 import { Carousel, PressableScale, Reveal, Shimmer, useCountUp } from '@/ui/motion';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { MembershipPromo, type MembershipView } from '@/membership/promo';
+import { AthleteCardHero, FinalCall, INTAKE, SgfiBand, WhoIsBehind } from '@/home/web-sections';
 import { colors, fonts, radius, shadow, space } from '@/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -160,11 +161,11 @@ export default function HomeScreen() {
             <Reveal index={0}>
               <View style={st.heroPill}>
                 <View style={st.heroRule} />
-                <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : 'Admissions open · 2026–27'}</Text>
+                <Text style={st.heroPillText}>{authed && firstName ? `${greeting()}, ${firstName}` : `${INTAKE} intake · registering now`}</Text>
               </View>
               <Text style={st.heroTitle}>
-                {authed ? 'Your next race ' : 'Study on a scholarship your '}
-                <Text style={{ color: colors.gold, fontFamily: fonts.extrabold }}>{authed ? 'starts here.' : 'sport earned.'}</Text>
+                {authed ? 'Your next race ' : 'Build your athlete card. '}
+                <Text style={{ color: colors.gold, fontFamily: fonts.extrabold }}>{authed ? 'starts here.' : 'Universities pick from the cards.'}</Text>
               </Text>
               <Text style={st.heroLead}>Find, apply for and track sports scholarships at partner universities across India.</Text>
               <PressableScale onPress={() => router.push({ pathname: '/scholarships', params: { focus: '1' } })} style={st.search} scaleTo={0.985} accessibilityRole="search" accessibilityLabel="Search scholarships">
@@ -210,7 +211,7 @@ export default function HomeScreen() {
               <View style={st.heroActions}>
                 {!authed ? (
                   <PressableScale onPress={() => router.push('/login')} style={[st.heroCta, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Create your athlete profile">
-                    <Text style={st.heroCtaText}>Create free profile</Text>
+                    <Text style={st.heroCtaText}>Register free</Text>
                     <Ionicons name="arrow-forward" size={18} color={colors.brand600} />
                   </PressableScale>
                 ) : null}
@@ -230,6 +231,14 @@ export default function HomeScreen() {
         </View>
 
         <View style={st.sheet}>
+          <Reveal index={1}>
+            <SgfiBand />
+          </Reveal>
+          {!authed ? (
+            <Reveal index={2}>
+              <AthleteCardHero authed={false} heading={false} />
+            </Reveal>
+          ) : null}
           {authed ? <Reveal index={2}>{step ? <NextStepCard step={step} onPortal={() => WebBrowser.openBrowserAsync(ATHLETE_PORTAL_URL)} /> : <NextStepSkeleton />}</Reveal> : null}
 
 
@@ -357,6 +366,21 @@ export default function HomeScreen() {
             />
           </Reveal>
 
+          <Reveal index={8}>
+            <SectionHead title="Guides" more={{ label: 'See all', onPress: () => router.push('/about') }} />
+            <View style={st.guides}>
+              {GUIDES.slice(0, 3).map((g) => (
+                <Pressable key={g.slug} onPress={() => openGuide(g.slug)} style={({ pressed }) => [st.guide, pressed && { opacity: 0.85 }]} accessibilityRole="link">
+                  <Ionicons name="book-outline" size={20} color={colors.brand600} />
+                  <Text style={st.guideText} numberOfLines={2}>
+                    {g.title}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.slate400} />
+                </Pressable>
+              ))}
+            </View>
+          </Reveal>
+
           {unis.data?.length ? (
             <Reveal index={8} style={{ marginHorizontal: -space.lg }}>
               <SectionHead title="Partner universities" style={{ paddingHorizontal: space.lg }} more={{ label: 'See all', onPress: () => router.push('/universities') }} />
@@ -375,6 +399,14 @@ export default function HomeScreen() {
                 </View>
               ))}
             </View>
+          </Reveal>
+
+          <Reveal index={9}>
+            <WhoIsBehind />
+          </Reveal>
+
+          <Reveal index={10}>
+            <FinalCall authed={authed} />
           </Reveal>
 
           <Reveal index={10}>
@@ -581,6 +613,9 @@ function SectionHead({ title, more, badge, style }: { title: string; more?: { la
 }
 
 const st = StyleSheet.create({
+  guides: { gap: space.sm },
+  guide: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.chalk, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space.md },
+  guideText: { flex: 1, fontSize: 14.5, lineHeight: 20, fontFamily: fonts.semibold, color: colors.ink },
   heroPhotoWrap: { position: 'absolute', top: 0, left: 0, right: 0 },
   sectionTitleText: { fontSize: 21, lineHeight: 26, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: -0.5 },
   heroTitle: { fontSize: 34, lineHeight: 39, fontFamily: fonts.extrabold, color: colors.chalk, letterSpacing: -1, marginTop: space.md },

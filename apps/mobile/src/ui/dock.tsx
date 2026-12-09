@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Coin } from '@/membership/coin';
+import { MemberBar } from '@/membership/member-bar';
 import { Text } from './text';
 import { colors, fonts } from './theme';
 import { haptic } from './toast';
@@ -39,18 +40,21 @@ export const DOCK_HREF: Record<(typeof DOCK_ITEMS)[number]['key'], Href> = {
 export function Dock({ active, onPress }: { active?: string; onPress: (key: (typeof DOCK_ITEMS)[number]['key']) => void }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 10) }]} accessibilityRole="tablist">
-      {DOCK_ITEMS.map((t) => (
-        <DockItem
-          key={t.key}
-          item={t}
-          on={t.key === active}
-          onPress={() => {
-            haptic('select');
-            onPress(t.key);
-          }}
-        />
-      ))}
+    <View>
+      <MemberBar />
+      <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 10) }]} accessibilityRole="tablist">
+        {DOCK_ITEMS.map((t) => (
+          <DockItem
+            key={t.key}
+            item={t}
+            on={t.key === active}
+            onPress={() => {
+              haptic('select');
+              onPress(t.key);
+            }}
+          />
+        ))}
+      </View>
     </View>
   );
 }

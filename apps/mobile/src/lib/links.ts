@@ -10,7 +10,20 @@ export const LEGAL_PAGES = [
   { title: 'Terms of use', path: '/terms' },
   { title: 'Refund and cancellation policy', path: '/refund-policy' },
   { title: 'Pricing', path: '/pricing' },
+  { title: 'Shipping and delivery policy', path: '/shipping-policy' },
 ];
+
+/** The website's guides for athletes and parents (apps/web-public/lib/guides.tsx); the app opens them in its in-app browser. */
+export const GUIDES = [
+  { slug: 'how-to-get-a-sports-scholarship-in-india', title: 'How to get a sports scholarship in India: a step-by-step guide' },
+  { slug: 'sports-quota-admission-india', title: 'Sports quota admission in India, explained' },
+  { slug: 'sports-scholarship-documents-checklist', title: 'Documents you need for a sports scholarship: the complete checklist' },
+  { slug: 'sports-certificates-levels-explained', title: 'Sports certificates explained: district, state, national and international' },
+  { slug: 'build-a-winning-athlete-profile', title: 'How to build an athlete profile that gets you selected' },
+  { slug: 'lpu-sports-scholarship', title: 'LPU sports scholarship: programmes, benefits and how to apply' },
+  { slug: 'parents-guide-to-sports-scholarships', title: 'A parent’s guide to sports scholarships in India' },
+];
+export const openGuide = (slug: string) => openSite(`/guides/${slug}`);
 
 export const openSite = (path: string) => WebBrowser.openBrowserAsync(`${PUBLIC_SITE_URL}${path}`);
 

@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import { normalizePhone } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { ApiError, requestOtp } from '@/lib/api';
+import { getQuiz } from '@/lib/quiz';
 import type { OtpChallenge } from '@/lib/types';
 import { Button, Notice } from '@/ui/components';
 import { Display, Eyebrow, Text, TextInput } from '@/ui/text';
@@ -21,10 +22,11 @@ export default function LoginScreen() {
   const toast = useToast();
   const { signIn } = useAuth();
   // A shared invite link can open the app at /login?ref=CODE.
-  const params = useLocalSearchParams<{ ref?: string }>();
+  // The start quiz and the welcome screen open /login?phone=… : the code is sent straight away.
+  const params = useLocalSearchParams<{ ref?: string; phone?: string }>();
   const [referral, setReferral] = useState(() => (typeof params.ref === 'string' ? params.ref.toUpperCase().slice(0, 20) : ''));
   const [showReferral, setShowReferral] = useState(() => !!params.ref);
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(() => (typeof params.phone === 'string' ? params.phone.replace(/[^\d+ ]/g, '').slice(0, 18) : ''));
   const [channel, setChannel] = useState<Channel>('WHATSAPP');
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
   const [code, setCode] = useState('');
@@ -66,6 +68,15 @@ export default function LoginScreen() {
     }
   };
 
+  // A number handed over from the quiz or the welcome screen: send the code at once (asked for once, not twice).
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (autoSent.current || typeof params.phone !== 'string' || !params.phone) return;
+    autoSent.current = true;
+    void send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const verify = async (value = code) => {
     if (!challenge || value.length !== 6) return;
     setError(null);
@@ -73,7 +84,9 @@ export default function LoginScreen() {
     try {
       const { isNewUser } = await signIn(challenge.challengeId, value, referral || undefined);
       toast(isNewUser ? 'Welcome! Your athlete account is ready.' : 'Welcome back!');
-      router.dismissTo('/me');
+      // New athletes who did the quiz: straight to their matches, or to the profile (pre-filled) when nothing matches yet.
+      const quiz = isNewUser ? getQuiz() : null;
+      router.dismissTo(quiz ? (quiz.matches > 0 ? '/scholarships' : '/profile') : '/me');
     } catch (err) {
       setError((err as Error).message);
       haptic('error');
