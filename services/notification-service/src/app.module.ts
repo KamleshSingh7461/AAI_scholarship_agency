@@ -16,6 +16,8 @@ import { ContactsService } from './contacts.service';
 import { InboxController } from './inbox.controller';
 import { DeliveryGuardService } from './delivery-guard.service';
 import { InboxService } from './inbox.service';
+import { BotService } from './bot.service';
+import { WhatsAppBotController } from './whatsapp-bot.controller';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
 import {
   ConsoleEmail,
@@ -31,7 +33,7 @@ import { StplSms } from './providers/stpl';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService })],
-  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController, WhatsAppAdminController, CampaignsController, OptOutsController, AutomationsController, ContactsController, InboxController],
+  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController, WhatsAppAdminController, CampaignsController, OptOutsController, AutomationsController, ContactsController, InboxController, WhatsAppBotController],
   providers: [
     NotificationService,
     NotificationEvents,
@@ -40,6 +42,7 @@ import { StplSms } from './providers/stpl';
     AutomationsService,
     ContactsService,
     InboxService,
+    BotService,
     DeliveryGuardService,
     {
       provide: SMS_PROVIDER,

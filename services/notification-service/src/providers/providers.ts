@@ -47,6 +47,10 @@ export class ConsoleWhatsApp implements WhatsAppProvider {
     this.log.log(`💬 WhatsApp reply to ${to}: ${body}`);
     return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
   }
+  async sendInteractive(to: string, interactive: unknown): Promise<SendResult> {
+    this.log.log(`💬 WhatsApp interactive to ${to}: ${JSON.stringify(interactive)}`);
+    return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
+  }
   async markRead(): Promise<void> {}
 }
 
@@ -220,6 +224,15 @@ export class MetaWhatsApp implements WhatsAppProvider {
         ...(opts?.replyTo ? { context: { message_id: opts.replyTo } } : {}),
         text: { preview_url: true, body },
       },
+      this.headers(),
+      this.name,
+    );
+    return { provider: this.name, messageId: r.messages?.[0]?.id };
+  }
+  async sendInteractive(to: string, interactive: unknown): Promise<SendResult> {
+    const r = await postJson(
+      this.url(),
+      { messaging_product: 'whatsapp', recipient_type: 'individual', to: digitsOnly(to), type: 'interactive', interactive },
       this.headers(),
       this.name,
     );

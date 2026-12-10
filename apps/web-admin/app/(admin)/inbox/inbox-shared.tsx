@@ -24,12 +24,20 @@ export interface Conversation {
   resolvedAt: string | null;
   createdAt: string;
   windowOpen: boolean;
+  /** Auto-reply menu: BOT (it answers) or HUMAN (handed to the team / staff took over) */
+  botMode: 'BOT' | 'HUMAN';
+  botHandoverAt: string | null;
 }
+
+/** Tag the auto-reply puts on chats it handed to the team */
+export const NEEDS_REPLY_TAG = 'needs-reply';
 
 export interface ConversationDetail extends Conversation {
   windowClosesAt: string | null;
   optedOut: boolean;
   provider: string;
+  /** The auto-reply menu is switched on (Admin → WhatsApp → Auto-reply) */
+  botEnabled: boolean;
   contact: { name: string | null; sport: string | null; city: string | null; state: string | null; tags: string[]; source: string; note: string | null } | null;
 }
 
@@ -45,6 +53,8 @@ export interface Counts {
   mine: number;
   unassigned: number;
   unread: number;
+  /** Chats the auto-reply handed to the team, not yet resolved */
+  needsReply: number;
   tags: { value: string; count: number }[];
 }
 
@@ -64,6 +74,8 @@ export interface Message {
   error: string | null;
   templateName: string | null;
   sentByName: string | null;
+  /** Sent by the auto-reply menu */
+  auto: boolean;
 }
 export interface SystemMessage {
   type: 'system';

@@ -11,7 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test": "node --test test/campaign-templates.test.ts test/inbox.test.ts test/delivery-guard.test.ts test/university-access.test.ts"
+    "test": "node --test test/campaign-templates.test.ts test/inbox.test.ts test/delivery-guard.test.ts test/university-access.test.ts test/bot-menu.test.ts"
   },
   "dependencies": {
     "@aci/contracts": "0.1.0",

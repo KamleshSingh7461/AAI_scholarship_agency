@@ -166,6 +166,19 @@ export class MetaGraph {
     return this.graph('POST', `${this.o.wabaId}/message_templates`, { name: t.name, language: this.o.lang, category: t.category ?? 'UTILITY', components: await this.components(t) });
   }
 
+  /** The number's conversational components (ice breakers, commands, welcome-message event) as Meta has them. */
+  async conversationalAutomation(): Promise<{ enable_welcome_message?: boolean; prompts?: string[]; commands?: { command_name: string; command_description: string }[] } | null> {
+    if (!this.o.phoneNumberId) throw new Error('META_WA_PHONE_NUMBER_ID is not set');
+    const r = await this.graph('GET', `${this.o.phoneNumberId}?fields=conversational_automation`);
+    return r?.conversational_automation ?? null;
+  }
+
+  /** Sets the number's ice breakers, commands and welcome-message event (replaces what Meta had). */
+  async setConversationalAutomation(body: { enable_welcome_message: boolean; prompts: string[]; commands: { command_name: string; command_description: string }[] }) {
+    if (!this.o.phoneNumberId) throw new Error('META_WA_PHONE_NUMBER_ID is not set');
+    return this.graph('POST', `${this.o.phoneNumberId}/conversational_automation`, body);
+  }
+
   /**
    * Health of the WhatsApp connection: the phone number (name, quality, messaging limit), the business account, the
    * access token and whether our app receives the webhook. Each part fails on its own so one error does not hide the rest.
@@ -224,4 +237,27 @@ export class MetaGraph {
     ]);
     return { phone, account, token, webhook };
   }
+}
+
+/** A MetaGraph for this server's WhatsApp settings. */
+export function metaGraphFromEnv(c: {
+  env: { META_WA_ACCESS_TOKEN?: string; META_WA_WABA_ID?: string; META_WA_PHONE_NUMBER_ID?: string; META_APP_ID?: string; META_WA_API_VERSION: string; META_WA_TEMPLATE_LANG: string };
+  studentWebUrl: string;
+  adminWebUrl: string;
+  universityWebUrl?: string;
+  publicWebUrl: string;
+}): MetaGraph {
+  const e = c.env;
+  return new MetaGraph({
+    token: e.META_WA_ACCESS_TOKEN ?? '',
+    wabaId: e.META_WA_WABA_ID ?? '',
+    phoneNumberId: e.META_WA_PHONE_NUMBER_ID,
+    appId: e.META_APP_ID,
+    version: e.META_WA_API_VERSION,
+    lang: e.META_WA_TEMPLATE_LANG,
+    studentWebUrl: c.studentWebUrl,
+    adminWebUrl: c.adminWebUrl,
+    universityWebUrl: c.universityWebUrl,
+    publicWebUrl: c.publicWebUrl,
+  });
 }

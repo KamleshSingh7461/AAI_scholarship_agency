@@ -92,6 +92,12 @@ class TagsDto {
   tags: string[];
 }
 
+class BotDto {
+  /** true: the auto-reply menu answers this chat again; false: pause it here */
+  @IsBoolean()
+  on: boolean;
+}
+
 class NoteDto {
   @IsString()
   @MaxLength(2000)
@@ -225,6 +231,12 @@ export class InboxController {
   @Put(':id/tags')
   tags(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TagsDto, @CurrentUser() u: AuthUser) {
     return this.inbox.setTags(id, dto.tags, u);
+  }
+
+  @Post(':id/bot')
+  @HttpCode(200)
+  bot(@Param('id', ParseUUIDPipe) id: string, @Body() dto: BotDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.setBot(id, dto.on, u);
   }
 
   @Post(':id/notes')
