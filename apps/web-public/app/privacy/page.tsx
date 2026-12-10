@@ -5,7 +5,7 @@ import { CompanyContact } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 import { TrackingOptOut } from '@/components/tracking-opt-out';
 
-const PRIVACY_UPDATED = '2 December 2026';
+const PRIVACY_UPDATED = '10 December 2026';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Privacy Policy',
@@ -53,9 +53,12 @@ export default function PrivacyPage() {
       <ul>
         <li>The partner university you apply to, for the purpose of your application and scholarship.</li>
         <li>Our service providers, under contract and only for providing the service: cloud hosting in India, WhatsApp, SMS and email messaging, and our RBI-authorised payment partner.</li>
+        <li>Meta Platforms (Facebook and Instagram): only the website visit data described in section 4, to measure and improve our adverts.</li>
         <li>Government authorities, where required by law.</li>
       </ul>
-      <p><strong>We do not sell or rent personal data</strong>, and we do not use it for third-party advertising.</p>
+      <p>
+        <strong>We do not sell or rent personal data.</strong> We never share your profile, documents, applications or contact details with advertisers.
+      </p>
 
       <h2>4. Cookies</h2>
       <p>
@@ -64,12 +67,19 @@ export default function PrivacyPage() {
       <p>
         We also use our own first-party measurement cookies on this website and the athlete portal: <code>aci_vid</code> (a random visitor ID),{' '}
         <code>aci_ft</code> and <code>aci_lt</code> (the first and the latest website, advert or campaign link that brought you). They tell us which of our
-        campaigns bring athletes who sign up and apply. The data stays with us: we do not use third-party advertising or analytics cookies, we do not share it
-        with advertisers, and we do not store your IP address for this. When you log in, your visits are linked to your account so that your sign-up is
+        campaigns bring athletes who sign up and apply. This data stays with us, and we do not store your IP address for it. When you log in, your visits are linked to your account so that your sign-up is
         credited to the right campaign. These cookies last up to 13 months.
       </p>
       <p>
-        We do not set them if your browser sends a “Do Not Track” or Global Privacy Control signal. You can also opt out here at any time:
+        On this website (not the athlete portal) we also use the <strong>Meta Pixel</strong>, a tool from Meta Platforms, Inc. It tells Meta which pages
+        of this website you visit, along with your browser’s technical details and IP address, and sets the <code>_fbp</code> cookie (up to 90 days). Meta
+        uses it to measure our adverts on Facebook and Instagram and to show them to people who have visited this website. We do not send Meta your name,
+        phone number, profile or anything you type into a form. Meta’s own use of this data is covered by{' '}
+        <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer">Meta’s privacy policy</a>.
+      </p>
+      <p>
+        We do not set any of these measurement cookies, or load the Meta Pixel, if your browser sends a “Do Not Track” or Global Privacy Control signal.
+        You can also opt out of both here at any time:
       </p>
       <TrackingOptOut />
 
