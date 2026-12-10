@@ -6,6 +6,7 @@ import { SignupSheet, SiteSignupBar } from '@/components/signup-sheet';
 import { Footer, Header, LOGIN_URL, SIGNUP_URL, START_URL } from '@/components/site';
 import { athleteSignedIn, publicApi, savedQuiz, type CatalogStats } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
+import { MetaPixel } from '@/components/meta-pixel';
 import { Tracker } from '@/components/tracker';
 import { DEFAULT_DESCRIPTION, KEYWORDS, OG_IMAGE, organizationLd, SITE_NAME, SITE_URL, websiteLd } from '@/lib/seo';
 
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {!signedIn && <SignupSheet signupUrl={SIGNUP_URL} loginUrl={LOGIN_URL} partners={partners} quiz={quiz ? { sport: quiz.sport, matches: quiz.matches } : null} />}
         <JsonLd data={[organizationLd(), websiteLd()]} />
         <Tracker />
+        <MetaPixel />
       </body>
     </html>
   );

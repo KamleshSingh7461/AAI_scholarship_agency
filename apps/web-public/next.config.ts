@@ -8,14 +8,15 @@ import type { NextConfig } from 'next';
 const API_GATEWAY_URL = process.env.API_GATEWAY_URL ?? 'http://localhost:8080';
 
 /**
- * Content-Security-Policy: only our own scripts run (Next.js needs inline bootstrap scripts, so 'unsafe-inline';
- * no third-party script hosts), no plugins, no framing by other sites, forms and <base> stay on trusted targets.
+ * Content-Security-Policy: our own scripts plus Meta's pixel script (Next.js needs inline bootstrap scripts, so 'unsafe-inline';
+ * no other third-party script hosts), no plugins, no framing by other sites, forms and <base> stay on trusted targets.
  * Uploads go straight to file storage and receipts may load images, so connect/img allow https:.
  */
 const isDev = process.env.NODE_ENV !== 'production';
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // connect.facebook.net: the Meta Pixel (components/meta-pixel.tsx); its page-view beacons go to https: hosts, already allowed below.
+  `script-src 'self' 'unsafe-inline' https://connect.facebook.net${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https:${isDev ? ' http:' : ''}`,
   "font-src 'self' data:",

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { isTrackingOptedOut, setTrackingOptOut, trackingDisabled } from '@aci/web-shared/tracking';
+import { setMetaPixelOptOut } from '@/components/meta-pixel';
 
 /** Privacy-page switch for the first-party campaign measurement cookies. */
 export function TrackingOptOut() {
@@ -25,6 +26,7 @@ export function TrackingOptOut() {
         onClick={() => {
           const optOut = state === 'on';
           setTrackingOptOut(optOut);
+          setMetaPixelOptOut(optOut);
           setState(optOut ? 'off' : 'on');
         }}
       >
