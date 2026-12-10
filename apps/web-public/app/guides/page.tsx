@@ -2,21 +2,24 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { JsonLd } from '@/components/json-ld';
 import { SIGNUP_URL } from '@/components/site';
+import { hiddenGuideSlugs } from '@/lib/guide-gate';
 import { GUIDES } from '@/lib/guides';
-import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
+import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 
 const title = 'Sports Scholarship Guides for Student-Athletes in India';
 const description =
   'Free guides for Indian student-athletes and parents: how to get a sports scholarship, sports quota admission, documents checklist, sports certificate levels and building a winning athlete profile.';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title,
   description,
-  alternates: { canonical: '/guides' },
-  openGraph: { title, description, url: '/guides', images: [OG_IMAGE] },
-};
+  path: '/guides',
+});
 
-export default function GuidesPage() {
+export default async function GuidesPage() {
+  // A guide about a university that is not listed yet stays off the list (lib/guide-gate.ts).
+  const hidden = await hiddenGuideSlugs();
+  const guides = GUIDES.filter((g) => !hidden.has(g.slug));
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
       <JsonLd
@@ -29,7 +32,7 @@ export default function GuidesPage() {
             url: abs('/guides'),
             mainEntity: {
               '@type': 'ItemList',
-              itemListElement: GUIDES.map((g, i) => ({ '@type': 'ListItem', position: i + 1, url: abs(`/guides/${g.slug}`), name: g.title })),
+              itemListElement: guides.map((g, i) => ({ '@type': 'ListItem', position: i + 1, url: abs(`/guides/${g.slug}`), name: g.title })),
             },
           },
           breadcrumbLd([
@@ -47,7 +50,7 @@ export default function GuidesPage() {
       </header>
 
       <ul className="mt-4 grid grid-cols-1 md:grid-cols-2">
-        {GUIDES.map((g, i) => (
+        {guides.map((g, i) => (
           <li key={g.slug} className={`border-b border-ink/15 ${i % 2 === 0 ? 'md:border-r md:pr-10' : 'md:pl-10'}`}>
             <Link href={`/guides/${g.slug}`} className="group block py-10">
               <p className="eyebrow text-[0.7rem] text-ink/55">

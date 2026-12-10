@@ -6,7 +6,7 @@ import { UniversityLogo } from '@/components/university-card';
 import { publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
 import { GuideLinks } from '@/components/guide-links';
-import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
+import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
@@ -17,17 +17,23 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const u = await getUniversity((await params).slug);
   if (!u) return { title: 'University' };
   const place = [u.city, u.state].filter(Boolean).join(', ');
-  const title = `${u.name} Sports Scholarships${place ? ` — ${place}` : ''}`;
+  const short = u.shortName && !u.name.toLowerCase().includes(u.shortName.toLowerCase()) ? ` (${u.shortName})` : '';
+  const title = `${u.name}${short} Sports Scholarships${place ? ` — ${place}` : ''}`;
+  const sports = u.sportsOffered.length ? ` for ${u.sportsOffered.slice(0, 5).join(', ')}${u.sportsOffered.length > 5 ? ' and more' : ''}` : '';
+  // Only what the catalogue shows: open programmes when there are some, else an invitation to register for the next intake.
   const description =
-    `Sports scholarships at ${u.name}${place ? `, ${place}` : ''}: ${u.openPrograms} open programme${u.openPrograms === 1 ? '' : 's'}` +
-    `${u.sportsOffered.length ? ` for ${u.sportsOffered.slice(0, 5).join(', ')} and more` : ''}. Apply free through Alumni Connect India.`;
+    u.openPrograms > 0
+      ? `Sports scholarships at ${u.name}${place ? `, ${place}` : ''}: ${u.openPrograms} open programme${u.openPrograms === 1 ? '' : 's'}${sports}. ` +
+        'See tuition waiver, eligibility and closing dates, and apply free through Alumni Connect India.'
+      : `Sports scholarships at ${u.name}${place ? `, ${place}` : ''}${sports}: campus, sports and scholarship details. ` +
+        'Build a free athlete card to be considered for the next intake.';
   const image = u.coverImageUrl ?? u.logoUrl;
-  return {
+  return pageMetadata({
     title,
     description,
-    alternates: { canonical: `/universities/${u.slug}` },
-    openGraph: { title, description, url: `/universities/${u.slug}`, images: image ? [{ url: abs(image), alt: `${u.name} campus` }] : [OG_IMAGE] },
-  };
+    path: `/universities/${u.slug}`,
+    ...(image ? { images: [{ url: abs(image), alt: `${u.name} campus` }] } : {}),
+  });
 }
 
 function universityLd(u: UniversityProfile, programs: CatalogProgram[]) {

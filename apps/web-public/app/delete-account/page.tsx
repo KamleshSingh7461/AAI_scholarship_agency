@@ -1,4 +1,4 @@
-import { OG_IMAGE } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { COMPANY } from '@aci/web-shared';
@@ -7,12 +7,11 @@ import { ProsePage } from '@/components/prose';
 
 const DESCRIPTION = 'How to delete your Alumni Connect India athlete account and data, what is deleted and what the law requires us to keep.';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Delete your account',
   description: DESCRIPTION,
-  alternates: { canonical: '/delete-account' },
-  openGraph: { title: 'Delete your account', description: DESCRIPTION, url: '/delete-account', images: [OG_IMAGE] },
-};
+  path: '/delete-account',
+});
 
 const subject = encodeURIComponent('Account deletion request');
 const body = encodeURIComponent('Please delete my Alumni Connect India account.\n\nRegistered mobile: \nAthlete ID (if known): \n');

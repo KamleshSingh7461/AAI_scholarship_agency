@@ -4,8 +4,9 @@ import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/json-ld';
 import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { publicApi, type CatalogProgram, type CatalogUniversity } from '@/lib/api';
+import { guideUniversity, hiddenGuideSlugs } from '@/lib/guide-gate';
 import { guideBySlug, longDate, type Guide } from '@/lib/guides';
-import { abs, breadcrumbLd, OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo';
+import { abs, breadcrumbLd, OG_IMAGE, pageMetadata, SITE_NAME, SITE_URL } from '@/lib/seo';
 
 // Rendered per request: some guides show live scholarships from the catalogue.
 export const dynamic = 'force-dynamic';
@@ -13,29 +14,21 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const g = guideBySlug((await params).slug);
   if (!g) return { title: 'Guide' };
-  const url = `/guides/${g.slug}`;
-  return {
+  // A guide about a university that is not listed yet stays out of search until it is (lib/guide-gate.ts).
+  const hidden = (await hiddenGuideSlugs()).has(g.slug);
+  return pageMetadata({
     title: g.metaTitle,
     description: g.description,
-    alternates: { canonical: url },
-    openGraph: {
-      type: 'article',
-      title: g.metaTitle,
-      description: g.description,
-      url,
-      images: [OG_IMAGE],
-      publishedTime: g.published,
-      modifiedTime: g.updated,
-      section: g.category,
-    },
-  };
+    path: `/guides/${g.slug}`,
+    type: 'article',
+    ...(hidden ? { robots: { index: false, follow: true } } : {}),
+    openGraph: { publishedTime: g.published, modifiedTime: g.updated, section: g.category },
+  });
 }
 
 async function liveScholarships(g: Guide): Promise<{ university: CatalogUniversity; programs: CatalogProgram[] } | null> {
   if (!g.liveUniversity) return null;
-  const m = g.liveUniversity.match.toLowerCase();
-  const universities = (await publicApi<CatalogUniversity[]>('/catalog/universities')) ?? [];
-  const university = universities.find((u) => u.slug.toLowerCase().startsWith(m) || u.shortName?.toLowerCase() === m);
+  const university = guideUniversity(g, (await publicApi<CatalogUniversity[]>('/catalog/universities')) ?? []);
   if (!university) return null;
   const programs = (await publicApi<{ items: CatalogProgram[] }>(`/catalog/programs?university=${encodeURIComponent(university.slug)}&pageSize=12`))?.items ?? [];
   return { university, programs };
@@ -44,8 +37,8 @@ async function liveScholarships(g: Guide): Promise<{ university: CatalogUniversi
 export default async function GuidePage({ params }: { params: Promise<{ slug: string }> }) {
   const g = guideBySlug((await params).slug);
   if (!g) notFound();
-  const live = await liveScholarships(g);
-  const related = g.related.map(guideBySlug).filter((r): r is Guide => Boolean(r));
+  const [live, hidden] = await Promise.all([liveScholarships(g), hiddenGuideSlugs()]);
+  const related = g.related.map(guideBySlug).filter((r): r is Guide => Boolean(r) && !hidden.has(r!.slug));
 
   return (
     <article className="mx-auto max-w-7xl px-4 pb-28 pt-10 sm:px-6">

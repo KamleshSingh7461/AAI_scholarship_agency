@@ -1,16 +1,15 @@
-import { OG_IMAGE } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { COMPANY, ADMIN_FEE } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Refund and Cancellation Policy',
   description: 'Refund and cancellation policy for the Alumni Connect India scholarship admin fee: full refund if the scholarship does not start.',
-  alternates: { canonical: '/refund-policy' },
-  openGraph: { title: 'Refund and Cancellation Policy', description: 'Refund and cancellation policy for the Alumni Connect India scholarship admin fee: full refund if the scholarship does not start.', url: '/refund-policy', images: [OG_IMAGE] },
-};
+  path: '/refund-policy',
+});
 
 export default function RefundPolicyPage() {
   return (

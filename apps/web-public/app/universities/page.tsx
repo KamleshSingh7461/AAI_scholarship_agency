@@ -1,17 +1,17 @@
-import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
+import { JsonLd } from '@/components/json-ld';
+import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { SignupButton } from '@/components/signup-sheet';
 import { INTAKE, SIGNUP_URL, START_URL } from '@/components/site';
 import { UniversityCard } from '@/components/university-card';
 import { publicApi, type CatalogUniversity } from '@/lib/api';
 
-export const metadata: Metadata = {
-  title: 'Partner Universities Offering Sports Scholarships',
-  description: 'Universities in India offering athletic scholarships through Alumni Connect India — campus details, sports facilities and open scholarships.',
-  alternates: { canonical: '/universities' },
-  openGraph: { title: 'Partner Universities Offering Sports Scholarships', description: 'Universities in India offering athletic scholarships through Alumni Connect India — campus details, sports facilities and open scholarships.', url: '/universities', images: [OG_IMAGE] },
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Universities with Sports Scholarships in India',
+  description: 'Partner universities in India that offer sports scholarships through Alumni Connect India: campus, sports, facilities and the scholarships open now.',
+  path: '/universities',
+});
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +31,24 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
+      <JsonLd
+        data={[
+          breadcrumbLd([
+            { name: 'Home', path: '/' },
+            { name: 'Universities', path: '/universities' },
+          ]),
+          ...(all.length
+            ? [
+                {
+                  '@context': 'https://schema.org',
+                  '@type': 'ItemList',
+                  name: 'Universities offering sports scholarships',
+                  itemListElement: all.map((u, i) => ({ '@type': 'ListItem', position: i + 1, url: abs(`/universities/${u.slug}`), name: u.name })),
+                },
+              ]
+            : []),
+        ]}
+      />
       <div className="grid grid-cols-1 gap-3 border-b-2 border-ink pb-6 sm:gap-6 sm:pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Partners</p>

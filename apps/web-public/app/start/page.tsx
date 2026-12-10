@@ -5,7 +5,7 @@ import { StartQuiz } from '@/components/start-quiz';
 import { DASHBOARD_URL, INTAKE, LOGIN_URL, partnersPhrase, SIGNUP_URL } from '@/components/site';
 import { athleteSignedIn, publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
 import { eligibilityList } from '@/lib/eligibility';
-import { OG_IMAGE } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 
 // Rendered per request so the matches use today's catalogue.
 export const dynamic = 'force-dynamic';
@@ -13,12 +13,11 @@ export const dynamic = 'force-dynamic';
 const TITLE = 'Find Your Sports Scholarship in 30 Seconds';
 const DESCRIPTION = `Answer 3 quick questions and see which sports scholarships at Indian universities match your sport and age. Free.`;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: TITLE,
   description: DESCRIPTION,
-  alternates: { canonical: '/start' },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: '/start', images: [OG_IMAGE] },
-};
+  path: '/start',
+});
 
 export default async function StartPage({ searchParams }: { searchParams: Promise<{ sport?: string; age?: string }> }) {
   const sp = await searchParams;

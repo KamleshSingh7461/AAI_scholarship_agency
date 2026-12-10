@@ -1,15 +1,15 @@
-import { OG_IMAGE } from '@/lib/seo';
 import type { Metadata } from 'next';
+import { JsonLd } from '@/components/json-ld';
+import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
 
-export const metadata: Metadata = {
-  title: 'Sports Scholarships Open Now',
-  description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.',
-  alternates: { canonical: '/scholarships' },
-  openGraph: { title: 'Sports Scholarships Open Now', description: 'Browse open sports scholarships for student-athletes at partner universities in India. See tuition waivers, total value, eligibility and closing dates. Free to apply.', url: '/scholarships', images: [OG_IMAGE] },
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Sports Scholarships Open Now — Apply Free',
+  description: 'Open sports scholarships for athletes at partner universities in India: tuition waiver, hostel and food cover, eligible sports and closing dates. Free to apply.',
+  path: '/scholarships',
+});
 export const dynamic = 'force-dynamic';
 
 const field = 'h-12 w-full rounded-[4px] border border-ink/25 bg-chalk px-4 text-[15px] outline-none transition-colors focus:border-ink';
@@ -34,6 +34,24 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
+      <JsonLd
+        data={[
+          breadcrumbLd([
+            { name: 'Home', path: '/' },
+            { name: 'Scholarships', path: '/scholarships' },
+          ]),
+          ...(data?.items.length
+            ? [
+                {
+                  '@context': 'https://schema.org',
+                  '@type': 'ItemList',
+                  name: 'Sports scholarships open now',
+                  itemListElement: data.items.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: abs(`/scholarships/${p.slug}`), name: p.name })),
+                },
+              ]
+            : []),
+        ]}
+      />
       <div className="grid grid-cols-1 gap-3 border-b-2 border-ink pb-6 sm:gap-6 sm:pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Catalogue</p>

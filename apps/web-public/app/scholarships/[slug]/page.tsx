@@ -5,7 +5,7 @@ import { bibNumber, SeatsMeter, shortDate } from '@/components/site';
 import { inr, publicApi, STUDENT_APP_URL, type CatalogProgram } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
 import { GuideLinks } from '@/components/guide-links';
-import { abs, breadcrumbLd, OG_IMAGE } from '@/lib/seo';
+import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
@@ -15,17 +15,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!p) return { title: 'Scholarship' };
   const uni = p.university?.name ?? 'partner university';
   const waiver = p.tuitionCoverageBps >= 10000 ? 'full tuition waiver' : `${p.tuitionCoverageBps / 100}% tuition waiver`;
-  const title = `${p.name} — ${uni}`;
+  // "Sports Scholarship" in every title: it is what athletes type, and programme names do not always say it.
+  const title = `${p.name}${/scholarship/i.test(p.name) ? '' : ' Sports Scholarship'} — ${uni}`;
   const description =
     `${p.name} at ${uni}: ${waiver} for ${p.durationYears} years, total value ${inr(p.benefitsInr.totalValue)}.` +
-    `${p.eligibleSports.length ? ` For ${p.eligibleSports.slice(0, 4).join(', ')} and more.` : ''}` +
+    `${p.eligibleSports.length ? ` For ${p.eligibleSports.slice(0, 4).join(', ')}${p.eligibleSports.length > 4 ? ' and more' : ''}.` : ''}` +
     `${p.applicationClosesAt ? ` Apply by ${shortDate(p.applicationClosesAt)}.` : ''} Free to apply.`;
-  return {
-    title,
-    description,
-    alternates: { canonical: `/scholarships/${p.slug}` },
-    openGraph: { title, description, url: `/scholarships/${p.slug}`, images: [OG_IMAGE] },
-  };
+  return pageMetadata({ title, description, path: `/scholarships/${p.slug}` });
 }
 
 function scholarshipLd(p: CatalogProgram) {

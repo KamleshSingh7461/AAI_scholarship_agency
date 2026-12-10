@@ -7,28 +7,21 @@ import { Footer, Header, LOGIN_URL, SIGNUP_URL, START_URL } from '@/components/s
 import { athleteSignedIn, publicApi, savedQuiz, type CatalogStats } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
 import { Tracker } from '@/components/tracker';
-import { DEFAULT_DESCRIPTION, KEYWORDS, organizationLd, SITE_NAME, SITE_URL, websiteLd } from '@/lib/seo';
+import { DEFAULT_DESCRIPTION, KEYWORDS, OG_IMAGE, organizationLd, SITE_NAME, SITE_URL, websiteLd } from '@/lib/seo';
 
 const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo', display: 'swap' });
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: 'Sports Scholarships for Student-Athletes in India | Alumni Connect India', template: '%s | Alumni Connect India' },
+  // Fallbacks only: every page sets its own title, description, canonical and share tags with pageMetadata() (lib/seo.ts).
+  title: { default: 'Sports Scholarships in India for Athletes | Alumni Connect India', template: '%s | Alumni Connect India' },
   description: DEFAULT_DESCRIPTION,
   keywords: KEYWORDS,
   applicationName: SITE_NAME,
-  alternates: { canonical: '/' },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
-  openGraph: {
-    type: 'website',
-    locale: 'en_IN',
-    url: '/',
-    siteName: SITE_NAME,
-    title: 'Sports Scholarships for Student-Athletes in India',
-    description: DEFAULT_DESCRIPTION,
-  },
-  twitter: { card: 'summary_large_image', title: 'Sports Scholarships for Student-Athletes in India', description: DEFAULT_DESCRIPTION },
+  openGraph: { type: 'website', locale: 'en_IN', siteName: SITE_NAME, images: [OG_IMAGE] },
+  twitter: { card: 'summary_large_image' },
   // Search engine ownership checks (Google Search Console, Bing Webmaster Tools), set at build time.
   verification: {
     ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),

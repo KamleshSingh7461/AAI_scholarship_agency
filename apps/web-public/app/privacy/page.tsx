@@ -1,4 +1,4 @@
-import { OG_IMAGE } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import { COMPANY } from '@aci/web-shared';
 import { CompanyContact } from '@/components/legal';
@@ -7,12 +7,11 @@ import { TrackingOptOut } from '@/components/tracking-opt-out';
 
 const PRIVACY_UPDATED = '2 December 2026';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Privacy Policy',
   description: 'How Alumni Connect India collects, uses and protects the personal data of student-athletes and parents, in line with the DPDP Act, 2023.',
-  alternates: { canonical: '/privacy' },
-  openGraph: { title: 'Privacy Policy', description: 'How Alumni Connect India collects, uses and protects the personal data of student-athletes and parents, in line with the DPDP Act, 2023.', url: '/privacy', images: [OG_IMAGE] },
-};
+  path: '/privacy',
+});
 
 export default function PrivacyPage() {
   return (

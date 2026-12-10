@@ -1,16 +1,15 @@
-import { OG_IMAGE } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { COMPANY } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Shipping and Delivery Policy',
   description: 'Alumni Connect India delivers its services online. No physical goods are shipped. See how and when each part of the service is delivered.',
-  alternates: { canonical: '/shipping-policy' },
-  openGraph: { title: 'Shipping and Delivery Policy', description: 'Alumni Connect India delivers its services online. No physical goods are shipped. See how and when each part of the service is delivered.', url: '/shipping-policy', images: [OG_IMAGE] },
-};
+  path: '/shipping-policy',
+});
 
 export default function ShippingPolicyPage() {
   return (
