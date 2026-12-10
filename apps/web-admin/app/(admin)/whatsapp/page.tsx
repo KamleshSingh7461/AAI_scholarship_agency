@@ -5,6 +5,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { AutoReply } from './auto-reply';
 import { Automations } from './automations';
 import { Campaigns } from './campaigns';
 import { Contacts } from './contacts';
@@ -122,7 +123,7 @@ function MetaBadge({ m }: { m: MetaStatus | null }) {
 
 export default function WhatsAppPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'connection' | 'campaigns' | 'automations' | 'contacts' | 'templates' | 'log'>('connection');
+  const [tab, setTab] = useState<'connection' | 'autoreply' | 'campaigns' | 'automations' | 'contacts' | 'templates' | 'log'>('connection');
 
   if (user && user.role !== 'SUPER_ADMIN') {
     return (
@@ -138,11 +139,12 @@ export default function WhatsAppPage() {
       <PageHeader
         title="WhatsApp & messages"
         breadcrumb="Home / WhatsApp & messages"
-        subtitle="The Meta WhatsApp Business connection, broadcast campaigns, automations, contacts, message templates, and every WhatsApp, SMS and email the platform sends."
+        subtitle="The Meta WhatsApp Business connection, the auto-reply menu, broadcast campaigns, automations, contacts, message templates, and every WhatsApp, SMS and email the platform sends."
       />
       <Tabs
         tabs={[
           { value: 'connection' as const, label: 'Connection' },
+          { value: 'autoreply' as const, label: 'Auto-reply' },
           { value: 'campaigns' as const, label: 'Campaigns' },
           { value: 'automations' as const, label: 'Automations' },
           { value: 'contacts' as const, label: 'Contacts' },
@@ -153,6 +155,7 @@ export default function WhatsAppPage() {
         onChange={setTab}
       />
       {tab === 'connection' && <Connection />}
+      {tab === 'autoreply' && <AutoReply />}
       {tab === 'campaigns' && <Campaigns />}
       {tab === 'automations' && <Automations />}
       {tab === 'contacts' && <Contacts />}

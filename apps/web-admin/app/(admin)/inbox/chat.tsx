@@ -67,6 +67,21 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
   const suggestions = slash !== null ? (quick ?? []).filter((q) => q.shortcut.startsWith(slash) || q.title.toLowerCase().includes(slash)).slice(0, 6) : [];
   const canReply = conv.windowOpen;
 
+  const [botBusy, setBotBusy] = useState(false);
+  const setBot = async (on: boolean) => {
+    setBotBusy(true);
+    try {
+      await apiPost(`/notifications/whatsapp/inbox/${conv.id}/bot`, { on });
+      await mutate();
+      onChanged();
+      toast.success(on ? 'The auto-reply answers this chat again' : 'Auto-reply paused in this chat');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBotBusy(false);
+    }
+  };
+
   const send = async () => {
     const body = text.trim();
     if (!body || sending) return;
@@ -124,6 +139,16 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
             )}
           </p>
         </div>
+        {conv.botEnabled &&
+          (conv.botMode === 'BOT' ? (
+            <Button size="sm" variant="ghost" icon={<Bot className="size-3.5" />} loading={botBusy} onClick={() => setBot(false)} title="The auto-reply menu is answering this chat. Pause it to answer yourself (replying also pauses it).">
+              Auto-reply on · pause
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" icon={<Bot className="size-3.5" />} loading={botBusy} onClick={() => setBot(true)} title="Staff are handling this chat, so the auto-reply is quiet. Resolving the chat also hands it back.">
+              Hand back to auto-reply
+            </Button>
+          ))}
         {conv.lastInboundAt ? <Badge tone={STATUS[conv.status].tone}>{STATUS[conv.status].label}</Badge> : <Badge tone="gray">No reply yet</Badge>}
       </header>
 
@@ -271,6 +296,14 @@ function TimelineRow({ item, convId, quoted, onReply }: { item: TimelineItem; co
           </div>
         </div>
       );
+    if (item.kind === 'handover')
+      return (
+        <div className="flex justify-center py-1">
+          <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-200">
+            <Bot className="size-3" /> {item.body} · {bubbleTime(item.at)}
+          </span>
+        </div>
+      );
     return (
       <div className="flex justify-center py-0.5">
         <span className="rounded-md bg-white/70 px-2.5 py-0.5 text-[11px] text-slate-500">
@@ -300,7 +333,18 @@ function TimelineRow({ item, convId, quoted, onReply }: { item: TimelineItem; co
   const out = m.direction === 'OUT';
   return (
     <div className={clsx('group flex py-0.5', out ? 'justify-end' : 'justify-start')}>
-      <div className={clsx('relative max-w-[75%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm', out ? 'bg-[#d9fdd3] text-slate-900' : 'bg-white text-slate-900', m.status === 'failed' && 'ring-1 ring-red-300')}>
+      <div
+        className={clsx(
+          'relative max-w-[75%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm',
+          out ? (m.auto ? 'bg-[#e8f4fb] text-slate-900 ring-1 ring-sky-100' : 'bg-[#d9fdd3] text-slate-900') : 'bg-white text-slate-900',
+          m.status === 'failed' && 'ring-1 ring-red-300',
+        )}
+      >
+        {m.auto && (
+          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-sky-800">
+            <Bot className="size-3" /> Auto-reply
+          </p>
+        )}
         {quoted && (
           <div className="mb-1 rounded border-l-4 border-emerald-600 bg-black/5 px-2 py-1 text-xs text-slate-600">
             <p className="font-semibold text-emerald-700">{quoted.direction === 'OUT' ? 'You' : 'Them'}</p>
@@ -313,9 +357,13 @@ function TimelineRow({ item, convId, quoted, onReply }: { item: TimelineItem; co
             <MediaPreview conversationId={convId} m={m} />
           </div>
         )}
-        {(!m.mediaId || m.body !== 'Photo') && <p className={clsx('whitespace-pre-wrap break-words', m.kind === 'reaction' && 'italic text-slate-500')}>{m.body}</p>}
+        {(!m.mediaId || m.body !== 'Photo') && (
+          <p className={clsx('whitespace-pre-wrap break-words', m.kind === 'reaction' && 'italic text-slate-500')}>
+            {m.auto ? m.body.split(/(\*[^*\n]+\*)/g).map((x, i) => (x.length > 2 && x.startsWith('*') && x.endsWith('*') ? <strong key={i}>{x.slice(1, -1)}</strong> : x)) : m.body}
+          </p>
+        )}
         <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-slate-500">
-          {out && m.sentByName && <span className="mr-1">{m.sentByName}</span>}
+          {out && m.sentByName && !m.auto && <span className="mr-1">{m.sentByName}</span>}
           {bubbleTime(m.at)}
           {out && <Ticks status={m.status} error={m.error} />}
         </p>

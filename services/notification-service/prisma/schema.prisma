@@ -280,6 +280,14 @@ model WaConversation {
   /// Last message from the person: free-form replies are allowed for 24 hours after it
   lastInboundAt      DateTime?
   resolvedAt         DateTime?
+  /// Auto-reply menu: BOT (the bot answers) | HUMAN (handed to the team, or staff took over: the bot stays quiet until the chat is resolved)
+  botMode            String    @default("BOT")
+  /// When the bot handed the chat to the team
+  botHandoverAt      DateTime?
+  /// Last auto-reply in this chat (null: none since the chat started or was resolved)
+  botLastAt          DateTime?
+  /// Messages in a row the bot did not understand
+  botMisses          Int       @default(0)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   messages           WaMessage[]
@@ -317,6 +325,8 @@ model WaMessage {
   templateName      String?
   sentById          String?        @db.Uuid
   sentByName        String?
+  /// Sent by the auto-reply menu
+  auto              Boolean        @default(false)
   deliveredAt       DateTime?
   readAt            DateTime?
   createdAt         DateTime       @default(now())
@@ -330,7 +340,7 @@ model WaConversationEvent {
   id             String         @id @default(uuid()) @db.Uuid
   conversationId String         @db.Uuid
   conversation   WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  /// note | status | assign | tags | created | reopened | linked
+  /// note | status | assign | tags | created | reopened | linked | handover | bot
   kind           String
   body           String?
   data           Json?
@@ -340,6 +350,20 @@ model WaConversationEvent {
 
   @@index([conversationId, createdAt])
   @@map("wa_conversation_events")
+}
+
+/// The WhatsApp auto-reply menu: one row (id "default"). Texts hold only what a super admin changed; the defaults are in src/bot-menu.ts.
+model WaBotSettings {
+  id            String   @id @default("default")
+  enabled       Boolean  @default(true)
+  texts         Json     @default("{}")
+  /// When the ice breakers and commands were last pushed to Meta
+  pushedAt      DateTime?
+  updatedById   String?  @db.Uuid
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
+
+  @@map("wa_bot_settings")
 }
 
 /// Saved answers staff can drop into the reply box ("/fees" etc.).

@@ -2,14 +2,14 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Globe, MessageCirclePlus, Pencil, Search, Trash2, Zap } from 'lucide-react';
+import { Bot, Globe, MessageCirclePlus, Pencil, Search, Trash2, Zap } from 'lucide-react';
 import { apiDelete, apiPost, apiPut } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, PageLoader, Select, Spinner, Textarea, useToast } from '@aci/web-shared/ui';
 import { ChatPane } from './chat';
 import { SidePanel } from './side';
-import { displayName, listTime, STATUS, Ticks, type Conversation, type ConversationDetail, type Counts, type ListResponse, type QuickReply, type Staff } from './inbox-shared';
+import { displayName, listTime, NEEDS_REPLY_TAG, STATUS, Ticks, type Conversation, type ConversationDetail, type Counts, type ListResponse, type QuickReply, type Staff } from './inbox-shared';
 
 type StatusFilter = 'active' | 'NEW' | 'OPEN' | 'WAITING' | 'RESOLVED' | '';
 const PAGE = 50;
@@ -108,6 +108,15 @@ function Inbox() {
               aria-pressed={unread}
             >
               Unread
+            </button>
+            <button
+              onClick={() => setTag((t) => (t === NEEDS_REPLY_TAG ? '' : NEEDS_REPLY_TAG))}
+              className={clsx('rounded-full px-2.5 py-1 text-xs font-semibold', tag === NEEDS_REPLY_TAG ? 'bg-rose-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100')}
+              aria-pressed={tag === NEEDS_REPLY_TAG}
+              title="Chats the auto-reply handed to the team"
+            >
+              Needs reply
+              {!!counts?.needsReply && <span className="ml-1 text-[10px] opacity-80">{counts.needsReply}</span>}
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -211,9 +220,15 @@ function ConversationRow({ c, active, onClick }: { c: Conversation; active: bool
               </Badge>
             )}
             {c.source === 'website' && <Globe className="size-3 text-emerald-600" aria-label="From the website" />}
+            {c.tags.includes(NEEDS_REPLY_TAG) && c.status !== 'RESOLVED' && (
+              <Badge tone="red" className="!px-1.5 !py-0 !text-[10px]">
+                Needs reply
+              </Badge>
+            )}
+            {c.botMode === 'BOT' && c.lastInboundAt && c.status !== 'RESOLVED' && <Bot className="size-3 text-sky-600" aria-label="The auto-reply is answering" />}
             {c.assigneeName && <span className="text-[11px] text-slate-500">· {c.assigneeName}</span>}
             {c.tags
-              .filter((t) => t !== 'website')
+              .filter((t) => t !== 'website' && t !== NEEDS_REPLY_TAG)
               .slice(0, 3)
               .map((t) => (
                 <span key={t} className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">

@@ -9,6 +9,7 @@ import { PrismaService } from './prisma.service';
 import { optWord } from './campaign-templates';
 import { ContactsService } from './contacts.service';
 import { InboxService } from './inbox.service';
+import { BotService } from './bot.service';
 import type { MetaInboundMessage } from './inbox.util';
 
 interface MetaStatus {
@@ -39,6 +40,7 @@ export class WhatsAppWebhookController {
     private readonly prisma: PrismaService,
     private readonly contacts: ContactsService,
     private readonly inbox: InboxService,
+    private readonly bot: BotService,
   ) {}
 
   @Get()
@@ -83,7 +85,10 @@ export class WhatsAppWebhookController {
       await this.optInOut(m);
       // Keep whoever writes to us as a contact (tagged "replied") so they can be followed up
       // Into the staff inbox (one chat per number). A failure here must not lose the rest of the webhook call.
-      await this.inbox.ingest(m, names.get(String(m.from)) ?? null).catch((err) => this.logger.warn(`inbox ingest failed: ${(err as Error).message}`));
+      const name = names.get(String(m.from)) ?? null;
+      const ingested = await this.inbox.ingest(m, name).catch((err) => void this.logger.warn(`inbox ingest failed: ${(err as Error).message}`));
+      // The auto-reply menu answers (or hands the chat to the team); it never throws
+      await this.bot.handle(m, name, ingested ?? null);
       await this.contacts.inbound(`+${String(m.from ?? '').replace(/\D/g, '')}`, names.get(String(m.from)) ?? null).catch((err) => this.logger.warn(`contact from inbound failed: ${(err as Error).message}`));
     }
     this.logger.log(

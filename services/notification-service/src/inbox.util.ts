@@ -66,6 +66,14 @@ export interface ParsedInbound {
 }
 
 /** One inbound Meta message as the inbox stores it. `body` is always readable text (a caption or a description). */
+/** Kinds that are not a new message to answer: they do not count as unread or move the chat up the list. */
+export const SILENT_KINDS = new Set(['reaction', 'request_welcome']);
+
+/** Id of the menu row or reply button the person tapped (interactive replies), else null. */
+export function replyIdOf(m: MetaInboundMessage): string | null {
+  return m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? null;
+}
+
 export function parseInbound(m: MetaInboundMessage, now = new Date()): ParsedInbound {
   const ts = Number(m.timestamp);
   const at = Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : now;
@@ -109,6 +117,9 @@ export function parseInbound(m: MetaInboundMessage, now = new Date()): ParsedInb
         kind: 'contacts',
         body: `Shared contact: ${(m.contacts ?? []).map((c) => [c.name?.formatted_name, ...(c.phones ?? []).map((p) => p.phone)].filter(Boolean).join(' ')).join('; ')}`,
       };
+    case 'request_welcome':
+      // Meta's welcome-message event: the person opened the chat for the first time (no message typed yet)
+      return { ...base, kind: 'request_welcome', body: 'Opened the chat' };
     case 'reaction':
       return { ...base, kind: 'reaction', body: m.reaction?.emoji ? `Reacted ${m.reaction.emoji}` : 'Removed a reaction', replyToProviderId: m.reaction?.message_id ?? base.replyToProviderId };
     default:

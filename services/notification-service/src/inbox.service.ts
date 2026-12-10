@@ -8,6 +8,7 @@ import { buildComponents, checkParams, normalizeTags, renderText, type CampaignP
 import { WHATSAPP_PROVIDER, type WhatsAppProvider } from './providers/provider.types';
 import {
   INBOX_STATUSES,
+  SILENT_KINDS,
   fromWebsite,
   nextStatus,
   normalizeShortcut,
@@ -18,7 +19,15 @@ import {
   type InboxStatus,
   type MetaInboundMessage,
 } from './inbox.util';
+import { NEEDS_REPLY_TAG } from './bot-menu';
 import type { Prisma, WaConversation } from './generated/prisma';
+
+/** What ingest stored, for the auto-reply menu. */
+export interface Ingested {
+  conversationId: string;
+  /** The chat did not exist before this message */
+  created: boolean;
+}
 
 export interface InboxQuery {
   q?: string;
@@ -91,12 +100,12 @@ export class InboxService {
 
   // ------------------------------------------------------------------ webhook side
 
-  /** Stores one inbound message from Meta's webhook. Retried webhook calls are ignored (same wamid). */
-  async ingest(m: MetaInboundMessage, profileName: string | null): Promise<void> {
+  /** Stores one inbound message from Meta's webhook. Retried webhook calls are ignored (same wamid): null then. */
+  async ingest(m: MetaInboundMessage, profileName: string | null): Promise<Ingested | null> {
     const phone = normalizePhone(`+${String(m.from ?? '').replace(/\D/g, '')}`);
-    if (!phone) return;
+    if (!phone) return null;
     const p = parseInbound(m);
-    if (p.providerMessageId && (await this.prisma.waMessage.findUnique({ where: { providerMessageId: p.providerMessageId }, select: { id: true } }))) return;
+    if (p.providerMessageId && (await this.prisma.waMessage.findUnique({ where: { providerMessageId: p.providerMessageId }, select: { id: true } }))) return null;
 
     const existing = await this.prisma.waConversation.findUnique({ where: { phone } });
     const website = fromWebsite(p.body);
@@ -131,12 +140,12 @@ export class InboxService {
         },
       });
     } catch (err) {
-      if ((err as { code?: string }).code === 'P2002') return; // the same message stored by a parallel retry
+      if ((err as { code?: string }).code === 'P2002') return null; // the same message stored by a parallel retry
       throw err;
     }
 
-    // A reaction is not a new message to answer
-    const counts = p.kind !== 'reaction';
+    // A reaction (or Meta's "opened the chat" event) is not a new message to answer
+    const counts = !SILENT_KINDS.has(p.kind);
     const reopen = conv.status === 'RESOLVED' && counts;
     const status: InboxStatus = reopen ? 'NEW' : conv.status === 'WAITING' && counts ? 'OPEN' : (conv.status as InboxStatus);
     const tags = website && existing && !conv.tags.includes('website') && reopen ? [...conv.tags, 'website'] : conv.tags;
@@ -153,6 +162,7 @@ export class InboxService {
     });
     if (reopen) await this.event(conv.id, 'reopened', conv.lastInboundAt ? 'The person wrote again' : 'The person replied for the first time', null);
     if (!conv.userId) await this.link(conv.id, phone).catch((err) => this.logger.warn(`inbox link failed: ${(err as Error).message}`));
+    return { conversationId: conv.id, created: !existing };
   }
 
   /** A delivery receipt for one of our inbox replies; false when it is not an inbox message. */
@@ -226,15 +236,16 @@ export class InboxService {
 
   /** Numbers for the filter chips. */
   async counts(u: AuthUser) {
-    const [byStatus, mine, unassigned, unread, tags] = await Promise.all([
+    const [byStatus, mine, unassigned, unread, needsReply, tags] = await Promise.all([
       this.prisma.waConversation.groupBy({ by: ['status'], _count: { _all: true } }),
       this.prisma.waConversation.count({ where: { assigneeId: u.id, status: { not: 'RESOLVED' } } }),
       this.prisma.waConversation.count({ where: { assigneeId: null, status: { not: 'RESOLVED' } } }),
       this.prisma.waConversation.count({ where: { unreadCount: { gt: 0 } } }),
+      this.prisma.waConversation.count({ where: { tags: { has: NEEDS_REPLY_TAG }, status: { not: 'RESOLVED' } } }),
       this.prisma.$queryRawUnsafe<{ tag: string; n: bigint }[]>(`SELECT unnest(tags) AS tag, count(*) AS n FROM wa_conversations GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 100`),
     ]);
     const status = Object.fromEntries(INBOX_STATUSES.map((s) => [s, byStatus.find((b) => b.status === s)?._count._all ?? 0]));
-    return { status, mine, unassigned, unread, tags: tags.map((t) => ({ value: t.tag, count: Number(t.n) })) };
+    return { status, mine, unassigned, unread, needsReply, tags: tags.map((t) => ({ value: t.tag, count: Number(t.n) })) };
   }
 
   private async conversation(id: string) {
@@ -245,9 +256,13 @@ export class InboxService {
 
   async get(id: string) {
     const c = await this.conversation(id);
-    const [contact, optOut] = await Promise.all([this.prisma.waContact.findUnique({ where: { phone: c.phone } }), this.prisma.waOptOut.findUnique({ where: { phone: c.phone } })]);
+    const [contact, optOut, bot] = await Promise.all([
+      this.prisma.waContact.findUnique({ where: { phone: c.phone } }),
+      this.prisma.waOptOut.findUnique({ where: { phone: c.phone } }),
+      this.prisma.waBotSettings.findUnique({ where: { id: 'default' }, select: { enabled: true } }),
+    ]);
     const closes = windowClosesAt(c.lastInboundAt);
-    return { ...c, windowOpen: !!closes, windowClosesAt: closes, contact, optedOut: !!optOut, provider: this.whatsapp.name };
+    return { ...c, windowOpen: !!closes, windowClosesAt: closes, contact, optedOut: !!optOut, provider: this.whatsapp.name, botEnabled: bot?.enabled ?? true };
   }
 
   /**
@@ -318,11 +333,16 @@ export class InboxService {
     return name;
   }
 
-  /** After staff answer: the chat waits on the athlete (a resolved chat reopens), and an unassigned chat goes to whoever answered. */
+  /**
+   * After staff answer: the chat waits on the athlete (a resolved chat reopens), an unassigned chat goes to whoever
+   * answered, and the auto-reply menu stays quiet in it until it is resolved.
+   */
   private async afterReply(c: WaConversation, text: string, u: AuthUser, name: string) {
     await this.prisma.waConversation.update({
       where: { id: c.id },
       data: {
+        botMode: 'HUMAN',
+        tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG),
         lastMessageAt: new Date(),
         lastMessagePreview: preview(text),
         lastDirection: 'OUT',
@@ -422,7 +442,9 @@ export class InboxService {
     if (!(INBOX_STATUSES as readonly string[]).includes(status)) throw new BadRequestException('Unknown status');
     const c = await this.conversation(id);
     if (c.status === status) return this.get(id);
-    await this.prisma.waConversation.update({ where: { id }, data: { status, resolvedAt: status === 'RESOLVED' ? new Date() : null, ...(status === 'RESOLVED' ? { unreadCount: 0 } : {}) } });
+    // Resolving a chat gives it back to the auto-reply menu (it greets the person's next message afresh)
+    const resolved = status === 'RESOLVED' ? { unreadCount: 0, botMode: 'BOT', botMisses: 0, botLastAt: null, tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG) } : {};
+    await this.prisma.waConversation.update({ where: { id }, data: { status, resolvedAt: status === 'RESOLVED' ? new Date() : null, ...resolved } });
     await this.event(id, 'status', STATUS_TEXT[status as InboxStatus], u, { from: c.status, to: status });
     await this.audit.log(u, { action: 'whatsapp.inbox.status', entityType: 'WaConversation', entityId: id, before: { status: c.status }, after: { status } });
     return this.get(id);
@@ -437,7 +459,10 @@ export class InboxService {
       name = staff.fullName || `Staff …${staff.phone.slice(-4)}`;
     }
     if (c.assigneeId === assigneeId) return this.get(id);
-    await this.prisma.waConversation.update({ where: { id }, data: { assigneeId, assigneeName: name, ...(c.status === 'NEW' && assigneeId ? { status: 'OPEN' } : {}) } });
+    await this.prisma.waConversation.update({
+      where: { id },
+      data: { assigneeId, assigneeName: name, ...(c.status === 'NEW' && assigneeId ? { status: 'OPEN' } : {}), ...(assigneeId ? { botMode: 'HUMAN' } : {}) },
+    });
     await this.event(id, 'assign', assigneeId ? `Assigned to ${name}` : 'Unassigned', u, { from: c.assigneeId, to: assigneeId });
     await this.audit.log(u, { action: 'whatsapp.inbox.assign', entityType: 'WaConversation', entityId: id, before: { assigneeId: c.assigneeId }, after: { assigneeId } });
     return this.get(id);
@@ -467,6 +492,19 @@ export class InboxService {
     await this.conversation(id);
     await this.event(id, 'note', text, u);
     return { ok: true };
+  }
+
+  /** Staff pause the auto-reply menu in this chat (they answer), or hand the chat back to it. */
+  async setBot(id: string, on: boolean, u: AuthUser) {
+    const c = await this.conversation(id);
+    if ((c.botMode === 'BOT') === on) return this.get(id);
+    await this.prisma.waConversation.update({
+      where: { id },
+      data: on ? { botMode: 'BOT', botMisses: 0, botLastAt: null, tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG) } : { botMode: 'HUMAN' },
+    });
+    await this.event(id, 'bot', on ? 'Handed back to the auto-reply menu' : 'Auto-reply paused in this chat', u, { on });
+    await this.audit.log(u, { action: 'whatsapp.inbox.bot', entityType: 'WaConversation', entityId: id, after: { on } });
+    return this.get(id);
   }
 
   async history(id: string) {

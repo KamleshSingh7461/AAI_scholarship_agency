@@ -26,6 +26,8 @@ export interface WhatsAppProvider {
    * service window"); outside it a template must be used.
    */
   sendText?(to: string, body: string, opts?: { replyTo?: string }): Promise<SendResult>;
+  /** An interactive message (list or reply buttons), only within the 24-hour window. Used by the auto-reply menu. */
+  sendInteractive?(to: string, interactive: unknown): Promise<SendResult>;
   /** Shows the person's message as read (blue ticks) once staff open the chat. */
   markRead?(providerMessageId: string): Promise<void>;
   /** Downloads an attachment the person sent (Meta media id). */
