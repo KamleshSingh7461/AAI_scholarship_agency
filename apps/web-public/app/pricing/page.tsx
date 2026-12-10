@@ -1,16 +1,15 @@
-import { OG_IMAGE } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ADMIN_FEE } from '@aci/web-shared';
 import { CompanyContact, LEGAL_UPDATED } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 
-export const metadata: Metadata = {
-  title: 'Pricing — Free to Apply, Fee Only if Awarded',
+export const metadata: Metadata = pageMetadata({
+  title: 'Pricing — Free to Apply, Fee Only if Selected',
   description: 'Applying for sports scholarships is free. A one-time admin fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.',
-  alternates: { canonical: '/pricing' },
-  openGraph: { title: 'Pricing — Free to Apply, Fee Only if Awarded', description: 'Applying for sports scholarships is free. A one-time admin fee of 6% of the scholarship value plus GST is payable only if a university approves your scholarship.', url: '/pricing', images: [OG_IMAGE] },
-};
+  path: '/pricing',
+});
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 

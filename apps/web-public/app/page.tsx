@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { COMPANY } from '@aci/web-shared';
@@ -7,9 +8,17 @@ import { Icon } from '@/components/icons';
 import { JsonLd } from '@/components/json-ld';
 import { DASHBOARD_URL, SIGNUP_URL, START_URL } from '@/components/site';
 import { athleteSignedIn, inr, publicApi, type CatalogUniversity } from '@/lib/api';
+import { DEFAULT_DESCRIPTION, pageMetadata } from '@/lib/seo';
 
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = pageMetadata({
+  title: 'Sports Scholarships in India for Athletes | Alumni Connect India',
+  description: DEFAULT_DESCRIPTION,
+  path: '/',
+  absoluteTitle: true,
+});
 
 const rupees = (n: number) => inr(n * 100);
 
@@ -195,7 +204,7 @@ export default async function HomePage() {
       )}
 
       {/* ------------------------------------------------------------------ From card to campus */}
-      <section className="bg-brand-700 text-chalk">
+      <section id="how-it-works" className="scroll-mt-24 bg-brand-700 text-chalk">
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
           <Kicker light>From card to campus</Kicker>
           <Title>Four lanes. One finish line.</Title>
