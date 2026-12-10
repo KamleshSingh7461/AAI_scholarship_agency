@@ -13,7 +13,7 @@ import { useEffect } from 'react';
 import { trackingDisabled } from '@aci/web-shared/tracking';
 
 /** Pixel id (public by design: it appears in the page). Override with NEXT_PUBLIC_META_PIXEL_ID, or set it to "off". */
-const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '3818519621624042';
+const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '3103711829961273';
 const ENABLED = PIXEL_ID !== 'off' && (process.env.NODE_ENV === 'production' || process.env.NEXT_PUBLIC_META_PIXEL_DEBUG === '1');
 
 type Fbq = ((...args: unknown[]) => void) & { callMethod?: (...a: unknown[]) => void; queue: unknown[]; push: Fbq; loaded: boolean; version: string };
