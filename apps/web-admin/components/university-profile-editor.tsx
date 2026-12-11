@@ -117,7 +117,8 @@ export function UniversityProfileEditor({ university, isAdmin, onSaved }: { univ
   const save = async () => {
     setBusy(true);
     try {
-      const opt = (v: string) => (v.trim() ? v.trim() : undefined);
+      // An emptied field or removed image is sent as null so it is cleared on the public page (undefined would leave the old value).
+      const opt = (v: string) => (v.trim() ? v.trim() : null);
       const social = Object.fromEntries(Object.entries(f.socialLinks).filter(([, v]) => v?.trim()).map(([k, v]) => [k, v.trim()]));
       await apiPatch(`/universities/${university.id}/profile`, {
         tagline: opt(f.tagline),
@@ -126,15 +127,15 @@ export function UniversityProfileEditor({ university, isAdmin, onSaved }: { univ
         state: opt(f.state),
         address: opt(f.address),
         website: opt(f.website),
-        establishedYear: f.establishedYear ? Number(f.establishedYear) : undefined,
+        establishedYear: f.establishedYear ? Number(f.establishedYear) : null,
         accreditations: opt(f.accreditations),
         publicEmail: opt(f.publicEmail),
         publicPhone: opt(f.publicPhone),
         highlights: lines(f.highlights),
         facilities: lines(f.facilities),
         sportsOffered: lines(f.sportsOffered),
-        logoUrl: f.logoUrl ?? undefined,
-        coverImageUrl: f.coverImageUrl ?? undefined,
+        logoUrl: f.logoUrl,
+        coverImageUrl: f.coverImageUrl,
         galleryUrls: f.galleryUrls,
         socialLinks: social,
       });
