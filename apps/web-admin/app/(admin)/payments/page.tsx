@@ -1,9 +1,12 @@
 'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { apiPost, dateTime, money } from '@aci/web-shared';
+import { dateTime, money } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
-import { Button, Card, Field, Input, Modal, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+import { Button, Card, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
+import { RefundModal } from '@/components/refund-modal';
 import type { Paged } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -25,28 +28,16 @@ interface Order {
 }
 
 export default function PaymentsPage() {
-  const toast = useToast();
+  const router = useRouter();
   const { user } = useAuth();
   const [status, setStatus] = useUrlState('status', 'PAID');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
-  const [refund, setRefund] = useState<{ order: Order; reason: string; amount: string } | null>(null);
+  const [refund, setRefund] = useState<Order | null>(null);
   const { data, mutate } = useApi<Paged<Order>>('/payments', status === 'REFUND_DUE' ? { refundDue: '1', q, page, pageSize: 25 } : { status, q, page, pageSize: 25 });
   const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', pageSize: 1 });
   const canSummary = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(user?.role ?? '');
   const { data: summary } = useApi<{ collectedInr: number; refundedInr: number; netInr: number; taxInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null);
-
-  const doRefund = async () => {
-    if (!refund) return;
-    try {
-      await apiPost(`/payments/${refund.order.id}/refund`, { reason: refund.reason, amount: refund.amount ? Math.round(Number(refund.amount) * 100) : undefined });
-      toast.success('Refund processed');
-      setRefund(null);
-      void mutate();
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
 
   return (
     <div>
@@ -98,8 +89,12 @@ export default function PaymentsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {data.items.map((o) => (
-                  <tr key={o.id}>
-                    <Td className="font-mono text-xs">{o.orderNo}</Td>
+                  <tr key={o.id} onClick={() => router.push(`/payments/${o.id}`)} className="cursor-pointer hover:bg-slate-50">
+                    <Td className="font-mono text-xs">
+                      <Link href={`/payments/${o.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-brand-700 hover:underline">
+                        {o.orderNo}
+                      </Link>
+                    </Td>
                     <Td>
                       <p className="font-medium text-slate-900">{o.customer?.name}</p>
                       <p className="text-xs text-slate-500">{o.customer?.phone}</p>
@@ -121,7 +116,7 @@ export default function PaymentsPage() {
                     </Td>
                     <Td>
                       {canSummary && ['PAID', 'PARTIALLY_REFUNDED'].includes(o.status) && (
-                        <Button size="sm" variant="ghost" onClick={() => setRefund({ order: o, reason: '', amount: '' })}>Refund</Button>
+                        <Button size="sm" variant="ghost" onClick={(e) => (e.stopPropagation(), setRefund(o))}>Refund</Button>
                       )}
                     </Td>
                   </tr>
@@ -132,26 +127,7 @@ export default function PaymentsPage() {
           </>
         )}
       </Card>
-      <Modal
-        open={!!refund}
-        onClose={() => setRefund(null)}
-        title={`Refund ${refund?.order.orderNo}`}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setRefund(null)}>Cancel</Button>
-            <Button variant="danger" disabled={(refund?.reason.length ?? 0) < 3} onClick={doRefund}>Refund via gateway</Button>
-          </>
-        }
-      >
-        {refund && (
-          <div className="space-y-4">
-            <Field label="Amount (₹)" hint={`Leave empty to refund the full remaining ${money(refund.order.amount - refund.order.refundedAmount, 'INR')}`}>
-              <Input type="number" value={refund.amount} onChange={(e) => setRefund({ ...refund, amount: e.target.value })} />
-            </Field>
-            <Field label="Reason"><Textarea value={refund.reason} onChange={(e) => setRefund({ ...refund, reason: e.target.value })} /></Field>
-          </div>
-        )}
-      </Modal>
+      <RefundModal order={refund} onClose={() => setRefund(null)} onDone={() => void mutate()} />
     </div>
   );
 }
