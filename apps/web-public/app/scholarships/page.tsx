@@ -20,7 +20,7 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
   for (const k of ['q', 'sport', 'durationYears', 'page']) if (sp[k]) qs.set(k, sp[k]!);
   qs.set('pageSize', '12');
   const [data, stats] = await Promise.all([
-    publicApi<{ items: CatalogProgram[]; total: number; page: number; totalPages: number }>(`/catalog/programs?${qs}`, 30),
+    publicApi<{ items: CatalogProgram[]; total: number; page: number; totalPages: number }>(`/catalog/programs?${qs}`),
     publicApi<CatalogStats>('/catalog/stats'),
   ]);
   const page = data?.page ?? 1;

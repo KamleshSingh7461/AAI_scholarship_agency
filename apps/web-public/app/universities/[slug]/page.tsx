@@ -82,7 +82,7 @@ export default async function UniversityProfilePage({ params }: { params: Promis
   const { slug } = await params;
   const u = await getUniversity(slug);
   if (!u) notFound();
-  const programs = (await publicApi<{ items: CatalogProgram[] }>(`/catalog/programs?university=${encodeURIComponent(u.slug)}&pageSize=24`, 30))?.items ?? [];
+  const programs = (await publicApi<{ items: CatalogProgram[] }>(`/catalog/programs?university=${encodeURIComponent(u.slug)}&pageSize=24`))?.items ?? [];
   const place = [u.city, u.state].filter(Boolean).join(', ');
   const social = Object.entries(u.socialLinks ?? {}).filter(([, v]) => v);
   const website = u.website ? u.website.replace(/^https?:\/\//, '').replace(/\/$/, '') : null;
@@ -117,9 +117,10 @@ export default async function UniversityProfilePage({ params }: { params: Promis
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* ---------------------------------------------------------------- Heading */}
-        <div className="relative -mt-16 flex flex-col gap-6 sm:-mt-20 sm:flex-row sm:items-end">
-          <UniversityLogo u={u} className="size-32 shadow-xl sm:size-40" light />
-          <div className="min-w-0 pb-1">
+        {/* Only the logo overlaps the cover photo; the name stays on the page background so it is readable on any photo. */}
+        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end">
+          <UniversityLogo u={u} className="-mt-16 size-32 shrink-0 shadow-xl sm:-mt-20 sm:size-40" light />
+          <div className="min-w-0 pb-1 pt-2 sm:pt-6">
             <h1 className="display text-[clamp(2.5rem,6vw,4.75rem)]">{u.name}</h1>
             {u.tagline && <p className="mt-2 text-lg text-ink/70">{u.tagline}</p>}
             <p className="eyebrow mt-3 text-[0.7rem] text-ink/55">
