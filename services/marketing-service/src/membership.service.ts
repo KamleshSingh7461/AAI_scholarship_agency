@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Events, type MembershipChangedEvent, type PaymentEvent } from '@aci/contracts';
 import { InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-common';
@@ -81,12 +81,22 @@ export class MembershipService {
   }
 
   /** Creates (or reuses) a pending membership and its payment order; returns the gateway checkout. */
-  async checkout(user: AuthUser) {
+  async checkout(user: AuthUser, name?: { firstName?: string; lastName?: string }) {
     const v = await this.view(user.id);
     if (!v.canBuy) throw new ConflictException({ message: v.buyBlockedReason ?? 'Membership cannot be bought now', code: 'MEMBERSHIP_NOT_AVAILABLE' });
     const s = await this.rewards.settings();
     const { amountMinor, taxMinor } = priceWithGst(s.membership.priceInr, s.membership.gstBps);
+    // The receipt and GST invoice carry the athlete's name: ask for it first when the profile has none.
+    const first = name?.firstName?.replace(/\s+/g, ' ').trim() ?? '';
+    const last = name?.lastName?.replace(/\s+/g, ' ').trim() ?? '';
+    if (first || last) {
+      if (!first || !last) throw new BadRequestException({ message: 'Please enter your first and last name', code: 'INVALID_NAME' });
+      await this.http.post('athlete', `/internal/athletes/by-user/${user.id}/name`, { firstName: first, lastName: last });
+    }
     const customer = await this.customer(user);
+    if (!customer.name) {
+      throw new ConflictException({ message: 'Please enter your full name first. It goes on your receipt and GST invoice.', code: 'NAME_REQUIRED' });
+    }
 
     let m = await this.prisma.membership.findFirst({
       where: { userId: user.id, status: 'PENDING', amountMinor: BigInt(amountMinor), createdAt: { gt: new Date(Date.now() - 86_400_000) } },
@@ -122,7 +132,7 @@ export class MembershipService {
     const u = await this.http.get<{ phone: string; email?: string | null; fullName?: string | null; role: string }>('auth', `/internal/users/${user.id}`);
     if (u.role !== 'ATHLETE') throw new ForbiddenException({ message: 'Only athletes can buy a membership', code: 'FORBIDDEN' });
     const a = await this.http.get<{ email?: string | null; fullName?: string | null }>('athlete', `/internal/athletes/by-user/${user.id}`).catch(() => null);
-    return { name: a?.fullName ?? u.fullName ?? 'Athlete', phone: u.phone, email: a?.email ?? u.email ?? undefined };
+    return { name: a?.fullName?.trim() || u.fullName?.trim() || '', phone: u.phone, email: a?.email ?? u.email ?? undefined };
   }
 
   /** payment.succeeded for a membership: starts the year (after any year already running) and issues the FGSN coupon. */

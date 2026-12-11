@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { apiPost, date, openDocument } from '@aci/web-shared';
+import { date, openDocument } from '@aci/web-shared';
 import { Alert, Button, Card, PageLoader, useToast } from '@aci/web-shared/ui';
 import { Coin, MemberBadge, Meter, inr, limitText, num, useMembership, useUsage } from '@/components/membership-promo';
 import { Icon, type IconName } from '@/components/reward-art';
-import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
+import { startCheckout } from '@/lib/checkout';
+import { CheckoutCancelled, membershipCheckout } from '@/lib/membership-checkout';
 
 
 export default function MembershipPage() {
@@ -33,10 +34,10 @@ export default function MembershipPage() {
   const buy = async () => {
     setBusy(true);
     try {
-      const order = await apiPost<PaymentOrderResponse>('/marketing/membership/checkout');
+      const order = await membershipCheckout();
       await startCheckout(order, (u) => router.push(u));
     } catch (err) {
-      toast.error((err as Error).message);
+      if (!(err instanceof CheckoutCancelled)) toast.error((err as Error).message);
     } finally {
       setBusy(false);
     }

@@ -369,4 +369,11 @@ export class InternalTaxInvoicesController {
     const inv = await this.invoices.issueForMembership({ ...sale, amountMinor: Number(sale.amountMinor), taxMinor: Number(sale.taxMinor) });
     return { invoiceId: inv.id, invoiceNo: inv.invoiceNo, documentId: inv.documentId };
   }
+
+  /** Re-renders an issued invoice with the athlete's current name and contact details (same number and amounts). */
+  @Post(':id/refresh-recipient')
+  @HttpCode(200)
+  refreshRecipient(@Param('id', ParseUUIDPipe) id: string) {
+    return this.invoices.refreshRecipient(id);
+  }
 }
