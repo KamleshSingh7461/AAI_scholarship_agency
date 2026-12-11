@@ -30,6 +30,7 @@ import {
   type OpenProgram,
 } from './bot-menu';
 import type { WaConversation } from './generated/prisma';
+import { RoutingService } from './routing.service';
 
 export interface BotSettings {
   enabled: boolean;
@@ -62,6 +63,7 @@ export class BotService {
     private readonly prisma: PrismaService,
     private readonly http: InternalHttpClient,
     private readonly audit: AuditService,
+    private readonly routing: RoutingService,
   ) {}
 
   // ------------------------------------------------------------------ settings
@@ -261,6 +263,8 @@ export class BotService {
       data: { conversationId: conv.id, kind: 'handover', body: `Needs a reply: ${reason}${outside ? ' (outside support hours)' : ''}`, data: { reason, outsideHours: outside }, actorName: BOT_NAME },
     });
     this.logger.log(`WhatsApp chat …${conv.phone.slice(-4)} handed to the team (${reason})`);
+    // Round robin to the next available person in the enquiry rotation, who gets an email (when routing is on)
+    await this.routing.onHandover(conv.id, reason, now);
   }
 
   // ------------------------------------------------------------------ admin
