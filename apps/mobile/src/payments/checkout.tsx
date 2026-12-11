@@ -4,12 +4,13 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
 import { Button } from '@/ui/components';
 import { Eyebrow, Text } from '@/ui/text';
 import { colors, radius, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
+import { askForName } from './name-prompt';
 
 /** What POST /applications/mine/:id/pay (and /agency-fee/pay) return: an order plus what the gateway's checkout needs. */
 export interface PaymentOrderResponse {
@@ -172,14 +173,29 @@ export function CheckoutSheet({ order, onClose }: { order: PaymentOrderResponse 
   );
 }
 
-/** Asks the server for a payment order, then opens the checkout. */
+/** The athlete closed the name sheet: no payment was started. */
+export class CheckoutCancelled extends Error {
+  constructor() {
+    super('Payment cancelled');
+  }
+}
+
+/**
+ * Asks the server for a payment order, then opens the checkout. For membership, when the profile has no name yet the
+ * server answers NAME_REQUIRED: the athlete is asked for it, and it is saved to the profile and used on the receipt and invoice.
+ */
 export async function createOrder(kind: 'application' | 'service' | 'membership', applicationId?: string): Promise<PaymentOrderResponse> {
-  const path =
-    kind === 'membership'
-      ? '/marketing/membership/checkout'
-      : kind === 'application'
-        ? `/applications/mine/${applicationId}/pay`
-        : `/applications/mine/${applicationId}/agency-fee/pay`;
+  if (kind === 'membership') {
+    try {
+      return await api<PaymentOrderResponse>('/marketing/membership/checkout', { method: 'POST', body: {} });
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== 'NAME_REQUIRED') throw err;
+      const name = await askForName();
+      if (!name) throw new CheckoutCancelled();
+      return api<PaymentOrderResponse>('/marketing/membership/checkout', { method: 'POST', body: name });
+    }
+  }
+  const path = kind === 'application' ? `/applications/mine/${applicationId}/pay` : `/applications/mine/${applicationId}/agency-fee/pay`;
   return api<PaymentOrderResponse>(path, { method: 'POST', body: {} });
 }
 

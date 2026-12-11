@@ -17,6 +17,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/auth-context';
 import { AthleteProvider } from '@/lib/athlete-context';
 import { ShortlistProvider } from '@/lib/shortlist';
+import { NamePromptHost } from '@/payments/name-prompt';
 import { headerStyle } from '@/ui/nav';
 import { BottomNav } from '@/ui/bottom-nav';
 import { RoundIcon } from '@/ui/tab-header';
@@ -52,6 +53,7 @@ export default function RootLayout() {
           <ToastProvider>
             <ShortlistProvider>
               <StatusBar style="dark" />
+              <NamePromptHost />
               <View style={{ flex: 1, backgroundColor: colors.paper }}>
                 <Stack
                   screenOptions={{

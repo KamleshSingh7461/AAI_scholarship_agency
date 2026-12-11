@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Alert, type StyleProp, type ViewStyle } from '@/native-web/rn';
 import { Button } from '@/native/src/ui/components';
 import { haptic } from '@/native/src/ui/toast';
-import { CheckoutSheet, createOrder, type PaymentOrderResponse } from '@/native-web/overrides/checkout';
+import { CheckoutCancelled, CheckoutSheet, createOrder, type PaymentOrderResponse } from '@/native-web/overrides/checkout';
 
 /** "Pay ₹…" button: creates the order on the server, then opens the in-app checkout. */
 export function PayButton({
@@ -29,6 +29,7 @@ export function PayButton({
       const o = await createOrder(kind, applicationId);
       setOrder({ ...o, amount: o.amount ?? amount });
     } catch (e) {
+      if (e instanceof CheckoutCancelled) return;
       haptic('error');
       Alert.alert('Could not start the payment', (e as Error).message);
     } finally {

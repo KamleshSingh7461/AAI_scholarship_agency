@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, type StyleProp, type ViewStyle } from 'react-native';
 import { Button } from '@/ui/components';
 import { haptic } from '@/ui/toast';
-import { CheckoutSheet, createOrder, type PaymentOrderResponse } from './checkout';
+import { CheckoutCancelled, CheckoutSheet, createOrder, type PaymentOrderResponse } from './checkout';
 
 /** "Pay ₹…" button: creates the order on the server, then opens the in-app checkout. */
 export function PayButton({
@@ -28,6 +28,7 @@ export function PayButton({
       const o = await createOrder(kind, applicationId);
       setOrder({ ...o, amount: o.amount ?? amount });
     } catch (e) {
+      if (e instanceof CheckoutCancelled) return;
       haptic('error');
       Alert.alert('Could not start the payment', (e as Error).message);
     } finally {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
-import { CheckoutSheet, createOrder, type PaymentOrderResponse } from '@/payments/checkout';
+import { CheckoutCancelled, CheckoutSheet, createOrder, type PaymentOrderResponse } from '@/payments/checkout';
 import { Text } from '@/ui/text';
 import { colors, fonts } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
@@ -77,6 +77,7 @@ export function MemberBar() {
       setOrder(await createOrder('membership'));
     } catch (e) {
       setBusy(false);
+      if (e instanceof CheckoutCancelled) return;
       haptic('error');
       Alert.alert('Could not start the payment', (e as Error).message);
     }
