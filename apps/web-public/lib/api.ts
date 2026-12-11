@@ -24,9 +24,13 @@ export async function savedQuiz(): Promise<{ sport: string; matches: number } | 
   }
 }
 
-export async function publicApi<T>(path: string, revalidate = 60): Promise<T | null> {
+/**
+ * Catalog data for a page. Fetched fresh by default (revalidate 0), so what staff save in the portal (a new or removed
+ * cover photo, logo, programme) shows on the next page load; pass seconds to cache instead (the sitemap does).
+ */
+export async function publicApi<T>(path: string, revalidate = 0): Promise<T | null> {
   try {
-    const res = await fetch(`${API}/api/v1${path}`, { next: { revalidate } });
+    const res = await fetch(`${API}/api/v1${path}`, revalidate > 0 ? { next: { revalidate } } : { cache: 'no-store' });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
