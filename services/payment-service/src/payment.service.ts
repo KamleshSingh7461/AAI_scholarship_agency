@@ -3,7 +3,7 @@ import { Events, type PaymentEvent } from '@aci/contracts';
 import { APP_CONFIG, AuditService, OutboxService, refNo, type AuthUser } from '@aci/nest-common';
 import type { PaymentConfig } from './config';
 import { PrismaService } from './prisma.service';
-import { PAYMENT_GATEWAY, type PaymentGateway, type WebhookResult } from './gateways/gateway';
+import { PAYMENT_GATEWAY, type GatewayRefund, type PaymentGateway, type WebhookResult } from './gateways/gateway';
 import type { PaymentOrder, Prisma } from './generated/prisma';
 
 export interface CreateOrderInput {
@@ -248,6 +248,7 @@ export class PaymentService {
       if (order) {
         if (parsed.status === 'PAID') await this.markPaid(order.id, parsed.providerPaymentId, parsed.amount);
         else if (parsed.status === 'FAILED') await this.markFailed(order.id, parsed.failureReason);
+        else if (parsed.status === 'REFUNDED' && parsed.refund) await this.syncRefund(order.id, parsed.refund, { source: 'webhook' });
       }
       await this.prisma.paymentWebhookEvent.update({ where: { id: log.id }, data: { processedAt: new Date(), orderId: order?.id } });
     } catch (err) {
@@ -257,6 +258,7 @@ export class PaymentService {
     return { ok: true };
   }
 
+  /** Refund from the staff portal: asks the gateway, then records it through the same path as gateway-side refunds. */
   async refund(orderId: string, reason: string, actor: AuthUser | null, amount?: number) {
     const o = await this.prisma.paymentOrder.findUniqueOrThrow({ where: { id: orderId } });
     if (!['PAID', 'PARTIALLY_REFUNDED'].includes(o.status)) throw new ConflictException({ message: 'Only paid orders can be refunded', code: 'NOT_PAID' });
@@ -267,24 +269,126 @@ export class PaymentService {
     const refund = await this.prisma.refund.create({
       data: { orderId, refundNo: refNo('RF'), amount: BigInt(amt), reason, requestedById: actor?.id },
     });
+    let r: Awaited<ReturnType<PaymentGateway['refund']>>;
     try {
-      const r = await this.gateway.refund(o, amt, refund.refundNo);
-      return this.prisma.$transaction(async (tx) => {
-        await tx.refund.update({ where: { id: refund.id }, data: { providerRefundId: r.providerRefundId, status: 'PROCESSED', processedAt: new Date() } });
-        const refunded = Number(o.refundedAmount) + amt;
-        const updated = await tx.paymentOrder.update({
-          where: { id: orderId },
-          data: { refundedAmount: BigInt(refunded), status: refunded >= Number(o.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED' },
-        });
-        // A duplicate payment was never announced, so its refund is not either (nothing to take back).
-        if (!o.duplicateOfId) await this.outbox.add<PaymentEvent>(tx, Events.PaymentRefunded, { ...this.event(updated, reason), amount: amt, occurredAt: new Date().toISOString() });
-        await this.audit.log(actor ?? undefined, { action: 'payment.refund', entityType: 'PaymentOrder', entityId: orderId, after: { amount: amt, reason, refundNo: refund.refundNo } }, tx);
-        return updated;
-      });
+      r = await this.gateway.refund(o, amt, refund.refundNo);
     } catch (err) {
       await this.prisma.refund.update({ where: { id: refund.id }, data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) } });
       throw new ConflictException({ message: `Refund failed: ${(err as Error).message}`, code: 'REFUND_FAILED' });
     }
+    return this.syncRefund(orderId, { providerRefundId: r.providerRefundId, amount: amt, status: r.status ?? 'PROCESSED', receipt: refund.refundNo }, { localRefundId: refund.id, reason, actor, source: 'portal' });
+  }
+
+  /**
+   * The one place a refund changes an order, wherever it was started: our staff portal, a gateway webhook,
+   * or the reconciliation job finding a refund made in the gateway's own dashboard.
+   * Idempotent per gateway refund id. The order's refunded amount is recomputed from the refunds the gateway
+   * accepted (pending or processed), and payment.refunded is announced once for each increase, so the
+   * membership, ledger and rewards follow whatever the gateway says.
+   */
+  async syncRefund(
+    orderId: string,
+    g: GatewayRefund,
+    opts: { source: 'portal' | 'webhook' | 'reconcile'; localRefundId?: string; reason?: string; actor?: AuthUser | null },
+  ): Promise<PaymentOrder> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM payment_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const o = await tx.paymentOrder.findUniqueOrThrow({ where: { id: orderId } });
+      const existing =
+        (await tx.refund.findFirst({ where: { orderId, providerRefundId: g.providerRefundId } })) ??
+        (opts.localRefundId ? await tx.refund.findUnique({ where: { id: opts.localRefundId } }) : null) ??
+        // Started from our portal: we sent our refundNo as the gateway receipt.
+        (g.receipt ? await tx.refund.findFirst({ where: { orderId, refundNo: g.receipt } }) : null);
+      // Never step back from processed to pending (webhooks can arrive out of order).
+      const status = existing?.status === 'PROCESSED' && g.status === 'PENDING' ? 'PROCESSED' : g.status;
+      if (existing && existing.providerRefundId === g.providerRefundId && existing.status === status && Number(existing.amount) === g.amount) return o;
+
+      const row = existing
+        ? await tx.refund.update({
+            where: { id: existing.id },
+            data: {
+              providerRefundId: g.providerRefundId,
+              amount: BigInt(g.amount),
+              status,
+              processedAt: status === 'PROCESSED' ? (existing.processedAt ?? new Date()) : existing.processedAt,
+              error: status === 'FAILED' ? 'The gateway reports this refund as failed' : null,
+            },
+          })
+        : await tx.refund.create({
+            data: {
+              orderId,
+              refundNo: refNo('RF'),
+              amount: BigInt(g.amount),
+              reason: opts.reason ?? `Refunded in the ${o.provider} dashboard`,
+              providerRefundId: g.providerRefundId,
+              status,
+              processedAt: status === 'PROCESSED' ? new Date() : null,
+              ...(g.createdAt ? { createdAt: g.createdAt } : {}),
+            },
+          });
+      if (!existing) this.logger.warn(`Refund ${g.providerRefundId} on ${o.orderNo} was made outside the staff portal (${opts.source}): recorded as ${row.refundNo}`);
+
+      // Only orders we hold as paid carry refunds in their totals.
+      if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(o.status)) return o;
+      const agg = await tx.refund.aggregate({ where: { orderId, providerRefundId: { not: null }, status: { not: 'FAILED' } }, _sum: { amount: true } });
+      const refunded = Math.min(Number(agg._sum.amount ?? 0), Number(o.amount));
+      const before = Number(o.refundedAmount);
+      if (refunded === before) return o;
+      const updated = await tx.paymentOrder.update({
+        where: { id: orderId },
+        data: {
+          refundedAmount: BigInt(refunded),
+          status: refunded <= 0 ? 'PAID' : refunded >= Number(o.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+          ...(refunded < before ? { refundDue: `Refund ${row.refundNo} failed at the gateway, so the money was not returned. Refund again, or restore what the refund took back.` } : {}),
+        },
+      });
+      if (refunded > before) {
+        // A duplicate payment was never announced, so its refund is not either (nothing to take back).
+        if (!o.duplicateOfId) {
+          await this.outbox.add<PaymentEvent>(tx, Events.PaymentRefunded, { ...this.event(updated, row.reason), amount: refunded - before, occurredAt: (g.createdAt ?? new Date()).toISOString() });
+        }
+        await this.audit.log(opts.actor ?? undefined, { action: 'payment.refund', entityType: 'PaymentOrder', entityId: orderId, after: { amount: refunded - before, reason: row.reason, refundNo: row.refundNo, providerRefundId: g.providerRefundId, source: opts.source } }, tx);
+      } else {
+        this.logger.error(`Refund ${row.refundNo} (${g.providerRefundId}) on ${o.orderNo} failed at the gateway after it was counted: flagged as refund due`);
+        await this.audit.log(undefined, { action: 'payment.refund_failed', entityType: 'PaymentOrder', entityId: orderId, after: { refundNo: row.refundNo, providerRefundId: g.providerRefundId, amount: before - refunded } }, tx);
+      }
+      return updated;
+    });
+  }
+
+  /**
+   * Reconciliation for refunds: asks the gateway for the refunds on recently paid orders, so a refund made in the
+   * gateway's dashboard (or a missed webhook) shows up here within minutes. Each order is checked at most every 30 minutes.
+   */
+  async reconcileRefunds(): Promise<{ checked: number; changed: number }> {
+    if (!this.gateway.listRefunds) return { checked: 0, changed: 0 };
+    const now = Date.now();
+    const due = await this.prisma.paymentOrder.findMany({
+      where: {
+        provider: this.gateway.name,
+        status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
+        providerPaymentId: { not: null },
+        paidAt: { gt: new Date(now - 180 * 86_400_000) },
+        OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(now - 30 * 60_000) } }],
+      },
+      orderBy: { paidAt: 'desc' },
+      take: 50,
+    });
+    let changed = 0;
+    for (const o of due) {
+      try {
+        const refunds = await this.gateway.listRefunds(o);
+        for (const g of refunds) {
+          const after = await this.syncRefund(o.id, g, { source: 'reconcile' });
+          if (after.refundedAmount !== o.refundedAmount || after.status !== o.status) changed++;
+        }
+        await this.prisma.paymentOrder.update({ where: { id: o.id }, data: { lastCheckedAt: new Date() } });
+      } catch (err) {
+        this.logger.warn(`Refund reconcile ${o.orderNo} failed: ${(err as Error).message}`);
+      }
+    }
+    if (changed) this.logger.warn(`Refund reconcile: ${changed} order(s) updated from the gateway`);
+    return { checked: due.length, changed };
   }
 
   /** Reconciliation: catches payments whose webhook never arrived and expires stale orders. */
@@ -317,13 +421,29 @@ export class PaymentService {
     return { checked: stale.length, paid, expired };
   }
 
+  /** Money as the gateway holds it: gross collected, refunded (pending or processed), net, and the GST in the net. */
   async summary(where: Prisma.PaymentOrderWhereInput = {}) {
-    const rows = await this.prisma.paymentOrder.groupBy({ by: ['status', 'provider'], where, _count: { _all: true }, _sum: { amount: true, taxAmount: true, refundedAmount: true } });
-    const collected = rows.filter((r) => ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(r.status));
+    const [rows, paid] = await Promise.all([
+      this.prisma.paymentOrder.groupBy({ by: ['status', 'provider'], where, _count: { _all: true }, _sum: { amount: true } }),
+      this.prisma.paymentOrder.findMany({ where: { ...where, status: { in: ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'] } }, select: { amount: true, taxAmount: true, refundedAmount: true } }),
+    ]);
+    let collected = 0;
+    let refunded = 0;
+    let tax = 0;
+    for (const o of paid) {
+      const amount = Number(o.amount);
+      const back = Math.min(Number(o.refundedAmount), amount);
+      collected += amount;
+      refunded += back;
+      // GST is owed only on what was kept: refunded share of the tax goes back too.
+      tax += amount > 0 ? Math.round((Number(o.taxAmount) * (amount - back)) / amount) : 0;
+    }
     return {
-      collectedInr: collected.reduce((s, r) => s + Number(r._sum.amount ?? 0), 0),
-      taxInr: collected.reduce((s, r) => s + Number(r._sum.taxAmount ?? 0), 0),
-      refundedInr: collected.reduce((s, r) => s + Number(r._sum.refundedAmount ?? 0), 0),
+      collectedInr: collected,
+      refundedInr: refunded,
+      netInr: collected - refunded,
+      taxInr: tax,
+      paidCount: paid.length,
       byStatus: rows.map((r) => ({ status: r.status, provider: r.provider, count: r._count._all, amount: Number(r._sum.amount ?? 0) })),
       activeProvider: this.gateway.name,
     };
