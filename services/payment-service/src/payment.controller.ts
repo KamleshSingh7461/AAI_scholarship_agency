@@ -22,7 +22,7 @@ import type { Request, Response } from 'express';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, CurrentUser, Internal, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, CurrentUser, Internal, InternalHttpClient, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import type { PaymentConfig } from './config';
 import { PaymentService, type CreateOrderInput } from './payment.service';
 import { PrismaService } from './prisma.service';
@@ -51,6 +51,7 @@ export class PaymentController {
     @Inject(APP_CONFIG) private readonly config: PaymentConfig,
     private readonly svc: PaymentService,
     private readonly prisma: PrismaService,
+    private readonly http: InternalHttpClient,
   ) {}
 
   @Get('mine')
@@ -83,6 +84,65 @@ export class PaymentController {
       this.prisma.paymentOrder.count({ where }),
     ]);
     return toPage(items.map((o) => ({ ...this.svc.view(o), customer: o.customer, refunds: o.refunds })), total, q);
+  }
+
+  /**
+   * Everything staff need about one payment: payer, gateway ids, refunds (wherever they were made), the gateway's
+   * events in order, and the athlete it belongs to.
+   */
+  @Roles(Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+  @Get(':id/details')
+  async details(@Param('id', ParseUUIDPipe) id: string) {
+    const o = await this.prisma.paymentOrder.findUnique({ where: { id }, include: { refunds: { orderBy: { createdAt: 'asc' } } } });
+    if (!o) throw new NotFoundException({ message: 'Payment not found', code: 'NOT_FOUND' });
+    const [events, duplicateOf, athlete] = await Promise.all([
+      this.prisma.paymentWebhookEvent.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      o.duplicateOfId ? this.prisma.paymentOrder.findUnique({ where: { id: o.duplicateOfId }, select: { id: true, orderNo: true } }) : null,
+      this.http
+        .get<{ profileId: string; athleteCode: string | null; fullName: string | null; status: string }>('athlete', `/internal/athletes/by-user/${o.userId}`)
+        .then((a) => ({ profileId: a.profileId, athleteCode: a.athleteCode, fullName: a.fullName, status: a.status }))
+        .catch(() => null),
+    ]);
+    return {
+      ...this.svc.view(o),
+      customer: o.customer,
+      providerOrderId: o.providerOrderId,
+      lastCheckedAt: o.lastCheckedAt,
+      updatedAt: o.updatedAt,
+      duplicateOf,
+      athlete,
+      refunds: o.refunds.map((r) => ({
+        id: r.id,
+        refundNo: r.refundNo,
+        amount: Number(r.amount),
+        reason: r.reason,
+        providerRefundId: r.providerRefundId,
+        status: r.status,
+        error: r.error,
+        // Refunds made from this portal carry the staff member; the others were made in the gateway's dashboard.
+        source: r.requestedById ? 'PORTAL' : r.reason.startsWith('Refunded in the') ? 'GATEWAY' : 'SYSTEM',
+        processedAt: r.processedAt,
+        createdAt: r.createdAt,
+      })),
+      events: events.map((e) => {
+        const p = (e.payload ?? {}) as any;
+        const pay = p.payload?.payment?.entity;
+        const rfd = p.payload?.refund?.entity;
+        return {
+          id: e.id,
+          type: e.eventType,
+          at: e.createdAt,
+          ok: !!e.processedAt && !e.error,
+          error: e.error,
+          paymentId: pay?.id ?? null,
+          method: pay?.method ?? null,
+          via: pay?.vpa ?? pay?.bank ?? pay?.wallet ?? (pay?.card ? [pay.card.network, pay.card.last4 && `•••• ${pay.card.last4}`].filter(Boolean).join(' ') : null) ?? null,
+          amount: rfd?.amount ?? pay?.amount ?? null,
+          refundId: rfd?.id ?? null,
+          detail: pay?.error_description ?? null,
+        };
+      }),
+    };
   }
 
   @Get(':id')
