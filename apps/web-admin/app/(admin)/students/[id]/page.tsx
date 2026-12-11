@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { apiPost, date, dateTime, money, openDocument, statusLabel } from '@aci/web-shared';
@@ -9,6 +8,7 @@ import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, 
 import { Money } from '@/components/money';
 import { FileButton } from '@/components/file-button';
 import type { Award } from '@/lib/types';
+import { BackLink } from '@/components/back-link';
 
 interface Ledger {
   schedule: { id: string; yearNumber: number; periodStart: string; fiscalYear: string; amount: number; universityFunded: number; companyFunded: number; status: string; recognizedAt: string | null }[];
@@ -49,9 +49,7 @@ export default function AwardDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/students" className="eyebrow link-grow inline-block text-slate-600 hover:text-ink">
-        ← Students
-      </Link>
+      <BackLink to="/students">← Students</BackLink>
       <PageHeader
         title={a.athleteName}
         subtitle={`${a.awardNo} · ${a.athleteCode} · ${a.whatsappNumber} · ${a.universityName} · ${a.sport ?? ''}`}

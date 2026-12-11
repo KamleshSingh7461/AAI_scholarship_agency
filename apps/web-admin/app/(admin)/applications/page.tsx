@@ -1,13 +1,14 @@
 'use client';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Suspense } from 'react';
 import { date, statusLabel } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, EmptyState, Input, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { Money } from '@/components/money';
 import type { Application, Paged } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 const PIPELINE = ['', 'PAYMENT_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'AGREEMENTS_PENDING', 'AWARDED', 'REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 
@@ -22,17 +23,15 @@ export default function ApplicationsPage() {
 function ApplicationsInner() {
   const router = useRouter();
   const { user } = useAuth();
-  const fromUrl = useSearchParams().get('status');
   // University reps land on the applications waiting for their decision; everyone else on new submissions.
-  const [status, setStatus] = useState(fromUrl !== null && PIPELINE.includes(fromUrl) ? fromUrl : user?.role === 'UNIVERSITY_REP' ? 'FORWARDED_TO_UNIVERSITY' : 'SUBMITTED');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', user?.role === 'UNIVERSITY_REP' ? 'FORWARDED_TO_UNIVERSITY' : 'SUBMITTED', PIPELINE);
+  const [q, setQ] = useUrlState('q', '');
+  const [page, setPage] = useUrlState('page', 1);
   const { data } = useApi<Paged<Application>>('/applications', { status, q, page, pageSize: 25 });
   const counts = data?.statusCounts ?? {};
   const pick = (v: string) => {
     setStatus(v);
     setPage(1);
-    router.replace(`/applications?status=${v}`, { scroll: false });
   };
 
   return (

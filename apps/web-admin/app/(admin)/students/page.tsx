@@ -8,17 +8,18 @@ import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagina
 import { Money } from '@/components/money';
 import { AwardScholarshipModal } from '@/components/award-scholarship';
 import type { Award, Paged, University } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 const STATUS_TABS = ['', 'ACTIVE', 'PENDING_SIGNATURE', 'RENEWAL_DUE', 'SUSPENDED', 'COMPLETED', 'EXPIRED', 'REVOKED'];
 
 export default function StudentsPage() {
   const { user } = useAuth();
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState('');
-  const [universityId, setUniversityId] = useState('');
-  const [sport, setSport] = useState('');
-  const [durationYears, setDuration] = useState('');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [status, setStatus] = useUrlState('status', '');
+  const [universityId, setUniversityId] = useUrlState('university', '');
+  const [sport, setSport] = useUrlState('sport', '');
+  const [durationYears, setDuration] = useUrlState('years', '');
+  const [page, setPage] = useUrlState('page', 1);
   const [open, setOpen] = useState<string | null>(null);
   const [awardOpen, setAwardOpen] = useState(false);
   const { data, mutate } = useApi<Paged<Award>>('/awards', { q, status, universityId, sport, durationYears, page, pageSize: 25 });

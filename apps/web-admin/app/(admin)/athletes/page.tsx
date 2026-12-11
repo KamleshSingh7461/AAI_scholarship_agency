@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
 import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 interface AthleteRow {
   profileId: string;
@@ -23,9 +23,9 @@ interface AthleteRow {
 }
 
 export default function AthletesPage() {
-  const [status, setStatus] = useState('SUBMITTED');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', 'SUBMITTED');
+  const [q, setQ] = useUrlState('q', '');
+  const [page, setPage] = useUrlState('page', 1);
   const { data } = useApi<Paged<AthleteRow>>('/athletes', { status, q, page, pageSize: 25 });
   const { data: stats } = useApi<{ byStatus: Record<string, number>; bySport: { sport: string; count: number }[] }>('/athletes/stats');
 

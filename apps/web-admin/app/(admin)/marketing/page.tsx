@@ -4,6 +4,7 @@ import { apiPatch, apiPost, apiPut, dateTime, money, relative } from '@aci/web-s
 import { useAuth } from '@aci/web-shared/auth';
 import { mutate, useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Select, Stat, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+import { useUrlState } from '@/lib/url-state';
 
 type Model = 'last' | 'first';
 type GroupBy = 'source_medium_campaign' | 'campaign' | 'source' | 'medium' | 'source_medium';
@@ -111,7 +112,7 @@ async function copy(text: string, toast: ReturnType<typeof useToast>) {
 
 export default function MarketingPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'report' | 'names' | 'referrals' | 'links' | 'conversions'>('report');
+  const [tab, setTab] = useUrlState('tab', 'report', ['report', 'names', 'referrals', 'links', 'conversions'] as const);
   const today = useMemo(() => istDay(new Date()), []);
   const [from, setFrom] = useState(() => istDay(new Date(Date.now() - 29 * 86_400_000)));
   const [to, setTo] = useState(today);

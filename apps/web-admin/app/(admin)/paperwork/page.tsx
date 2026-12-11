@@ -1,9 +1,9 @@
 'use client';
-import { useState } from 'react';
 import { AGREEMENT_LABEL, apiPost, date, dateTime, openDocument } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 interface Envelope {
   id: string;
@@ -24,10 +24,10 @@ interface Envelope {
 
 export default function PaperworkPage() {
   const toast = useToast();
-  const [status, setStatus] = useState('');
-  const [type, setType] = useState('');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [type, setType] = useUrlState('type', '');
+  const [q, setQ] = useUrlState('q', '');
+  const [page, setPage] = useUrlState('page', 1);
   const { data, mutate } = useApi<Paged<Envelope>>('/esign/envelopes', { status, agreementType: type, q, page, pageSize: 25 });
   const c = data?.statusCounts ?? {};
 

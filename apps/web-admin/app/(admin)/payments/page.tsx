@@ -5,6 +5,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, Field, Input, Modal, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 interface Order {
   id: string;
@@ -26,9 +27,9 @@ interface Order {
 export default function PaymentsPage() {
   const toast = useToast();
   const { user } = useAuth();
-  const [status, setStatus] = useState('PAID');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', 'PAID');
+  const [q, setQ] = useUrlState('q', '');
+  const [page, setPage] = useUrlState('page', 1);
   const [refund, setRefund] = useState<{ order: Order; reason: string; amount: string } | null>(null);
   const { data, mutate } = useApi<Paged<Order>>('/payments', status === 'REFUND_DUE' ? { refundDue: '1', q, page, pageSize: 25 } : { status, q, page, pageSize: 25 });
   const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', pageSize: 1 });

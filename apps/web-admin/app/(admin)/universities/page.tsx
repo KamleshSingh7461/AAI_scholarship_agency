@@ -8,6 +8,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { PocBadge, usePocSummary } from '@/components/university-pocs';
 import type { Paged, University } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 const CHANNEL: Record<string, string> = { WHATSAPP: 'WhatsApp', EMAIL: 'email' };
 
@@ -15,12 +16,12 @@ export default function UniversitiesPage() {
   const router = useRouter();
   const toast = useToast();
   const { user } = useAuth();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q', '');
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: '', shortName: '', city: '', state: '', website: '', contactName: '', contactEmail: '', contactPhone: '', description: '' });
   const [login, setLogin] = useState({ fullName: '', phone: '', email: '' });
   const [busy, setBusy] = useState(false);
-  const [runBy, setRunBy] = useState<'' | 'ACI' | 'POC'>('');
+  const [runBy, setRunBy] = useUrlState<'' | 'ACI' | 'POC'>('runBy', '', ['', 'ACI', 'POC']);
   const wantsLogin = !!login.phone.trim() || !!login.email.trim();
   const loginValid = (!login.phone.trim() || login.phone.replace(/\D/g, '').length >= 10) && (!login.email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login.email.trim()));
   const { data } = useApi<Paged<University>>('/universities', { q, pageSize: 100 });

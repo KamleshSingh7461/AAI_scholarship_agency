@@ -7,6 +7,7 @@ import { Card, PageHeader, StatusBadge, Table, Td, Th } from '@aci/web-shared/ui
 import { date } from '@aci/web-shared';
 import { AthleteDossier } from '@/components/athlete-dossier';
 import type { Application, Paged } from '@/lib/types';
+import { BackLink } from '@/components/back-link';
 
 export default function AthletePage() {
   const { id } = useParams<{ id: string }>();
@@ -15,9 +16,7 @@ export default function AthletePage() {
   const { data: apps } = useApi<Paged<Application>>(dossier ? '/applications' : null, { athleteUserId: dossier?.profile.userId, pageSize: 50 });
   return (
     <div className="space-y-6">
-      <Link href="/athletes" className="eyebrow link-grow inline-block text-slate-600 hover:text-ink">
-        ← Athletes
-      </Link>
+      <BackLink to="/athletes">← Athletes</BackLink>
       <PageHeader title={dossier ? `${dossier.profile.firstName ?? ''} ${dossier.profile.lastName ?? ''}` : 'Athlete'} subtitle={dossier?.profile.athleteCode} />
       <AthleteDossier profileId={id} canReview={['SUPER_ADMIN', 'ADMIN', 'REVIEWER'].includes(user?.role ?? '')} />
       <Card title="Applications" padded={false}>

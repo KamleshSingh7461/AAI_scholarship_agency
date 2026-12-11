@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiPatch, apiPost } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
@@ -7,6 +6,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Button, PageHeader, PageLoader, Stat, StatusBadge, useToast } from '@aci/web-shared/ui';
 import { ProgramForm } from '@/components/program-form';
 import type { Program } from '@/lib/types';
+import { BackLink } from '@/components/back-link';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
@@ -31,9 +31,7 @@ export default function ProgramPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/programs" className="eyebrow link-grow inline-block text-slate-600 hover:text-ink">
-        ← Programs
-      </Link>
+      <BackLink to="/programs">← Programs</BackLink>
       <PageHeader
         title={p.name}
         subtitle={`${p.code} · ${p.university?.name}`}

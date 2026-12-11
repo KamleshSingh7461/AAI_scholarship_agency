@@ -5,11 +5,12 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged, University } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 type Tab = 'users' | 'notifications' | 'agreements' | 'system';
 
 export default function SettingsPage() {
-  const [tab, setTab] = useState<Tab>('users');
+  const [tab, setTab] = useUrlState<Tab>('tab', 'users', ['users', 'notifications', 'agreements', 'system']);
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" breadcrumb="Home / Settings" />
