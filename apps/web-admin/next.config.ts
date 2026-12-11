@@ -8,6 +8,12 @@ import type { NextConfig } from 'next';
 const API_GATEWAY_URL = process.env.API_GATEWAY_URL ?? 'http://localhost:8080';
 
 /**
+ * Identifies this build. Baked into the page and into /version at build time, so an open tab can tell when a newer
+ * release is live (components/release-watch.tsx). A deploy may pass RELEASE (for example the git revision).
+ */
+const RELEASE = process.env.RELEASE || new Date().toISOString();
+
+/**
  * Content-Security-Policy: only our own scripts run (Next.js needs inline bootstrap scripts, so 'unsafe-inline';
  * no third-party script hosts), no plugins, no framing by other sites, forms and <base> stay on trusted targets.
  * Uploads go straight to file storage and receipts may load images, so connect/img allow https:.
@@ -42,6 +48,7 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, '../../'),
   transpilePackages: ['@aci/web-shared'],
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_RELEASE: RELEASE },
   reactStrictMode: true,
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_GATEWAY_URL}/api/:path*` }];
