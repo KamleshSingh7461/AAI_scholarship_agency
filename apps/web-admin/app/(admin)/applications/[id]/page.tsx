@@ -10,6 +10,7 @@ import { AthleteDossier } from '@/components/athlete-dossier';
 import { FileButton } from '@/components/file-button';
 import { Money } from '@/components/money';
 import type { Application } from '@/lib/types';
+import { BackLink } from '@/components/back-link';
 
 type Dialog = null | { kind: 'reject' | 'forward' | 'review' | 'approve' | 'uni-reject'; note: string; documentId?: string; fileName?: string };
 
@@ -125,9 +126,7 @@ export default function ApplicationReviewPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/applications" className="eyebrow link-grow inline-block text-slate-600 hover:text-ink">
-        ← Applications
-      </Link>
+      <BackLink to="/applications">← Applications</BackLink>
       <PageHeader
         breadcrumb={<span className="eyebrow">{a.applicationNo}</span>}
         title={`${a.athleteName} → ${a.programName}`}

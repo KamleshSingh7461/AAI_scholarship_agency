@@ -7,12 +7,13 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, StatusBadge, Table, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged, University } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 export default function UniversitiesPage() {
   const router = useRouter();
   const toast = useToast();
   const { user } = useAuth();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q', '');
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: '', shortName: '', city: '', state: '', website: '', contactName: '', contactEmail: '', contactPhone: '', description: '' });
   const [login, setLogin] = useState({ fullName: '', phone: '' });

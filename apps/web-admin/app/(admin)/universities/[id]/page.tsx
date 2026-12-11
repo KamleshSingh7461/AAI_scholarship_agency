@@ -10,6 +10,8 @@ import { FileButton } from '@/components/file-button';
 import { UniversityLogins } from '@/components/university-logins';
 import { UniversityProfileEditor } from '@/components/university-profile-editor';
 import type { Program, University } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
+import { BackLink } from '@/components/back-link';
 
 interface Agreement {
   id: string;
@@ -59,7 +61,7 @@ export default function UniversityPage() {
   const toast = useToast();
   const { user } = useAuth();
   const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
-  const [tab, setTab] = useState<'agreements' | 'allocations' | 'programs' | 'details' | 'profile' | 'logins'>('allocations');
+  const [tab, setTab] = useUrlState('tab', 'allocations', ['agreements', 'allocations', 'programs', 'details', 'profile', 'logins'] as const);
   const { data: u, mutate } = useApi<Detail>(`/universities/${id}`);
   const { data: allocations, mutate: reloadAlloc } = useApi<Allocation[]>(`/universities/${id}/allocations`);
   const [agr, setAgr] = useState<null | Record<string, any>>(null);
@@ -142,9 +144,7 @@ export default function UniversityPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/universities" className="eyebrow link-grow inline-block text-slate-600 hover:text-ink">
-        ← Universities
-      </Link>
+      <BackLink to="/universities">← Universities</BackLink>
       <PageHeader title={u.name} subtitle={[u.city, u.state, u.website].filter(Boolean).join(' · ')} actions={<StatusBadge status={u.status} />} />
       <Tabs
         tabs={[

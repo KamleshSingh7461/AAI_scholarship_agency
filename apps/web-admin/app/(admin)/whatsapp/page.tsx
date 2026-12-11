@@ -9,6 +9,7 @@ import { AutoReply } from './auto-reply';
 import { Automations } from './automations';
 import { Campaigns } from './campaigns';
 import { Contacts } from './contacts';
+import { useUrlState } from '@/lib/url-state';
 
 type Tone = 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 type Part<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -123,7 +124,7 @@ function MetaBadge({ m }: { m: MetaStatus | null }) {
 
 export default function WhatsAppPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'connection' | 'autoreply' | 'campaigns' | 'automations' | 'contacts' | 'templates' | 'log'>('connection');
+  const [tab, setTab] = useUrlState('tab', 'connection', ['connection', 'autoreply', 'campaigns', 'automations', 'contacts', 'templates', 'log'] as const);
 
   if (user && user.role !== 'SUPER_ADMIN') {
     return (

@@ -4,6 +4,7 @@ import { apiGet, apiPatch, apiPost, apiPut, date, dateTime, openDocument, relati
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, Select, Stat, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { activityLine, HistoryTable, lastMonths, monthLabel, MonthlyTable, SummaryCards, type PointsSummary, type ReferredRow } from '@/components/referral-points';
+import { useUrlState } from '@/lib/url-state';
 
 type Tab = 'overview' | 'members' | 'perks' | 'coins' | 'athletes' | 'employees' | 'settings';
 
@@ -23,7 +24,7 @@ const COIN_KIND: Record<string, string> = {
 };
 
 export default function RewardsPage() {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useUrlState<Tab>('tab', 'overview', ['overview', 'members', 'perks', 'coins', 'athletes', 'employees', 'settings']);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -122,8 +123,8 @@ interface MemberRow {
 
 function Members() {
   const toast = useToast();
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('memberStatus', '');
+  const [page, setPage] = useUrlState('memberPage', 1);
   const { data } = useApi<{ items: MemberRow[]; total: number; pageSize: number }>('/marketing/rewards/members', { page, pageSize: 25, ...(status ? { status } : {}) });
   const [busy, setBusy] = useState(false);
 
@@ -250,9 +251,9 @@ interface PerkRow {
 
 function Perks() {
   const toast = useToast();
-  const [status, setStatus] = useState('UNLOCKED');
-  const [kind, setKind] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('perkStatus', 'UNLOCKED');
+  const [kind, setKind] = useUrlState('perkKind', '');
+  const [page, setPage] = useUrlState('perkPage', 1);
   const { data, mutate } = useApi<{ items: PerkRow[]; total: number; pageSize: number; goodieBagsToSend: number }>('/marketing/rewards/perks', {
     page,
     pageSize: 25,
@@ -597,8 +598,8 @@ interface AthleteRefs {
 
 function AthleteReferrals() {
   const toast = useToast();
-  const [review, setReview] = useState('');
-  const [page, setPage] = useState(1);
+  const [review, setReview] = useUrlState('referralReview', '');
+  const [page, setPage] = useUrlState('referralPage', 1);
   const { data, mutate } = useApi<AthleteRefs>('/marketing/rewards/athlete-referrals', { page, pageSize: 25, ...(review ? { review } : {}) });
 
   const setState = async (userId: string, r: 'OK' | 'HELD' | 'REJECTED') => {

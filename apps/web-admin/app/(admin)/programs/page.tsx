@@ -1,18 +1,18 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
 import { money } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { Money } from '@/components/money';
 import type { Paged, Program } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 export default function ProgramsPage() {
   const { user } = useAuth();
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [q, setQ] = useUrlState('q', '');
+  const [page, setPage] = useUrlState('page', 1);
   const { data } = useApi<Paged<Program>>('/programs', { status, q, page, pageSize: 25 });
   return (
     <div>

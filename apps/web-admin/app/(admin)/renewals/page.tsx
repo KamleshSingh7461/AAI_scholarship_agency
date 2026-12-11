@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
 import { apiPost, date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { AwardYear, Paged } from '@/lib/types';
+import { useUrlState } from '@/lib/url-state';
 
 interface RenewalsResponse extends Paged<AwardYear> {
   summary: Record<string, number>;
@@ -13,8 +13,8 @@ interface RenewalsResponse extends Paged<AwardYear> {
 
 export default function RenewalsPage() {
   const toast = useToast();
-  const [status, setStatus] = useState('DUE');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', 'DUE');
+  const [page, setPage] = useUrlState('page', 1);
   const { data, mutate } = useApi<RenewalsResponse>('/renewals', { status, page, pageSize: 25 });
 
   const remind = async (awardId: string) => {
