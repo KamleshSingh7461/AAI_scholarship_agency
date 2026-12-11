@@ -34,7 +34,7 @@ export default function PaymentsPage() {
   const { data, mutate } = useApi<Paged<Order>>('/payments', status === 'REFUND_DUE' ? { refundDue: '1', q, page, pageSize: 25 } : { status, q, page, pageSize: 25 });
   const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', pageSize: 1 });
   const canSummary = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(user?.role ?? '');
-  const { data: summary } = useApi<{ collectedInr: number; taxInr: number; refundedInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null);
+  const { data: summary } = useApi<{ collectedInr: number; refundedInr: number; netInr: number; taxInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null);
 
   const doRefund = async () => {
     if (!refund) return;
@@ -50,13 +50,17 @@ export default function PaymentsPage() {
 
   return (
     <div>
-      <PageHeader title="Payments" breadcrumb="Home / Payments" subtitle="Application fees collected through the payment gateway." />
+      <PageHeader
+        title="Payments"
+        breadcrumb="Home / Payments"
+        subtitle={`Payments collected through the payment gateway${summary ? ` (${summary.activeProvider})` : ''}. Refunds made in the gateway's own dashboard show here within a few minutes.`}
+      />
       {summary && (
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <Stat label="Collected" value={money(summary.collectedInr, 'INR')} tone="green" />
-          <Stat label="GST portion" value={money(summary.taxInr, 'INR')} />
+          <Stat label="Collected" value={money(summary.collectedInr, 'INR')} />
           <Stat label="Refunded" value={money(summary.refundedInr, 'INR')} />
-          <Stat label="Active gateway" value={summary.activeProvider} />
+          <Stat label="Net received" value={money(summary.netInr, 'INR')} tone="green" />
+          <Stat label="GST in net" value={money(summary.taxInr, 'INR')} />
         </div>
       )}
       {!!due?.total && status !== 'REFUND_DUE' && (

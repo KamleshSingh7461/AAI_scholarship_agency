@@ -223,6 +223,10 @@ export class ReconciliationJob {
 
   @Cron('0 */5 * * * *')
   async run() {
-    await this.redis.withLock('payment-reconcile', 4 * 60_000, () => this.svc.reconcile());
+    // Also picks up refunds made in the gateway's own dashboard (or whose webhook was missed).
+    await this.redis.withLock('payment-reconcile', 4 * 60_000, async () => {
+      await this.svc.reconcile();
+      await this.svc.reconcileRefunds();
+    });
   }
 }

@@ -19,6 +19,19 @@ export interface WebhookResult {
   /** Amount in minor units as reported by the gateway, to cross-check against our order. */
   amount?: number;
   failureReason?: string;
+  /** For refund events: the refund as the gateway reports it. */
+  refund?: GatewayRefund;
+}
+
+/** A refund as the gateway sees it, wherever it was started (our staff portal or the gateway's own dashboard). */
+export interface GatewayRefund {
+  providerRefundId: string;
+  /** Minor units. */
+  amount: number;
+  status: 'PENDING' | 'PROCESSED' | 'FAILED';
+  /** The receipt we sent when the refund was started from our side (our refundNo), if any. */
+  receipt?: string | null;
+  createdAt?: Date;
 }
 
 export interface PaymentGateway {
@@ -30,7 +43,9 @@ export interface PaymentGateway {
   parseWebhook(headers: Record<string, string | string[] | undefined>, rawBody: Buffer): Promise<WebhookResult | null>;
   /** Server-to-server status check used by the reconciliation job. */
   fetchStatus(order: PaymentOrder): Promise<{ status: GatewayStatus; providerPaymentId?: string; failureReason?: string }>;
-  refund(order: PaymentOrder, amountMinor: number, refundNo: string): Promise<{ providerRefundId: string }>;
+  refund(order: PaymentOrder, amountMinor: number, refundNo: string): Promise<{ providerRefundId: string; status?: GatewayRefund['status'] }>;
+  /** Every refund the gateway holds for this order's payment, so refunds made outside our portal are picked up. */
+  listRefunds?(order: PaymentOrder): Promise<GatewayRefund[]>;
 }
 
 export class GatewayError extends Error {
