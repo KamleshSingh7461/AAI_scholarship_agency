@@ -1,5 +1,5 @@
 'use client';
-import { useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { saveSignupPhone } from '@aci/web-shared/tracking';
 import { Icon, sportIcon, type IconName } from '../icons';
 
@@ -219,8 +219,16 @@ function Highlight({ children }: { children: ReactNode }) {
  * and a scoreboard footer (serial, barcode, four progress lights). Each answer re-mounts its part, so it "prints"
  * with a small pop; the level lands as a stamp.
  */
-function Card({ sport, level, age, done, live = false }: { sport: string; level: string; age: string; done: number; live?: boolean }) {
+function Card({ sport, level, age, done, live = false, photoUrl }: { sport: string; level: string; age: string; done: number; live?: boolean; photoUrl?: string }) {
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  // The athlete's own photo, once it has loaded; until then (and when there is none) the sport icon stays.
+  const [photo, setPhoto] = useState<'loading' | 'shown' | 'none'>(photoUrl ? 'loading' : 'none');
+  const photoRef = useRef<HTMLImageElement>(null);
+  // The photo can finish loading before the page's script runs (then onLoad/onError never fire): check it once.
+  useEffect(() => {
+    const img = photoRef.current;
+    if (img?.complete) setPhoto(img.naturalWidth > 0 ? 'shown' : 'none');
+  }, []);
   const move = (e: MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     setTilt({ x: ((e.clientX - r.left) / r.width - 0.5) * 14, y: -((e.clientY - r.top) / r.height - 0.5) * 14 });
@@ -267,10 +275,25 @@ function Card({ sport, level, age, done, live = false }: { sport: string; level:
           <div className="relative flex items-center gap-3 px-4 pb-3 pt-2.5 lg:gap-5 lg:px-5 lg:pb-4 lg:pt-3">
             {/* Portrait: the sport, spot-lit. */}
             <div className="relative grid size-[84px] shrink-0 place-items-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_50%_30%,rgb(255_255_255/0.35),rgb(255_255_255/0.06)_62%)] ring-1 ring-white/25 lg:size-[118px]">
-              <span className="absolute inset-x-3 bottom-2 h-2 rounded-full bg-black/30 blur-[3px]" aria-hidden />
-              <span key={icon} className="draft-pop relative">
-                <Icon name={icon} className="size-12 text-white drop-shadow-[0_6px_10px_rgba(0,0,0,0.35)] lg:size-[4.25rem]" />
-              </span>
+              {photo !== 'shown' && (
+                <>
+                  <span className="absolute inset-x-3 bottom-2 h-2 rounded-full bg-black/30 blur-[3px]" aria-hidden />
+                  <span key={icon} className="draft-pop relative">
+                    <Icon name={icon} className="size-12 text-white drop-shadow-[0_6px_10px_rgba(0,0,0,0.35)] lg:size-[4.25rem]" />
+                  </span>
+                </>
+              )}
+              {photoUrl && photo !== 'none' && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  ref={photoRef}
+                  src={photoUrl}
+                  alt="Your photo"
+                  className={`absolute inset-0 size-full object-cover ${photo === 'shown' ? 'draft-pop' : 'invisible'}`}
+                  onLoad={() => setPhoto('shown')}
+                  onError={() => setPhoto('none')}
+                />
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <p className="eyebrow text-[0.54rem] text-chalk/65 lg:text-[0.62rem]">{live ? 'Status' : 'Sport'}</p>
@@ -381,6 +404,8 @@ function TrackLanes({ className }: { className: string }) {
  */
 function SignedIn({ dashboardUrl }: { dashboardUrl: string }) {
   const base = dashboardUrl.replace(/\/$/, '');
+  // Served by the athlete portal with its own login cookie (same site), so this site never handles the session.
+  const photoUrl = new URL('/api/v1/auth/card-photo', `${base}/`).toString();
   const actions: { href: string; title: string; sub: string; icon: IconName; primary?: boolean }[] = [
     { href: dashboardUrl, title: 'My dashboard', sub: 'Applications, offers and next steps', icon: 'arrow-right', primary: true },
     { href: '/scholarships', title: 'Open scholarships', sub: 'See what you can apply for', icon: 'magnify' },
@@ -418,7 +443,7 @@ function SignedIn({ dashboardUrl }: { dashboardUrl: string }) {
         <div className="mt-6 hidden lg:block">{panel}</div>
       </div>
       <div className="flex justify-center lg:col-span-6">
-        <Card sport="On file" level="" age="" done={4} live />
+        <Card sport="On file" level="" age="" done={4} live photoUrl={photoUrl} />
       </div>
       <div className="relative z-10 -mt-3 lg:hidden">{panel}</div>
     </div>

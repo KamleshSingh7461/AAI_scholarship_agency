@@ -83,6 +83,16 @@ export class TokenService {
    * Refresh-token rotation. Each refresh token is single-use; presenting an already-rotated
    * token means it was stolen, so the entire session family is revoked.
    */
+  /**
+   * The user a refresh token belongs to, read only: nothing is rotated or revoked, and an old (already rotated) token
+   * is simply not accepted, so this never sets off reuse detection. Used for the photo on the public homepage card.
+   */
+  async peek(refreshToken: string, audience: string): Promise<string | null> {
+    const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: sha256(refreshToken) }, include: { user: true } });
+    if (!session || session.revokedAt || session.expiresAt < new Date() || session.audience !== audience || session.user.status !== 'ACTIVE') return null;
+    return session.userId;
+  }
+
   async rotate(refreshToken: string, meta: { ip?: string; userAgent?: string }): Promise<IssuedTokens & { user: User }> {
     const hash = sha256(refreshToken);
     const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: hash }, include: { user: true } });
