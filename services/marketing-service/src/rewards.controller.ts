@@ -47,6 +47,12 @@ class MonthQ {
   @IsOptional() @Matches(/^\d{4}-\d{2}$/) month?: string;
 }
 
+/** Name for the receipt and GST invoice, asked before paying when the profile has none yet. */
+class MembershipCheckoutDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(60) firstName?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(60) lastName?: string;
+}
+
 // ---------------------------------------------------------------- athlete: membership & my rewards
 
 @ApiTags('membership & rewards')
@@ -73,8 +79,8 @@ export class AthleteRewardsController {
 
   @Post('membership/checkout')
   @HttpCode(200)
-  checkout(@CurrentUser() u: AuthUser) {
-    return this.membership.checkout(u);
+  checkout(@CurrentUser() u: AuthUser, @Body() body: MembershipCheckoutDto) {
+    return this.membership.checkout(u, body);
   }
 
   /** The athlete's own referral code, created on first visit. */

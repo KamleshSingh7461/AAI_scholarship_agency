@@ -1,9 +1,9 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { apiPost } from '@aci/web-shared';
 import { useToast } from '@aci/web-shared/ui';
-import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
+import { startCheckout } from '@/lib/checkout';
+import { CheckoutCancelled, membershipCheckout } from '@/lib/membership-checkout';
 import { Coin, inr, type MembershipView } from './membership-promo';
 
 /** Pages where the bar would only repeat what the page is about (buying, or finishing a payment). */
@@ -21,10 +21,10 @@ export function useMembershipCheckout() {
     if (busy) return;
     setBusy(true);
     try {
-      const order = await apiPost<PaymentOrderResponse>('/marketing/membership/checkout');
+      const order = await membershipCheckout();
       await startCheckout(order, (u) => router.push(u));
     } catch (err) {
-      toast.error((err as Error).message);
+      if (!(err instanceof CheckoutCancelled)) toast.error((err as Error).message);
     } finally {
       setBusy(false);
     }

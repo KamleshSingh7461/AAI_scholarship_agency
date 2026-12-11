@@ -8,6 +8,9 @@ import { Alert } from '@/native-web/rn';
 import { router } from '@/native-web/router';
 import { api } from './api';
 import { startCheckout } from '@/lib/checkout';
+import { membershipCheckout } from '@/lib/membership-checkout';
+
+export { CheckoutCancelled } from '@/lib/membership-checkout';
 
 export interface PaymentOrderResponse {
   orderId: string;
@@ -31,11 +34,11 @@ export function CheckoutSheet({ order, onClose }: { order: PaymentOrderResponse 
 }
 
 export async function createOrder(kind: 'application' | 'service' | 'membership', applicationId?: string): Promise<PaymentOrderResponse> {
+  // Membership asks for the athlete's name first when the profile has none (receipt and GST invoice).
+  if (kind === 'membership') return membershipCheckout();
   const path =
-    kind === 'membership'
-      ? '/marketing/membership/checkout'
-      : kind === 'application'
-        ? `/applications/mine/${applicationId}/pay`
-        : `/applications/mine/${applicationId}/agency-fee/pay`;
+    kind === 'application'
+      ? `/applications/mine/${applicationId}/pay`
+      : `/applications/mine/${applicationId}/agency-fee/pay`;
   return api<PaymentOrderResponse>(path, { method: 'POST', body: {} });
 }

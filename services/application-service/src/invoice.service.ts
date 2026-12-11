@@ -261,6 +261,47 @@ export class InvoiceService implements OnModuleInit {
 
   /** Renders the PDF, stores it with the athlete's documents and sends it (once: only the first stored PDF is sent). */
   private async finish(inv: TaxInvoice): Promise<TaxInvoice> {
+    const { doc, sha256, fileName } = await this.renderAndStore(inv);
+    const { updated, won } = await this.prisma.$transaction(async (tx) => {
+      const w = await tx.taxInvoice.updateMany({ where: { id: inv.id, documentId: null }, data: { documentId: doc.id, sha256 } });
+      const u = await tx.taxInvoice.findUniqueOrThrow({ where: { id: inv.id } });
+      if (w.count && u.awardId) await tx.award.update({ where: { id: u.awardId }, data: { agencyFeeInvoiceDocumentId: doc.id } });
+      return { updated: u, won: w.count > 0 };
+    });
+    if (!won) return updated;
+    this.logger.log(`Tax invoice ${updated.invoiceNo} PDF stored (${doc.id})`);
+    await this.sendToAthlete(updated, fileName).catch((err) => this.logger.warn(`Tax invoice ${updated.invoiceNo} not sent: ${(err as Error).message}`));
+    return updated;
+  }
+
+  /**
+   * Corrects the recipient (name, address, phone, email) of an issued invoice from the athlete's current profile,
+   * e.g. when they paid before adding their name, and re-renders the PDF under the same number, date and amounts.
+   * Refused when the place of supply would change (the tax split would differ: that needs a credit note).
+   * Nothing is sent to the athlete. Returns the new PDF and the one it replaces.
+   */
+  async refreshRecipient(invoiceId: string): Promise<{ invoiceNo: string; documentId: string; previousDocumentId: string | null; recipientName: string }> {
+    const inv = await this.prisma.taxInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    const profile = await this.clients.athleteByUser(inv.athleteUserId);
+    const a = inv.awardId ? await this.prisma.award.findUnique({ where: { id: inv.awardId } }) : null;
+    const r = this.recipient(a, profile);
+    const supplierCode = (inv.supplier as { stateCode?: string }).stateCode ?? this.supplier().stateCode;
+    const pos = placeOfSupply(supplierCode, r.state);
+    if (pos.code !== inv.placeOfSupplyCode) {
+      throw new Error(`Place of supply would change from ${inv.placeOfSupplyCode} to ${pos.code}: issue a credit note and a new invoice instead`);
+    }
+    const recipient = { name: r.name, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, stateName: pos.name, stateCode: pos.code };
+    const corrected = await this.prisma.taxInvoice.update({ where: { id: inv.id }, data: { recipient } });
+    const { doc, sha256 } = await this.renderAndStore(corrected);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.taxInvoice.update({ where: { id: inv.id }, data: { documentId: doc.id, sha256 } });
+      if (inv.awardId) await tx.award.update({ where: { id: inv.awardId }, data: { agencyFeeInvoiceDocumentId: doc.id } });
+    });
+    this.logger.log(`Tax invoice ${inv.invoiceNo} recipient corrected to "${r.name}" (PDF ${inv.documentId ?? '-'} -> ${doc.id})`);
+    return { invoiceNo: inv.invoiceNo, documentId: doc.id, previousDocumentId: inv.documentId, recipientName: r.name };
+  }
+
+  private async renderAndStore(inv: TaxInvoice) {
     const bytes = await renderInvoicePdf({
       invoiceNo: inv.invoiceNo,
       invoiceDate: istDate(inv.invoiceDate),
@@ -294,16 +335,7 @@ export class InvoiceService implements OnModuleInit {
       contentBase64: Buffer.from(bytes).toString('base64'),
       sourceService: 'application',
     });
-    const { updated, won } = await this.prisma.$transaction(async (tx) => {
-      const w = await tx.taxInvoice.updateMany({ where: { id: inv.id, documentId: null }, data: { documentId: doc.id, sha256 } });
-      const u = await tx.taxInvoice.findUniqueOrThrow({ where: { id: inv.id } });
-      if (w.count && u.awardId) await tx.award.update({ where: { id: u.awardId }, data: { agencyFeeInvoiceDocumentId: doc.id } });
-      return { updated: u, won: w.count > 0 };
-    });
-    if (!won) return updated;
-    this.logger.log(`Tax invoice ${updated.invoiceNo} PDF stored (${doc.id})`);
-    await this.sendToAthlete(updated, fileName).catch((err) => this.logger.warn(`Tax invoice ${updated.invoiceNo} not sent: ${(err as Error).message}`));
-    return updated;
+    return { doc, sha256, fileName };
   }
 
   /** Emails the invoice PDF to the athlete and sends a WhatsApp note (once, when the PDF is first stored). */

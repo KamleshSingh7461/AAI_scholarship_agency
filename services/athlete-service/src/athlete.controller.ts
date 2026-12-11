@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
 import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
@@ -196,6 +196,25 @@ export class InternalAthleteController {
     const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: { sports: true } });
     if (!p) throw new NotFoundException({ message: 'Athlete profile not found', code: 'PROFILE_NOT_FOUND' });
     return summary(p);
+  }
+
+  /**
+   * The name an athlete types just before paying, when their profile has none yet: it goes on the payment receipt,
+   * the GST invoice and the profile. A name already on the profile is kept (it is changed in My profile).
+   */
+  @Post('by-user/:userId/name')
+  @HttpCode(200)
+  async setName(@Param('userId', ParseUUIDPipe) userId: string, @Body() body: { firstName?: unknown; lastName?: unknown }) {
+    const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+    const firstName = clean(body?.firstName);
+    const lastName = clean(body?.lastName);
+    if (!firstName || !lastName || firstName.length > 60 || lastName.length > 60) {
+      throw new BadRequestException({ message: 'Please enter your first and last name', code: 'INVALID_NAME' });
+    }
+    const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: { sports: true } });
+    if (!p) throw new NotFoundException({ message: 'Athlete profile not found', code: 'PROFILE_NOT_FOUND' });
+    if (p.firstName?.trim()) return summary(p);
+    return summary(await this.prisma.athleteProfile.update({ where: { id: p.id }, data: { firstName, lastName }, include: { sports: true } }));
   }
 
   /**

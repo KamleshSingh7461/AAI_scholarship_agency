@@ -89,7 +89,11 @@ export class PaymentService {
       },
       orderBy: { createdAt: 'desc' },
     });
-    if (reusable) return { orderId: reusable.id, orderNo: reusable.orderNo, provider: reusable.provider, status: reusable.status, checkout: reusable.checkout };
+    if (reusable) {
+      // The athlete may have added their name since: the receipt uses the latest details.
+      await this.prisma.paymentOrder.update({ where: { id: reusable.id }, data: { customer: input.customer as any } });
+      return { orderId: reusable.id, orderNo: reusable.orderNo, provider: reusable.provider, status: reusable.status, checkout: reusable.checkout };
+    }
 
     const order = await this.prisma.paymentOrder.create({
       data: {
