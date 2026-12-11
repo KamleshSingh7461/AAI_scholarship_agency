@@ -1,8 +1,8 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Patch, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Logger, Patch, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, ClientIp, CurrentUser, Public, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, ClientIp, CurrentUser, InternalHttpClient, Public, type AuthUser } from '@aci/nest-common';
 import type { AuthConfig } from './config';
 import { RefreshTokenDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
 import { OtpService } from './otp.service';
@@ -45,7 +45,10 @@ export class AuthController {
     private readonly otp: OtpService,
     private readonly tokens: TokenService,
     private readonly prisma: PrismaService,
+    private readonly http: InternalHttpClient,
   ) {}
+
+  private readonly logger = new Logger(AuthController.name);
 
   private setRefreshCookie(res: Response, token: string, expires: Date) {
     res.cookie(REFRESH_COOKIE, token, {
@@ -130,6 +133,36 @@ export class AuthController {
     const token = readCookie(req, REFRESH_COOKIE);
     if (token) await this.tokens.revokeByToken(token);
     this.clearRefreshCookie(res);
+  }
+
+  /**
+   * The signed-in athlete's profile photo, for the athlete card on the public homepage (an <img> pointing at the
+   * athlete portal, which sends the portal's login cookie because both are the same site). Read only: the session is
+   * not refreshed. No session, no photo or anything unexpected → 204, and the card keeps its trophy icon.
+   */
+  @Public()
+  @Get('card-photo')
+  async cardPhoto(@Req() req: Request, @Res() res: Response) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Cookie');
+    try {
+      const token = readCookie(req, REFRESH_COOKIE);
+      const userId = token ? await this.tokens.peek(token, 'student') : null;
+      if (userId) {
+        const a = await this.http.get<{ profilePhotoDocumentId: string | null }>('athlete', `/internal/athletes/by-user/${userId}`).catch(() => null);
+        const docId = a?.profilePhotoDocumentId;
+        if (docId) {
+          const d = await this.http.get<{ ownerUserId: string | null; status: string; mimeType: string }>('document', `/internal/documents/${docId}`);
+          if (d.ownerUserId === userId && d.status === 'AVAILABLE' && d.mimeType.startsWith('image/')) {
+            const { url } = await this.http.get<{ url: string }>('document', `/internal/documents/${docId}/url`);
+            return res.redirect(302, url);
+          }
+        }
+      }
+    } catch (e) {
+      this.logger.warn(`Card photo not served: ${(e as Error).message}`);
+    }
+    return res.status(204).end();
   }
 
   @Get('me')
