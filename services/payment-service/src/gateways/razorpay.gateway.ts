@@ -1,9 +1,20 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { PaymentOrder } from '../generated/prisma';
 import type { PaymentConfig } from '../config';
-import { GatewayError, header, httpJson, type CreatedOrder, type GatewayStatus, type PaymentGateway, type WebhookResult } from './gateway';
+import { GatewayError, header, httpJson, type CreatedOrder, type GatewayRefund, type GatewayStatus, type PaymentGateway, type WebhookResult } from './gateway';
 
 const API = 'https://api.razorpay.com/v1';
+
+/** Razorpay refund entity -> our view. Its status is pending, processed or failed. */
+function toRefund(r: any): GatewayRefund {
+  return {
+    providerRefundId: r.id,
+    amount: Number(r.amount),
+    status: r.status === 'processed' ? 'PROCESSED' : r.status === 'failed' ? 'FAILED' : 'PENDING',
+    receipt: r.receipt ?? null,
+    createdAt: r.created_at ? new Date(Number(r.created_at) * 1000) : undefined,
+  };
+}
 
 function hmacHex(secret: string, data: string | Buffer) {
   return createHmac('sha256', secret).update(data).digest('hex');
@@ -78,9 +89,10 @@ export class RazorpayGateway implements PaymentGateway {
     const sig = header(headers, 'x-razorpay-signature') ?? '';
     if (!safeEq(hmacHex(secret, raw), sig)) throw new GatewayError('razorpay', 'Invalid webhook signature');
     const body = JSON.parse(raw.toString('utf8'));
-    const eventId = header(headers, 'x-razorpay-event-id') ?? `${body.event}:${body.payload?.payment?.entity?.id ?? body.created_at}`;
     const pay = body.payload?.payment?.entity;
     const ord = body.payload?.order?.entity;
+    const rfd = body.payload?.refund?.entity;
+    const eventId = header(headers, 'x-razorpay-event-id') ?? `${body.event}:${rfd?.id ?? pay?.id ?? body.created_at}`;
     switch (body.event) {
       case 'order.paid':
         return { eventId, eventType: body.event, providerOrderId: ord?.id ?? pay?.order_id, status: 'PAID', providerPaymentId: pay?.id, amount: ord?.amount_paid ?? pay?.amount };
@@ -88,8 +100,11 @@ export class RazorpayGateway implements PaymentGateway {
         return { eventId, eventType: body.event, providerOrderId: pay?.order_id, status: 'PAID', providerPaymentId: pay?.id, amount: pay?.amount };
       case 'payment.failed':
         return { eventId, eventType: body.event, providerOrderId: pay?.order_id, status: 'FAILED', providerPaymentId: pay?.id, failureReason: pay?.error_description };
+      // Refunds started anywhere (our portal or the Razorpay dashboard) arrive here.
+      case 'refund.created':
       case 'refund.processed':
-        return { eventId, eventType: body.event, providerOrderId: pay?.order_id, status: 'REFUNDED', providerPaymentId: pay?.id };
+      case 'refund.failed':
+        return { eventId, eventType: body.event, providerOrderId: pay?.order_id, status: 'REFUNDED', providerPaymentId: pay?.id ?? rfd?.payment_id, refund: rfd?.id ? toRefund(rfd) : undefined };
       default:
         return { eventId, eventType: body.event, status: 'IGNORED' };
     }
@@ -109,6 +124,12 @@ export class RazorpayGateway implements PaymentGateway {
       method: 'POST',
       body: JSON.stringify({ amount: amountMinor, receipt: refundNo.slice(0, 40), notes: { orderNo: order.orderNo } }),
     });
-    return { providerRefundId: r.id };
+    return { providerRefundId: r.id, status: toRefund(r).status };
+  }
+
+  async listRefunds(order: PaymentOrder): Promise<GatewayRefund[]> {
+    if (!order.providerPaymentId) return [];
+    const r = await this.call(`/payments/${order.providerPaymentId}/refunds?count=100`);
+    return (r.items ?? []).map(toRefund);
   }
 }
