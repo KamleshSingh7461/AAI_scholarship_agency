@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, View } from '@/native-web/rn';
 import { useAuth } from '@/native-web/overrides/auth-context';
 import { api } from '@/native-web/overrides/api';
-import { CheckoutSheet, createOrder, type PaymentOrderResponse } from '@/native-web/overrides/checkout';
+import { CheckoutCancelled, CheckoutSheet, createOrder, type PaymentOrderResponse } from '@/native-web/overrides/checkout';
 import { Text } from '@/native/src/ui/text';
 import { colors, fonts } from '@/native/src/ui/theme';
 import { haptic } from '@/native/src/ui/toast';
@@ -78,6 +78,7 @@ export function MemberBar() {
       setOrder(await createOrder('membership'));
     } catch (e) {
       setBusy(false);
+      if (e instanceof CheckoutCancelled) return;
       haptic('error');
       Alert.alert('Could not start the payment', (e as Error).message);
     }
