@@ -8,10 +8,9 @@ import { hiddenGuideSlugs } from '@/lib/guide-gate';
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
+  // No lastModified here: these pages do not record when they last changed, and search engines ignore dates that always say "now".
   const page = (path: string, priority: number, changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency']) => ({
     url: `${SITE_URL}${path}`,
-    lastModified: now,
     changeFrequency,
     priority,
   });

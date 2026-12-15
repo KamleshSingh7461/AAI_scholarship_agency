@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ADMIN_FEE } from '@aci/web-shared';
+import { SCHEME_GUIDES } from '@/lib/scheme-guides';
 
 /**
  * Guides: evergreen articles written for what Indian student-athletes and parents search for.
@@ -18,7 +19,7 @@ export interface Guide {
   slug: string;
   /** On-page heading (H1). */
   title: string;
-  /** Search-result title (the layout appends "| Alumni Connect India"). */
+  /** Search-result title, used as is (Google prints the site name above it). Keep it under about 60 characters. */
   metaTitle: string;
   description: string;
   category: string;
@@ -30,6 +31,8 @@ export interface Guide {
   faqs: { q: string; a: string }[];
   /** When set, the guide shows this university's open scholarships, live from the catalogue. */
   liveUniversity?: { match: string; heading: string };
+  /** Official pages the facts come from; shown as a list at the end of the guide. `updated` is the day they were checked. */
+  sources?: { label: string; url: string }[];
   related: string[];
 }
 
@@ -38,12 +41,14 @@ const PUBLISHED = '2026-11-29';
 const A = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href}>{children}</Link>;
 
 export const GUIDES: Guide[] = [
+  ...SCHEME_GUIDES,
+
   {
     slug: 'how-to-get-a-sports-scholarship-in-india',
     title: 'How to get a sports scholarship in India: a step-by-step guide',
-    metaTitle: 'How to Get a Sports Scholarship in India (Step-by-Step Guide)',
+    metaTitle: 'How to Get a Sports Scholarship in India: Step by Step',
     description:
-      'A practical guide for Indian student-athletes: which achievements count, the documents you need, how to apply for university sports scholarships and what happens after you are selected.',
+      'Which achievements count, the documents you need, how to apply for a university sports scholarship in India and what happens after you are selected.',
     category: 'Getting started',
     minutes: 8,
     published: PUBLISHED,
@@ -214,15 +219,15 @@ export const GUIDES: Guide[] = [
         a: 'Each programme lists the courses it can be used for. Check the course list on the scholarship page before applying.',
       },
     ],
-    related: ['sports-quota-admission-india', 'sports-scholarship-documents-checklist', 'build-a-winning-athlete-profile'],
+    related: ['sports-scholarships-in-india', 'sports-scholarship-eligibility', 'sports-scholarship-documents-checklist'],
   },
 
   {
     slug: 'sports-quota-admission-india',
     title: 'Sports quota admission in India, explained',
-    metaTitle: 'Sports Quota Admission in India: Eligibility, Certificates & Process',
+    metaTitle: 'Sports Quota Admission in India: Eligibility and Process',
     description:
-      'What sports quota admission means, which sports certificates usually count, how trials and verification work, and how a sports quota seat differs from a sports scholarship.',
+      'What sports quota admission means, which certificates usually count, how trials and verification work, and how it differs from a sports scholarship.',
     category: 'Admissions',
     minutes: 7,
     published: PUBLISHED,
@@ -362,9 +367,9 @@ export const GUIDES: Guide[] = [
   {
     slug: 'sports-scholarship-documents-checklist',
     title: 'Documents you need for a sports scholarship: the complete checklist',
-    metaTitle: 'Documents Required for a Sports Scholarship in India (Checklist)',
+    metaTitle: 'Sports Scholarship Documents Required: Full Checklist',
     description:
-      'The complete list of documents for a sports scholarship application in India — identity, sports certificates, academic records and medical fitness — and how to scan them so they are accepted first time.',
+      'Documents for a sports scholarship application in India: ID, sports certificates, marksheets and medical fitness, and how to scan them properly.',
     category: 'Applying',
     minutes: 5,
     published: PUBLISHED,
@@ -483,9 +488,9 @@ export const GUIDES: Guide[] = [
   {
     slug: 'sports-certificates-levels-explained',
     title: 'Sports certificates explained: district, state, national and international',
-    metaTitle: 'Sports Certificate Levels Explained: District, State, National',
+    metaTitle: 'Sports Certificate Levels: District, State, National',
     description:
-      'Which sports certificates carry the most weight for admissions and scholarships in India, who issues them, what a valid certificate must show, and how to avoid certificates that will not be accepted.',
+      'Which sports certificates count most for admissions and scholarships in India, who issues them, and what a valid certificate must show.',
     category: 'Applying',
     minutes: 6,
     published: PUBLISHED,
@@ -798,9 +803,9 @@ export const GUIDES: Guide[] = [
   {
     slug: 'parents-guide-to-sports-scholarships',
     title: 'A parent’s guide to sports scholarships in India',
-    metaTitle: 'Sports Scholarships in India: A Guide for Parents',
+    metaTitle: 'Parents’ Guide to Sports Scholarships in India',
     description:
-      'What parents should know about sports scholarships in India: what they cover, the questions to ask before signing, how to spot scholarship scams, and how to support a student-athlete.',
+      'What sports scholarships in India cover, the questions parents should ask before signing, and how to spot a scholarship scam.',
     category: 'For parents',
     minutes: 6,
     published: PUBLISHED,
@@ -904,7 +909,7 @@ export const GUIDES: Guide[] = [
         a: 'If the scholarship does not start, you can get a refund of the admin fee under our refund and cancellation policy.',
       },
     ],
-    related: ['how-to-get-a-sports-scholarship-in-india', 'sports-scholarship-documents-checklist', 'sports-quota-admission-india'],
+    related: ['sports-scholarships-in-india', 'how-to-get-a-sports-scholarship-in-india', 'sports-scholarship-documents-checklist'],
   },
 ];
 

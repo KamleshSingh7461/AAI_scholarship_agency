@@ -1,15 +1,23 @@
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/json-ld';
+import { GuideLinks } from '@/components/guide-links';
 import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
 
-export const metadata: Metadata = pageMetadata({
-  title: 'Sports Scholarships Open Now — Apply Free',
-  description: 'Open sports scholarships for athletes at partner universities in India: tuition waiver, hostel and food cover, eligible sports and closing dates. Free to apply.',
-  path: '/scholarships',
-});
+/** The title says "open now" only while something is open; between intakes it invites athletes to register instead. */
+export async function generateMetadata(): Promise<Metadata> {
+  const stats = await publicApi<CatalogStats>('/catalog/stats');
+  const noneOpen = stats !== null && stats.openPrograms === 0;
+  return pageMetadata({
+    title: noneOpen ? 'University Sports Scholarships: Next Intake' : 'Sports Scholarships Open Now',
+    description: noneOpen
+      ? 'University sports scholarships in India through Alumni Connect India. No programme is open today: register free for the next intake, and see other schemes.'
+      : 'Open sports scholarships for athletes at partner universities in India: tuition waiver, hostel and food cover, eligible sports and closing dates. Free to apply.',
+    path: '/scholarships',
+  });
+}
 export const dynamic = 'force-dynamic';
 
 const field = 'h-12 w-full rounded-[4px] border border-ink/25 bg-chalk px-4 text-[15px] outline-none transition-colors focus:border-ink';
@@ -96,9 +104,11 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
         </div>
       ) : data.items.length === 0 ? (
         <div className="mt-12 rounded-[10px] border-2 border-dashed border-ink/25 p-10 text-center">
-          <p className="display text-6xl text-ink/20">{filtered ? 'No match' : 'Opening soon'}</p>
+          <p className="display text-6xl text-ink/20">{filtered ? 'No match' : 'Between intakes'}</p>
           <p className="mt-4 text-ink/65">
-            {filtered ? 'No scholarships match your search.' : 'New scholarships are being added. Register free today so you can apply the day they open.'}
+            {filtered
+              ? 'No scholarships match your search.'
+              : 'No partner university programme is open today. Register free so you can apply when the next one opens, and check the other schemes below.'}
           </p>
           {filtered ? (
             <Link href="/scholarships" className="link-underline mt-4 inline-block font-semibold">
@@ -146,6 +156,12 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
           )}
         </>
       )}
+
+      <GuideLinks
+        className="mt-12"
+        title="Other sports scholarships in India"
+        slugs={['sports-scholarships-in-india', 'sports-scholarships-by-state', 'sports-scholarships-by-sport', 'sports-scholarship-eligibility']}
+      />
     </div>
   );
 }

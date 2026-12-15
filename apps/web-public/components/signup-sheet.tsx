@@ -46,7 +46,9 @@ export function SignupSheet({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
-  const quiet = quietPath(pathname);
+  // Guides are landing pages from Google, which marks down pages that cover the text with a pop-up: there the sheet opens
+  // only on demand (the "Register free" bar and buttons stay).
+  const quiet = quietPath(pathname) || pathname === '/guides' || pathname.startsWith('/guides/');
 
   const close = useCallback(() => {
     setOpen(false);

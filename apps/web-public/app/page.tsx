@@ -7,6 +7,7 @@ import { HOME_CONTENT as C } from '@/components/home/content';
 import { Icon } from '@/components/icons';
 import { JsonLd } from '@/components/json-ld';
 import { DASHBOARD_URL, SIGNUP_URL, START_URL } from '@/components/site';
+import { guideBySlug, type Guide } from '@/lib/guides';
 import { athleteSignedIn, inr, publicApi, type CatalogUniversity } from '@/lib/api';
 import { DEFAULT_DESCRIPTION, pageMetadata } from '@/lib/seo';
 
@@ -20,6 +21,11 @@ export const metadata: Metadata = pageMetadata({
   absoluteTitle: true,
 });
 
+/** Guides linked from the homepage, so visitors and search engines reach them in one step. */
+const HOME_GUIDES = ['sports-scholarships-in-india', 'sports-scholarship-eligibility', 'sports-scholarships-by-state', 'sports-scholarships-by-sport']
+  .map(guideBySlug)
+  .filter((g): g is Guide => Boolean(g));
+
 const rupees = (n: number) => inr(n * 100);
 
 const LANES = [
@@ -32,6 +38,10 @@ const LANES = [
 const FAQS = [
   { q: 'Is it really free to apply?', a: 'Yes. Building your card, creating your profile and applying cost ₹0. You pay only if a university selects you.' },
   { q: 'Who decides if I get the scholarship?', a: 'The university. We verify your profile and recommend you; the partner university makes the final decision. No one can promise you a seat.' },
+  {
+    q: 'Can athletes outside India register?',
+    a: 'Yes. Choose your country next to your mobile number and we send the code on WhatsApp. The scholarships are at universities in India, and each university decides who can apply.',
+  },
   {
     q: 'How is SGFI involved?',
     a: 'Alumni Connect India is supported by the School Games Federation of India (SGFI), the body that runs school sport competitions across India.',
@@ -322,6 +332,28 @@ export default async function HomePage() {
             </details>
           ))}
         </div>
+      </section>
+
+      {/* ------------------------------------------------------------------ Guides */}
+      <section className="mx-auto max-w-7xl px-4 pb-14 sm:px-6 lg:pb-20">
+        <Kicker>Know your options</Kicker>
+        <Title>Sports scholarships in India, explained.</Title>
+        <p className="mt-4 max-w-2xl leading-relaxed text-ink/70 sm:text-lg">
+          Government, company and state schemes too, not only ours. Every figure links to its official source.
+        </p>
+        <ul className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {HOME_GUIDES.map((g) => (
+            <li key={g.slug}>
+              <Link href={`/guides/${g.slug}`} className="group block h-full rounded-[18px] bg-chalk p-5 ring-1 ring-ink/5">
+                <span className="block text-lg font-extrabold leading-snug group-hover:text-brand-700">{g.title}</span>
+                <span className="mt-1.5 block leading-relaxed text-ink/65">{g.description}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link href="/guides" className="mt-5 inline-block font-bold text-brand-700 hover:text-brand-600">
+          See all guides
+        </Link>
       </section>
 
       {/* ------------------------------------------------------------------ Final call */}

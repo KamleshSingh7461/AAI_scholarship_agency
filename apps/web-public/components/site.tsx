@@ -76,9 +76,19 @@ export function Footer() {
       links: [
         { href: '/scholarships', label: 'Browse scholarships' },
         { href: '/universities', label: 'Partner universities' },
-        { href: '/guides', label: 'Scholarship guides' },
+        { href: '/guides', label: 'All guides' },
         { href: SIGNUP_URL, label: 'Register free', external: true },
         { href: LOGIN_URL, label: 'Athlete log-in', external: true },
+      ],
+    },
+    {
+      title: 'Scholarship guides',
+      links: [
+        { href: '/guides/sports-scholarships-in-india', label: 'Main schemes compared' },
+        { href: '/guides/sports-scholarship-eligibility', label: 'Eligibility' },
+        { href: '/guides/sports-scholarships-by-state', label: 'By state' },
+        { href: '/guides/sports-scholarships-by-sport', label: 'By sport' },
+        { href: '/guides/how-to-get-a-sports-scholarship-in-india', label: 'How to apply' },
       ],
     },
     {
@@ -130,7 +140,7 @@ export function Footer() {
             </ul>
           </address>
         </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 md:col-span-7">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:col-span-7 lg:grid-cols-4">
           {cols.map((c) => (
             <div key={c.title}>
               <p className="eyebrow text-ink/50">{c.title}</p>

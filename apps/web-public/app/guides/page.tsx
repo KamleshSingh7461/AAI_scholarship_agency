@@ -6,9 +6,9 @@ import { hiddenGuideSlugs } from '@/lib/guide-gate';
 import { GUIDES } from '@/lib/guides';
 import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 
-const title = 'Sports Scholarship Guides for Student-Athletes in India';
+const title = 'Sports Scholarship Guides for Indian Athletes';
 const description =
-  'Free guides for Indian student-athletes and parents: how to get a sports scholarship, sports quota admission, documents checklist, sports certificate levels and building a winning athlete profile.';
+  'Plain guides for Indian athletes and parents: the main sports scholarships, eligibility, scholarships by state and sport, sports quota and documents.';
 
 export const metadata: Metadata = pageMetadata({
   title,

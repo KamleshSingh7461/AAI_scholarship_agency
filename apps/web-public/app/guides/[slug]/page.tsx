@@ -18,6 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const hidden = (await hiddenGuideSlugs()).has(g.slug);
   return pageMetadata({
     title: g.metaTitle,
+    absoluteTitle: true,
     description: g.description,
     path: `/guides/${g.slug}`,
     type: 'article',
@@ -57,6 +58,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
             mainEntityOfPage: abs(`/guides/${g.slug}`),
             author: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
             publisher: { '@id': `${SITE_URL}/#organization` },
+            ...(g.sources ? { citation: g.sources.map((s) => s.url) } : {}),
           },
           {
             '@context': 'https://schema.org',
@@ -132,6 +134,27 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
               ))}
             </div>
           </section>
+
+          {g.sources && (
+            <section aria-labelledby="sources" className="space-y-5">
+              <h2 id="sources" className="scroll-mt-28">
+                Official sources
+              </h2>
+              <p>
+                We read these pages on {longDate(g.updated)}. Schemes change every year, so check the official page before you apply. If you spot a mistake,{' '}
+                <Link href="/contact">tell us</Link> and we will correct it.
+              </p>
+              <ul className="[overflow-wrap:anywhere]">
+                {g.sources.map((s) => (
+                  <li key={s.url}>
+                    <a href={s.url} target="_blank" rel="noopener noreferrer">
+                      {s.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         <aside className="lg:sticky lg:top-28 lg:self-start">
@@ -150,6 +173,11 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
             <li>
               <a href="#faq" className="text-ink/70 hover:text-ink">Frequently asked questions</a>
             </li>
+            {g.sources && (
+              <li>
+                <a href="#sources" className="text-ink/70 hover:text-ink">Official sources</a>
+              </li>
+            )}
           </ol>
           <div className="mt-10 rounded-[8px] bg-paper-2 p-6">
             <p className="font-extrabold text-ink">Apply for free</p>

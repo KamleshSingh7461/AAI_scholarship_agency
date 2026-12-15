@@ -35,6 +35,8 @@ export function organizationLd() {
     legalName: COMPANY.legalName,
     description: 'Helps student-athletes in India apply for sports scholarships at partner universities. Supported by the School Games Federation of India (SGFI).',
     url: SITE_URL,
+    // The company's main website: tells search engines both sites belong to the same organisation.
+    sameAs: ['https://www.alumniindia.com/'],
     foundingDate: '2025-06-06',
     logo: abs('/logo.png'),
     email: COMPANY.email,
@@ -64,8 +66,10 @@ export function websiteLd() {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     '@id': `${SITE_URL}/#website`,
+    // Google reads the site name shown above each result from here (homepage); the domain is its suggested fallback.
     name: SITE_NAME,
-    url: SITE_URL,
+    alternateName: new URL(SITE_URL).hostname,
+    url: `${SITE_URL}/`,
     inLanguage: 'en-IN',
     publisher: { '@id': `${SITE_URL}/#organization` },
     // Search lands on the scholarships list, which filters by ?q=.
