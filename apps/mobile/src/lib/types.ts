@@ -18,6 +18,8 @@ export interface OtpChallenge {
   challengeId: string;
   channel: OtpChannel;
   maskedPhone: string;
+  /** false: SMS cannot reach this number (outside India), so only WhatsApp is offered */
+  smsAvailable?: boolean;
   expiresInSeconds: number;
   resendAfterSeconds: number;
   devCode?: string;

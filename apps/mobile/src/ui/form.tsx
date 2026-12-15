@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { FlatList, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Eyebrow, Text, TextInput } from './text';
@@ -136,13 +136,26 @@ export function Sheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+  const [query, setQuery] = useState('');
+  const long = options.length > 60;
+  // Without accents, so "reunion" finds Réunion.
+  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = plain(query.trim());
+  const shown = long && q ? options.filter((o) => plain(o.label).includes(q)) : options;
+  useEffect(() => {
+    if (!visible) setQuery('');
+  }, [visible]);
+  const body = (
+    <>
       <Pressable style={f.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <View style={[f.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <Text style={f.sheetTitle}>{title}</Text>
+        {long ? (
+          <TextInput style={[f.input, { marginBottom: space.sm }]} value={query} onChangeText={setQuery} placeholder="Type to search" placeholderTextColor={colors.slate400} autoCorrect={false} accessibilityLabel={`Search: ${title}`} />
+        ) : null}
         <FlatList
-          data={options}
+          data={shown}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(o) => o.value}
           style={{ maxHeight: 420 }}
           renderItem={({ item }) => (
@@ -156,6 +169,17 @@ export function Sheet({
           <Text style={f.cancelText}>Cancel</Text>
         </Pressable>
       </View>
+    </>
+  );
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {long ? (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          {body}
+        </KeyboardAvoidingView>
+      ) : (
+        body
+      )}
     </Modal>
   );
 }

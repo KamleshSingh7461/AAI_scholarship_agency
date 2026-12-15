@@ -64,6 +64,24 @@ test('phone normalisation', () => {
   assert.equal(c.normalizePhone('+91 1234567890'), null); // Indian mobiles start 6-9
 });
 
+test('country picker numbers become E.164', () => {
+  const ok = [
+    ['IN', '98765 43210', '+919876543210'], ['IN', '09876543210', '+919876543210'], ['IN', '919876543210', '+919876543210'],
+    ['US', '(917) 555-0100', '+19175550100'], ['US', '1 917 555 0100', '+19175550100'], ['GB', '07911 123456', '+447911123456'],
+    ['AE', '050 123 4567', '+971501234567'], ['NG', '0803 123 4567', '+2348031234567'], ['DE', '01512 3456789', '+4915123456789'],
+    ['IT', '312 345 6789', '+393123456789'], ['SG', '8123 4567', '+6581234567'], ['RU', '8 912 345 67 89', '+79123456789'],
+    ['NP', '984-1234567', '+9779841234567'], ['IN', '+44 7911 123456', '+447911123456'], ['IN', '0044 7911 123456', '+447911123456'],
+  ];
+  for (const [iso, typed, want] of ok) assert.equal(c.toE164(iso, typed), want, iso + ' ' + typed);
+  for (const [iso, typed] of [['IN', '12345'], ['IN', '1234567890'], ['US', '555 0100'], ['GB', ''], ['SG', '98765 43210']]) assert.equal(c.toE164(iso, typed), null, iso + ' ' + typed);
+  // Every country is usable, and a number survives the round trip.
+  for (const k of c.COUNTRIES) assert.ok(k.dial && k.name && k.lengths.every((n) => n > 0 && n + k.dial.length <= 15), k.iso);
+  assert.equal(c.splitE164('+447911123456').country.iso, 'GB');
+  assert.equal(c.splitE164('+9779841234567').country.iso, 'NP');
+  assert.equal(c.splitE164('+919876543210').national, '9876543210');
+  assert.equal(c.isIndianPhone('+19175550100'), false);
+});
+
 test('application state machine: awards only via signatures, terminal states are final', () => {
   const t = c.APPLICATION_TRANSITIONS;
   assert.ok(t.PAYMENT_PENDING.includes('SUBMITTED'));
