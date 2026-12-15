@@ -20,6 +20,7 @@ export interface AthleteSummary {
   city: string | null;
   state: string | null;
   zipCode?: string | null;
+  country?: string | null;
   primarySport: string | null;
   guardian: { name: string; relation?: string; phone?: string; email?: string } | null;
 }

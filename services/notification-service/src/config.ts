@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 const cfg = loadConfig('notification', {
   SMS_PROVIDER: z.enum(['console', 'msg91', 'twilio', 'stpl']).default('console'),
+  /** SMS to numbers outside India when SMS_PROVIDER is an Indian route (stpl, msg91). none = WhatsApp only. */
+  SMS_INTL_PROVIDER: z.enum(['none', 'twilio']).default('none'),
   WHATSAPP_PROVIDER: z.enum(['console', 'meta', 'twilio']).default('console'),
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
 

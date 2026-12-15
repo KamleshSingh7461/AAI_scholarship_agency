@@ -1,6 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { HOME_COUNTRY, toE164 } from '@aci/contracts';
+import { CountrySelect, phonePlaceholder, phoneProblem } from '@aci/web-shared/country-select';
 import { saveSignupPhone } from '@aci/web-shared/tracking';
 import { Icon } from './icons';
 
@@ -26,6 +28,7 @@ export function PhoneSignup({
   stacked?: boolean;
 }) {
   const id = useId();
+  const [country, setCountry] = useState(HOME_COUNTRY);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,13 +36,13 @@ export function PhoneSignup({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setError('Enter a 10-digit Indian mobile number.');
+    const e164 = toE164(country, phone);
+    if (!e164) {
+      setError(phoneProblem(country));
       return;
     }
     setBusy(true);
-    saveSignupPhone(digits);
+    saveSignupPhone(e164);
     window.location.href = `${signupUrl}&from=${encodeURIComponent(source)}`;
   };
 
@@ -54,14 +57,14 @@ export function PhoneSignup({
             error ? 'ring-brand-600' : dark ? 'ring-transparent' : 'ring-ink/15'
           }`}
         >
-          <span className="pl-4 pr-2 font-bold text-ink/60">+91</span>
+          <CountrySelect iso={country} onChange={(iso) => (setCountry(iso), setError(''))} className="h-full rounded-l-xl pl-4 pr-2 font-bold text-ink/70" />
           <input
             id={id}
             type="tel"
-            inputMode="numeric"
+            inputMode="tel"
             autoComplete="tel-national"
-            maxLength={14}
-            placeholder="98765 43210"
+            maxLength={20}
+            placeholder={phonePlaceholder(country)}
             value={phone}
             autoFocus={autoFocus}
             onChange={(e) => {
@@ -88,7 +91,7 @@ export function PhoneSignup({
         ) : (
           <>
             <Icon name="whatsapp" className="size-4 shrink-0 text-accent-600" />
-            Free · we send a 6-digit code on WhatsApp or SMS · no password
+            Free · we send a 6-digit code on WhatsApp{country === HOME_COUNTRY ? ' or SMS' : ''} · no password
           </>
         )}
       </p>

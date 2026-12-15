@@ -10,6 +10,11 @@ const cfg = loadConfig('auth', {
   AUTH_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(10).default(5),
   AUTH_OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).default(30),
   AUTH_OTP_MAX_PER_HOUR: z.coerce.number().int().min(1).default(6),
+  /** Codes to numbers outside India, all together: they cost much more, so this caps the bill if the form is abused. */
+  AUTH_OTP_INTL_MAX_PER_HOUR: z.coerce.number().int().min(1).default(200),
+  /** The notification service's SMS settings, read here only to know whether SMS reaches a number outside India. */
+  SMS_PROVIDER: z.string().default('console'),
+  SMS_INTL_PROVIDER: z.string().default('none'),
   AUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   AUTH_DEV_ECHO_OTP: zBool.default(false),

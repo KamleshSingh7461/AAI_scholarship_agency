@@ -38,6 +38,7 @@ export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ incl
     city: p.city,
     state: p.state,
     zipCode: p.zipCode,
+    country: p.country,
     primarySport: p.sports?.primarySport ?? null,
     guardian: p.guardianName ? { name: p.guardianName, relation: p.guardianRelation, phone: p.guardianPhone, email: p.guardianEmail } : null,
     profilePhotoDocumentId: p.profilePhotoDocumentId,

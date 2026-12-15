@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { HOME_COUNTRY, toE164 } from '@aci/contracts';
+import { CountrySelect, phonePlaceholder, phoneProblem } from '@aci/web-shared/country-select';
 import { saveSignupPhone } from '@aci/web-shared/tracking';
 import { Icon, sportIcon, type IconName } from '../icons';
 
@@ -32,13 +34,14 @@ export function DraftCard({ signupUrl, startUrl, dashboardUrl }: Props) {
   const [sport, setSport] = useState('');
   const [level, setLevel] = useState('');
   const [age, setAge] = useState('');
+  const [country, setCountry] = useState(HOME_COUNTRY);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   if (dashboardUrl) return <SignedIn dashboardUrl={dashboardUrl} />;
-  const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-  const done = [sport, level, age, digits.length === 10 ? 'x' : ''].filter(Boolean).length;
+  const e164 = toE164(country, phone);
+  const done = [sport, level, age, e164 ? 'x' : ''].filter(Boolean).length;
 
   // Pick, let the card print it, then move to the next question.
   const pick = (set: (v: string) => void, v: string) => {
@@ -49,12 +52,12 @@ export function DraftCard({ signupUrl, startUrl, dashboardUrl }: Props) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setError('Enter your 10-digit mobile number.');
+    if (!e164) {
+      setError(phoneProblem(country));
       return;
     }
     setError(null);
-    saveSignupPhone(digits);
+    saveSignupPhone(e164);
     window.location.href = `${signupUrl}&from=${encodeURIComponent('home draft card')}`;
   };
 
@@ -147,7 +150,7 @@ export function DraftCard({ signupUrl, startUrl, dashboardUrl }: Props) {
               Go to my dashboard <Icon name="arrow-right" className="size-5" />
             </a>
           ) : (
-            <PhoneForm phone={phone} setPhone={(v) => (setPhone(v), setError(null))} error={error} onSubmit={submit} />
+            <PhoneForm country={country} setCountry={(iso) => (setCountry(iso), setError(null))} phone={phone} setPhone={(v) => (setPhone(v), setError(null))} error={error} onSubmit={submit} />
           ))}
       </div>
 
@@ -168,6 +171,7 @@ export function DraftCard({ signupUrl, startUrl, dashboardUrl }: Props) {
       <div className="lg:col-span-6">
         <Strap tag="Live" text="2027–28 intake · registering now" />
         <h1 className="mt-3 text-[1.85rem] font-black uppercase leading-[0.95] [font-stretch:68%] sm:text-5xl lg:text-[clamp(2.6rem,3.6vw,3.9rem)]">
+          <span className="mb-2 block text-[0.95rem] font-extrabold normal-case leading-tight [font-stretch:100%] sm:text-xl">Sports scholarships at Indian universities</span>{' '}
           Universities pick from the cards. <Highlight>Build yours in 4 taps.</Highlight>
         </h1>
         <p className="mt-2.5 hidden max-w-xl leading-relaxed text-chalk/90 sm:block sm:text-lg">Up to 100% sports scholarships. Free to build, free to send.</p>
@@ -450,7 +454,7 @@ function SignedIn({ dashboardUrl }: { dashboardUrl: string }) {
   );
 }
 
-function PhoneForm({ phone, setPhone, error, onSubmit }: { phone: string; setPhone: (v: string) => void; error: string | null; onSubmit: (e: FormEvent) => void }) {
+function PhoneForm({ country, setCountry, phone, setPhone, error, onSubmit }: { country: string; setCountry: (iso: string) => void; phone: string; setPhone: (v: string) => void; error: string | null; onSubmit: (e: FormEvent) => void }) {
   const id = useId();
   return (
     <form onSubmit={onSubmit} noValidate>
@@ -458,13 +462,13 @@ function PhoneForm({ phone, setPhone, error, onSubmit }: { phone: string; setPho
         Your mobile number
       </label>
       <div className="flex gap-2">
-        <span className="flex items-center rounded-xl border border-ink/15 bg-paper px-3 text-base font-bold">+91</span>
+        <CountrySelect iso={country} onChange={setCountry} className="rounded-xl border border-ink/15 bg-paper px-3 text-base font-bold" />
         <input
           id={id}
           type="tel"
-          inputMode="numeric"
+          inputMode="tel"
           autoComplete="tel-national"
-          placeholder="98765 43210"
+          placeholder={phonePlaceholder(country)}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           aria-invalid={!!error}

@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { Events, maskPhone, normalizePhone, Role, STAFF_ROLES, type UserRegisteredEvent } from '@aci/contracts';
+import { Events, isIndianPhone, maskPhone, normalizePhone, Role, STAFF_ROLES, type UserRegisteredEvent } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient, OutboxService, RedisService } from '@aci/nest-common';
 import type { AuthConfig } from './config';
 import { PrismaService } from './prisma.service';
@@ -66,6 +66,12 @@ export class OtpService {
     const masked = email ? maskEmail(email) : maskPhone(phone!);
     const env = this.config.env;
 
+    const abroad = !!phone && !isIndianPhone(phone);
+    const smsAvailable = !abroad || env.SMS_INTL_PROVIDER !== 'none' || !['stpl', 'msg91'].includes(env.SMS_PROVIDER);
+    if (input.channel === 'SMS' && !smsAvailable) {
+      throw new BadRequestException({ message: 'We cannot send an SMS to this country yet. Please choose WhatsApp.', code: 'SMS_NOT_AVAILABLE' });
+    }
+
     // Abuse controls: per-recipient cooldown, per-recipient hourly cap, per-IP hourly cap.
     const cooldownKey = `otp:cooldown:${id}`;
     const cooldownOk = await this.redis.client.set(cooldownKey, '1', 'EX', env.AUTH_OTP_RESEND_COOLDOWN_SECONDS, 'NX');
@@ -77,6 +83,14 @@ export class OtpService {
     if (perRecipient.limited) this.tooMany(`Too many codes requested for this ${email ? 'email address' : 'number'}. Try again later.`, perRecipient.ttl);
     const perIp = await this.redis.hit(`otp:ip:${input.ip}`, 30, 3600);
     if (perIp.limited) this.tooMany('Too many requests from your network. Try again later.', perIp.ttl);
+
+    if (abroad) {
+      const intl = await this.redis.hit('otp:intl', env.AUTH_OTP_INTL_MAX_PER_HOUR, 3600);
+      if (intl.limited) {
+        this.logger.error('Hourly limit for codes outside India reached (AUTH_OTP_INTL_MAX_PER_HOUR)');
+        this.tooMany('We are sending too many codes right now. Please try again later.', intl.ttl);
+      }
+    }
 
     // Staff portal: only existing, active staff may log in. We still answer identically so the
     // endpoint cannot be used to discover which numbers / emails belong to staff.
@@ -114,7 +128,7 @@ export class OtpService {
       try {
         const r = email
           ? await this.http.post<OtpDeliveryResult>('notification', '/internal/otp-email', { email, code, ttlMinutes })
-          : await this.http.post<OtpDeliveryResult>('notification', '/internal/otp', { phone, channel: input.channel, code, ttlMinutes, fallbackToSms: true });
+          : await this.http.post<OtpDeliveryResult>('notification', '/internal/otp', { phone, channel: input.channel, code, ttlMinutes, fallbackToSms: smsAvailable });
         channelUsed = r.channel;
         await this.prisma.otpChallenge.update({
           where: { id: challenge.id },
@@ -128,7 +142,9 @@ export class OtpService {
           {
             message: email
               ? 'We could not send the code right now. Please try again or use your mobile number.'
-              : 'We could not send the code right now. Please try again or use the other channel.',
+              : smsAvailable
+                ? 'We could not send the code right now. Please try again or use the other channel.'
+                : 'We could not send the code. Please check that this number is on WhatsApp and try again.',
             code: 'OTP_DELIVERY_FAILED',
           },
           HttpStatus.SERVICE_UNAVAILABLE,
@@ -139,7 +155,7 @@ export class OtpService {
     return {
       challengeId: challenge.id,
       channel: channelUsed,
-      ...(email ? { maskedEmail: masked } : { maskedPhone: masked }),
+      ...(email ? { maskedEmail: masked } : { maskedPhone: masked, smsAvailable }),
       expiresInSeconds: env.AUTH_OTP_TTL_SECONDS,
       resendAfterSeconds: env.AUTH_OTP_RESEND_COOLDOWN_SECONDS,
       ...(env.AUTH_DEV_ECHO_OTP && !this.config.isProd && allowed ? { devCode: code } : {}),

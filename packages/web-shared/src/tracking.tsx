@@ -257,7 +257,7 @@ export function parseQuiz(raw: string | null | undefined): QuizAnswers | null {
 /** The mobile number typed at the end of the quiz, if it was in the last 30 minutes. */
 export function getQuizPhone(): string {
   const v = readCookie(QUIZ_PHONE) ?? '';
-  return /^\+?[\d ]{10,16}$/.test(v) ? v : '';
+  return /^\+?[\d ]{8,18}$/.test(v) ? v : '';
 }
 
 /** Forget the quiz once the account exists (the phone number at once; the answers after onboarding has used them). */

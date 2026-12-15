@@ -19,8 +19,9 @@ interface Dossier {
     whatsappNumber: string;
     addressLine: string;
     city: string;
-    state: string;
-    zipCode: string;
+    state: string | null;
+    zipCode: string | null;
+    country: string;
     guardianName: string | null;
     guardianRelation: string | null;
     guardianPhone: string | null;
@@ -127,7 +128,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
             <KV k="Phone" v={p.phone} />
             <KV k="WhatsApp" v={p.whatsappNumber} />
             <KV k="Email" v={p.email} />
-            <KV k="Address" v={`${p.addressLine}, ${p.city}, ${p.state} ${p.zipCode}`} />
+            <KV k="Address" v={[p.addressLine, p.city, p.state, p.zipCode, p.country].filter(Boolean).join(', ')} />
             {p.guardianName && <KV k="Guardian" v={`${p.guardianName} (${p.guardianRelation ?? ''}) ${p.guardianPhone ?? ''}`} />}
           </dl>
           <dl className="grid grid-cols-2 gap-3">

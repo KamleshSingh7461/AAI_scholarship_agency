@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from '@/native-web/rn';
 import Animated, { FadeIn, FadeInDown } from '@/native-web/reanimated';
 import { useSafeAreaInsets } from '@/native-web/safe-area';
-import { ATHLETE_SPORT_OPTIONS } from '@aci/contracts';
+import { ATHLETE_SPORT_OPTIONS, HOME_COUNTRY, toE164 } from '@aci/contracts';
 import { useAuth } from '@/native-web/overrides/auth-context';
 import { shortSport, sportIcon } from '@/native/src/home/sports';
 import { CampusBackdrop, HERO_RED } from '@/native/src/home/web-sections';
@@ -13,6 +13,7 @@ import { matchPrograms, saveQuiz, type QuizAnswers } from '@/native/src/lib/quiz
 import type { CatalogProgram, Page } from '@/native/src/lib/types';
 import { useApi } from '@/native/src/lib/use-api';
 import { Display, Eyebrow, Text, TextInput } from '@/native/src/ui/text';
+import { CountryCode, phonePlaceholder, phoneProblem } from '@/native/src/ui/country-code';
 import { colors, fonts, radius, space } from '@/native/src/ui/theme';
 import { haptic } from '@/native/src/ui/toast';
 
@@ -44,6 +45,7 @@ export default function StartQuiz() {
   const [sport, setSport] = useState('');
   const [age, setAge] = useState<number | null>(null);
   const [allSports, setAllSports] = useState(false);
+  const [country, setCountry] = useState(HOME_COUNTRY);
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
 
@@ -71,14 +73,14 @@ export default function StartQuiz() {
   const at = step === 'who' ? 0 : step === 'sport' ? 1 : step === 'age' ? 2 : 3;
 
   const submit = () => {
-    const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setPhoneError('Enter a 10-digit Indian mobile number, for example 98765 43210.');
+    const e164 = toE164(country, phone);
+    if (!e164) {
+      setPhoneError(phoneProblem(country));
       haptic('error');
       return;
     }
     haptic('select');
-    router.push({ pathname: '/login', params: { phone: digits, from: 'start' } });
+    router.push({ pathname: '/login', params: { phone: e164, from: 'start' } });
   };
 
   return (
@@ -206,12 +208,12 @@ export default function StartQuiz() {
                   <Text style={st.phoneTitle}>{matches.length ? 'Where should we send your matches?' : 'Register free to be ready'}</Text>
                   <Text style={st.phoneHint}>Your mobile number. Next, you type the 6-digit code we send you on WhatsApp. No password.</Text>
                   <View style={[st.phoneBox, !!phoneError && { borderColor: colors.brand600, borderWidth: 2 }]}>
-                    <Text style={st.cc}>+91</Text>
+                    <CountryCode iso={country} onChange={(iso) => (setCountry(iso), setPhoneError(null))} />
                     <TextInput
                       style={st.phoneInput}
                       value={phone}
-                      onChangeText={(v) => (setPhone(v.replace(/[^\d ]/g, '').slice(0, 14)), setPhoneError(null))}
-                      placeholder="98765 43210"
+                      onChangeText={(v) => (setPhone(v.replace(/[^\d+ ()-]/g, '').slice(0, 20)), setPhoneError(null))}
+                      placeholder={phonePlaceholder(country)}
                       placeholderTextColor={colors.slate400}
                       keyboardType="phone-pad"
                       autoComplete="tel"
@@ -314,7 +316,6 @@ const st = StyleSheet.create({
   phoneTitle: { fontSize: 18, fontFamily: fonts.extrabold, color: colors.ink },
   phoneHint: { fontSize: 13.5, color: colors.slate500, lineHeight: 19 },
   phoneBox: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 56, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.paper, paddingHorizontal: space.md },
-  cc: { fontSize: 18, fontFamily: fonts.bold, color: colors.slate600 },
   phoneInput: { flex: 1, fontSize: 19, fontFamily: fonts.bold, color: colors.ink, letterSpacing: 0.5, height: '100%' },
   error: { fontSize: 13.5, fontFamily: fonts.semibold, color: colors.brand600 },
   primary: { marginTop: space.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: 56, borderRadius: 14, backgroundColor: colors.brand600 },

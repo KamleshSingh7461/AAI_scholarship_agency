@@ -84,7 +84,7 @@ export default function ProfilePage() {
                 ['Mobile', p.phone],
                 ['WhatsApp', p.whatsappNumber],
                 ['Email', p.email],
-                ['Address', [p.addressLine, p.city, p.state, p.zipCode].filter(Boolean).join(', ')],
+                ['Address', [p.addressLine, p.city, p.state, p.zipCode, p.country === 'India' ? null : p.country].filter(Boolean).join(', ')],
                 ...(p.guardianName ? ([['Guardian', `${p.guardianName} (${p.guardianRelation ?? 'guardian'}) · ${p.guardianPhone}`]] as [string, string][]) : []),
               ]}
             />

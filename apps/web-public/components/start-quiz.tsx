@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { HOME_COUNTRY, toE164 } from '@aci/contracts';
+import { CountrySelect, phonePlaceholder, phoneProblem } from '@aci/web-shared/country-select';
 import { getQuizAnswers, saveQuiz, type QuizAnswers } from '@aci/web-shared/tracking';
 import { matchPrograms, type EligibilityProgram } from '@/lib/eligibility';
 import { Icon, shortSport, sportIcon } from './icons';
@@ -44,6 +46,7 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
   const [age, setAge] = useState<number | null>(initialAge && initialAge >= 10 && initialAge <= 40 ? initialAge : null);
   const [step, setStep] = useState<Step>('who');
   const [allSports, setAllSports] = useState(false);
+  const [country, setCountry] = useState(HOME_COUNTRY);
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -109,14 +112,14 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setPhoneError('Enter a 10-digit Indian mobile number, for example 98765 43210.');
+    const e164 = toE164(country, phone);
+    if (!e164) {
+      setPhoneError(phoneProblem(country));
       phoneRef.current?.focus();
       return;
     }
     if (!who || !sport || !age) return;
-    saveQuiz({ who: who.who, gender: who.gender, sport, age, matches: matches.length }, digits);
+    saveQuiz({ who: who.who, gender: who.gender, sport, age, matches: matches.length }, e164);
     window.location.href = `${signupUrl}&from=start`;
   };
 
@@ -289,17 +292,17 @@ export function StartQuiz({ sports, programs, partners, signupUrl, loginUrl, por
                   <div
                     className={`flex h-14 flex-1 items-center gap-2 rounded-2xl bg-paper px-4 ring-1 focus-within:ring-2 ${phoneError ? 'ring-brand-600' : 'ring-ink/15 focus-within:ring-brand-600'}`}
                   >
-                    <span className="font-bold text-ink/60">+91</span>
+                    <CountrySelect iso={country} onChange={(iso) => (setCountry(iso), setPhoneError(null))} className="h-full font-bold text-ink/70" />
                     <input
                       ref={phoneRef}
                       id="start-phone"
                       type="tel"
-                      inputMode="numeric"
+                      inputMode="tel"
                       autoComplete="tel-national"
-                      placeholder="98765 43210"
+                      placeholder={phonePlaceholder(country)}
                       value={phone}
                       onChange={(e) => {
-                        setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 14));
+                        setPhone(e.target.value.replace(/[^\d+ ()-]/g, '').slice(0, 20));
                         setPhoneError(null);
                       }}
                       className="h-full min-w-0 flex-1 bg-transparent text-lg font-bold tracking-wide !outline-none"

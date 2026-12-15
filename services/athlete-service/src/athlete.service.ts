@@ -4,6 +4,8 @@ import {
   Events,
   MANDATORY_ATHLETE_DOCUMENTS,
   normalizePhone,
+  splitE164,
+  toE164,
   ProfileStatus,
   type ProfileReviewedEvent,
   type ProfileSubmittedEvent,
@@ -78,15 +80,25 @@ export class AthleteService {
     if (bad.length) throw new BadRequestException({ message: 'Some documents are missing or not uploaded yet', code: 'INVALID_DOCUMENTS', ids: bad });
   }
 
+  /** A number typed without its country code belongs to the athlete's own country, not always to India. */
+  private phoneOf(p: { phone: string }, typed: string): string | null {
+    return toE164(splitE164(p.phone).country.iso, typed) ?? normalizePhone(typed.trim().startsWith('+') ? typed : '');
+  }
+
   async savePersonal(user: AuthUser, dto: PersonalInfoDto) {
     const p = await this.editable(user);
     await this.assertDocs(user.id, [dto.profilePhotoDocumentId]);
     const dob = new Date(dto.dateOfBirth);
     const age = ageOn(dob);
     if (age < 10 || age > 40) throw new BadRequestException({ message: 'Please check your date of birth', code: 'INVALID_DOB' });
-    const whatsapp = dto.whatsappNumber ? normalizePhone(dto.whatsappNumber) : p.phone;
-    if (!whatsapp) throw new BadRequestException({ message: 'Invalid WhatsApp number', code: 'INVALID_PHONE' });
-    const guardianPhone = dto.guardianPhone ? normalizePhone(dto.guardianPhone) : null;
+    const country = dto.country?.trim() || 'India';
+    if (country === 'India' && !(dto.state && dto.zipCode)) {
+      throw new BadRequestException({ message: 'State and PIN code are required for an address in India', code: 'ADDRESS_INCOMPLETE' });
+    }
+    const whatsapp = dto.whatsappNumber ? this.phoneOf(p, dto.whatsappNumber) : p.phone;
+    if (!whatsapp) throw new BadRequestException({ message: 'Check the WhatsApp number, or type it with its country code, like +44…', code: 'INVALID_PHONE' });
+    const guardianPhone = dto.guardianPhone ? this.phoneOf(p, dto.guardianPhone) : null;
+    if (dto.guardianPhone && !guardianPhone) throw new BadRequestException({ message: 'Check the guardian mobile number, or type it with its country code, like +44…', code: 'INVALID_PHONE' });
     if (age < 18 && (!dto.guardianName || !guardianPhone)) {
       throw new BadRequestException({
         message: 'Athletes under 18 must provide a parent/guardian name and phone. The guardian will co-sign the agreements.',
@@ -106,9 +118,9 @@ export class AthleteService {
         whatsappNumber: whatsapp,
         addressLine: dto.addressLine,
         city: dto.city,
-        state: dto.state,
-        zipCode: dto.zipCode,
-        country: dto.country ?? 'India',
+        state: dto.state ?? null,
+        zipCode: dto.zipCode ?? null,
+        country,
         guardianName: dto.guardianName,
         guardianRelation: dto.guardianRelation,
         guardianPhone,
@@ -173,7 +185,7 @@ export class AthleteService {
     return this.prisma.$transaction(async (tx) => {
       await tx.athleteReference.deleteMany({ where: { profileId: p.id } });
       await tx.athleteReference.createMany({
-        data: dto.references.map((r) => ({ ...r, phone: normalizePhone(r.phone) ?? r.phone, profileId: p.id })),
+        data: dto.references.map((r) => ({ ...r, phone: this.phoneOf(p, r.phone) ?? r.phone, profileId: p.id })),
       });
       return tx.athleteProfile.update({ where: { id: p.id }, data: { stepsCompleted: this.markStep(p.stepsCompleted, 4) }, include: FULL });
     });
@@ -181,7 +193,7 @@ export class AthleteService {
 
   completeness(p: FullProfile) {
     const missing: string[] = [];
-    const step1 = !!(p.firstName && p.lastName && p.dateOfBirth && p.gender && p.nationality && p.email && p.addressLine && p.city && p.state && p.zipCode);
+    const step1 = !!(p.firstName && p.lastName && p.dateOfBirth && p.gender && p.nationality && p.email && p.addressLine && p.city && (p.country !== 'India' || (p.state && p.zipCode)));
     if (!step1) missing.push('Personal info (Step 1)');
     const minor = p.dateOfBirth ? ageOn(p.dateOfBirth) < 18 : false;
     if (minor && !(p.guardianName && p.guardianPhone)) missing.push('Guardian details (athlete is under 18)');

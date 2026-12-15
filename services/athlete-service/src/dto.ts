@@ -36,8 +36,9 @@ export class PersonalInfoDto {
   @ApiPropertyOptional() @IsOptional() @Matches(PHONE) whatsappNumber?: string;
   @ApiProperty() @IsString() @Length(3, 250) addressLine: string;
   @ApiProperty() @IsString() @Length(2, 80) city: string;
-  @ApiProperty() @IsString() @Length(2, 80) state: string;
-  @ApiProperty() @Matches(/^[A-Za-z0-9 -]{3,10}$/) zipCode: string;
+  /** State and PIN code are required for addresses in India (checked in the service); many countries have neither. */
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 80) state?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^[A-Za-z0-9 -]{3,10}$/) zipCode?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) country?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 120) guardianName?: string;

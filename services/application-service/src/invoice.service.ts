@@ -102,7 +102,7 @@ export class InvoiceService implements OnModuleInit {
   }
 
   private recipient(a: Pick<Award, 'athleteName' | 'whatsappNumber' | 'athleteEmail'> | null, p: AthleteSummary | null): Recipient {
-    const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - ')].map((x) => x?.trim()).filter(Boolean).join(', ');
+    const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - '), p?.country === 'India' ? null : p?.country].map((x) => x?.trim()).filter(Boolean).join(', ');
     return {
       name: a?.athleteName ?? p?.fullName ?? 'Athlete',
       address: address || null,

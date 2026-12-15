@@ -1,9 +1,11 @@
 'use client';
+import { HOME_COUNTRY, normalizePhone, splitE164, toE164 } from '@aci/contracts';
 import clsx from 'clsx';
 import { Mail, MessageCircle, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 import { useAuth, type SessionUser } from './auth';
+import { CountrySelect, phonePlaceholder, phoneProblem } from './country-select';
 import { Alert, Button, Field, Input } from './ui';
 
 type Channel = 'WHATSAPP' | 'SMS' | 'EMAIL';
@@ -14,6 +16,8 @@ interface ChallengeResponse {
   channel: Channel;
   maskedPhone?: string;
   maskedEmail?: string;
+  /** false: SMS cannot reach this number (outside India), so only WhatsApp is offered */
+  smsAvailable?: boolean;
   expiresInSeconds: number;
   resendAfterSeconds: number;
   devCode?: string;
@@ -48,14 +52,21 @@ export function OtpLogin({
   autoSend?: boolean;
 }) {
   const { setSession } = useAuth();
-  const [phone, setPhone] = useState(initialPhone ?? '');
+  const [given] = useState(() => {
+    const e164 = initialPhone ? normalizePhone(initialPhone) : null;
+    return e164 ? splitE164(e164) : null;
+  });
+  const [country, setCountry] = useState(given?.country.iso ?? HOME_COUNTRY);
+  const [phone, setPhone] = useState(given?.national ?? initialPhone ?? '');
+  const abroad = country !== HOME_COUNTRY;
   const [email, setEmail] = useState('');
   const [refCode, setRefCode] = useState(referral?.initial ?? '');
   const [refOpen, setRefOpen] = useState(!!referral?.open || !!referral?.initial);
   const [refError, setRefError] = useState<string | null>(null);
   const [refOk, setRefOk] = useState(false);
   const [channel, setChannel] = useState<Channel>('WHATSAPP');
-  const channels: Channel[] = audience === 'staff' ? ['WHATSAPP', 'SMS', 'EMAIL'] : ['WHATSAPP', 'SMS'];
+  // SMS from our Indian route does not reach other countries; after a code is sent the server says if SMS is possible.
+  const channels: Channel[] = audience === 'staff' ? ['WHATSAPP', 'SMS', 'EMAIL'] : abroad ? ['WHATSAPP'] : ['WHATSAPP', 'SMS'];
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
   const [error, setError] = useState<string | null>(null);
@@ -95,10 +106,16 @@ export function OtpLogin({
   const request = async (e?: FormEvent, ch = channel) => {
     e?.preventDefault();
     setError(null);
+    const e164 = ch === 'EMAIL' ? null : toE164(country, phone);
+    if (ch !== 'EMAIL' && !e164) {
+      setError(phoneProblem(country));
+      setLoading(false);
+      return;
+    }
     if (e && !(await checkReferral())) return;
     setLoading(true);
     try {
-      const r = await api<ChallengeResponse>('/auth/otp/request', { method: 'POST', body: ch === 'EMAIL' ? { email: email.trim(), channel: ch, audience } : { phone, channel: ch, audience } });
+      const r = await api<ChallengeResponse>('/auth/otp/request', { method: 'POST', body: ch === 'EMAIL' ? { email: email.trim(), channel: ch, audience } : { phone: e164, channel: ch, audience } });
       setChallenge(r);
       setDigits(Array(6).fill(''));
       setCooldown(r.resendAfterSeconds);
@@ -176,13 +193,24 @@ export function OtpLogin({
             <Input type="email" inputMode="email" autoComplete="email" placeholder="name@university.edu" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
           </Field>
         ) : (
-          <Field label="Mobile number" hint="Indian numbers can be entered without +91">
-            <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} required autoFocus />
+          <Field label="Mobile number" hint={abroad ? undefined : 'Not in India? Tap +91 to choose your country.'}>
+            <div className="flex gap-2">
+              <CountrySelect
+                iso={country}
+                onChange={(iso) => {
+                  setCountry(iso);
+                  setError(null);
+                  if (iso !== HOME_COUNTRY && audience === 'student') setChannel('WHATSAPP');
+                }}
+                className="rounded-lg bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300"
+              />
+              <Input type="tel" inputMode="tel" autoComplete="tel" aria-label="Mobile number" placeholder={phonePlaceholder(country)} value={phone} onChange={(e) => setPhone(e.target.value)} required autoFocus />
+            </div>
           </Field>
         )}
         <div>
-          <p className="mb-2 text-sm font-medium text-slate-700">Send the code by</p>
-          <div className={clsx('grid gap-2', channels.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+          <p className="mb-2 text-sm font-medium text-slate-700">{channels.length === 1 ? 'We send the code on WhatsApp, so this number must have WhatsApp' : 'Send the code by'}</p>
+          <div className={clsx('grid gap-2', channels.length === 3 ? 'grid-cols-3' : channels.length === 2 ? 'grid-cols-2' : 'hidden')}>
             {channels.map((v) => (
               <button
                 type="button"
@@ -245,6 +273,7 @@ export function OtpLogin({
         <p className="mt-1 text-sm text-slate-500">
           We sent a 6-digit code by {CHANNEL_LABEL[challenge.channel]} to <span className="font-semibold text-slate-800">{challenge.maskedEmail ?? challenge.maskedPhone}</span>.
           {challenge.channel === 'EMAIL' && ' Check your spam folder if it has not arrived.'}
+          {challenge.channel === 'WHATSAPP' && challenge.smsAvailable === false && ' It arrives only if this number is on WhatsApp.'}
         </p>
       </div>
       <div className="flex justify-between gap-2">
@@ -286,7 +315,7 @@ export function OtpLogin({
             <button className="font-semibold text-brand-700 hover:underline" onClick={() => request(undefined, challenge.channel)}>
               Resend
             </button>
-            {challenge.channel === 'EMAIL' ? (
+            {challenge.channel === 'WHATSAPP' && challenge.smsAvailable === false ? null : challenge.channel === 'EMAIL' ? (
               <button
                 className="font-semibold text-slate-600 hover:underline"
                 onClick={() => {

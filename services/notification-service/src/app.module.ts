@@ -19,6 +19,7 @@ import { InboxService } from './inbox.service';
 import { BotService } from './bot.service';
 import { WhatsAppBotController } from './whatsapp-bot.controller';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
+import { CountrySmsRouter } from './providers/sms-router';
 import {
   ConsoleEmail,
   ConsoleSms,
@@ -47,14 +48,13 @@ import { StplSms } from './providers/stpl';
     {
       provide: SMS_PROVIDER,
       inject: [APP_CONFIG],
-      useFactory: (c: NotificationConfig) =>
-        c.env.SMS_PROVIDER === 'msg91'
-          ? new Msg91Sms(c.env)
-          : c.env.SMS_PROVIDER === 'stpl'
-            ? new StplSms(c.env)
-            : c.env.SMS_PROVIDER === 'twilio'
-              ? new TwilioSms(c.env, c.env.COMPANY_BRAND_NAME)
-              : new ConsoleSms(),
+      useFactory: (c: NotificationConfig) => {
+        const abroad = c.env.SMS_INTL_PROVIDER === 'twilio' ? new TwilioSms(c.env, c.env.COMPANY_BRAND_NAME) : null;
+        if (c.env.SMS_PROVIDER === 'msg91') return new CountrySmsRouter(new Msg91Sms(c.env), abroad);
+        if (c.env.SMS_PROVIDER === 'stpl') return new CountrySmsRouter(new StplSms(c.env), abroad);
+        // Twilio (and the local console) already reach every country.
+        return c.env.SMS_PROVIDER === 'twilio' ? new TwilioSms(c.env, c.env.COMPANY_BRAND_NAME) : new ConsoleSms();
+      },
     },
     {
       provide: WHATSAPP_PROVIDER,

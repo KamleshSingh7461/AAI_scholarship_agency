@@ -1,6 +1,6 @@
 'use client';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ATHLETE_SPORT_OPTIONS, canonicalSport } from '@aci/contracts';
+import { ATHLETE_SPORT_OPTIONS, canonicalSport, COUNTRIES, splitE164 } from '@aci/contracts';
 import { apiPut } from '@aci/web-shared';
 import { getQuizAnswers } from '@aci/web-shared/tracking';
 import { Alert, Button, Checkbox, Field, Input, Select, Textarea, useToast } from '@aci/web-shared/ui';
@@ -46,12 +46,15 @@ function ageFrom(dob: string): number | null {
 // ------------------------------------------------------------------------ Step 1: Personal info
 export function PersonalStep({ profile, onSaved, locked }: { profile: AthleteProfile; onSaved: Save; locked: boolean }) {
   const toast = useToast();
+  // Saved country, or for a new profile the country of the verified mobile number.
+  const home = splitE164(profile.phone).country.name;
   const [f, setF] = useState({
+    country: profile.addressLine ? profile.country : home,
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     dateOfBirth: profile.dateOfBirth?.slice(0, 10) ?? '',
     gender: profile.gender ?? getQuizAnswers()?.gender ?? '',
-    nationality: profile.nationality ?? 'Indian',
+    nationality: profile.nationality ?? (home === 'India' ? 'Indian' : ''),
     profilePhotoDocumentId: profile.profilePhotoDocumentId ?? '',
     email: profile.email ?? '',
     whatsappNumber: profile.whatsappNumber ?? profile.phone,
@@ -68,6 +71,7 @@ export function PersonalStep({ profile, onSaved, locked }: { profile: AthletePro
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const age = ageFrom(f.dateOfBirth);
   const minor = age !== null && age < 18;
+  const inIndia = f.country === 'India';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -129,14 +133,24 @@ export function PersonalStep({ profile, onSaved, locked }: { profile: AthletePro
           <Field label="WhatsApp number" hint="Where we send reminders and renewal notices"><Input value={f.whatsappNumber} onChange={set('whatsappNumber')} disabled={locked} /></Field>
           <Field label="Email address" required className="sm:col-span-2"><Input type="email" value={f.email} onChange={set('email')} required disabled={locked} /></Field>
           <Field label="Current address" required className="sm:col-span-2"><Input value={f.addressLine} onChange={set('addressLine')} required disabled={locked} /></Field>
-          <Field label="City" required><Input value={f.city} onChange={set('city')} required disabled={locked} /></Field>
-          <Field label="State" required>
-            <Select value={f.state} onChange={set('state')} required disabled={locked}>
-              <option value="">Select state</option>
-              {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
+          <Field label="Country" required className="sm:col-span-2">
+            <Select value={f.country} onChange={(e) => setF({ ...f, country: e.target.value, state: '', zipCode: '' })} required disabled={locked}>
+              <option>India</option>
+              {COUNTRIES.filter((c) => c.iso !== 'IN').map((c) => <option key={c.iso}>{c.name}</option>)}
             </Select>
           </Field>
-          <Field label="PIN / ZIP code" required><Input value={f.zipCode} onChange={set('zipCode')} required inputMode="numeric" disabled={locked} /></Field>
+          <Field label="City" required><Input value={f.city} onChange={set('city')} required disabled={locked} /></Field>
+          {inIndia ? (
+            <Field label="State" required>
+              <Select value={f.state} onChange={set('state')} required disabled={locked}>
+                <option value="">Select state</option>
+                {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
+              </Select>
+            </Field>
+          ) : (
+            <Field label="State, province or region (if any)"><Input value={f.state} onChange={set('state')} disabled={locked} /></Field>
+          )}
+          <Field label={inIndia ? 'PIN code' : 'Postal code (if any)'} required={inIndia}><Input value={f.zipCode} onChange={set('zipCode')} required={inIndia} inputMode={inIndia ? 'numeric' : 'text'} maxLength={10} disabled={locked} /></Field>
         </div>
       </Section>
 

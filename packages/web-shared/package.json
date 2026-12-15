@@ -26,6 +26,7 @@
     "./ui": "./src/ui.tsx",
     "./auth": "./src/auth.tsx",
     "./otp-login": "./src/otp-login.tsx",
+    "./country-select": "./src/country-select.tsx",
     "./hooks": "./src/hooks.ts",
     "./tracking": "./src/tracking.tsx",
     "./theme.css": "./src/theme.css",

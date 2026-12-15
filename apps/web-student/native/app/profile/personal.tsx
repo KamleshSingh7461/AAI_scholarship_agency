@@ -11,6 +11,8 @@ import { StepScreen } from '@/native/src/profile/step-screen';
 import { useMe } from '@/native/src/profile/use-me';
 import { ErrorState, Loader, Notice } from '@/native/src/ui/components';
 import { Section, SelectField, TextField } from '@/native/src/ui/form';
+import { COUNTRY_OPTIONS } from '@/native/src/ui/country-code';
+import { splitE164 } from '@aci/contracts';
 import { colors } from '@/native/src/ui/theme';
 import { useToast } from '@/native/src/ui/toast';
 import { getQuiz } from '@/native/src/lib/quiz';
@@ -24,12 +26,15 @@ export default function PersonalScreen() {
 function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: boolean }) {
   const router = useRouter();
   const toast = useToast();
+  // Saved country, or for a new profile the country of the verified mobile number.
+  const home = splitE164(profile.phone).country.name;
   const [f, setF] = useState({
+    country: profile.addressLine ? profile.country : home,
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     dob: isoToDmy(profile.dateOfBirth),
     gender: profile.gender ?? getQuiz()?.gender ?? '', // new athletes: from the start quiz
-    nationality: profile.nationality ?? 'Indian',
+    nationality: profile.nationality ?? (home === 'India' ? 'Indian' : ''),
     profilePhotoDocumentId: profile.profilePhotoDocumentId ?? '',
     email: profile.email ?? '',
     whatsappNumber: profile.whatsappNumber ?? profile.phone,
@@ -48,6 +53,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
   const dobIso = dmyToIso(f.dob);
   const age = ageFromIso(dobIso);
   const minor = age !== null && age < 18;
+  const inIndia = f.country === 'India';
   const photo = profile.documents.find((d) => d.type === 'PROFILE_PHOTO');
 
   const save = async () => {
@@ -60,8 +66,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
       ['Email', f.email],
       ['Address', f.addressLine],
       ['City', f.city],
-      ['State', f.state],
-      ['PIN code', f.zipCode],
+      ...(inIndia ? ([['State', f.state], ['PIN code', f.zipCode]] as [string, string][]) : []),
     ];
     const missing = need.filter(([, v]) => !v.trim()).map(([k]) => k);
     if (!dobIso) missing.unshift('Date of birth (DD/MM/YYYY)');
@@ -130,9 +135,14 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
         <TextField label="WhatsApp number" value={f.whatsappNumber} onChangeText={set('whatsappNumber')} disabled={locked} keyboardType="phone-pad" hint="Where we send reminders and renewal notices" />
         <TextField label="Email address" required value={f.email} onChangeText={set('email')} disabled={locked} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
         <TextField label="Current address" required value={f.addressLine} onChangeText={set('addressLine')} disabled={locked} multiline autoComplete="street-address" />
+        <SelectField label="Country" required value={f.country} options={COUNTRY_OPTIONS} onChange={(v) => setF((x) => ({ ...x, country: v, state: '', zipCode: '' }))} disabled={locked} />
         <TextField label="City" required value={f.city} onChangeText={set('city')} disabled={locked} autoCapitalize="words" />
-        <SelectField label="State" required value={f.state} options={INDIAN_STATES} onChange={set('state')} disabled={locked} placeholder="Select state" />
-        <TextField label="PIN / ZIP code" required value={f.zipCode} onChangeText={set('zipCode')} disabled={locked} keyboardType="number-pad" maxLength={10} autoComplete="postal-code" />
+        {inIndia ? (
+          <SelectField label="State" required value={f.state} options={INDIAN_STATES} onChange={set('state')} disabled={locked} placeholder="Select state" />
+        ) : (
+          <TextField label="State, province or region (if any)" value={f.state} onChangeText={set('state')} disabled={locked} autoCapitalize="words" />
+        )}
+        <TextField label={inIndia ? 'PIN code' : 'Postal code (if any)'} required={inIndia} value={f.zipCode} onChangeText={set('zipCode')} disabled={locked} keyboardType={inIndia ? 'number-pad' : 'default'} maxLength={10} autoComplete="postal-code" />
       </Section>
 
       {minor || f.guardianName ? (

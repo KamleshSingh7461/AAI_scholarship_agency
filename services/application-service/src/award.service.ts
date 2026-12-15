@@ -228,7 +228,7 @@ export class AwardService {
   private athleteParty(a: Award, p: AthleteSummary | null): string {
     const dob = p?.dateOfBirth ? fmtDate(new Date(p.dateOfBirth)) : null;
     const nationality = p?.nationality?.trim();
-    const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - ')].map((x) => x?.trim()).filter(Boolean).join(', ');
+    const address = [p?.addressLine, p?.city, [p?.state, p?.zipCode].filter(Boolean).join(' - '), p?.country === 'India' ? null : p?.country].map((x) => x?.trim()).filter(Boolean).join(', ');
     const phone = p?.phone ?? a.whatsappNumber;
     const email = p?.email ?? a.athleteEmail;
     return [
