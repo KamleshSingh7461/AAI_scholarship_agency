@@ -4,6 +4,7 @@ import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageHeader, PageLoader, ProfilePhoto, StatusBadge } from '@aci/web-shared/ui';
 import { EliteBadge, MemberBadge, ProfileMembershipCard, useMembership } from '@/components/membership-promo';
+import { AadhaarBadge, ApplyProgress } from '@/components/onboarding/apply-progress';
 import { AthleteBib, Ledger } from '@/components/race';
 import type { MeResponse } from '@/lib/types';
 
@@ -41,6 +42,7 @@ export default function ProfilePage() {
         subtitle={`Athlete ID ${p.athleteCode ?? '—'}`}
         actions={
           <>
+            {data.completeness.aadhaarVerified && <AadhaarBadge />}
             {ms?.member && <MemberBadge />}
             {ms?.elite && <EliteBadge />}
             <StatusBadge status={p.status} />
@@ -52,6 +54,13 @@ export default function ProfilePage() {
           </>
         }
       />
+      {editable && <ApplyProgress me={data} />}
+      {!editable && data.verification.canStart && (
+        <Alert tone="info" title="Get the Aadhaar verified mark">
+          Optional, and nothing in your profile changes.{' '}
+          <Link href="/onboarding" className="font-semibold underline">Verify with DigiLocker →</Link>
+        </Alert>
+      )}
       {!editable && <Alert tone="info">Your profile is {statusLabel(p.status).toLowerCase()} and locked. Contact support to change details.</Alert>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">

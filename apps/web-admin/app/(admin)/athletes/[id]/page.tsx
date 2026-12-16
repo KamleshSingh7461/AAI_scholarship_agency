@@ -12,7 +12,7 @@ import { BackLink } from '@/components/back-link';
 export default function AthletePage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const { data: dossier } = useApi<{ profile: { userId: string; firstName: string; lastName: string; athleteCode: string } }>(`/athletes/${id}`);
+  const { data: dossier } = useApi<{ profile: { userId: string; firstName: string; lastName: string | null; athleteCode: string } }>(`/athletes/${id}`);
   const { data: apps } = useApi<Paged<Application>>(dossier ? '/applications' : null, { athleteUserId: dossier?.profile.userId, pageSize: 50 });
   return (
     <div className="space-y-6">

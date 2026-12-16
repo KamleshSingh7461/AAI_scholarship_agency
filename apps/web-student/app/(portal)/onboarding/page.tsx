@@ -5,6 +5,9 @@ import { useEffect, useState } from 'react';
 import { apiPost } from '@aci/web-shared';
 import { mutate, useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageLoader, useToast } from '@aci/web-shared/ui';
+import { AadhaarPanel } from '@/components/onboarding/aadhaar-panel';
+import { ApplyProgress } from '@/components/onboarding/apply-progress';
+import { QuickForm } from '@/components/onboarding/quick-form';
 import { AcademicStep, DocumentsStep, PersonalStep, SportsStep } from '@/components/onboarding/steps';
 import type { MeResponse } from '@/lib/types';
 
@@ -21,6 +24,9 @@ export default function OnboardingPage() {
   const { data, mutate: setMe } = useApi<MeResponse>('/athletes/me');
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
+  /** The four detailed steps, open on request (or always for a locked profile). */
+  const [full, setFull] = useState(false);
+  const [manual, setManual] = useState(false);
 
   // Resume at the first incomplete step.
   useEffect(() => {
@@ -41,14 +47,16 @@ export default function OnboardingPage() {
     }
   };
 
+  const onSubmitted = async (r: MeResponse) => {
+    await setMe(r, { revalidate: false });
+    void mutate(() => true);
+    toast.success('Profile submitted! You can now apply for scholarships.');
+    router.push('/programs');
+  };
   const submit = async () => {
     setSubmitting(true);
     try {
-      const r = await apiPost<MeResponse>('/athletes/me/submit');
-      await setMe(r, { revalidate: false });
-      void mutate(() => true);
-      toast.success('Profile submitted! You can now apply for scholarships.');
-      router.push('/programs');
+      await onSubmitted(await apiPost<MeResponse>('/athletes/me/submit'));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -56,14 +64,55 @@ export default function OnboardingPage() {
     }
   };
 
+  const setQuiet = (r: MeResponse) => void setMe(r, { revalidate: false });
+  // New athletes see the Aadhaar choice alone; the form opens on request, or straight away once they have started.
+  const showForm = manual || !data.verification.canStart || data.profile.identity !== null || data.completeness.progress.percent >= 20;
+  const header = (
+    <header className="mb-8 border-b-2 border-ink pb-6">
+      <p className="eyebrow text-brand-600">{full || locked ? `${doneCount} of 4 laps complete · progress saved after each step` : 'Short registration · fill in only what is missing'}</p>
+      <h1 className="display rise mt-3 text-[clamp(3rem,8vw,6rem)]">Complete your profile</h1>
+    </header>
+  );
+  const changes = data.profile.status === 'CHANGES_REQUESTED' && (
+    <Alert tone="warning" title="Changes requested by our team">
+      {data.profile.reviewRemarks}
+    </Alert>
+  );
+
+  if (!full && !locked) {
+    return (
+      <div>
+        {header}
+        <div className="space-y-6">
+          <ApplyProgress me={data} />
+          {changes}
+          <AadhaarPanel me={data} onSaved={setQuiet} onManual={showForm ? undefined : () => setManual(true)} />
+          {/* A new form after verification, so it asks only for what Aadhaar did not fill in. */}
+          {showForm && <QuickForm key={data.profile.identity?.status ?? 'none'} me={data} onSaved={setQuiet} onSubmitted={onSubmitted} />}
+          <p className="text-sm text-slate-600">
+            Want to add medals, measurements, marksheets or certificates, or change something you filled in?{' '}
+            <button type="button" className="font-semibold text-ink underline underline-offset-4" onClick={() => setFull(true)}>
+              Open the full profile
+            </button>{' '}
+            (optional, it can help universities choose you).
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <header className="mb-8 border-b-2 border-ink pb-6">
-        <p className="eyebrow text-brand-600">
-          {doneCount} of 4 laps complete · progress saved after each step
-        </p>
-        <h1 className="display rise mt-3 text-[clamp(3rem,8vw,6rem)]">Complete your profile</h1>
-      </header>
+      {header}
+      <div className="mb-8 space-y-4">
+        <ApplyProgress me={data} />
+        {!locked && (
+          <button type="button" className="text-sm font-semibold underline underline-offset-4" onClick={() => setFull(false)}>
+            ← Back to the short form
+          </button>
+        )}
+        {(locked || data.profile.identity) && <AadhaarPanel me={data} onSaved={setQuiet} />}
+      </div>
 
       <ol className="mb-10 grid grid-cols-4 gap-1.5" aria-label="Sign-up steps">
         {STEPS.map((s) => {
@@ -91,11 +140,7 @@ export default function OnboardingPage() {
           It is locked while our team reviews it. Contact support if you need to change something.
         </Alert>
       )}
-      {data.profile.status === 'CHANGES_REQUESTED' && (
-        <Alert tone="warning" className="mb-6" title="Changes requested by our team">
-          {data.profile.reviewRemarks}
-        </Alert>
-      )}
+      {changes && <div className="mb-6">{changes}</div>}
 
       <Card>
         <div className="mb-8 flex items-end gap-4 border-b border-dashed border-ink/20 pb-5">

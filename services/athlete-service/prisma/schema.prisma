@@ -56,9 +56,45 @@ model AthleteProfile {
   sports                 SportsProfile?
   documents              AthleteDocument[]
   references             AthleteReference[]
+  identity               IdentityVerification?
 
   @@index([status])
   @@map("athlete_profiles")
+}
+
+/// Aadhaar check through DigiLocker, at most one per athlete. Holds the result only: no Aadhaar number (not even the
+/// last digits), no photo, no document and no DigiLocker token is ever stored.
+model IdentityVerification {
+  id                  String         @id @default(uuid()) @db.Uuid
+  profileId           String         @unique @db.Uuid
+  profile             AthleteProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// VERIFIED | REVIEW (differs from the profile) | REJECTED (by staff)
+  status              String
+  /// Keyed hash of the DigiLocker account id: one person can verify only one athlete account
+  subjectHash         String         @unique
+  verifiedName        String
+  verifiedDateOfBirth DateTime       @db.Date
+  verifiedGender      String?
+  /// name | dateOfBirth | gender: what differed from the profile
+  mismatch            String[]       @default([])
+  /// Aadhaar address kept only while the check waits for a decision, then cleared
+  pendingAddress      Json?
+
+  consentAt           DateTime
+  /// SELF | GUARDIAN
+  consentBy           String
+  consentGuardianName String?
+  consentVersion      String
+
+  verifiedAt          DateTime?
+  decidedById         String?        @db.Uuid
+  decidedAt           DateTime?
+  remarks             String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([status])
+  @@map("identity_verifications")
 }
 
 /// Step 2: High school (10th), Intermediate (12th / Diploma), Graduation

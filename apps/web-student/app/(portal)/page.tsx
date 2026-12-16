@@ -4,6 +4,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Card, PageLoader, Stat, StatusBadge } from '@aci/web-shared/ui';
 import { date, daysUntil, money, statusLabel } from '@aci/web-shared';
 import { MemberBadge, MemberCard, MembershipHero, RewardsStrip, useMembership, useRewards, useUsage } from '@/components/membership-promo';
+import { ApplyProgress } from '@/components/onboarding/apply-progress';
 import { Odometer } from '@/components/race';
 import type { Application, Award, Envelope, MeResponse } from '@/lib/types';
 
@@ -47,12 +48,11 @@ export default function DashboardPage() {
       {(p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED' || pendingEnvelopes.length > 0 || (next && ['DUE', 'OVERDUE', 'SUSPENDED'].includes(next.status))) && (
         <div className="space-y-3">
           {p.status === 'DRAFT' && (
-            <Alert tone="warning" title="Complete your athlete profile">
-              You need to finish the 4-step profile before you can apply. {me.completeness.missing.length} item(s) left.{' '}
-              <Link href="/onboarding" className="font-semibold underline">
-                Continue profile →
+            <ApplyProgress me={me}>
+              <Link href="/onboarding" className="mt-5 inline-flex h-11 items-center gap-3 rounded-[4px] bg-paper px-5 font-bold text-ink transition-colors hover:bg-brand-600 hover:text-paper">
+                {me.completeness.canSubmit ? 'Submit my profile' : me.verification.canStart ? 'Verify with Aadhaar and finish' : 'Finish my profile'} <span className="arrow">→</span>
               </Link>
-            </Alert>
+            </ApplyProgress>
           )}
           {p.status === 'CHANGES_REQUESTED' && (
             <Alert tone="warning" title="Our team asked for changes to your profile">
@@ -127,7 +127,7 @@ export default function DashboardPage() {
               Browse scholarships <span className="arrow">→</span>
             </Link>
           </section>
-          <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${4 - p.stepsCompleted.length} step(s) to go` : 'Thanks — you can apply'} />
+          <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${100 - me.completeness.progress.percent}% away from applying` : 'Thanks — you can apply'} />
         </div>
         </>
       )}

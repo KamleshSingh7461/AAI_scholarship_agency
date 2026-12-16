@@ -64,8 +64,9 @@ export default function DocumentsScreen() {
           You can view your documents here. They cannot be changed while the profile is locked; contact support if something is wrong.
         </Notice>
       ) : (
-        <Text style={st.lead}>Upload a photo or a PDF of each document. The four marked * are needed before you can submit your profile.</Text>
+        <Text style={st.lead}>Upload a photo or a PDF of each document. The ones marked * are needed before you can submit your profile.</Text>
       )}
+      {me.data.completeness.aadhaarVerified ? <Notice tone="green" title="Aadhaar verified">Your ID, date of birth and address are already proven.</Notice> : null}
       {error ? <Notice tone="red" title={error} /> : null}
 
       {signed.length > 0 ? (
@@ -86,9 +87,11 @@ export default function DocumentsScreen() {
 
       {DOC_GROUPS.map((g) => (
         <Section key={g.title} title={g.title}>
-          {g.items.map(([type, label, required]) => {
+          {g.items.map(([type, label, mandatory]) => {
             const d = byType[type];
-            if (locked && !d) return null;
+            const required = me.data!.completeness.requiredDocuments.includes(type);
+            // Not asked for when the Aadhaar check already covers it.
+            if (!d && (locked || (mandatory && !required))) return null;
             return (
               <FileRow
                 key={type}

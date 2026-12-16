@@ -20,6 +20,7 @@ export type NativeRoute =
   | 'agreements/index'
   | 'agreements/[id]'
   | 'profile/index'
+  | 'profile/quick'
   | 'profile/personal'
   | 'profile/academic'
   | 'profile/sports'
@@ -53,6 +54,7 @@ const TABLE: [string, string, NativeRoute][] = [
   ['/agreements', '/agreements', 'agreements/index'],
   ['/agreements/[id]', '/agreements/[id]/sign', 'agreements/[id]'],
   ['/profile', '/profile', 'profile/index'],
+  ['/profile/quick', '/profile/quick', 'profile/quick'],
   ['/profile/personal', '/profile/personal', 'profile/personal'],
   ['/profile/academic', '/profile/academic', 'profile/academic'],
   ['/profile/sports', '/profile/sports', 'profile/sports'],

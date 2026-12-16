@@ -47,6 +47,7 @@ const DEFAULT_TITLE: Partial<Record<NativeRoute, string>> = {
 const WEB_PAGES: [RegExp, string, string | undefined][] = [
   [/^\/onboarding/, 'Athlete profile', undefined],
   [/^\/agreements\/return/, 'Agreements', undefined],
+  [/^\/identity\/return/, 'Aadhaar verification', undefined],
 ];
 
 /** Header of a pushed screen, as the app's root Stack draws it (react-navigation's header, web metrics). */

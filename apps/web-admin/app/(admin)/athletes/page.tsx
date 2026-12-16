@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Avatar, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
+import { Avatar, Badge, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -14,6 +14,7 @@ interface AthleteRow {
   fullName: string | null;
   age: number | null;
   isMinor: boolean;
+  aadhaarVerified: boolean;
   gender: string | null;
   phone: string;
   city: string | null;
@@ -83,7 +84,7 @@ export default function AthletesPage() {
                     <Td>{a.age ?? '—'}{a.isMinor && <span className="ml-1 text-xs text-amber-600">minor</span>}</Td>
                     <Td>{[a.city, a.state].filter(Boolean).join(', ')}</Td>
                     <Td>{date(a.submittedAt)}</Td>
-                    <Td><StatusBadge status={a.status} /></Td>
+                    <Td><span className="flex flex-wrap gap-1"><StatusBadge status={a.status} />{a.aadhaarVerified && <Badge tone="green" dot>Aadhaar</Badge>}</span></Td>
                   </tr>
                 ))}
               </tbody>

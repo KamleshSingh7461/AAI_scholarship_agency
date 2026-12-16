@@ -5,7 +5,7 @@ import { CompanyContact } from '@/components/legal';
 import { ProsePage } from '@/components/prose';
 import { TrackingOptOut } from '@/components/tracking-opt-out';
 
-const PRIVACY_UPDATED = '10 December 2026';
+const PRIVACY_UPDATED = '16 December 2026';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Privacy Policy',
@@ -27,6 +27,10 @@ export default function PrivacyPage() {
         <li>Identity and contact details: name, date of birth, gender, nationality, mobile and WhatsApp number, email and address.</li>
         <li>Academic records, sports details (sport, level, rankings, medals) and any injury or medical-clearance information you choose to provide.</li>
         <li>Documents you upload: photograph, government ID, date-of-birth and address proof, marksheets and certificates.</li>
+        <li>
+          If you choose to verify with Aadhaar through DigiLocker, the Government of India’s document service: your name, date of birth, gender and address,
+          received once with your consent. We do not store your Aadhaar number, photograph or Aadhaar document. This is optional; you can upload documents instead.
+        </li>
         <li>Parent or guardian details for athletes under 18, and details of the references you nominate.</li>
         <li>Payment records: amount, date, status and transaction reference. Card, UPI and bank details are handled only by our payment partner; we never see or store them.</li>
         <li>Signed agreements and their electronic-signature audit trail (time, IP address and device).</li>

@@ -27,6 +27,16 @@ export interface AthleteProfile {
   sports: SportsProfile | null;
   documents: { id: string; type: string; documentId: string; verificationStatus: string; remarks: string | null }[];
   references: Reference[];
+  /** The Aadhaar check, if one was made. */
+  identity: {
+    status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
+    verifiedName: string;
+    verifiedDateOfBirth: string;
+    verifiedGender: string | null;
+    mismatch: string[];
+    verifiedAt: string | null;
+    remarks: string | null;
+  } | null;
 }
 
 export interface AcademicRecord {
@@ -88,6 +98,10 @@ export interface Completeness {
   steps: { personal: boolean; academic: boolean; sports: boolean; documents: boolean };
   missing: string[];
   missingDocuments: string[];
+  requiredDocuments: string[];
+  aadhaarVerified: boolean;
+  /** How close the athlete is to being able to apply, and what is left. */
+  progress: { percent: number; remaining: { key: string; label: string }[] };
   isMinor: boolean;
   canSubmit: boolean;
 }
@@ -95,6 +109,8 @@ export interface Completeness {
 export interface MeResponse {
   profile: AthleteProfile;
   completeness: Completeness;
+  /** Aadhaar verification through DigiLocker: what the athlete can do now. */
+  verification: { available: boolean; canStart: boolean; canAcceptAadhaar: boolean };
 }
 
 export interface AwardYear {

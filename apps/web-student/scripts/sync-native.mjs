@@ -58,6 +58,7 @@ const OVERRIDES = {
   'src/lib/session-store': '@/native-web/overrides/session-store',
   'src/auth/auth-context': '@/native-web/overrides/auth-context',
   'src/lib/upload': '@/native-web/overrides/upload',
+  'src/lib/digilocker': '@/native-web/overrides/digilocker',
   'src/payments/checkout': '@/native-web/overrides/checkout',
 };
 

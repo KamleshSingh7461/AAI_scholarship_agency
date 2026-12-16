@@ -2,13 +2,18 @@ import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
 import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
-import { AthleteService, ageOn, type FullProfile } from './athlete.service';
+import { AthleteService, ageOn, FULL, isAadhaarVerified, type FullProfile } from './athlete.service';
+import { IdentityService } from './identity.service';
 import { PrismaService } from './prisma.service';
 import {
   AcademicInfoDto,
   AthleteQuery,
   DocumentsDto,
+  IdentityCompleteDto,
+  IdentityDecisionDto,
+  IdentityStartDto,
   PersonalInfoDto,
+  QuickDto,
   ReferencesDto,
   ReviewDto,
   SportsInfoDto,
@@ -16,13 +21,16 @@ import {
 } from './dto';
 import type { Prisma } from './generated/prisma';
 
+const LITE = { sports: true, identity: { select: { status: true } } } satisfies Prisma.AthleteProfileInclude;
+
 /** Compact representation used by other services (application snapshot, finance, notifications). */
-export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ include: { sports: true } }>)) {
+export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ include: typeof LITE }>)) {
   return {
     profileId: p.id,
     userId: p.userId,
     athleteCode: p.athleteCode,
     status: p.status,
+    aadhaarVerified: isAadhaarVerified(p),
     fullName: [p.firstName, p.lastName].filter(Boolean).join(' ') || null,
     firstName: p.firstName,
     lastName: p.lastName,
@@ -50,49 +58,83 @@ export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ incl
 @Controller(`${API}/athletes/me`)
 @Roles(Role.ATHLETE)
 export class AthleteSelfController {
-  constructor(private readonly svc: AthleteService) {}
+  constructor(
+    private readonly svc: AthleteService,
+    private readonly identity: IdentityService,
+  ) {}
+
+  private view(p: FullProfile) {
+    return { profile: p, completeness: this.svc.completeness(p), verification: this.identity.options(p) };
+  }
 
   @Get()
   async me(@CurrentUser() u: AuthUser) {
     const p = await this.svc.getOrCreate(u);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
   }
 
   @Put('personal')
   async personal(@CurrentUser() u: AuthUser, @Body() dto: PersonalInfoDto) {
     const p = await this.svc.savePersonal(u, dto);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
   }
 
   @Put('academic')
   async academic(@CurrentUser() u: AuthUser, @Body() dto: AcademicInfoDto) {
     const p = await this.svc.saveAcademic(u, dto);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
   }
 
   @Put('sports')
   async sports(@CurrentUser() u: AuthUser, @Body() dto: SportsInfoDto) {
     const p = await this.svc.saveSports(u, dto);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
   }
 
   @Put('documents')
   async documents(@CurrentUser() u: AuthUser, @Body() dto: DocumentsDto) {
     const p = await this.svc.saveDocuments(u, dto);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
   }
 
   @Put('references')
   async references(@CurrentUser() u: AuthUser, @Body() dto: ReferencesDto) {
     const p = await this.svc.saveReferences(u, dto);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
+  }
+
+  /** Short registration: any subset of the required answers. */
+  @Put('quick')
+  async quick(@CurrentUser() u: AuthUser, @Body() dto: QuickDto) {
+    return this.view(await this.svc.saveQuick(u, dto));
+  }
+
+  /** Returns the DigiLocker page to open. */
+  @Post('identity/digilocker/start')
+  @HttpCode(200)
+  startIdentity(@CurrentUser() u: AuthUser, @Body() dto: IdentityStartDto) {
+    return this.identity.start(u, dto);
+  }
+
+  /** Called by the portal's return page with the code DigiLocker sent back. */
+  @Post('identity/digilocker/complete')
+  @HttpCode(200)
+  async completeIdentity(@CurrentUser() u: AuthUser, @Body() dto: IdentityCompleteDto) {
+    return this.view(await this.identity.complete(u, dto));
+  }
+
+  /** "My typing was wrong, use my Aadhaar details." */
+  @Post('identity/accept')
+  @HttpCode(200)
+  async acceptIdentity(@CurrentUser() u: AuthUser) {
+    return this.view(await this.identity.acceptAadhaar(u));
   }
 
   @Post('submit')
   @HttpCode(200)
   async submit(@CurrentUser() u: AuthUser) {
     const p = await this.svc.submit(u);
-    return { profile: p, completeness: this.svc.completeness(p) };
+    return this.view(p);
   }
 }
 
@@ -103,6 +145,7 @@ export class AthleteAdminController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly svc: AthleteService,
+    private readonly identity: IdentityService,
     private readonly http: InternalHttpClient,
   ) {}
 
@@ -132,7 +175,7 @@ export class AthleteAdminController {
         : {}),
     };
     const [items, total] = await Promise.all([
-      this.prisma.athleteProfile.findMany({ where, include: { sports: true }, orderBy: { submittedAt: 'desc' }, skip: q.skip, take: q.pageSize }),
+      this.prisma.athleteProfile.findMany({ where, include: LITE, orderBy: { submittedAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.athleteProfile.count({ where }),
     ]);
     return toPage(items.map(summary), total, q);
@@ -155,10 +198,16 @@ export class AthleteAdminController {
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const p = await this.prisma.athleteProfile.findFirst({
       where: { id, ...(await this.scope(u)) },
-      include: { academics: true, sports: true, documents: true, references: true },
+      include: FULL,
     });
     if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
-    return { profile: p, completeness: this.svc.completeness(p as FullProfile) };
+    const completeness = this.svc.completeness(p);
+    // Universities see whether the athlete is verified, not the details of the check.
+    if (isUniversityRep(u)) {
+      const identity = isAadhaarVerified(p) ? { status: p.identity!.status, verifiedAt: p.identity!.verifiedAt } : null;
+      return { profile: { ...p, identity }, completeness };
+    }
+    return { profile: p, completeness };
   }
 
   @Roles(Role.ADMIN, Role.REVIEWER)
@@ -166,6 +215,13 @@ export class AthleteAdminController {
   @HttpCode(200)
   review(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReviewDto, @CurrentUser() u: AuthUser) {
     return this.svc.review(id, dto, u);
+  }
+
+  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Post(':id/identity/decision')
+  @HttpCode(200)
+  decideIdentity(@Param('id', ParseUUIDPipe) id: string, @Body() dto: IdentityDecisionDto, @CurrentUser() u: AuthUser) {
+    return this.identity.decide(id, dto, u);
   }
 
   @Roles(Role.ADMIN, Role.REVIEWER)
@@ -194,7 +250,7 @@ export class InternalAthleteController {
 
   @Get('by-user/:userId')
   async byUser(@Param('userId', ParseUUIDPipe) userId: string) {
-    const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: { sports: true } });
+    const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: LITE });
     if (!p) throw new NotFoundException({ message: 'Athlete profile not found', code: 'PROFILE_NOT_FOUND' });
     return summary(p);
   }
@@ -212,10 +268,10 @@ export class InternalAthleteController {
     if (!firstName || !lastName || firstName.length > 60 || lastName.length > 60) {
       throw new BadRequestException({ message: 'Please enter your first and last name', code: 'INVALID_NAME' });
     }
-    const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: { sports: true } });
+    const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: LITE });
     if (!p) throw new NotFoundException({ message: 'Athlete profile not found', code: 'PROFILE_NOT_FOUND' });
     if (p.firstName?.trim()) return summary(p);
-    return summary(await this.prisma.athleteProfile.update({ where: { id: p.id }, data: { firstName, lastName }, include: { sports: true } }));
+    return summary(await this.prisma.athleteProfile.update({ where: { id: p.id }, data: { firstName, lastName }, include: LITE }));
   }
 
   /**
@@ -230,7 +286,7 @@ export class InternalAthleteController {
     if (!phone && !userId) return null;
     const p = await this.prisma.athleteProfile.findFirst({
       where: { OR: [...(userId ? [{ userId }] : []), ...(phone ? [{ whatsappNumber: phone }, { phone }] : [])] },
-      include: { sports: true },
+      include: LITE,
       orderBy: { updatedAt: 'desc' },
     });
     if (!p) return null;
@@ -241,7 +297,7 @@ export class InternalAthleteController {
   @HttpCode(200)
   async lookup(@Body() body: { userIds: string[] }) {
     const ids = Array.isArray(body?.userIds) ? body.userIds.slice(0, 1000) : [];
-    const rows = await this.prisma.athleteProfile.findMany({ where: { userId: { in: ids } }, include: { sports: true } });
+    const rows = await this.prisma.athleteProfile.findMany({ where: { userId: { in: ids } }, include: LITE });
     return rows.map(summary);
   }
 

@@ -12,19 +12,52 @@ import {
 } from '@aci/contracts';
 import { AuditService, InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
-import type { AcademicInfoDto, DocumentsDto, PersonalInfoDto, ReferencesDto, ReviewDto, SportsInfoDto, VerifyDocumentDto } from './dto';
+import { genderConflict, sameName, splitName } from './aadhaar';
+import type { AcademicInfoDto, DocumentsDto, PersonalInfoDto, QuickDto, ReferencesDto, ReviewDto, SportsInfoDto, VerifyDocumentDto } from './dto';
 import type { Prisma } from './generated/prisma';
 
-const FULL = {
+export const IdentityStatus = { VERIFIED: 'VERIFIED', REVIEW: 'REVIEW', REJECTED: 'REJECTED' } as const;
+
+/** The Aadhaar check as it may leave this service: never the subject hash or the waiting address. */
+export const IDENTITY_VIEW = {
+  status: true,
+  verifiedName: true,
+  verifiedDateOfBirth: true,
+  verifiedGender: true,
+  mismatch: true,
+  verifiedAt: true,
+  consentBy: true,
+  consentGuardianName: true,
+  decidedAt: true,
+  remarks: true,
+} satisfies Prisma.IdentityVerificationSelect;
+
+/** Documents a verified Aadhaar stands in for. */
+const AADHAAR_COVERS: string[] = ['GOVT_ID', 'DOB_PROOF', 'ADDRESS_PROOF'];
+
+export const FULL = {
   academics: { orderBy: { level: 'asc' } },
   sports: true,
   documents: { orderBy: { type: 'asc' } },
   references: { orderBy: { position: 'asc' } },
+  identity: { select: IDENTITY_VIEW },
 } satisfies Prisma.AthleteProfileInclude;
 
 export type FullProfile = Prisma.AthleteProfileGetPayload<{ include: typeof FULL }>;
 
-const EDITABLE: string[] = [ProfileStatus.DRAFT, ProfileStatus.CHANGES_REQUESTED];
+export const EDITABLE: string[] = [ProfileStatus.DRAFT, ProfileStatus.CHANGES_REQUESTED];
+
+export type Tx = Prisma.TransactionClient;
+
+/** Holds the profile row until the transaction ends, so an edit, a submit and an Aadhaar check cannot cross each other. */
+export async function lockProfile(tx: Tx, id: string): Promise<FullProfile> {
+  await tx.$queryRaw`SELECT "id" FROM "athlete_profiles" WHERE "id" = ${id}::uuid FOR UPDATE`;
+  const p = await tx.athleteProfile.findUnique({ where: { id }, include: FULL });
+  if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
+  return p;
+}
+
+export const isAadhaarVerified = (p: { identity?: { status: string } | null }) => p.identity?.status === IdentityStatus.VERIFIED;
 
 export function ageOn(dob: Date, on = new Date()): number {
   let age = on.getUTCFullYear() - dob.getUTCFullYear();
@@ -58,13 +91,48 @@ export class AthleteService {
 
   private async editable(user: AuthUser): Promise<FullProfile> {
     const p = await this.getOrCreate(user);
+    this.assertEditable(p);
+    return p;
+  }
+
+  private assertEditable(p: FullProfile) {
     if (!EDITABLE.includes(p.status)) {
       throw new ConflictException({
         message: 'Your profile has been submitted and is locked. Contact support if something needs to change.',
         code: 'PROFILE_LOCKED',
       });
     }
-    return p;
+  }
+
+  /** Once Aadhaar verified, the name, date of birth and gender must stay what was verified. */
+  private assertIdentityUnchanged(p: FullProfile, next: { firstName?: string | null; lastName?: string | null; dateOfBirth?: Date | null; gender?: string | null }) {
+    if (!isAadhaarVerified(p)) return;
+    const full = (a?: string | null, b?: string | null) => [a, b].filter(Boolean).join(' ');
+    const changed =
+      !sameName(full(next.firstName, next.lastName), full(p.firstName, p.lastName)) ||
+      next.dateOfBirth?.getTime() !== p.dateOfBirth?.getTime() ||
+      genderConflict(next.gender, p.identity!.verifiedGender);
+    if (changed) {
+      throw new ConflictException({
+        message: 'Your name, date of birth and gender are verified with Aadhaar and cannot be changed. Contact support if something is wrong.',
+        code: 'IDENTITY_LOCKED',
+      });
+    }
+  }
+
+  /** Some people have one name only. That is complete when Aadhaar says so. */
+  private hasName(p: Pick<FullProfile, 'firstName' | 'lastName' | 'identity'>): boolean {
+    return !!p.firstName && (!!p.lastName || (isAadhaarVerified(p) && !splitName(p.identity!.verifiedName).lastName));
+  }
+
+  /** Marks the steps that are now complete (never un-marks one), so staff lists and reminders see the same progress. */
+  async refreshSteps(tx: Tx, profileId: string): Promise<FullProfile> {
+    const p = await tx.athleteProfile.findUniqueOrThrow({ where: { id: profileId }, include: FULL });
+    const { steps } = this.completeness(p);
+    const done = [steps.personal && 1, steps.academic && 2, steps.sports && 3, steps.documents && 4].filter((x): x is number => !!x);
+    const next = Array.from(new Set([...p.stepsCompleted, ...done])).sort();
+    if (next.length === p.stepsCompleted.length) return p;
+    return tx.athleteProfile.update({ where: { id: profileId }, data: { stepsCompleted: next }, include: FULL });
   }
 
   private markStep(steps: number[], step: number): number[] {
@@ -105,29 +173,104 @@ export class AthleteService {
         code: 'GUARDIAN_REQUIRED',
       });
     }
-    return this.prisma.athleteProfile.update({
-      where: { id: p.id },
-      data: {
-        firstName: dto.firstName.trim(),
-        lastName: dto.lastName.trim(),
-        dateOfBirth: dob,
-        gender: dto.gender,
-        nationality: dto.nationality,
-        profilePhotoDocumentId: dto.profilePhotoDocumentId,
-        email: dto.email.toLowerCase(),
-        whatsappNumber: whatsapp,
-        addressLine: dto.addressLine,
-        city: dto.city,
-        state: dto.state ?? null,
-        zipCode: dto.zipCode ?? null,
-        country,
-        guardianName: dto.guardianName,
-        guardianRelation: dto.guardianRelation,
-        guardianPhone,
-        guardianEmail: dto.guardianEmail,
-        stepsCompleted: this.markStep(p.stepsCompleted, 1),
-      },
-      include: FULL,
+    const firstName = dto.firstName.trim();
+    const lastName = dto.lastName?.trim() || null;
+    return this.prisma.$transaction(async (tx) => {
+      const fresh = await lockProfile(tx, p.id);
+      this.assertEditable(fresh);
+      this.assertIdentityUnchanged(fresh, { firstName, lastName, dateOfBirth: dob, gender: dto.gender });
+      if (!this.hasName({ firstName, lastName, identity: fresh.identity })) {
+        throw new BadRequestException({ message: 'Please enter your first and last name', code: 'INVALID_NAME' });
+      }
+      return tx.athleteProfile.update({
+        where: { id: p.id },
+        data: {
+          firstName,
+          lastName,
+          dateOfBirth: dob,
+          gender: dto.gender,
+          nationality: dto.nationality,
+          profilePhotoDocumentId: dto.profilePhotoDocumentId,
+          email: dto.email.toLowerCase(),
+          whatsappNumber: whatsapp,
+          addressLine: dto.addressLine,
+          city: dto.city,
+          state: dto.state ?? null,
+          zipCode: dto.zipCode ?? null,
+          country,
+          guardianName: dto.guardianName,
+          guardianRelation: dto.guardianRelation,
+          guardianPhone,
+          guardianEmail: dto.guardianEmail,
+          stepsCompleted: this.markStep(fresh.stepsCompleted, 1),
+        },
+        include: FULL,
+      });
+    });
+  }
+
+  /**
+   * The short registration form: saves whichever answers are sent and leaves everything else as it is (other school
+   * records, the second reference, sports details). What is still needed is worked out by `completeness`.
+   */
+  async saveQuick(user: AuthUser, dto: QuickDto) {
+    const p = await this.editable(user);
+    const data: Prisma.AthleteProfileUncheckedUpdateInput = {};
+    for (const k of ['firstName', 'lastName', 'gender', 'nationality', 'addressLine', 'city', 'state', 'zipCode', 'country', 'guardianName', 'guardianRelation'] as const) {
+      const v = dto[k]?.trim();
+      if (v) data[k] = v;
+    }
+    if (dto.email) data.email = dto.email.trim().toLowerCase();
+    const dob = dto.dateOfBirth ? new Date(dto.dateOfBirth.slice(0, 10)) : null;
+    if (dob) {
+      const age = ageOn(dob);
+      if (age < 10 || age > 40) throw new BadRequestException({ message: 'Please check your date of birth', code: 'INVALID_DOB' });
+      data.dateOfBirth = dob;
+    }
+    if (dto.guardianPhone) {
+      const phone = this.phoneOf(p, dto.guardianPhone);
+      if (!phone) throw new BadRequestException({ message: 'Check the guardian mobile number, or type it with its country code, like +44…', code: 'INVALID_PHONE' });
+      data.guardianPhone = phone;
+    }
+    const refPhone = dto.reference ? this.phoneOf(p, dto.reference.phone) : null;
+    if (dto.reference && !refPhone) {
+      throw new BadRequestException({ message: "Check your reference's contact number, or type it with its country code, like +44…", code: 'INVALID_PHONE' });
+    }
+    if (refPhone && refPhone === p.phone) {
+      throw new BadRequestException({ message: "Your reference's number cannot be your own number", code: 'REFERENCE_IS_SELF' });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const fresh = await lockProfile(tx, p.id);
+      this.assertEditable(fresh);
+      this.assertIdentityUnchanged(fresh, {
+        firstName: dto.firstName?.trim() || fresh.firstName,
+        lastName: dto.lastName?.trim() || fresh.lastName,
+        dateOfBirth: dob ?? fresh.dateOfBirth,
+        gender: dto.gender ?? fresh.gender,
+      });
+      if (Object.keys(data).length) await tx.athleteProfile.update({ where: { id: p.id }, data });
+      if (dto.primarySport?.trim()) {
+        const primarySport = canonicalSport(dto.primarySport.trim());
+        await tx.sportsProfile.upsert({ where: { profileId: p.id }, update: { primarySport }, create: { profileId: p.id, primarySport } });
+      }
+      if (dto.schoolName?.trim()) {
+        const institutionName = dto.schoolName.trim();
+        await tx.academicRecord.upsert({
+          where: { profileId_level: { profileId: p.id, level: 'HIGH_SCHOOL' } },
+          update: { institutionName },
+          create: { profileId: p.id, level: 'HIGH_SCHOOL', institutionName },
+        });
+      }
+      if (dto.reference) {
+        const ref = { name: dto.reference.name.trim(), designation: dto.reference.designation, organization: dto.reference.organization.trim(), phone: refPhone! };
+        await tx.athleteReference.upsert({
+          where: { profileId_position: { profileId: p.id, position: 1 } },
+          update: ref,
+          create: { ...ref, profileId: p.id, position: 1 },
+        });
+      }
+      return this.refreshSteps(tx, p.id);
     });
   }
 
@@ -170,11 +313,8 @@ export class AthleteService {
         });
       }
       const photo = dto.documents.find((d) => d.type === 'PROFILE_PHOTO');
-      return tx.athleteProfile.update({
-        where: { id: p.id },
-        data: photo ? { profilePhotoDocumentId: photo.documentId } : {},
-        include: FULL,
-      });
+      if (photo) await tx.athleteProfile.update({ where: { id: p.id }, data: { profilePhotoDocumentId: photo.documentId } });
+      return this.refreshSteps(tx, p.id);
     });
   }
 
@@ -193,7 +333,7 @@ export class AthleteService {
 
   completeness(p: FullProfile) {
     const missing: string[] = [];
-    const step1 = !!(p.firstName && p.lastName && p.dateOfBirth && p.gender && p.nationality && p.email && p.addressLine && p.city && (p.country !== 'India' || (p.state && p.zipCode)));
+    const step1 = !!(this.hasName(p) && p.dateOfBirth && p.gender && p.nationality && p.email && p.addressLine && p.city && (p.country !== 'India' || (p.state && p.zipCode)));
     if (!step1) missing.push('Personal info (Step 1)');
     const minor = p.dateOfBirth ? ageOn(p.dateOfBirth) < 18 : false;
     if (minor && !(p.guardianName && p.guardianPhone)) missing.push('Guardian details (athlete is under 18)');
@@ -202,11 +342,40 @@ export class AthleteService {
     const step3 = !!p.sports?.primarySport;
     if (!step3) missing.push('Sports metrics (Step 3)');
     const types = new Set(p.documents.map((d) => d.type));
-    const missingDocs = MANDATORY_ATHLETE_DOCUMENTS.filter((t) => !types.has(t));
+    const verified = isAadhaarVerified(p);
+    const needed = MANDATORY_ATHLETE_DOCUMENTS.filter((t) => !(verified && AADHAAR_COVERS.includes(t)));
+    const missingDocs = needed.filter((t) => !types.has(t));
     if (missingDocs.length) missing.push(`Mandatory documents: ${missingDocs.join(', ')}`);
     const step4 = !missingDocs.length && p.references.some((r) => r.position === 1);
     if (!p.references.some((r) => r.position === 1)) missing.push('Reference 1');
+    // One entry per thing the athlete has to do, for the "only x% away" bar and the short form.
+    const address = !!(p.addressLine && p.city && (p.country !== 'India' || (p.state && p.zipCode)));
+    const todo: [string, string, boolean][] = [
+      ['name', 'Your name', this.hasName(p)],
+      ['dateOfBirth', 'Date of birth', !!p.dateOfBirth],
+      ['gender', 'Gender', !!p.gender],
+      ['address', 'Address', address],
+      ['GOVT_ID', 'Government ID', !missingDocs.includes('GOVT_ID')],
+      ['DOB_PROOF', 'Date of birth proof', !missingDocs.includes('DOB_PROOF')],
+      ['ADDRESS_PROOF', 'Address proof', !missingDocs.includes('ADDRESS_PROOF')],
+      ['nationality', 'Nationality', !!p.nationality],
+      ['email', 'Email', !!p.email],
+      ['PROFILE_PHOTO', 'Your photo', !missingDocs.includes('PROFILE_PHOTO')],
+      ['sport', 'Your sport', step3],
+      ['school', 'Your school', step2],
+      ['reference', 'One reference', p.references.some((r) => r.position === 1)],
+      ...(minor ? ([['guardian', 'Parent or guardian', !!(p.guardianName && p.guardianPhone)]] as [string, string, boolean][]) : []),
+    ];
+    const done = todo.filter(([, , ok]) => ok).length;
+    const canApply = p.status === ProfileStatus.SUBMITTED || p.status === ProfileStatus.VERIFIED;
     return {
+      /** Reaches 100 only when the athlete can really apply; the last 5% is pressing Submit. */
+      progress: {
+        percent: canApply ? 100 : Math.floor((done / todo.length) * 95),
+        remaining: todo.filter(([, , ok]) => !ok).map(([key, label]) => ({ key, label })),
+      },
+      aadhaarVerified: verified,
+      requiredDocuments: needed as string[],
       steps: { personal: step1, academic: step2, sports: step3, documents: step4 },
       missing,
       missingDocuments: missingDocs,
@@ -216,10 +385,12 @@ export class AthleteService {
   }
 
   async submit(user: AuthUser) {
-    const p = await this.editable(user);
-    const c = this.completeness(p);
-    if (c.missing.length) throw new BadRequestException({ message: 'Your profile is incomplete', code: 'PROFILE_INCOMPLETE', missing: c.missing });
+    const { id } = await this.editable(user);
     return this.prisma.$transaction(async (tx) => {
+      const p = await lockProfile(tx, id);
+      this.assertEditable(p);
+      const c = this.completeness(p);
+      if (c.missing.length) throw new BadRequestException({ message: 'Your profile is incomplete', code: 'PROFILE_INCOMPLETE', missing: c.missing });
       const updated = await tx.athleteProfile.update({
         where: { id: p.id },
         data: { status: ProfileStatus.SUBMITTED, submittedAt: new Date() },
@@ -229,7 +400,7 @@ export class AthleteService {
         userId: p.userId,
         profileId: p.id,
         athleteCode: p.athleteCode!,
-        fullName: `${p.firstName} ${p.lastName}`,
+        fullName: [p.firstName, p.lastName].filter(Boolean).join(' '),
       });
       return updated;
     });
@@ -239,7 +410,11 @@ export class AthleteService {
     const p = await this.prisma.athleteProfile.findUnique({ where: { id }, include: FULL });
     if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
     if (p.status === ProfileStatus.DRAFT) throw new ConflictException({ message: 'Profile has not been submitted yet', code: 'NOT_SUBMITTED' });
-    if (dto.decision === 'VERIFIED' && p.documents.some((d) => MANDATORY_ATHLETE_DOCUMENTS.includes(d.type as any) && d.verificationStatus !== 'VERIFIED')) {
+    if (dto.decision === 'VERIFIED' && p.identity?.status === IdentityStatus.REVIEW) {
+      throw new ConflictException({ message: 'Decide the Aadhaar check before verifying the profile', code: 'IDENTITY_IN_REVIEW' });
+    }
+    const needed = this.completeness(p).requiredDocuments;
+    if (dto.decision === 'VERIFIED' && needed.some((t) => p.documents.find((d) => d.type === t)?.verificationStatus !== 'VERIFIED')) {
       throw new ConflictException({ message: 'Verify all mandatory documents before verifying the profile', code: 'DOCUMENTS_UNVERIFIED' });
     }
     return this.prisma.$transaction(async (tx) => {
