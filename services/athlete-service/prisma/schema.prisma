@@ -72,8 +72,12 @@ model IdentityVerification {
   status              String
   /// Keyed hash of the DigiLocker account id: one person can verify only one athlete account
   subjectHash         String         @unique
+  /// Keyed hash of the person on the Aadhaar: catches the same person with a second DigiLocker account
+  personHash          String?        @unique
   verifiedName        String
-  verifiedDateOfBirth DateTime       @db.Date
+  /// Null when the Aadhaar shows only a year of birth: a date of birth proof is then still needed
+  verifiedDateOfBirth DateTime?      @db.Date
+  verifiedYearOfBirth Int
   verifiedGender      String?
   /// name | dateOfBirth | gender: what differed from the profile
   mismatch            String[]       @default([])

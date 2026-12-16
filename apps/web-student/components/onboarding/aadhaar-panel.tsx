@@ -24,7 +24,7 @@ export function AadhaarPanel({ me, onSaved, onManual }: { me: MeResponse; onSave
   if (id?.status === 'VERIFIED') {
     return (
       <Alert tone="success" title={<span className="flex flex-wrap items-center gap-2">Your account is <AadhaarBadge /></span>}>
-        Checked with DigiLocker on {date(id.verifiedAt)}. You do not need to upload an ID, date of birth or address proof.
+        Checked with DigiLocker on {date(id.verifiedAt)}. {id.verifiedDateOfBirth ? 'You do not need to upload an ID, date of birth or address proof.' : `Your Aadhaar shows only the year ${id.verifiedYearOfBirth}, so please enter your full date of birth and upload a proof of it. No ID or address proof is needed.`}
       </Alert>
     );
   }
@@ -70,7 +70,7 @@ export function AadhaarPanel({ me, onSaved, onManual }: { me: MeResponse; onSave
         </thead>
         <tbody>
           {id.mismatch.includes('name') && <Differs k="Name" a={[p.firstName, p.lastName].filter(Boolean).join(' ')} b={id.verifiedName} />}
-          {id.mismatch.includes('dateOfBirth') && <Differs k="Date of birth" a={date(p.dateOfBirth)} b={date(id.verifiedDateOfBirth)} />}
+          {id.mismatch.includes('dateOfBirth') && <Differs k="Date of birth" a={date(p.dateOfBirth)} b={id.verifiedDateOfBirth ? date(id.verifiedDateOfBirth) : `Year ${id.verifiedYearOfBirth}`} />}
           {id.mismatch.includes('gender') && <Differs k="Gender" a={statusLabel(p.gender)} b={statusLabel(id.verifiedGender)} />}
         </tbody>
       </table>

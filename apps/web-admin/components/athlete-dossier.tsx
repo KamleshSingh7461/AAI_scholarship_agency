@@ -33,7 +33,8 @@ interface Dossier {
     identity: {
       status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
       verifiedName: string;
-      verifiedDateOfBirth: string;
+      verifiedDateOfBirth: string | null;
+      verifiedYearOfBirth: number;
       verifiedGender: string | null;
       mismatch: string[];
       verifiedAt: string | null;
@@ -234,14 +235,14 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
           )}
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KV k="Name on Aadhaar" v={<Compare value={id.verifiedName} profile={fullName} differs={id.mismatch.includes('name')} />} />
-            <KV k="Date of birth" v={<Compare value={date(id.verifiedDateOfBirth)} profile={date(p.dateOfBirth)} differs={id.mismatch.includes('dateOfBirth')} />} />
+            <KV k="Date of birth" v={<Compare value={id.verifiedDateOfBirth ? date(id.verifiedDateOfBirth) : `Year ${id.verifiedYearOfBirth} only`} profile={date(p.dateOfBirth)} differs={id.mismatch.includes('dateOfBirth')} />} />
             <KV k="Gender" v={<Compare value={statusLabel(id.verifiedGender)} profile={statusLabel(p.gender)} differs={id.mismatch.includes('gender')} />} />
             <KV k="Agreed by" v={id.consentBy === 'GUARDIAN' ? `Parent or guardian: ${id.consentGuardianName ?? ''}` : 'The athlete'} />
           </dl>
           <p className="mt-4 text-xs text-slate-500">
             {id.verifiedAt && `Verified ${date(id.verifiedAt)}. `}
             {id.remarks && `Remarks: ${id.remarks}. `}
-            The Aadhaar number and document are never stored. A verified Aadhaar replaces the ID, date of birth and address documents.
+            The Aadhaar number and document are never stored. A verified Aadhaar replaces the ID, {id.verifiedDateOfBirth ? 'date of birth and address documents' : 'and address documents, but not the date of birth proof: this one shows only the year'}.
           </p>
         </Card>
       )}

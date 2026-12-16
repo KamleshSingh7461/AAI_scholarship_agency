@@ -23,6 +23,12 @@ interface PendingStart {
 }
 
 const stateKey = (state: string) => `athlete:identity:state:${createHash('sha256').update(state).digest('hex')}`;
+/** With only a year of birth the exact age is unknown: the youngest and the oldest they can be. */
+const ageRange = (dob: Date | null, year: number): [number, number] => {
+  if (dob) return [ageOn(dob), ageOn(dob)];
+  const oldest = new Date().getUTCFullYear() - year;
+  return [oldest - 1, oldest];
+};
 const isoDay = (d: Date | null | undefined) => d?.toISOString().slice(0, 10) ?? null;
 
 /** Aadhaar verification through DigiLocker. The rules are written down in docs/DIGILOCKER.md. */
@@ -98,10 +104,10 @@ export class IdentityService {
     const current = await this.athletes.getOrCreate(user);
     this.assertCanStart(current);
 
-    const { subjectHash, identity } = await this.digilocker.fetchAadhaar(dto.code, pending.verifier);
-    const dob = new Date(`${identity.dob}T00:00:00.000Z`);
-    const age = ageOn(dob);
-    if (age < 10 || age > 40) {
+    const { subjectHash, personHash, identity } = await this.digilocker.fetchAadhaar(dto.code, pending.verifier);
+    const dob = identity.dob ? new Date(`${identity.dob}T00:00:00.000Z`) : null;
+    const [age, oldest] = ageRange(dob, identity.year);
+    if (oldest < 10 || age > 40) {
       throw new BadRequestException({
         message: "This does not look like the athlete's own Aadhaar (the age does not fit). Please use the athlete's Aadhaar, not a parent's.",
         code: 'AADHAAR_AGE',
@@ -109,7 +115,9 @@ export class IdentityService {
     }
     if (age < 18 && pending.consentBy !== 'GUARDIAN') {
       throw new BadRequestException({
-        message: 'The Aadhaar shows you are under 18, so a parent or guardian must agree. Nothing was saved. Please start again with their consent.',
+        message: dob
+          ? 'The Aadhaar shows you are under 18, so a parent or guardian must agree. Nothing was saved. Please start again with their consent.'
+          : 'The Aadhaar shows only a year of birth, and you may be under 18, so a parent or guardian must agree. Nothing was saved. Please start again with their consent.',
         code: 'GUARDIAN_CONSENT_REQUIRED',
       });
     }
@@ -117,8 +125,12 @@ export class IdentityService {
       throw new BadRequestException({ message: "Please enter the parent or guardian's name, not the athlete's. Nothing was saved.", code: 'GUARDIAN_CONSENT_REQUIRED' });
     }
 
-    const used = await this.prisma.identityVerification.findUnique({ where: { subjectHash }, select: { profileId: true } });
-    if (used && used.profileId !== current.id) return this.refuseDuplicate(user, current.id);
+    // The same person through a second DigiLocker account is still the same person.
+    const used = await this.prisma.identityVerification.findFirst({
+      where: { profileId: { not: current.id }, OR: [{ subjectHash }, ...(personHash ? [{ personHash }] : [])] },
+      select: { id: true },
+    });
+    if (used) return this.refuseDuplicate(user, current.id);
 
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -129,8 +141,10 @@ export class IdentityService {
         const data = {
           status: ok ? IdentityStatus.VERIFIED : IdentityStatus.REVIEW,
           subjectHash,
+          personHash,
           verifiedName: identity.name,
           verifiedDateOfBirth: dob,
+          verifiedYearOfBirth: identity.year,
           verifiedGender: identity.gender,
           mismatch,
           pendingAddress: ok ? Prisma.DbNull : ({ ...identity.address } as Prisma.InputJsonObject),
@@ -230,14 +244,15 @@ export class IdentityService {
     const id = p.identity!;
     const data: Prisma.AthleteProfileUpdateInput = {};
     const wrong = correct
-      ? compareWithProfile(p, { name: id.verifiedName, dob: isoDay(id.verifiedDateOfBirth)!, gender: id.verifiedGender as AadhaarIdentity['gender'] })
+      ? compareWithProfile(p, { name: id.verifiedName, dob: isoDay(id.verifiedDateOfBirth), year: id.verifiedYearOfBirth, gender: id.verifiedGender as AadhaarIdentity['gender'] })
       : [];
     if (!p.firstName?.trim() || wrong.includes('name')) Object.assign(data, splitName(id.verifiedName));
+    // A year alone cannot correct a wrong date: it is cleared, and the athlete enters it again inside the verified year.
     if (!p.dateOfBirth || wrong.includes('dateOfBirth')) data.dateOfBirth = id.verifiedDateOfBirth;
     if ((!p.gender && id.verifiedGender) || wrong.includes('gender')) data.gender = id.verifiedGender;
     // The address is one unit: a typed street with an Aadhaar city would be an address that does not exist.
     if (address && !p.addressLine && !p.city && !p.state && !p.zipCode) Object.assign(data, address, { country: 'India' });
-    if (ageOn(id.verifiedDateOfBirth) < 18 && !p.guardianName && id.consentGuardianName) data.guardianName = id.consentGuardianName;
+    if (ageRange(id.verifiedDateOfBirth, id.verifiedYearOfBirth)[0] < 18 && !p.guardianName && id.consentGuardianName) data.guardianName = id.consentGuardianName;
     const fields = Object.keys(data);
     if (fields.length) await tx.athleteProfile.update({ where: { id: profileId }, data });
     return fields;

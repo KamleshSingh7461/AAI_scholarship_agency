@@ -75,7 +75,9 @@ export interface AthleteProfile {
   identity: {
     status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
     verifiedName: string;
-    verifiedDateOfBirth: string;
+    /** Null when the Aadhaar shows only a year of birth */
+    verifiedDateOfBirth: string | null;
+    verifiedYearOfBirth: number;
     verifiedGender: string | null;
     mismatch: string[];
     verifiedAt: string | null;

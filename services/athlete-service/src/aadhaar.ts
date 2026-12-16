@@ -2,6 +2,7 @@
  * Pure rules for Aadhaar data received from DigiLocker: reading the e-Aadhaar XML and comparing it with a profile.
  * Nothing here touches the network or the database. The Aadhaar number and photo in the XML are never returned.
  */
+import { createHmac } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
 
 export interface AadhaarAddress {
@@ -13,8 +14,9 @@ export interface AadhaarAddress {
 
 export interface AadhaarIdentity {
   name: string;
-  /** YYYY-MM-DD */
-  dob: string;
+  /** YYYY-MM-DD, or null when the Aadhaar shows only a year of birth */
+  dob: string | null;
+  year: number;
   gender: 'MALE' | 'FEMALE' | 'OTHER' | null;
   address: AadhaarAddress;
 }
@@ -61,6 +63,12 @@ export function parseDob(raw: string): string | null {
   return ymd.join('-');
 }
 
+/** Some Aadhaar cards carry only a year of birth. */
+export function parseBirthYear(raw: string): number | null {
+  const y = /^\d{4}$/.test(raw.trim()) ? Number(raw) : 0;
+  return y >= 1900 && y <= new Date().getUTCFullYear() ? y : null;
+}
+
 function findNode(node: unknown, name: string, depth = 0): Record<string, unknown> | null {
   if (!node || typeof node !== 'object' || depth > 12) return null;
   for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
@@ -76,22 +84,36 @@ function findNode(node: unknown, name: string, depth = 0): Record<string, unknow
   return null;
 }
 
+function uidData(xml: string): Record<string, unknown> | null {
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
+  try {
+    return findNode(new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '', parseAttributeValue: false, parseTagValue: false, removeNSPrefix: true }).parse(xml), 'uiddata');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keyed hash of the person on the Aadhaar, so a second DigiLocker account of the same person is still recognised.
+ * Null when the XML has no last four digits: name and birth date alone could be two different people. The digits are
+ * only used inside the keyed hash and are never returned.
+ */
+export function personHash(xml: string, id: AadhaarIdentity, secret: string): string | null {
+  const last4 = /\d{4}$/.exec(clean(uidData(xml)?.uid))?.[0];
+  if (!last4) return null;
+  return createHmac('sha256', secret).update(`person:${last4}|${id.dob ?? id.year}|${id.gender ?? ''}|${nameTokens(id.name).join(' ')}`).digest('hex');
+}
+
 /** Reads name, date of birth, gender and address from the e-Aadhaar XML (UIDAI UidData / Poi / Poa layout). */
 export function readAadhaarXml(xml: string): AadhaarIdentity | { error: AadhaarReadError } {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) return { error: 'NOT_AADHAAR' };
-  let doc: unknown;
-  try {
-    doc = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '', parseAttributeValue: false, parseTagValue: false, removeNSPrefix: true }).parse(xml);
-  } catch {
-    return { error: 'NOT_AADHAAR' };
-  }
-  const uid = findNode(doc, 'uiddata');
+  const uid = uidData(xml);
   const poi = uid && findNode(uid, 'poi');
   if (!poi) return { error: 'NOT_AADHAAR' };
   const name = clean(poi.name).slice(0, 120);
   if (!name) return { error: 'NAME_MISSING' };
   const dob = parseDob(clean(poi.dob));
-  if (!dob) return { error: 'DOB_INCOMPLETE' };
+  const year = dob ? Number(dob.slice(0, 4)) : parseBirthYear(clean(poi.dob));
+  if (!year) return { error: 'DOB_INCOMPLETE' };
   const g = clean(poi.gender).toUpperCase();
   const poa = findNode(uid, 'poa') ?? {};
   const a = (k: string) => clean(poa[k]);
@@ -104,6 +126,7 @@ export function readAadhaarXml(xml: string): AadhaarIdentity | { error: AadhaarR
   return {
     name,
     dob,
+    year,
     gender: g === 'M' || g === 'MALE' ? 'MALE' : g === 'F' || g === 'FEMALE' ? 'FEMALE' : g === 'T' || g === 'TRANSGENDER' ? 'OTHER' : null,
     address: {
       addressLine: line.length >= 3 ? line.slice(0, 250) : null,
@@ -180,11 +203,12 @@ export function splitName(full: string): { firstName: string; lastName: string |
 export type MismatchField = 'name' | 'dateOfBirth' | 'gender';
 
 /** What the profile already says that Aadhaar contradicts. Empty fields are not a contradiction. */
-export function compareWithProfile(p: { firstName: string | null; lastName: string | null; dateOfBirth: Date | null; gender: string | null }, a: Pick<AadhaarIdentity, 'name' | 'dob' | 'gender'>): MismatchField[] {
+export function compareWithProfile(p: { firstName: string | null; lastName: string | null; dateOfBirth: Date | null; gender: string | null }, a: Pick<AadhaarIdentity, 'name' | 'dob' | 'year' | 'gender'>): MismatchField[] {
   const out: MismatchField[] = [];
   const typed = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
   if (typed && !namesMatch(typed, a.name)) out.push('name');
-  if (p.dateOfBirth && p.dateOfBirth.toISOString().slice(0, 10) !== a.dob) out.push('dateOfBirth');
+  const typedDob = p.dateOfBirth?.toISOString().slice(0, 10);
+  if (typedDob && (a.dob ? typedDob !== a.dob : Number(typedDob.slice(0, 4)) !== a.year)) out.push('dateOfBirth');
   if (genderConflict(p.gender, a.gender)) out.push('gender');
   return out;
 }

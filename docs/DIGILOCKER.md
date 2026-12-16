@@ -22,7 +22,8 @@ Athletes without an Indian Aadhaar, or who prefer not to use it, use the same fo
 | No Aadhaar document or photo is stored | The file is never written to disk, database, file storage or logs |
 | DigiLocker tokens are not stored | Used for one request, then revoked |
 | Only real Aadhaar data counts | Values come from the e-Aadhaar XML with its HMAC checked, never from the self-declared DigiLocker name |
-| One Aadhaar, one athlete account | Keyed hash of the DigiLocker id with a unique database constraint |
+| One Aadhaar, one athlete account | Two keyed hashes, each with a unique database constraint: the DigiLocker id, and the person (name, date of birth, gender, last four digits), so a second DigiLocker account does not help. The digits are used only inside the hash. If DigiLocker sends no digits, only the first hash applies |
+| A year of birth is not a date of birth | If the Aadhaar shows only the year, the athlete enters the full date inside that year and uploads a date of birth proof. If they could be under 18, a parent must agree |
 | The sign-in cannot be attached to another account | One-time `state` bound to the signed-in athlete, 10 minutes, PKCE, and a fresh DigiLocker login every time |
 | Under 18 needs a parent | Parent or guardian consent is recorded; a minor verified without it is refused and nothing is saved |
 | Existing data is kept | Verification only fills empty fields. Anything that differs goes to review, nothing is overwritten |

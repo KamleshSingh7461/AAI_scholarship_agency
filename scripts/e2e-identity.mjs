@@ -82,6 +82,7 @@ await refused('edit after submit', 'PROFILE_LOCKED', () => a.put(`${ME}/quick`, 
 console.log('\nOne Aadhaar, one account, one use');
 const b = await person('b');
 await refused('same Aadhaar on a second account', 'IDENTITY_IN_USE', () => verify(b, 'adult'));
+await refused('the same person through a second DigiLocker account', 'IDENTITY_IN_USE', () => verify(b, 'adult2'));
 check('and nothing was filled in', !(await b.get(ME)).profile.firstName);
 const back = await signIn((await start(b)).url, 'single');
 const c = await person('c');
@@ -126,6 +127,25 @@ await refused('Aadhaar not linked', 'AADHAAR_NOT_LINKED', () => verify(d, 'notli
 await refused('Aadhaar not shared', 'AADHAAR_NOT_SHARED', () => verify(d, 'notshared'));
 await refused('a reply with the wrong signature', 'DIGILOCKER_INTEGRITY', () => verify(d, 'tampered'));
 check('nothing was saved', !(await d.get(ME)).profile.identity);
+
+console.log('\nAadhaar with only a year of birth');
+const y = await person('y');
+r = await verify(y, 'yearonly');
+check('verified, but the date and its proof are still asked for', r.profile.identity.status === 'VERIFIED' && !r.profile.dateOfBirth && keys(r).includes('dateOfBirth') && keys(r).includes('DOB_PROOF') && !keys(r).includes('GOVT_ID') && !keys(r).includes('ADDRESS_PROOF'), keys(r));
+await refused('a date in another year', 'IDENTITY_LOCKED', () => y.put(`${ME}/quick`, { dateOfBirth: `${year - 20}-03-03` }));
+r = await y.put(`${ME}/quick`, { ...REST, dateOfBirth: `${year - 21}-03-03` });
+check('a date in that year is saved', r.profile.dateOfBirth.startsWith(`${year - 21}-03-03`));
+r = await photo(y);
+check('cannot submit without the proof', !r.completeness.canSubmit && keys(r).join() === 'DOB_PROOF', keys(r));
+await y.put(`${ME}/documents`, { documents: [{ type: 'DOB_PROOF', documentId: await y.upload({ fileName: 'dob.png', mimeType: 'image/png', bytes: TINY_PNG, subType: 'DOB_PROOF' }) }] });
+check('submits with it', (await y.post(`${ME}/submit`)).profile.status === 'SUBMITTED');
+await decide(r.profile.id, 'RESET', 'Test: free this Aadhaar');
+const y2 = await person('y2');
+await y2.put(`${ME}/quick`, { dateOfBirth: `${year - 23}-03-03` });
+r = await verify(y2, 'yearonly');
+check('another year goes to review', r.profile.identity.status === 'REVIEW' && r.profile.identity.mismatch.join() === 'dateOfBirth');
+r = await y2.post(`${ME}/identity/accept`);
+check('accepting clears the wrong date and asks again', r.profile.identity.status === 'VERIFIED' && !r.profile.dateOfBirth && keys(r).includes('dateOfBirth'), r.profile);
 
 console.log('\nExisting details that differ');
 await db.identityVerification.deleteMany({});

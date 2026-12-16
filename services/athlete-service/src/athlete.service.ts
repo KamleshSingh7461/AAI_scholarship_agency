@@ -23,6 +23,7 @@ export const IDENTITY_VIEW = {
   status: true,
   verifiedName: true,
   verifiedDateOfBirth: true,
+  verifiedYearOfBirth: true,
   verifiedGender: true,
   mismatch: true,
   verifiedAt: true,
@@ -32,8 +33,6 @@ export const IDENTITY_VIEW = {
   remarks: true,
 } satisfies Prisma.IdentityVerificationSelect;
 
-/** Documents a verified Aadhaar stands in for. */
-const AADHAAR_COVERS: string[] = ['GOVT_ID', 'DOB_PROOF', 'ADDRESS_PROOF'];
 
 export const FULL = {
   academics: { orderBy: { level: 'asc' } },
@@ -58,6 +57,10 @@ export async function lockProfile(tx: Tx, id: string): Promise<FullProfile> {
 }
 
 export const isAadhaarVerified = (p: { identity?: { status: string } | null }) => p.identity?.status === IdentityStatus.VERIFIED;
+
+/** Documents a verified Aadhaar stands in for. One with only a year of birth does not prove the date. */
+const aadhaarCovers = (p: { identity?: { status: string; verifiedDateOfBirth: Date | null } | null }): string[] =>
+  !isAadhaarVerified(p) ? [] : p.identity!.verifiedDateOfBirth ? ['GOVT_ID', 'ADDRESS_PROOF', 'DOB_PROOF'] : ['GOVT_ID', 'ADDRESS_PROOF'];
 
 export function ageOn(dob: Date, on = new Date()): number {
   let age = on.getUTCFullYear() - dob.getUTCFullYear();
@@ -108,10 +111,15 @@ export class AthleteService {
   private assertIdentityUnchanged(p: FullProfile, next: { firstName?: string | null; lastName?: string | null; dateOfBirth?: Date | null; gender?: string | null }) {
     if (!isAadhaarVerified(p)) return;
     const full = (a?: string | null, b?: string | null) => [a, b].filter(Boolean).join(' ');
+    const { verifiedDateOfBirth, verifiedYearOfBirth, verifiedGender } = p.identity!;
+    // With only a year on the Aadhaar the athlete still gives the day and month, inside that year.
+    if (!verifiedDateOfBirth && next.dateOfBirth && next.dateOfBirth.getUTCFullYear() !== verifiedYearOfBirth) {
+      throw new ConflictException({ message: `Your Aadhaar shows ${verifiedYearOfBirth} as your year of birth. Please enter a date in that year.`, code: 'IDENTITY_LOCKED' });
+    }
     const changed =
       !sameName(full(next.firstName, next.lastName), full(p.firstName, p.lastName)) ||
-      next.dateOfBirth?.getTime() !== p.dateOfBirth?.getTime() ||
-      genderConflict(next.gender, p.identity!.verifiedGender);
+      (!!verifiedDateOfBirth && next.dateOfBirth?.getTime() !== p.dateOfBirth?.getTime()) ||
+      genderConflict(next.gender, verifiedGender);
     if (changed) {
       throw new ConflictException({
         message: 'Your name, date of birth and gender are verified with Aadhaar and cannot be changed. Contact support if something is wrong.',
@@ -343,7 +351,8 @@ export class AthleteService {
     if (!step3) missing.push('Sports metrics (Step 3)');
     const types = new Set(p.documents.map((d) => d.type));
     const verified = isAadhaarVerified(p);
-    const needed = MANDATORY_ATHLETE_DOCUMENTS.filter((t) => !(verified && AADHAAR_COVERS.includes(t)));
+    const covered = aadhaarCovers(p);
+    const needed = MANDATORY_ATHLETE_DOCUMENTS.filter((t) => !covered.includes(t));
     const missingDocs = needed.filter((t) => !types.has(t));
     if (missingDocs.length) missing.push(`Mandatory documents: ${missingDocs.join(', ')}`);
     const step4 = !missingDocs.length && p.references.some((r) => r.position === 1);

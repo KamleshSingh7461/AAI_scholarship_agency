@@ -18,6 +18,8 @@ const year = new Date().getFullYear();
 const POA = 'co="" house="12" street="Lake Road" lm="Near Stadium" loc="Shivaji Nagar" vtc="Bhopal" subdist="Huzur" dist="Bhopal" state="Madhya Pradesh" country="India" pc="462001" po="TT Nagar"';
 const PEOPLE = {
   adult: { name: 'RAVI PRASAD KUMAR', dob: `14-05-${year - 20}`, gender: 'M' },
+  // The same Aadhaar as `adult`, through a second DigiLocker account
+  adult2: { name: 'Ravi Prasad Kumar', dob: `14-05-${year - 20}`, gender: 'M' },
   minor: { name: 'Meena Devi Patel', dob: `02-03-${year - 15}`, gender: 'F' },
   single: { name: 'Suresh', dob: `21-07-${year - 19}`, gender: 'M' },
   parent: { name: 'Harish Patel', dob: `09-09-${year - 48}`, gender: 'M' },

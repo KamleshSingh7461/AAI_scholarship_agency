@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { BadGatewayException, BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG } from '@aci/nest-common';
 import type { AthleteConfig } from './config';
-import { readAadhaarXml, type AadhaarIdentity } from './aadhaar';
+import { personHash, readAadhaarXml, type AadhaarIdentity } from './aadhaar';
 
 const b64url = (b: Buffer) => b.toString('base64url');
 
@@ -63,7 +63,7 @@ export class DigiLockerClient {
     }
   }
 
-  async fetchAadhaar(code: string, verifier: string): Promise<{ subjectHash: string; identity: AadhaarIdentity }> {
+  async fetchAadhaar(code: string, verifier: string): Promise<{ subjectHash: string; personHash: string | null; identity: AadhaarIdentity }> {
     const e = this.config.env;
     const res = await this.call('/1/token', {
       method: 'POST',
@@ -86,7 +86,7 @@ export class DigiLockerClient {
       throw new BadRequestException({ message: 'The DigiLocker sign-in expired. Please start again.', code: 'DIGILOCKER_CODE_INVALID' });
     }
     try {
-      return { subjectHash: this.subjectHash(token.digilockerid), identity: await this.eAadhaar(token.access_token) };
+      return { subjectHash: this.subjectHash(token.digilockerid), ...(await this.eAadhaar(token.access_token)) };
     } finally {
       // The consent was for this one check: hand the token back instead of letting it run out.
       void this.call('/1/revoke', {
@@ -100,7 +100,7 @@ export class DigiLockerClient {
     }
   }
 
-  private async eAadhaar(accessToken: string): Promise<AadhaarIdentity> {
+  private async eAadhaar(accessToken: string): Promise<{ personHash: string | null; identity: AadhaarIdentity }> {
     const res = await this.call('/3/xml/eaadhaar', { headers: { authorization: `Bearer ${accessToken}` } });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -123,15 +123,16 @@ export class DigiLockerClient {
       this.logger.error('DigiLocker e-Aadhaar failed its integrity check (hmac header)');
       throw new BadGatewayException({ message: 'The details from DigiLocker could not be trusted. Please try again.', code: 'DIGILOCKER_INTEGRITY' });
     }
-    const id = readAadhaarXml(body.toString('utf8'));
+    const xml = body.toString('utf8');
+    const id = readAadhaarXml(xml);
     if ('error' in id) {
       this.logger.warn(`e-Aadhaar could not be used: ${id.error}`);
       throw new BadRequestException(
         id.error === 'DOB_INCOMPLETE'
-          ? { message: 'Your Aadhaar does not show a full date of birth, so it cannot prove your age. Please upload your documents instead.', code: 'AADHAAR_DOB_INCOMPLETE' }
+          ? { message: 'Your Aadhaar does not show a date of birth we can read. Please upload your documents instead.', code: 'AADHAAR_DOB_INCOMPLETE' }
           : { message: 'We could not read your Aadhaar details. Please upload your documents instead.', code: 'AADHAAR_UNREADABLE' },
       );
     }
-    return id;
+    return { personHash: personHash(xml, id, this.config.env.IDENTITY_HASH_SECRET!), identity: id };
   }
 }
