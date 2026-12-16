@@ -80,6 +80,7 @@ function Inbox() {
               WhatsApp inbox
               {!!counts?.unread && <span className="ml-2 rounded-full bg-emerald-600 px-2 py-0.5 align-middle text-xs font-semibold text-white">{counts.unread}</span>}
             </h1>
+            <Availability enabled={!!allowed} />
             <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setQuickOpen(true)} title="Quick replies" aria-label="Manage quick replies">
               <Zap className="size-5" />
             </button>
@@ -362,5 +363,46 @@ function QuickReplies({ open, onClose }: { open: boolean; onClose: () => void })
         </div>
       )}
     </Modal>
+  );
+}
+
+interface MyAvailability {
+  routingEnabled: boolean;
+  inRotation: boolean;
+  available: boolean;
+}
+
+/** The enquiry rotation's Available / Away switch, for people in the rotation. */
+function Availability({ enabled }: { enabled: boolean }) {
+  const toast = useToast();
+  const { data, mutate } = useApi<MyAvailability>(enabled ? '/notifications/whatsapp/availability' : null);
+  const [busy, setBusy] = useState(false);
+  if (!data?.routingEnabled || !data.inRotation) return null;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await mutate(await apiPut<MyAvailability>('/notifications/whatsapp/availability', { available: !data.available }), { revalidate: false });
+      toast.success(data.available ? 'You are away: new enquiries go to the others' : 'You are available for new enquiries');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={busy}
+      aria-pressed={data.available}
+      title={data.available ? 'You get new WhatsApp enquiries in turn. Click to mark yourself away.' : 'You are skipped for new enquiries. Click when you are back.'}
+      className={clsx(
+        'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold',
+        data.available ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-amber-100 text-amber-800 hover:bg-amber-200',
+      )}
+    >
+      <span className={clsx('size-2 rounded-full', data.available ? 'bg-emerald-500' : 'bg-amber-500')} />
+      {data.available ? 'Available' : 'Away'}
+    </button>
   );
 }

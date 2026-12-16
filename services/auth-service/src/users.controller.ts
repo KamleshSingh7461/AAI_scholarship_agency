@@ -176,12 +176,12 @@ export class UsersController {
 export class InternalUsersController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Active staff who can be assigned WhatsApp inbox chats (super admins and admins). */
+  /** Active staff who can be assigned WhatsApp inbox chats (super admins and admins), with the email new enquiries are sent to. */
   @Get('staff')
   async staff() {
     const rows = await this.prisma.user.findMany({
       where: { role: { in: ['SUPER_ADMIN', 'ADMIN'] }, status: 'ACTIVE' },
-      select: { id: true, fullName: true, phone: true, role: true },
+      select: { id: true, fullName: true, phone: true, role: true, email: true },
       orderBy: { fullName: 'asc' },
     });
     return rows;

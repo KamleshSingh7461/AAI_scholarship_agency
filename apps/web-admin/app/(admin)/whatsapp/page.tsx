@@ -9,6 +9,7 @@ import { AutoReply } from './auto-reply';
 import { Automations } from './automations';
 import { Campaigns } from './campaigns';
 import { Contacts } from './contacts';
+import { Routing } from './routing';
 import { useUrlState } from '@/lib/url-state';
 
 type Tone = 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
@@ -124,7 +125,7 @@ function MetaBadge({ m }: { m: MetaStatus | null }) {
 
 export default function WhatsAppPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useUrlState('tab', 'connection', ['connection', 'autoreply', 'campaigns', 'automations', 'contacts', 'templates', 'log'] as const);
+  const [tab, setTab] = useUrlState('tab', 'connection', ['connection', 'autoreply', 'routing', 'campaigns', 'automations', 'contacts', 'templates', 'log'] as const);
 
   if (user && user.role !== 'SUPER_ADMIN') {
     return (
@@ -146,6 +147,7 @@ export default function WhatsAppPage() {
         tabs={[
           { value: 'connection' as const, label: 'Connection' },
           { value: 'autoreply' as const, label: 'Auto-reply' },
+          { value: 'routing' as const, label: 'Enquiry routing' },
           { value: 'campaigns' as const, label: 'Campaigns' },
           { value: 'automations' as const, label: 'Automations' },
           { value: 'contacts' as const, label: 'Contacts' },
@@ -157,6 +159,7 @@ export default function WhatsAppPage() {
       />
       {tab === 'connection' && <Connection />}
       {tab === 'autoreply' && <AutoReply />}
+      {tab === 'routing' && <Routing />}
       {tab === 'campaigns' && <Campaigns />}
       {tab === 'automations' && <Automations />}
       {tab === 'contacts' && <Contacts />}

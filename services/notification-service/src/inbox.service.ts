@@ -21,6 +21,7 @@ import {
 } from './inbox.util';
 import { NEEDS_REPLY_TAG } from './bot-menu';
 import type { Prisma, WaConversation } from './generated/prisma';
+import { RoutingService } from './routing.service';
 
 /** What ingest stored, for the auto-reply menu. */
 export interface Ingested {
@@ -92,6 +93,7 @@ export class InboxService {
     private readonly http: InternalHttpClient,
     private readonly audit: AuditService,
     private readonly campaigns: CampaignsService,
+    private readonly routing: RoutingService,
   ) {}
 
   private get onMeta() {
@@ -318,7 +320,7 @@ export class InboxService {
   }
 
   async staff() {
-    return this.http.get<{ id: string; fullName: string | null; phone: string; role: string }[]>('auth', '/internal/users/staff');
+    return this.http.get<{ id: string; fullName: string | null; phone: string; role: string; email: string | null }[]>('auth', '/internal/users/staff');
   }
 
   // ------------------------------------------------------------------ replying
@@ -446,6 +448,8 @@ export class InboxService {
     const resolved = status === 'RESOLVED' ? { unreadCount: 0, botMode: 'BOT', botMisses: 0, botLastAt: null, tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG) } : {};
     await this.prisma.waConversation.update({ where: { id }, data: { status, resolvedAt: status === 'RESOLVED' ? new Date() : null, ...resolved } });
     await this.event(id, 'status', STATUS_TEXT[status as InboxStatus], u, { from: c.status, to: status });
+    // The enquiry is closed: if the person writes again, that is a new enquiry with a new email thread
+    if (status === 'RESOLVED') await this.routing.onResolved(id);
     await this.audit.log(u, { action: 'whatsapp.inbox.status', entityType: 'WaConversation', entityId: id, before: { status: c.status }, after: { status } });
     return this.get(id);
   }
@@ -464,6 +468,8 @@ export class InboxService {
       data: { assigneeId, assigneeName: name, ...(c.status === 'NEW' && assigneeId ? { status: 'OPEN' } : {}), ...(assigneeId ? { botMode: 'HUMAN' } : {}) },
     });
     await this.event(id, 'assign', assigneeId ? `Assigned to ${name}` : 'Unassigned', u, { from: c.assigneeId, to: assigneeId });
+    // With enquiry routing on, the new assignee gets the enquiry's email thread
+    await this.routing.onAssigned(c, assigneeId, name, u, await this.staffName(u));
     await this.audit.log(u, { action: 'whatsapp.inbox.assign', entityType: 'WaConversation', entityId: id, before: { assigneeId: c.assigneeId }, after: { assigneeId } });
     return this.get(id);
   }

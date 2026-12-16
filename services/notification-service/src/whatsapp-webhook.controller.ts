@@ -10,6 +10,7 @@ import { optWord } from './campaign-templates';
 import { ContactsService } from './contacts.service';
 import { InboxService } from './inbox.service';
 import { BotService } from './bot.service';
+import { RoutingService } from './routing.service';
 import type { MetaInboundMessage } from './inbox.util';
 
 interface MetaStatus {
@@ -41,6 +42,7 @@ export class WhatsAppWebhookController {
     private readonly contacts: ContactsService,
     private readonly inbox: InboxService,
     private readonly bot: BotService,
+    private readonly routing: RoutingService,
   ) {}
 
   @Get()
@@ -89,6 +91,8 @@ export class WhatsAppWebhookController {
       const ingested = await this.inbox.ingest(m, name).catch((err) => void this.logger.warn(`inbox ingest failed: ${(err as Error).message}`));
       // The auto-reply menu answers (or hands the chat to the team); it never throws
       await this.bot.handle(m, name, ingested ?? null);
+      // While staff have the enquiry, the assignee gets a follow-up email (or, with the auto-reply off, it is routed now)
+      await this.routing.onInbound(ingested?.conversationId, m);
       await this.contacts.inbound(`+${String(m.from ?? '').replace(/\D/g, '')}`, names.get(String(m.from)) ?? null).catch((err) => this.logger.warn(`contact from inbound failed: ${(err as Error).message}`));
     }
     this.logger.log(
