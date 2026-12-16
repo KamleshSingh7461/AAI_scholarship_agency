@@ -101,7 +101,6 @@ function Dashboard() {
   const pendingSign = envelopes.data?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED') ?? [];
   const next = award?.progress?.nextRenewal;
   const items = apps.data?.items ?? [];
-  const stepsDone = Object.values(c.steps).filter(Boolean).length;
   const editing = p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED';
 
   const actions: { icon: IconName; title: string; sub: string; href: Href; tint: [string, string]; badge?: number }[] = [
@@ -143,9 +142,9 @@ function Dashboard() {
         {editing ? (
           <View style={st.heroProgress}>
             <View style={st.track}>
-              <View style={[st.fill, { width: `${(stepsDone / 4) * 100}%` }]} />
+              <View style={[st.fill, { width: `${c.progress.percent}%` }]} />
             </View>
-            <Text style={st.heroProgressText}>{stepsDone}/4 steps</Text>
+            <Text style={st.heroProgressText}>{c.progress.percent}%</Text>
           </View>
         ) : null}
       </Pressable>
@@ -159,7 +158,7 @@ function Dashboard() {
 
       {p.status === 'DRAFT' ? (
         <Notice tone="amber" title="Complete your athlete profile" action={<Button title="Continue your profile" variant="secondary" icon="arrow-forward" onPress={() => router.push('/profile')} />}>
-          {`You need to finish the 4-step profile before you can apply. ${c.missing.length} item${c.missing.length === 1 ? '' : 's'} left.`}
+          {c.progress.percent === 0 ? 'A few steps and you can apply for a scholarship.' : `You are only ${100 - c.progress.percent}% away from applying for a scholarship.`}
         </Notice>
       ) : null}
       {p.status === 'CHANGES_REQUESTED' ? (

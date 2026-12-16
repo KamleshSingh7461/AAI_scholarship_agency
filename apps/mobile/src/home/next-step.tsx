@@ -26,7 +26,6 @@ const LIVE = ['SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'UNIVERSIT
 export function nextStep(me: MeResponse, apps: Application[], awards: Award[], envelopes: Envelope[]): Step {
   const p = me.profile;
   const c = me.completeness;
-  const done = Object.values(c.steps).filter(Boolean).length;
   const toSign = envelopes.filter((e) => e.status === 'SENT' || e.status === 'VIEWED');
   const award = awards.find((a) => ['ACTIVE', 'RENEWAL_DUE', 'SUSPENDED', 'PENDING_SIGNATURE'].includes(a.status));
   const renewal = award?.progress?.nextRenewal;
@@ -43,17 +42,23 @@ export function nextStep(me: MeResponse, apps: Application[], awards: Award[], e
       icon: 'refresh',
       tone: 'red',
     };
-  if (p.status === 'DRAFT')
+  if (p.status === 'DRAFT') {
+    const { percent, remaining } = c.progress;
     return {
-      eyebrow: `Step ${Math.min(done + 1, 4)} of 4`,
-      title: done === 0 ? 'Build your athlete profile' : 'Finish your profile',
-      body: c.missing.length ? `Still needed: ${c.missing.slice(0, 2).join(', ')}${c.missing.length > 2 ? '…' : ''}` : 'Everything is filled in. Submit it for review.',
-      cta: done === 4 ? 'Review and submit' : 'Continue',
+      eyebrow: percent === 0 ? 'Start here' : `Only ${100 - percent}% away from applying`,
+      title: percent === 0 ? 'Build your athlete profile' : 'Finish your profile',
+      body: remaining.length
+        ? me.verification.canStart && !p.identity
+          ? 'Verify with Aadhaar and most of it is filled in for you.'
+          : `Still needed: ${remaining.slice(0, 2).map((x) => x.label).join(', ')}${remaining.length > 2 ? '…' : ''}`
+        : 'Everything is filled in. Submit it for review.',
+      cta: remaining.length ? 'Continue' : 'Review and submit',
       href: '/profile',
       icon: 'person-outline',
       tone: 'red',
-      progress: { done, total: 4 },
+      progress: { done: Math.floor(percent / 10), total: 10 },
     };
+  }
   if (p.status === 'CHANGES_REQUESTED')
     return { eyebrow: 'Our team replied', title: 'Update your profile', body: p.reviewRemarks ?? 'Please check your details and documents.', cta: 'Update profile', href: '/profile', icon: 'chatbox-ellipses-outline', tone: 'red' };
   const live = apps.find((a) => LIVE.includes(a.status));

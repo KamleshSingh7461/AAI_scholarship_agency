@@ -53,13 +53,14 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
   const age = ageFromIso(dobIso);
   const minor = age !== null && age < 18;
   const inIndia = f.country === 'India';
+  const verified = profile.identity?.status === 'VERIFIED';
   const photo = profile.documents.find((d) => d.type === 'PROFILE_PHOTO');
 
   const save = async () => {
     setError(null);
     const need: [string, string][] = [
       ['First name', f.firstName],
-      ['Last name', f.lastName],
+      ...(verified ? [] : ([['Last name', f.lastName]] as [string, string][])),
       ['Gender', f.gender],
       ['Nationality', f.nationality],
       ['Email', f.email],
@@ -90,22 +91,23 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
 
   return (
     <StepScreen title="Personal info" locked={locked} error={error} saving={saving} onSave={save} saveLabel="Save personal info">
+      {verified ? <Notice tone="green" title="Aadhaar verified">Your name, date of birth and gender cannot be changed here.</Notice> : null}
       <Section title="Basic details">
-        <TextField label="First name" required value={f.firstName} onChangeText={set('firstName')} disabled={locked} autoCapitalize="words" textContentType="givenName" />
-        <TextField label="Last name" required value={f.lastName} onChangeText={set('lastName')} disabled={locked} autoCapitalize="words" textContentType="familyName" />
+        <TextField label="First name" required value={f.firstName} onChangeText={set('firstName')} disabled={locked || verified} autoCapitalize="words" textContentType="givenName" />
+        <TextField label="Last name" required={!verified} value={f.lastName} onChangeText={set('lastName')} disabled={locked || verified} autoCapitalize="words" textContentType="familyName" />
         <TextField
           label="Date of birth"
           required
           value={f.dob}
           onChangeText={(v) => set('dob')(maskDmy(v))}
-          disabled={locked}
+          disabled={locked || verified}
           placeholder="DD/MM/YYYY"
           keyboardType="number-pad"
           maxLength={10}
           hint={age !== null ? `Age ${age}` : 'For example 14/05/2006'}
           error={f.dob.length === 10 && !dobIso ? 'That is not a real date' : null}
         />
-        <SelectField label="Gender" required value={f.gender} options={GENDERS} onChange={set('gender')} disabled={locked} />
+        <SelectField label="Gender" required value={f.gender} options={GENDERS} onChange={set('gender')} disabled={locked || (verified && !!profile.gender)} />
         <TextField label="Nationality" required value={f.nationality} onChangeText={set('nationality')} disabled={locked} />
         <FileRow
           label="Profile photo (passport size)"
