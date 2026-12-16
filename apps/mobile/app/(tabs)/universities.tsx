@@ -153,7 +153,7 @@ function UniversityShowcase({ u }: { u: CatalogUniversity }) {
         ) : null}
 
         <View style={st.cta}>
-          <Text style={st.ctaText}>{u.openPrograms ? `See ${u.openPrograms} scholarship${u.openPrograms === 1 ? '' : 's'}` : 'View university'}</Text>
+          <Text style={st.ctaText}>{u.openPrograms ? `See ${u.openPrograms} scholarship${u.openPrograms === 1 ? '' : 's'}` : 'View and apply'}</Text>
           <View style={st.ctaArrow}>
             <Ionicons name="arrow-forward" size={16} color={colors.brand600} />
           </View>

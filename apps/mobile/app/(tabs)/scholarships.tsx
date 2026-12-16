@@ -6,6 +6,7 @@ import { Eyebrow, Text, TextInput } from '@/ui/text';
 import { haptic } from '@/ui/toast';
 import type { CatalogProgram, CatalogStats, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { UniversityApplySection } from '@/apply/university-apply';
 import { LimitPitch } from '@/membership/limit-pitch';
 import { useAthlete } from '@/lib/athlete-context';
 import { eligibilityFor } from '@/lib/eligibility';
@@ -41,6 +42,8 @@ export default function ScholarshipsScreen() {
 
   const { me, refresh: refreshMe } = useAthlete();
   const { isSaved, saved } = useShortlist();
+  // Applying to a university uses up the free allowance: re-read the banner.
+  const [pitchKey, setPitchKey] = useState(0);
   const [onlySaved, setOnlySaved] = useState(params.filter === 'saved');
   const [onlyEligible, setOnlyEligible] = useState(params.filter === 'eligible');
   // Opened from Home's "Saved" heart or "Picked for you".
@@ -70,7 +73,7 @@ export default function ScholarshipsScreen() {
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => (list.refresh(), stats.refresh())} tintColor={colors.brand600} />}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
-          <LimitPitch />
+          <LimitPitch key={pitchKey} />
           <View style={st.searchBox}>
             <Ionicons name="search" size={20} color={colors.slate500} />
             <TextInput
@@ -121,7 +124,7 @@ export default function ScholarshipsScreen() {
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : (
           <EmptyState
-            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : q || sport ? 'No matches' : 'Nothing open right now'}
+            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : q || sport ? 'No matches' : 'No scholarships listed yet'}
             body={
               onlySaved
                 ? 'Tap the heart on any scholarship to keep it here.'
@@ -129,11 +132,12 @@ export default function ScholarshipsScreen() {
                   ? 'None of these match your age, gender and sport. Check your profile, or turn the filter off to see all.'
                   : q || sport
                     ? 'Try another sport or a different search.'
-                    : 'Pull down to check again, or come back soon.'
+                    : 'You can already apply to our partner universities below.'
             }
           />
         )
       }
+      ListFooterComponent={filtered ? null : <UniversityApplySection q={q} sport={sport} onChange={() => setPitchKey((n) => n + 1)} />}
       renderItem={({ item }) => <ProgrammeCard p={item} />}
     />
   );
