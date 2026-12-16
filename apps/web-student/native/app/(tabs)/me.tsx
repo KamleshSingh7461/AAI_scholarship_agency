@@ -7,6 +7,7 @@ import { useAuth } from '@/native-web/overrides/auth-context';
 import { date, daysUntil, money } from '@/native/src/lib/format';
 import type { Application, Award, Envelope, MeResponse, Page } from '@/native/src/lib/types';
 import { useApi } from '@/native/src/lib/use-api';
+import { UniversityRequestList, type UniversityRequest } from '@/native/src/apply/university-apply';
 import { Avatar } from '@/native/src/ui/avatar';
 import { Badge, Button, EmptyState, ErrorState, Loader, Notice, Splits } from '@/native/src/ui/components';
 import { Display, Eyebrow, Text } from '@/native/src/ui/text';
@@ -74,7 +75,9 @@ function Dashboard() {
   const envelopes = useApi<Envelope[]>('/esign/envelopes/mine');
   const ms = useApi<MembershipView>('/marketing/membership');
 
-  const all = [me, apps, awards, envelopes, ms];
+  const requests = useApi<{ items: UniversityRequest[] }>('/applications/mine/university-requests');
+
+  const all = [me, apps, awards, envelopes, ms, requests];
   const refreshing = all.some((q) => q.refreshing);
   const refreshAll = () => all.forEach((q) => void q.refresh());
   // Coming back from the profile or application screens: show the new status and to-dos.
@@ -88,6 +91,7 @@ function Dashboard() {
       void me.refresh();
       void apps.refresh();
       void ms.refresh();
+      void requests.refresh();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -102,6 +106,7 @@ function Dashboard() {
   const pendingSign = envelopes.data?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED') ?? [];
   const next = award?.progress?.nextRenewal;
   const items = apps.data?.items ?? [];
+  const asked = requests.data?.items ?? [];
   const stepsDone = Object.values(c.steps).filter(Boolean).length;
   const editing = p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED';
 
@@ -257,7 +262,7 @@ function Dashboard() {
           <Loader />
         ) : apps.error && !apps.data ? (
           <Notice tone="red" title={apps.error.message} />
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && asked.length > 0 ? null : items.length === 0 ? (
           <EmptyState
             title="No applications yet"
             body={p.status === 'SUBMITTED' || p.status === 'VERIFIED' ? 'Your profile is ready. Pick a scholarship and apply, it is free.' : 'Finish your profile, then apply to scholarships for free.'}
@@ -294,6 +299,7 @@ function Dashboard() {
             ))}
           </View>
         )}
+        <UniversityRequestList items={asked} />
       </Section>
 
     </ScrollView>

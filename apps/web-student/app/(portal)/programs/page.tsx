@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { money } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { EmptyState, ErrorState, Input, PageHeader, PageLoader, Pagination, Select } from '@aci/web-shared/ui';
 import { bibNumber, Pins, SeatsMeter } from '@/components/race';
+import { UniversityApplySection } from '@/components/university-apply';
 import type { CatalogProgram } from '@/lib/catalog';
 
 function ProgramBib({ p }: { p: CatalogProgram }) {
@@ -93,7 +94,11 @@ export default function ProgramsPage() {
       ) : isLoading || !data ? (
         <PageLoader />
       ) : data.items.length === 0 ? (
-        <EmptyState title="No match">No scholarships match your filters. Try another sport or length.</EmptyState>
+        q || sport || duration ? (
+          <EmptyState title="No match">No scholarships match your filters. Try another sport or length.</EmptyState>
+        ) : (
+          <EmptyState title="No scholarships listed yet">You can already apply to our partner universities below.</EmptyState>
+        )
       ) : (
         <>
           <p className="eyebrow mb-5 text-slate-500">
@@ -111,6 +116,9 @@ export default function ProgramsPage() {
           )}
         </>
       )}
+      <Suspense>
+        <UniversityApplySection q={q} sport={sport} />
+      </Suspense>
     </div>
   );
 }

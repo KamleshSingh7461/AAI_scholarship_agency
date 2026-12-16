@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { CatalogUniversity } from '@/lib/api';
+import { applyUrl, type CatalogUniversity } from '@/lib/api';
 
 /** Initials shown when a university has not uploaded a logo yet. */
 export function initials(name: string) {
@@ -36,10 +36,8 @@ export function UniversityLogo({ u, className = 'size-16', light = false }: { u:
 export function UniversityCard({ u }: { u: CatalogUniversity }) {
   const place = [u.city, u.state].filter(Boolean).join(', ');
   return (
-    <Link
-      href={`/universities/${u.slug}`}
-      className="group flex w-full flex-col overflow-hidden rounded-[10px] bg-chalk shadow-[0_0_0_1px_rgb(18_17_16/0.08)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgb(18_17_16/0.12),0_22px_36px_-22px_rgb(18_17_16/0.45)]"
-      aria-label={u.name}
+    <div
+      className="group relative flex w-full flex-col overflow-hidden rounded-[10px] bg-chalk shadow-[0_0_0_1px_rgb(18_17_16/0.08)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgb(18_17_16/0.12),0_22px_36px_-22px_rgb(18_17_16/0.45)]"
     >
       <div className="relative h-36 bg-ink">
         {u.coverImageUrl ? (
@@ -54,7 +52,12 @@ export function UniversityCard({ u }: { u: CatalogUniversity }) {
         </div>
       </div>
       <div className="flex flex-1 flex-col px-5 pb-5 pt-10">
-        <h3 className="text-lg font-bold leading-snug transition-colors group-hover:text-brand-600">{u.name}</h3>
+        <h3 className="text-lg font-bold leading-snug transition-colors group-hover:text-brand-600">
+          {/* The whole card opens the profile; "Apply here" sits above this link. */}
+          <Link href={`/universities/${u.slug}`} className="after:absolute after:inset-0 after:content-['']">
+            {u.name}
+          </Link>
+        </h3>
         <p className="eyebrow mt-1 text-[0.66rem] text-ink/55">{place || 'India'}{u.establishedYear ? ` · Est. ${u.establishedYear}` : ''}</p>
         {u.tagline && <p className="mt-3 line-clamp-2 text-sm text-ink/70">{u.tagline}</p>}
         {u.sportsOffered.length > 0 && (
@@ -62,9 +65,15 @@ export function UniversityCard({ u }: { u: CatalogUniversity }) {
         )}
         <div className="mt-auto flex items-center justify-between border-t border-dashed border-ink/15 pt-4">
           <span className="text-sm font-semibold">{u.openPrograms ? `${u.openPrograms} scholarship${u.openPrograms === 1 ? '' : 's'} open` : 'View profile'}</span>
-          <span className="arrow text-ink/60" aria-hidden>→</span>
+          {u.openPrograms ? (
+            <span className="arrow text-ink/60" aria-hidden>→</span>
+          ) : (
+            <a href={applyUrl(u.slug)} className="btn btn-red btn-sm relative z-10" data-track="university card: apply" aria-label={`Apply here: ${u.name}`}>
+              Apply here
+            </a>
+          )}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }

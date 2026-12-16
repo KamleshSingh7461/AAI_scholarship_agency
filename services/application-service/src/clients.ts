@@ -83,6 +83,10 @@ export class Clients {
     return this.http.get<ProgramView>('university', `/internal/programs/${id}`);
   }
 
+  university(id: string) {
+    return this.http.get<{ id: string; name: string; status: string }>('university', `/internal/universities/${id}`);
+  }
+
   /** Membership and non-member limits (marketing-service). null when it cannot be reached: athletes' own applications then wait (see assertCanApply). */
   membership(userId: string) {
     return this.http

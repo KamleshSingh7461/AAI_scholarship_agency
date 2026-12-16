@@ -19,6 +19,7 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
   { section: 'Work', href: '/', label: 'Dashboard', roles: ALL },
   { section: 'Work', href: '/students', label: 'Students', roles: ALL },
   { section: 'Work', href: '/applications', label: 'Applications', roles: ALL },
+  { section: 'Work', href: '/university-requests', label: 'University requests', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'] },
   { section: 'Work', href: '/inbox', label: 'WhatsApp inbox', roles: ['SUPER_ADMIN', 'ADMIN'] },
   { section: 'Work', href: '/athletes', label: 'Athlete profiles', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER', 'FINANCE', 'UNIVERSITY_REP'] },
   { section: 'Work', href: '/paperwork', label: 'Signed Paperwork', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER', 'FINANCE', 'UNIVERSITY_REP'] },
