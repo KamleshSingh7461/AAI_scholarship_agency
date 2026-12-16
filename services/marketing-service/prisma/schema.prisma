@@ -462,3 +462,83 @@ model PartnerWebhook {
   @@index([status, nextAttemptAt])
   @@map("partner_webhooks")
 }
+
+/// A paid slot on the athlete app Home and the athlete portal: a university card in the "Featured universities"
+/// carousel (CARD) or the small corner pop-up (POPUP). A pop-up without a university is one of our own offers.
+/// Shown only between startsAt and endsAt while active; always labelled "Sponsored" when a university paid for it.
+model SponsoredPlacement {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// CARD | POPUP
+  kind           String
+  /// Partner university (university-service id); null = our own offer (pop-ups only).
+  universityId   String?   @map("university_id") @db.Uuid
+  universityName String?   @map("university_name")
+  universitySlug String?   @map("university_slug")
+  headline       String
+  /// Second line: course or offer detail.
+  subline        String?
+  ctaLabel       String    @map("cta_label")
+  /// UNIVERSITY | PROGRAMME | MEMBERSHIP | REWARDS
+  target         String
+  /// Programme id when target = PROGRAMME.
+  targetId       String?   @map("target_id") @db.Uuid
+  logoUrl        String?   @map("logo_url")
+  imageUrl       String?   @map("image_url")
+  /// APP (mobile app + phone portal) and/or WEB (desktop portal).
+  surfaces       String[]  @default([])
+  /// Canonical sport names; empty = every athlete.
+  sports         String[]  @default([])
+  startsAt       DateTime  @map("starts_at")
+  endsAt         DateTime  @map("ends_at")
+  /// false = paused by our team.
+  active         Boolean   @default(true)
+  /// Higher shows first in the carousel.
+  priority       Int       @default(0)
+  /// What the university pays for the slot, in paise, before GST.
+  priceMinor     BigInt?   @map("price_minor")
+  /// NOT_INVOICED | INVOICE_SENT | PAID
+  invoiceStatus  String    @default("NOT_INVOICED") @map("invoice_status")
+  /// Our invoice number or a note.
+  invoiceRef     String?   @map("invoice_ref")
+  createdById    String?   @map("created_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  daily          SponsoredDaily[]
+
+  @@index([kind, active, startsAt, endsAt])
+  @@map("sponsored_placements")
+}
+
+/// Views and clicks per placement per day (IST), counted from the app and the portal.
+model SponsoredDaily {
+  placementId String             @map("placement_id") @db.Uuid
+  day         DateTime           @db.Date
+  views       Int                @default(0)
+  clicks      Int                @default(0)
+  placement   SponsoredPlacement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+
+  @@id([placementId, day])
+  @@map("sponsored_daily")
+}
+
+/// A signed-in athlete's click, kept so an application to that university within 30 days is credited to the card.
+model SponsoredClick {
+  id          String   @id @default(uuid()) @db.Uuid
+  placementId String   @map("placement_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  clickedAt   DateTime @default(now()) @map("clicked_at")
+
+  @@index([userId, clickedAt])
+  @@map("sponsored_clicks")
+}
+
+/// An application credited to a sponsored placement (one per application).
+model SponsoredApplication {
+  applicationId String   @id @map("application_id") @db.Uuid
+  placementId   String   @map("placement_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  occurredAt    DateTime @map("occurred_at")
+
+  @@index([placementId, occurredAt])
+  @@map("sponsored_applications")
+}

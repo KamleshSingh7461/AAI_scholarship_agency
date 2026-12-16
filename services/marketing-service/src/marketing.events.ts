@@ -4,11 +4,14 @@ import { OnEvent, type EventContext } from '@aci/nest-common';
 import { AttributionService } from './attribution.service';
 import { MembershipService } from './membership.service';
 import { RewardsService } from './rewards.service';
+import { SponsoredService } from './sponsored.service';
 
 interface ApplicationSubmittedEvent {
   applicationId: string;
   applicationNo: string;
   athleteUserId: string;
+  /** Sent since the sponsored cards (older events lack it). */
+  universityId?: string;
 }
 
 const PROFILE_REJECTED_NOTE = 'Held automatically: profile rejected by our reviewers';
@@ -20,6 +23,7 @@ export class MarketingEvents {
     private readonly attribution: AttributionService,
     private readonly rewards: RewardsService,
     private readonly membership: MembershipService,
+    private readonly sponsored: SponsoredService,
   ) {}
 
   @OnEvent(Events.UserRegistered)
@@ -79,6 +83,8 @@ export class MarketingEvents {
       userId: e.athleteUserId,
       occurredAt: new Date(event.occurredAt),
     });
+    // An athlete who tapped this university's sponsored card first: the card gets the credit.
+    await this.sponsored.creditApplication(tx, e, new Date(event.occurredAt));
   }
 
   /** The 6% admin fee (internally AGENCY_FEE) paid after an award. */

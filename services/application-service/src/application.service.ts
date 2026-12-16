@@ -168,7 +168,7 @@ export class ApplicationService {
         });
         if (needsPayment) return this.sm.transition(tx, app, 'PAYMENT_PENDING', user, `Application fee ₹${(program.fee.totalInr / 100).toLocaleString('en-IN')}`);
         const submitted = await this.sm.transition(tx, app, 'SUBMITTED', user, 'No application fee', { submittedAt: new Date() });
-        await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: user.id });
+        await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: user.id, universityId: app.universityId });
         return submitted;
       });
     });
@@ -253,7 +253,7 @@ export class ApplicationService {
       return;
     }
     await this.sm.transition(tx, app, 'SUBMITTED', null, 'Application fee paid', { paymentStatus: 'PAID', paidAt, paymentOrderId: orderId, submittedAt: new Date() });
-    await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: app.athleteUserId });
+    await this.outbox.add(tx, Events.ApplicationSubmitted, { applicationId: app.id, applicationNo: app.applicationNo, athleteUserId: app.athleteUserId, universityId: app.universityId });
   }
 
   async startReview(id: string, actor: AuthUser, note?: string) {

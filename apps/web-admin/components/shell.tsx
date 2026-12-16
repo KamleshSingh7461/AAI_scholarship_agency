@@ -28,6 +28,7 @@ export const NAV: { section: string; href: string; label: string; roles: Role[] 
   { section: 'Finance', href: '/reports', label: 'Reports', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
   { section: 'Growth', href: '/marketing', label: 'Marketing', roles: ['SUPER_ADMIN'] },
   { section: 'Growth', href: '/rewards', label: 'Membership & rewards', roles: ['SUPER_ADMIN'] },
+  { section: 'Growth', href: '/sponsored', label: 'Sponsored cards', roles: ['SUPER_ADMIN'] },
   { section: 'Growth', href: '/my-referrals', label: 'My referrals', roles: ['EMPLOYEE'] },
   { section: 'Setup', href: '/university-profile', label: 'University profile', roles: ['UNIVERSITY_REP'] },
   { section: 'Setup', href: '/universities', label: 'Universities', roles: ALL },

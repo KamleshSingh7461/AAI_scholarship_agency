@@ -17,7 +17,7 @@ async function uploadImage(file: File): Promise<string> {
 
 const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
 
-function ImagePicker({ label, hint, value, onChange, aspect }: { label: string; hint: string; value: string | null; onChange: (url: string | null) => void; aspect: string }) {
+export function ImagePicker({ label, hint, value, onChange, aspect }: { label: string; hint: string; value: string | null; onChange: (url: string | null) => void; aspect: string }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

@@ -13,6 +13,8 @@ import { RewardsService } from './rewards.service';
 import { AthleteRewardsController, EmployeeReferralsController, InternalMembershipController, RewardsAdminController } from './rewards.controller';
 import { PartnerController, PartnerGuard } from './partner.controller';
 import { PartnerService } from './partner.service';
+import { SponsoredAdminController, SponsoredController } from './sponsored.controller';
+import { SponsoredService } from './sponsored.service';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService }), ScheduleModule.forRoot()],
@@ -27,7 +29,9 @@ import { PartnerService } from './partner.service';
     RewardsAdminController,
     InternalMembershipController,
     PartnerController,
+    SponsoredController,
+    SponsoredAdminController,
   ],
-  providers: [AttributionService, TrackingService, MarketingEvents, ReportsService, RewardsService, MembershipService, PartnerService, PartnerGuard],
+  providers: [AttributionService, TrackingService, MarketingEvents, ReportsService, RewardsService, MembershipService, PartnerService, PartnerGuard, SponsoredService],
 })
 export class AppModule {}
