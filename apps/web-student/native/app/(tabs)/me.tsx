@@ -101,6 +101,8 @@ function Dashboard() {
   const award = awards.data?.find((a) => ACTIVE_AWARD.includes(a.status)) ?? awards.data?.[0];
   const pendingSign = envelopes.data?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED') ?? [];
   const next = award?.progress?.nextRenewal;
+  /** Both agreements are signed; only the admin fee is left before the scholarship starts. */
+  const feeDue = award?.status === 'PENDING_SIGNATURE' && !!award.scholarshipSignedAt && !!award.agencySignedAt && award.agencyFeeStatus === 'PENDING';
   const items = apps.data?.items ?? [];
   const editing = p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED';
 
@@ -213,17 +215,17 @@ function Dashboard() {
               </View>
               <View style={st.sbCell}>
                 <Display size={24} color={next && next.status !== 'UPCOMING' ? colors.gold : colors.chalk}>
-                  {next ? date(next.dueDate) : award.status === 'PENDING_SIGNATURE' ? 'Sign now' : 'All done'}
+                  {next ? date(next.dueDate) : feeDue ? 'Fee due' : award.status === 'PENDING_SIGNATURE' ? 'Sign now' : 'All done'}
                 </Display>
                 <Eyebrow color={colors.onInkMuted} style={st.sbLabel}>
-                  {next ? `Year ${next.yearNumber} renewal` : award.status === 'PENDING_SIGNATURE' ? `By ${date(award.agreementsDeadline)}` : 'Renewals'}
+                  {next ? `Year ${next.yearNumber} renewal` : feeDue ? `Pay by ${date(award.agreementsDeadline)}` : award.status === 'PENDING_SIGNATURE' ? `By ${date(award.agreementsDeadline)}` : 'Renewals'}
                 </Eyebrow>
               </View>
             </View>
             <View style={st.sbYears}>
               <Splits total={award.durationYears} done={award.progress?.yearsRenewed ?? 0} />
               <View style={{ marginTop: space.sm }}>
-                <Badge status={award.status} />
+                <Badge status={award.status} label={feeDue ? 'Fee due' : undefined} />
               </View>
             </View>
           </View>

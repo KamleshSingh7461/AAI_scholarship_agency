@@ -232,6 +232,10 @@ export interface Award {
   totalValue: number;
   status: AwardStatus;
   agreementsDeadline: string;
+  scholarshipSignedAt: string | null;
+  agencySignedAt: string | null;
+  /** NOT_REQUIRED | PENDING | PAID | WAIVED */
+  agencyFeeStatus: string;
   years: { id: string; yearNumber: number; academicYear: string; status: AwardYearStatus; dueDate: string }[];
   progress?: {
     yearsCompleted: number;
