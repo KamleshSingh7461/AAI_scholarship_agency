@@ -65,7 +65,7 @@ export default function DocumentsScreen() {
       ) : (
         <Text style={st.lead}>Upload a photo or a PDF of each document. The ones marked * are needed before you can submit your profile.</Text>
       )}
-      {me.data.completeness.aadhaarVerified ? <Notice tone="green" title="Aadhaar verified">Your ID, date of birth and address are already proven.</Notice> : null}
+      {me.data.completeness.aadhaarVerified ? <Notice tone="green" title="Aadhaar verified">{me.data.completeness.requiredDocuments.includes('DOB_PROOF') ? 'Your ID and address are already proven. Your Aadhaar shows only a year of birth, so a date of birth proof is still needed.' : 'Your ID, date of birth and address are already proven.'}</Notice> : null}
       {error ? <Notice tone="red" title={error} /> : null}
 
       {signed.length > 0 ? (

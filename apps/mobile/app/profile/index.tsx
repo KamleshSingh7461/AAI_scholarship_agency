@@ -43,7 +43,7 @@ export default function ProfileHub() {
     {
       n: '4a',
       title: 'Documents',
-      sub: c.aadhaarVerified && !c.missingDocuments.length ? 'ID, age and address verified with Aadhaar' : c.missingDocuments.length ? `${c.missingDocuments.length} required document${c.missingDocuments.length > 1 ? 's' : ''} missing` : 'ID, date of birth and address proof, photo',
+      sub: c.aadhaarVerified && !c.missingDocuments.length ? (c.requiredDocuments.includes('DOB_PROOF') ? 'ID and address verified with Aadhaar' : 'ID, age and address verified with Aadhaar') : c.missingDocuments.length ? `${c.missingDocuments.length} required document${c.missingDocuments.length > 1 ? 's' : ''} missing` : 'ID, date of birth and address proof, photo',
       done: c.missingDocuments.length === 0,
       href: '/profile/documents',
       icon: 'document-text-outline',

@@ -54,6 +54,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
   const minor = age !== null && age < 18;
   const inIndia = f.country === 'India';
   const verified = profile.identity?.status === 'VERIFIED';
+  const dobVerified = verified && !!profile.identity?.verifiedDateOfBirth;
   const photo = profile.documents.find((d) => d.type === 'PROFILE_PHOTO');
 
   const save = async () => {
@@ -91,7 +92,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
 
   return (
     <StepScreen title="Personal info" locked={locked} error={error} saving={saving} onSave={save} saveLabel="Save personal info">
-      {verified ? <Notice tone="green" title="Aadhaar verified">Your name, date of birth and gender cannot be changed here.</Notice> : null}
+      {verified ? <Notice tone="green" title="Aadhaar verified">{dobVerified ? 'Your name, date of birth and gender cannot be changed here.' : 'Your name and gender cannot be changed here.'}</Notice> : null}
       <Section title="Basic details">
         <TextField label="First name" required value={f.firstName} onChangeText={set('firstName')} disabled={locked || verified} autoCapitalize="words" textContentType="givenName" />
         <TextField label="Last name" required={!verified} value={f.lastName} onChangeText={set('lastName')} disabled={locked || verified} autoCapitalize="words" textContentType="familyName" />
@@ -100,7 +101,7 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
           required
           value={f.dob}
           onChangeText={(v) => set('dob')(maskDmy(v))}
-          disabled={locked || verified}
+          disabled={locked || dobVerified}
           placeholder="DD/MM/YYYY"
           keyboardType="number-pad"
           maxLength={10}

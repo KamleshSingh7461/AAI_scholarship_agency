@@ -34,7 +34,7 @@ export function AadhaarCard({ me, onChanged }: { me: MeResponse; onChanged: () =
   if (id?.status === 'VERIFIED')
     return (
       <Notice tone="green" title="Aadhaar verified">
-        Checked with DigiLocker on {date(id.verifiedAt)}. No ID, date of birth or address proof to upload.
+        Checked with DigiLocker on {date(id.verifiedAt)}. {id.verifiedDateOfBirth ? 'No ID, date of birth or address proof to upload.' : `Your Aadhaar shows only the year ${id.verifiedYearOfBirth}, so please add your full date of birth and a proof of it.`}
       </Notice>
     );
   if (id?.status === 'REJECTED')
@@ -81,7 +81,7 @@ export function AadhaarCard({ me, onChanged }: { me: MeResponse; onChanged: () =
   const differs: [string, string, string][] = [];
   if (id?.status === 'REVIEW') {
     if (id.mismatch.includes('name')) differs.push(['Name', [p.firstName, p.lastName].filter(Boolean).join(' '), id.verifiedName]);
-    if (id.mismatch.includes('dateOfBirth')) differs.push(['Date of birth', date(p.dateOfBirth), date(id.verifiedDateOfBirth)]);
+    if (id.mismatch.includes('dateOfBirth')) differs.push(['Date of birth', date(p.dateOfBirth), id.verifiedDateOfBirth ? date(id.verifiedDateOfBirth) : `year ${id.verifiedYearOfBirth}`]);
     if (id.mismatch.includes('gender')) differs.push(['Gender', statusLabel(p.gender), statusLabel(id.verifiedGender)]);
   }
   const ready = agreed && !!by && (by === 'SELF' || guardian.trim().length > 1);
