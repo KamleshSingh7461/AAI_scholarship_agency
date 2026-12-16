@@ -61,7 +61,10 @@ export const HOME_CONTENT: {
   press: [],
   reviews: [],
   selectedAthletes: [],
-  directorPhotos: {},
+  directorPhotos: {
+    'Sunny Virendra Bhandarkar': '/team/sunny-bhandarkar.jpg',
+    'Pranav Prakash Prabhu': '/team/pranav-prabhu.jpg',
+  },
   founderVideo: null,
   membership: {
     priceInr: 995,
