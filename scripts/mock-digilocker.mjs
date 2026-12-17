@@ -82,7 +82,9 @@ createServer(async (req, res) => {
     tokens.set(t, c.person);
     const p = PEOPLE[c.person];
     // The account name is deliberately wrong: only the e-Aadhaar XML may be trusted.
-    return json(res, 200, { access_token: t, expires_in: 3600, token_type: 'Bearer', scope: 'files.issueddocs', digilockerid: uuid(c.person), name: 'Self Declared', dob: '01011990', gender: p.gender, eaadhaar: 'Y' });
+    // The two published specifications spell the account id differently; one person gets the other spelling.
+    const idField = c.person === 'single' ? 'digilocker_id' : 'digilockerid';
+    return json(res, 200, { access_token: t, expires_in: 3600, token_type: 'Bearer', scope: 'files.issueddocs', [idField]: uuid(c.person), name: 'Self Declared', dob: '01011990', gender: p.gender, eaadhaar: 'Y' });
   }
 
   if (path === '/3/xml/eaadhaar') {

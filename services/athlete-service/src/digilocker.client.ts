@@ -7,6 +7,19 @@ import { personHash, readAadhaarXml, type AadhaarIdentity } from './aadhaar';
 const b64url = (b: Buffer) => b.toString('base64url');
 
 /**
+ * The kinds of access in a token's scope, safe to log. Document scopes end in the person's document number
+ * (issued/in.gov.pan-PANCR-ABCDE1234F), so only the document type is kept and anything unknown is just counted.
+ */
+export function grantedKinds(scope: unknown): string {
+  const kinds = String(scope ?? '').split(/\s+/).filter(Boolean).map((s) => {
+    if (/^(openid|userdetails|email|address|picture|careof|files\.(issueddocs|uploadeddocs))$/.test(s)) return s;
+    const doc = /^issued\/[a-z.]+-([A-Z]{5})-/.exec(s);
+    return doc ? `issued:${doc[1]}` : /^(file\.)?partners[./][A-Z]{5}$/.test(s) ? s : 'other';
+  });
+  return [...new Set(kinds)].join(' ') || 'nothing';
+}
+
+/**
  * DigiLocker (Meri Pehchaan) requester client, per the official API specification v2.4.
  * Tokens and the Aadhaar XML live only inside `fetchAadhaar`; neither is logged, returned or stored.
  */
@@ -77,16 +90,18 @@ export class DigiLockerClient {
         code_verifier: verifier,
       }),
     });
-    const token = (await res.json().catch(() => null)) as { access_token?: string; digilockerid?: string; error?: string } | null;
-    if (!res.ok || !token?.access_token || !token.digilockerid) {
+    const token = (await res.json().catch(() => null)) as { access_token?: string; digilockerid?: string; digilocker_id?: string; scope?: string; eaadhaar?: string; error?: string } | null;
+    // The PDF specification (v2.4) says `digilockerid`, the API Setu sandbox specification (v1.0.1) `digilocker_id`.
+    const accountId = token?.digilockerid || token?.digilocker_id;
+    if (!res.ok || !token?.access_token || !accountId) {
       this.logger.warn(`DigiLocker token request refused: HTTP ${res.status} ${String(token?.error ?? '').slice(0, 60)}`);
-      if (res.status >= 500 || token?.error === 'invalid_client') {
+      if (res.status >= 500 || token?.error?.startsWith('invalid_client')) {
         throw new BadGatewayException({ message: 'DigiLocker is not responding right now. Please try again in a few minutes.', code: 'DIGILOCKER_UNAVAILABLE' });
       }
       throw new BadRequestException({ message: 'The DigiLocker sign-in expired. Please start again.', code: 'DIGILOCKER_CODE_INVALID' });
     }
     try {
-      return { subjectHash: this.subjectHash(token.digilockerid), ...(await this.eAadhaar(token.access_token)) };
+      return { subjectHash: this.subjectHash(accountId), ...(await this.eAadhaar(token.access_token, `${grantedKinds(token.scope)}; eaadhaar=${token.eaadhaar === 'Y' ? 'Y' : token.eaadhaar === 'N' ? 'N' : 'not sent'}`)) };
     } finally {
       // The consent was for this one check: hand the token back instead of letting it run out.
       void this.call('/1/revoke', {
@@ -100,11 +115,11 @@ export class DigiLockerClient {
     }
   }
 
-  private async eAadhaar(accessToken: string): Promise<{ personHash: string | null; identity: AadhaarIdentity }> {
+  private async eAadhaar(accessToken: string, granted: string): Promise<{ personHash: string | null; identity: AadhaarIdentity }> {
     const res = await this.call('/3/xml/eaadhaar', { headers: { authorization: `Bearer ${accessToken}` } });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { error?: string } | null;
-      this.logger.warn(`DigiLocker e-Aadhaar refused: HTTP ${res.status} ${String(err?.error ?? '').slice(0, 60)}`);
+      this.logger.warn(`DigiLocker e-Aadhaar refused: HTTP ${res.status} ${String(err?.error ?? '').slice(0, 60)} (granted: ${granted})`);
       if (res.status === 404) {
         throw new BadRequestException({
           message: 'Aadhaar is not linked to this DigiLocker account. Link it in DigiLocker and try again, or upload your documents instead.',
