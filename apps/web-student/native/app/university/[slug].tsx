@@ -7,6 +7,7 @@ import * as WebBrowser from '@/native-web/web-browser';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from '@/native-web/rn';
 import { useSafeAreaInsets } from '@/native-web/safe-area';
+import { UniversityApplySection } from '@/native/src/apply/university-apply';
 import { sportIcon, shortSport } from '@/native/src/home/sports';
 import { absoluteApiUrl } from '@/native-web/overrides/config';
 import type { CatalogProgram, Page, UniversityDetail } from '@/native/src/lib/types';
@@ -92,7 +93,7 @@ export default function UniversityScreen() {
             {d.establishedYear ? <Fact icon="calendar-outline" value={String(d.establishedYear)} label="Founded" tint={['#fdf0cf', '#8a5a00']} /> : null}
           </View>
 
-          <Section eyebrow="Apply now" title={`Open scholarships${progs.length ? ` · ${progs.length}` : ''}`}>
+          <Section eyebrow="Apply now" title={programs.data && !progs.length ? 'Apply here' : `Open scholarships${progs.length ? ` · ${progs.length}` : ''}`}>
             {programs.loading && !programs.data ? (
               <Text style={st.muted}>Loading…</Text>
             ) : progs.length ? (
@@ -104,7 +105,7 @@ export default function UniversityScreen() {
                 ))}
               </View>
             ) : (
-              <Text style={st.muted}>No scholarships are open at this university right now.</Text>
+              <UniversityApplySection only={d.id} />
             )}
           </Section>
 

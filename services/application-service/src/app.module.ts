@@ -8,6 +8,7 @@ import { ApplicationStateMachine } from './state-machine';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
 import { InvoiceService } from './invoice.service';
+import { MyUniversityRequestsController, StaffUniversityRequestsController, UniversityRequestService } from './university-requests';
 import { LifecycleService } from './lifecycle.service';
 import { ApplicationEventHandlers } from './event.handlers';
 import { InternalUniversityScopeController, MyApplicationsController, StaffApplicationsController } from './applications.controller';
@@ -16,7 +17,10 @@ import { InternalAwardsController, MyAwardsController, RenewalsController, Staff
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService }), ScheduleModule.forRoot()],
   // "mine" controllers first so /applications/mine and /awards/mine are not captured by /:id
+  // University requests too: /applications/mine/university-requests and /applications/university-requests come before /:id
   controllers: [
+    MyUniversityRequestsController,
+    StaffUniversityRequestsController,
     MyApplicationsController,
     StaffApplicationsController,
     MyAwardsController,
@@ -27,6 +31,6 @@ import { InternalAwardsController, MyAwardsController, RenewalsController, Staff
     InternalAwardsController,
     InternalUniversityScopeController,
   ],
-  providers: [Clients, ApplicationStateMachine, ApplicationService, AwardService, InvoiceService, LifecycleService, ApplicationEventHandlers],
+  providers: [Clients, ApplicationStateMachine, ApplicationService, UniversityRequestService, AwardService, InvoiceService, LifecycleService, ApplicationEventHandlers],
 })
 export class AppModule {}

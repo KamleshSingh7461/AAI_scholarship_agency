@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProgramCard, SIGNUP_URL } from '@/components/site';
 import { UniversityLogo } from '@/components/university-card';
-import { publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
+import { applyUrl, publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
 import { GuideLinks } from '@/components/guide-links';
 import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
@@ -198,7 +198,15 @@ export default async function UniversityProfilePage({ params }: { params: Promis
                 <p className="eyebrow text-ink/55">{programs.length} open</p>
               </div>
               {programs.length === 0 ? (
-                <p className="mt-6 text-ink/65">No scholarships are open at {u.shortName ?? u.name} right now. Check back soon.</p>
+                <div className="mt-6 max-w-2xl">
+                  <p className="text-ink/70">
+                    {u.shortName ?? u.name} has no scholarship listed here yet. You can still apply: our team checks your profile and contacts you about what is possible. This does
+                    not confirm a scholarship or a seat.
+                  </p>
+                  <a href={applyUrl(u.slug)} className="btn btn-red mt-5" data-track="university: apply">
+                    Apply here <span className="arrow">→</span>
+                  </a>
+                </div>
               ) : (
                 <ul className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2">
                   {programs.map((p) => (
@@ -221,8 +229,8 @@ export default async function UniversityProfilePage({ params }: { params: Promis
                 {u.accreditations && <Fact label="Approvals">{u.accreditations}</Fact>}
                 <Fact label="Scholarships open">{u.openPrograms}</Fact>
               </dl>
-              <a href={SIGNUP_URL} className="btn btn-red mt-6 w-full">
-                Apply as an athlete <span className="arrow">→</span>
+              <a href={programs.length ? SIGNUP_URL : applyUrl(u.slug)} className="btn btn-red mt-6 w-full" data-track="university: apply panel">
+                {programs.length ? 'Apply as an athlete' : 'Apply here'} <span className="arrow">→</span>
               </a>
             </div>
 

@@ -4,7 +4,8 @@ import { GuideLinks } from '@/components/guide-links';
 import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ProgramCard, SIGNUP_URL } from '@/components/site';
-import { publicApi, type CatalogProgram, type CatalogStats } from '@/lib/api';
+import { UniversityCard } from '@/components/university-card';
+import { publicApi, type CatalogProgram, type CatalogStats, type CatalogUniversity } from '@/lib/api';
 
 /** The title says "open now" only while something is open; between intakes it invites athletes to register instead. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,10 +28,12 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
   const qs = new URLSearchParams();
   for (const k of ['q', 'sport', 'durationYears', 'page']) if (sp[k]) qs.set(k, sp[k]!);
   qs.set('pageSize', '12');
-  const [data, stats] = await Promise.all([
+  const [data, stats, universities] = await Promise.all([
     publicApi<{ items: CatalogProgram[]; total: number; page: number; totalPages: number }>(`/catalog/programs?${qs}`),
     publicApi<CatalogStats>('/catalog/stats'),
+    publicApi<CatalogUniversity[]>('/catalog/universities'),
   ]);
+  const direct = (universities ?? []).filter((u) => u.openPrograms === 0);
   const page = data?.page ?? 1;
   const filtered = Boolean(sp.q || sp.sport || sp.durationYears);
   const link = (p: number) => {
@@ -108,7 +111,9 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
           <p className="mt-4 text-ink/65">
             {filtered
               ? 'No scholarships match your search.'
-              : 'No partner university programme is open today. Register free so you can apply when the next one opens, and check the other schemes below.'}
+              : direct.length
+                ? 'No scholarship is listed today. You can already apply to our partner universities below.'
+                : 'No partner university programme is open today. Register free so you can apply when the next one opens, and check the other schemes below.'}
           </p>
           {filtered ? (
             <Link href="/scholarships" className="link-underline mt-4 inline-block font-semibold">
@@ -155,6 +160,30 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
             </nav>
           )}
         </>
+      )}
+
+      {!filtered && page === 1 && direct.length > 0 && (
+        <section aria-labelledby="apply-universities" className="mt-16 border-t-2 border-ink pt-8">
+          <h2 id="apply-universities" className="display text-[clamp(2rem,5vw,3.5rem)]">
+            Apply to a university
+          </h2>
+          <p className="mt-3 max-w-2xl text-ink/70">
+            These partner universities have no scholarship listed here yet. Apply and our team checks your profile and contacts you about what is possible. This does not confirm a
+            scholarship or a seat.
+          </p>
+          <ul className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {direct.slice(0, 9).map((u) => (
+              <li key={u.id} className="flex">
+                <UniversityCard u={u} />
+              </li>
+            ))}
+          </ul>
+          {direct.length > 9 && (
+            <Link href="/universities" className="btn btn-ink mt-8 inline-flex">
+              See all universities <span className="arrow">→</span>
+            </Link>
+          )}
+        </section>
       )}
 
       <GuideLinks

@@ -3,15 +3,18 @@ import Link from 'next/link';
 import { date, money } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, EmptyState, PageHeader, PageLoader, StatusBadge } from '@aci/web-shared/ui';
+import { useUniversityRequests } from '@/components/membership-promo';
+import { UniversityRequestList } from '@/components/university-apply';
 import type { Application } from '@/lib/types';
 
 export default function ApplicationsPage() {
   const { data } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
-  if (!data) return <PageLoader />;
+  const { data: requests } = useUniversityRequests();
+  if (!data || !requests) return <PageLoader />;
   return (
     <div>
       <PageHeader title="My applications" subtitle="Track every scholarship you have applied for." />
-      {data.items.length === 0 ? (
+      {data.items.length === 0 && requests.items.length > 0 ? null : data.items.length === 0 ? (
         <EmptyState title="No applications yet" action={<Link href="/programs"><Button>Browse scholarships <span className="arrow">→</span></Button></Link>}>
           Find a scholarship that matches your sport and apply in a few minutes.
         </EmptyState>
@@ -44,6 +47,7 @@ export default function ApplicationsPage() {
           ))}
         </ul>
       )}
+      <UniversityRequestList items={requests.items} />
     </div>
   );
 }

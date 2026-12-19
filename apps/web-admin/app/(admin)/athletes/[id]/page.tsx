@@ -9,16 +9,27 @@ import { AthleteDossier } from '@/components/athlete-dossier';
 import type { Application, Paged } from '@/lib/types';
 import { BackLink } from '@/components/back-link';
 
+interface UniversityRequest {
+  id: string;
+  universityName: string;
+  status: string;
+  staffNote: string | null;
+  requestedAt: string;
+}
+const REQUEST_LABEL: Record<string, string> = { NEW: 'New', IN_REVIEW: 'Being checked', CLOSED: 'Closed', WITHDRAWN: 'Withdrawn' };
+
 export default function AthletePage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const { data: dossier } = useApi<{ profile: { userId: string; firstName: string; lastName: string; athleteCode: string } }>(`/athletes/${id}`);
   const { data: apps } = useApi<Paged<Application>>(dossier ? '/applications' : null, { athleteUserId: dossier?.profile.userId, pageSize: 50 });
+  const staff = ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'].includes(user?.role ?? '');
+  const { data: requests } = useApi<Paged<UniversityRequest>>(dossier && staff ? '/applications/university-requests' : null, { athleteUserId: dossier?.profile.userId, pageSize: 50 });
   return (
     <div className="space-y-6">
       <BackLink to="/athletes">← Athletes</BackLink>
       <PageHeader title={dossier ? `${dossier.profile.firstName ?? ''} ${dossier.profile.lastName ?? ''}` : 'Athlete'} subtitle={dossier?.profile.athleteCode} />
-      <AthleteDossier profileId={id} canReview={['SUPER_ADMIN', 'ADMIN', 'REVIEWER'].includes(user?.role ?? '')} />
+      <AthleteDossier profileId={id} canReview={staff} />
       <Card title="Applications" padded={false}>
         <Table>
           <thead>
@@ -44,6 +55,34 @@ export default function AthletePage() {
           </tbody>
         </Table>
       </Card>
+      {!!requests?.items.length && (
+        <Card title="University requests" padded={false}>
+          <Table>
+            <thead>
+              <tr>
+                <Th>University</Th>
+                <Th>Applied</Th>
+                <Th>Note</Th>
+                <Th>Status</Th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {requests.items.map((r) => (
+                <tr key={r.id}>
+                  <Td>{r.universityName}</Td>
+                  <Td>{date(r.requestedAt)}</Td>
+                  <Td>{r.staffNote ?? '—'}</Td>
+                  <Td>
+                    <Link href={`/university-requests?status=${r.status}&q=${encodeURIComponent(dossier?.profile.athleteCode ?? '')}`} className="font-semibold text-brand-700">
+                      {REQUEST_LABEL[r.status] ?? r.status}
+                    </Link>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      )}
     </div>
   );
 }

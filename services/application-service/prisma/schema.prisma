@@ -359,3 +359,34 @@ model InvoiceCounter {
 
   @@map("invoice_counters")
 }
+
+/// "Apply here" on a university that has no open scholarship listed yet: the athlete asks us to put them forward.
+/// Our team checks it by hand. It counts towards the free limits like an application.
+model UniversityRequest {
+  id               String    @id @default(uuid()) @db.Uuid
+  athleteUserId    String    @db.Uuid
+  athleteProfileId String    @db.Uuid
+  athleteCode      String
+  athleteName      String
+  athletePhone     String
+  athleteEmail     String?
+  sport            String?
+  universityId     String    @db.Uuid
+  universityName   String
+  /// End of the athlete's paid membership (kept current from membership.changed). Members are listed first.
+  memberUntil      DateTime?
+  /// NEW | IN_REVIEW | CLOSED | WITHDRAWN
+  status           String    @default("NEW")
+  staffNote        String?
+  handledById      String?   @db.Uuid
+  handledAt        DateTime?
+  /// When the athlete last asked (asking again after it was closed or withdrawn reopens the same row)
+  requestedAt      DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([athleteUserId, universityId])
+  @@index([status, requestedAt])
+  @@index([universityId, status])
+  @@map("university_requests")
+}

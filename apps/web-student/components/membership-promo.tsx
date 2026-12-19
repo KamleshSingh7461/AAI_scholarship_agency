@@ -408,14 +408,36 @@ export interface Usage {
   open: number;
 }
 
-/** How much of the free allowance the athlete has used, counted the way the application service counts it. */
+/** A university the athlete applied to directly ("Apply here"), checked by our team. */
+export interface UniversityRequestView {
+  id: string;
+  universityId: string;
+  universityName: string;
+  status: 'NEW' | 'IN_REVIEW' | 'CLOSED' | 'WITHDRAWN';
+  requestedAt: string;
+}
+
+export const useUniversityRequests = () => useApi<{ items: UniversityRequestView[] }>('/applications/mine/university-requests');
+
+/** How much of the free allowance the athlete has used, counted the way the application service counts it (free-limits.ts). */
 export function useUsage(): Usage | undefined {
-  const { data } = useApi<{ items: { universityName: string; status: string }[] }>('/applications/mine', { pageSize: 50 });
-  if (!data) return undefined;
+  const { data } = useApi<{ items: { universityId: string; status: string }[] }>('/applications/mine', { pageSize: 50 });
+  const { data: requests } = useUniversityRequests();
+  if (!data || !requests) return undefined;
+  const open = data.items.filter((a) => !TERMINAL.includes(a.status));
+  const asked = requests.items.filter((r) => r.status === 'NEW' || r.status === 'IN_REVIEW');
+  const covered = new Set(open.map((a) => a.universityId));
   return {
-    universities: new Set(data.items.filter((a) => !DEAD.includes(a.status)).map((a) => a.universityName)).size,
-    open: data.items.filter((a) => !TERMINAL.includes(a.status)).length,
+    universities: new Set([...data.items.filter((a) => !DEAD.includes(a.status)), ...asked].map((x) => x.universityId)).size,
+    open: open.length + asked.filter((r) => !covered.has(r.universityId)).length,
   };
+}
+
+/** True when an athlete without a membership has no free place left for another university. */
+export function freeLimitFull(m: MembershipView | undefined, u: Usage | undefined): boolean {
+  if (!m || m.member || !u) return false;
+  const { nonMemberUniversities: maxU, nonMemberOpenApplications: maxO } = m.limits;
+  return (maxU !== null && u.universities >= maxU) || (maxO !== null && u.open >= maxO);
 }
 
 /** "2 of 3 used" with one segment per allowed item; turns red when full. */

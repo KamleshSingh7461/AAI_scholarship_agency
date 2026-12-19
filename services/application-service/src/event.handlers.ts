@@ -27,7 +27,9 @@ export class ApplicationEventHandlers {
   /** Keeps "member" on the athlete's applications current, so universities see members' applications first. */
   @OnEvent(Events.MembershipChanged)
   async onMembershipChanged(e: MembershipChangedEvent, { tx }: EventContext) {
-    await tx.application.updateMany({ where: { athleteUserId: e.userId }, data: { memberUntil: e.active && e.endsAt ? new Date(e.endsAt) : null } });
+    const memberUntil = e.active && e.endsAt ? new Date(e.endsAt) : null;
+    await tx.application.updateMany({ where: { athleteUserId: e.userId }, data: { memberUntil } });
+    await tx.universityRequest.updateMany({ where: { athleteUserId: e.userId }, data: { memberUntil } });
   }
 
   @OnEvent(Events.PaymentRefunded)

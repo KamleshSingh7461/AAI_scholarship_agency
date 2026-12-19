@@ -7,12 +7,9 @@ import { Clients, type AthleteSummary, type ProgramView } from './clients';
 import { AwardService } from './award.service';
 import { ApplicationStateMachine } from './state-machine';
 import { CONSENT_VERSION, consentRecord, consentTerms, formatPct } from './consent';
+import { DEAD, REQUEST_ACTIVE, TERMINAL, freeLimitReached, limitMessage } from './free-limits';
 import type { CreateApplicationDto, StaffCreateApplicationDto, UniversityDecisionDto } from './dto';
 import type { Application, Prisma } from './generated/prisma';
-
-const TERMINAL: string[] = ['AWARDED', 'REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
-/** Closed without an award: the athlete may apply to the same program again. */
-const DEAD: string[] = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 
 @Injectable()
 export class ApplicationService {
@@ -60,24 +57,12 @@ export class ApplicationService {
       throw new ServiceUnavailableException({ message: 'We could not check your membership just now. Please try again in a minute.', code: 'MEMBERSHIP_CHECK_UNAVAILABLE' });
     }
     if (enforceMembership && ms && !ms.member) {
-      const { nonMemberOpenApplications: maxOpen, nonMemberUniversities: maxUnis } = ms.limits;
-      if (maxOpen !== null && open >= maxOpen) {
-        throw new ConflictException({
-          message: `Without a membership you can have ${maxOpen} open application${maxOpen === 1 ? '' : 's'} at a time. Become a member to apply to more.`,
-          code: 'MEMBERSHIP_REQUIRED',
-          limit: 'applications',
-        });
-      }
-      if (maxUnis !== null) {
-        const unis = await this.prisma.application.findMany({ where: { athleteUserId, status: { notIn: DEAD } }, select: { universityId: true }, distinct: ['universityId'] });
-        if (!unis.some((u) => u.universityId === program.universityId) && unis.length >= maxUnis) {
-          throw new ConflictException({
-            message: `Without a membership your profile can go to ${maxUnis} universit${maxUnis === 1 ? 'y' : 'ies'}. Become a member to reach unlimited universities.`,
-            code: 'MEMBERSHIP_REQUIRED',
-            limit: 'universities',
-          });
-        }
-      }
+      const [applications, requests] = await Promise.all([
+        this.prisma.application.findMany({ where: { athleteUserId, status: { notIn: DEAD } }, select: { universityId: true, status: true } }),
+        this.prisma.universityRequest.findMany({ where: { athleteUserId, status: { in: REQUEST_ACTIVE } }, select: { universityId: true, status: true } }),
+      ]);
+      const hit = freeLimitReached(ms.limits, applications, requests, program.universityId);
+      if (hit) throw new ConflictException({ message: limitMessage(hit), code: 'MEMBERSHIP_REQUIRED', limit: hit.limit });
     }
     return ms?.member && ms.endsAt ? new Date(ms.endsAt) : null;
   }
