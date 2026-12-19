@@ -317,7 +317,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     const c = await this.prisma.waCampaign.findUnique({ where: { id } });
     if (!c) throw new NotFoundException('Campaign not found');
     if (c.status !== 'PAUSED') throw new BadRequestException('Only a paused campaign can be resumed');
-    const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'PAUSED' }, data: { status: 'SENDING', pausedAt: null, pauseReason: null } });
+    const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'PAUSED' }, data: { status: 'SENDING', pausedAt: null, pauseReason: null, resumedAt: new Date() } });
     if (!claimed.count) return this.get(id);
     // Spread what is left from now on, within the daily limit.
     const rows = await this.prisma.notificationLog.findMany({ where: { campaignId: id, status: 'PAUSED' }, select: { id: true }, orderBy: { createdAt: 'asc' } });
@@ -334,12 +334,17 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     return this.get(id);
   }
 
-  /** Pauses a sending campaign if Meta refuses too many of its messages (see delivery-guard.ts). */
+  /**
+   * Pauses a sending campaign if Meta refuses too many of its messages (see delivery-guard.ts).
+   * After a resume only messages sent since then count; otherwise the old refusals would pause it again at once.
+   */
   private async guard(id: string) {
     const rows: ResultRow[] = await this.prisma.$queryRawUnsafe(
-      `SELECT status, "deliveryStatus" AS delivery, CASE WHEN status = 'FAILED' THEN error ELSE "deliveryError" END AS reason, count(*) AS n
-       FROM notification_logs WHERE "campaignId" = $1::uuid AND "retriedAt" IS NULL
-         AND (status = 'FAILED' OR "deliveryStatus" IN ('delivered', 'read', 'failed'))
+      `SELECT l.status, l."deliveryStatus" AS delivery, CASE WHEN l.status = 'FAILED' THEN l.error ELSE l."deliveryError" END AS reason, count(*) AS n
+       FROM notification_logs l JOIN wa_campaigns c ON c.id = l."campaignId"
+       WHERE l."campaignId" = $1::uuid AND l."retriedAt" IS NULL
+         AND (l.status = 'FAILED' OR l."deliveryStatus" IN ('delivered', 'read', 'failed'))
+         AND (c."resumedAt" IS NULL OR coalesce(l."sentAt", l."nextAttemptAt") >= c."resumedAt")
        GROUP BY 1, 2, 3`,
       id,
     );

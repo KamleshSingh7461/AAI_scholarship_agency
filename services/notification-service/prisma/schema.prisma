@@ -101,6 +101,8 @@ model WaCampaign {
   /// Why sending paused (set automatically when Meta refuses many messages)
   pauseReason     String?
   pausedAt        DateTime?
+  /// Last time it was resumed; the auto-pause only counts messages sent since then
+  resumedAt       DateTime?
   scheduledAt     DateTime?
   startedAt       DateTime?
   finishedAt      DateTime?
