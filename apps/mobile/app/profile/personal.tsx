@@ -10,6 +10,8 @@ import { StepScreen } from '@/profile/step-screen';
 import { useMe } from '@/profile/use-me';
 import { ErrorState, Loader, Notice } from '@/ui/components';
 import { Section, SelectField, TextField } from '@/ui/form';
+import { COUNTRY_OPTIONS } from '@/ui/country-code';
+import { splitE164 } from '@aci/contracts';
 import { colors } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
 import { getQuiz } from '@/lib/quiz';
@@ -23,12 +25,15 @@ export default function PersonalScreen() {
 function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: boolean }) {
   const router = useRouter();
   const toast = useToast();
+  // Saved country, or for a new profile the country of the verified mobile number.
+  const home = splitE164(profile.phone).country.name;
   const [f, setF] = useState({
+    country: profile.addressLine ? profile.country : home,
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     dob: isoToDmy(profile.dateOfBirth),
     gender: profile.gender ?? getQuiz()?.gender ?? '', // new athletes: from the start quiz
-    nationality: profile.nationality ?? 'Indian',
+    nationality: profile.nationality ?? (home === 'India' ? 'Indian' : ''),
     profilePhotoDocumentId: profile.profilePhotoDocumentId ?? '',
     email: profile.email ?? '',
     whatsappNumber: profile.whatsappNumber ?? profile.phone,
@@ -47,20 +52,22 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
   const dobIso = dmyToIso(f.dob);
   const age = ageFromIso(dobIso);
   const minor = age !== null && age < 18;
+  const inIndia = f.country === 'India';
+  const verified = profile.identity?.status === 'VERIFIED';
+  const dobVerified = verified && !!profile.identity?.verifiedDateOfBirth;
   const photo = profile.documents.find((d) => d.type === 'PROFILE_PHOTO');
 
   const save = async () => {
     setError(null);
     const need: [string, string][] = [
       ['First name', f.firstName],
-      ['Last name', f.lastName],
+      ...(verified ? [] : ([['Last name', f.lastName]] as [string, string][])),
       ['Gender', f.gender],
       ['Nationality', f.nationality],
       ['Email', f.email],
       ['Address', f.addressLine],
       ['City', f.city],
-      ['State', f.state],
-      ['PIN code', f.zipCode],
+      ...(inIndia ? ([['State', f.state], ['PIN code', f.zipCode]] as [string, string][]) : []),
     ];
     const missing = need.filter(([, v]) => !v.trim()).map(([k]) => k);
     if (!dobIso) missing.unshift('Date of birth (DD/MM/YYYY)');
@@ -85,22 +92,23 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
 
   return (
     <StepScreen title="Personal info" locked={locked} error={error} saving={saving} onSave={save} saveLabel="Save personal info">
+      {verified ? <Notice tone="green" title="Aadhaar verified">{dobVerified ? 'Your name, date of birth and gender cannot be changed here.' : 'Your name and gender cannot be changed here.'}</Notice> : null}
       <Section title="Basic details">
-        <TextField label="First name" required value={f.firstName} onChangeText={set('firstName')} disabled={locked} autoCapitalize="words" textContentType="givenName" />
-        <TextField label="Last name" required value={f.lastName} onChangeText={set('lastName')} disabled={locked} autoCapitalize="words" textContentType="familyName" />
+        <TextField label="First name" required value={f.firstName} onChangeText={set('firstName')} disabled={locked || verified} autoCapitalize="words" textContentType="givenName" />
+        <TextField label="Last name" required={!verified} value={f.lastName} onChangeText={set('lastName')} disabled={locked || verified} autoCapitalize="words" textContentType="familyName" />
         <TextField
           label="Date of birth"
           required
           value={f.dob}
           onChangeText={(v) => set('dob')(maskDmy(v))}
-          disabled={locked}
+          disabled={locked || dobVerified}
           placeholder="DD/MM/YYYY"
           keyboardType="number-pad"
           maxLength={10}
           hint={age !== null ? `Age ${age}` : 'For example 14/05/2006'}
           error={f.dob.length === 10 && !dobIso ? 'That is not a real date' : null}
         />
-        <SelectField label="Gender" required value={f.gender} options={GENDERS} onChange={set('gender')} disabled={locked} />
+        <SelectField label="Gender" required value={f.gender} options={GENDERS} onChange={set('gender')} disabled={locked || (verified && !!profile.gender)} />
         <TextField label="Nationality" required value={f.nationality} onChangeText={set('nationality')} disabled={locked} />
         <FileRow
           label="Profile photo (passport size)"
@@ -129,9 +137,14 @@ function PersonalForm({ profile, locked }: { profile: AthleteProfile; locked: bo
         <TextField label="WhatsApp number" value={f.whatsappNumber} onChangeText={set('whatsappNumber')} disabled={locked} keyboardType="phone-pad" hint="Where we send reminders and renewal notices" />
         <TextField label="Email address" required value={f.email} onChangeText={set('email')} disabled={locked} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
         <TextField label="Current address" required value={f.addressLine} onChangeText={set('addressLine')} disabled={locked} multiline autoComplete="street-address" />
+        <SelectField label="Country" required value={f.country} options={COUNTRY_OPTIONS} onChange={(v) => setF((x) => ({ ...x, country: v, state: '', zipCode: '' }))} disabled={locked} />
         <TextField label="City" required value={f.city} onChangeText={set('city')} disabled={locked} autoCapitalize="words" />
-        <SelectField label="State" required value={f.state} options={INDIAN_STATES} onChange={set('state')} disabled={locked} placeholder="Select state" />
-        <TextField label="PIN / ZIP code" required value={f.zipCode} onChangeText={set('zipCode')} disabled={locked} keyboardType="number-pad" maxLength={10} autoComplete="postal-code" />
+        {inIndia ? (
+          <SelectField label="State" required value={f.state} options={INDIAN_STATES} onChange={set('state')} disabled={locked} placeholder="Select state" />
+        ) : (
+          <TextField label="State, province or region (if any)" value={f.state} onChangeText={set('state')} disabled={locked} autoCapitalize="words" />
+        )}
+        <TextField label={inIndia ? 'PIN code' : 'Postal code (if any)'} required={inIndia} value={f.zipCode} onChangeText={set('zipCode')} disabled={locked} keyboardType={inIndia ? 'number-pad' : 'default'} maxLength={10} autoComplete="postal-code" />
       </Section>
 
       {minor || f.guardianName ? (

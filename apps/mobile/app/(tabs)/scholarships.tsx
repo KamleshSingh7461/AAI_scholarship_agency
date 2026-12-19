@@ -6,6 +6,7 @@ import { Eyebrow, Text, TextInput } from '@/ui/text';
 import { haptic } from '@/ui/toast';
 import type { CatalogProgram, CatalogStats, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { UniversityApplySection } from '@/apply/university-apply';
 import { LimitPitch } from '@/membership/limit-pitch';
 import { useAthlete } from '@/lib/athlete-context';
 import { eligibilityFor } from '@/lib/eligibility';
@@ -103,7 +104,7 @@ export default function ScholarshipsScreen() {
               ))}
             </ScrollView>
           ) : null}
-          {list.data ? (
+          {list.data && (list.data.total > 0 || q || sport || filtered) ? (
             <Eyebrow>
               {filtered ? items.length : list.data.total} scholarship{(filtered ? items.length : list.data.total) === 1 ? '' : 's'}
               {onlySaved ? ' saved' : ''}
@@ -119,21 +120,20 @@ export default function ScholarshipsScreen() {
           <Loader />
         ) : list.error ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
-        ) : (
+        ) : !filtered && !q && !sport ? undefined : (
           <EmptyState
-            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : q || sport ? 'No matches' : 'Nothing open right now'}
+            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : 'No matches'}
             body={
               onlySaved
                 ? 'Tap the heart on any scholarship to keep it here.'
                 : onlyEligible
                   ? 'None of these match your age, gender and sport. Check your profile, or turn the filter off to see all.'
-                  : q || sport
-                    ? 'Try another sport or a different search.'
-                    : 'Pull down to check again, or come back soon.'
+                  : 'Try another sport or a different search.'
             }
           />
         )
       }
+      ListFooterComponent={filtered ? undefined : <UniversityApplySection q={q} sport={sport} />}
       renderItem={({ item }) => <ProgrammeCard p={item} />}
     />
   );

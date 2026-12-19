@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/auth-context';
 import { date, daysUntil, money } from '@/lib/format';
 import type { Application, Award, Envelope, MeResponse, Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { UniversityRequestList, type UniversityRequest } from '@/apply/university-apply';
 import { Avatar } from '@/ui/avatar';
 import { Badge, Button, EmptyState, ErrorState, Loader, Notice, Splits } from '@/ui/components';
 import { Display, Eyebrow, Text } from '@/ui/text';
@@ -73,7 +74,9 @@ function Dashboard() {
   const envelopes = useApi<Envelope[]>('/esign/envelopes/mine');
   const ms = useApi<MembershipView>('/marketing/membership');
 
-  const all = [me, apps, awards, envelopes, ms];
+  const requests = useApi<{ items: UniversityRequest[] }>('/applications/mine/university-requests');
+
+  const all = [me, apps, awards, envelopes, ms, requests];
   const refreshing = all.some((q) => q.refreshing);
   const refreshAll = () => all.forEach((q) => void q.refresh());
   // Coming back from the profile or application screens: show the new status and to-dos.
@@ -87,6 +90,7 @@ function Dashboard() {
       void me.refresh();
       void apps.refresh();
       void ms.refresh();
+      void requests.refresh();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -100,8 +104,10 @@ function Dashboard() {
   const award = awards.data?.find((a) => ACTIVE_AWARD.includes(a.status)) ?? awards.data?.[0];
   const pendingSign = envelopes.data?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED') ?? [];
   const next = award?.progress?.nextRenewal;
+  /** Both agreements are signed; only the admin fee is left before the scholarship starts. */
+  const feeDue = award?.status === 'PENDING_SIGNATURE' && !!award.scholarshipSignedAt && !!award.agencySignedAt && award.agencyFeeStatus === 'PENDING';
   const items = apps.data?.items ?? [];
-  const stepsDone = Object.values(c.steps).filter(Boolean).length;
+  const asked = requests.data?.items ?? [];
   const editing = p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED';
 
   const actions: { icon: IconName; title: string; sub: string; href: Href; tint: [string, string]; badge?: number }[] = [
@@ -143,23 +149,23 @@ function Dashboard() {
         {editing ? (
           <View style={st.heroProgress}>
             <View style={st.track}>
-              <View style={[st.fill, { width: `${(stepsDone / 4) * 100}%` }]} />
+              <View style={[st.fill, { width: `${c.progress.percent}%` }]} />
             </View>
-            <Text style={st.heroProgressText}>{stepsDone}/4 steps</Text>
+            <Text style={st.heroProgressText}>{c.progress.percent}%</Text>
           </View>
         ) : null}
       </Pressable>
 
       {/* At a glance */}
       <View style={st.stats}>
-        <Stat value={items.length} label={items.length === 1 ? 'Application' : 'Applications'} icon="paper-plane-outline" tint={['#fde3e4', colors.brand700]} />
+        <Stat value={items.length + asked.filter((r) => r.status !== 'CONVERTED').length} label={items.length + asked.filter((r) => r.status !== 'CONVERTED').length === 1 ? 'Application' : 'Applications'} icon="paper-plane-outline" tint={['#fde3e4', colors.brand700]} />
         <Stat value={awards.data?.length ?? 0} label="Awarded" icon="ribbon-outline" tint={['#e3f4e8', colors.accent700]} />
         <Stat value={pendingSign.length} label="To sign" icon="create-outline" tint={['#fdf0cf', '#8a5a00']} />
       </View>
 
       {p.status === 'DRAFT' ? (
-        <Notice tone="amber" title="Complete your athlete profile" action={<Button title="Continue your profile" variant="secondary" icon="arrow-forward" onPress={() => router.push('/profile')} />}>
-          {`You need to finish the 4-step profile before you can apply. ${c.missing.length} item${c.missing.length === 1 ? '' : 's'} left.`}
+        <Notice tone="amber" title={c.apply.ready ? 'Finish your profile' : 'Choose a university and apply'} action={<Button title={c.apply.ready ? 'Add my documents' : 'Find a university'} variant="secondary" icon="arrow-forward" onPress={() => router.push(c.apply.ready ? '/profile' : '/scholarships')} />}>
+          {c.apply.ready ? 'Our team checks your ID documents and a reference before a university gets your details.' : 'One short form and it is sent. ID documents come later.'}
         </Notice>
       ) : null}
       {p.status === 'CHANGES_REQUESTED' ? (
@@ -213,17 +219,17 @@ function Dashboard() {
               </View>
               <View style={st.sbCell}>
                 <Display size={24} color={next && next.status !== 'UPCOMING' ? colors.gold : colors.chalk}>
-                  {next ? date(next.dueDate) : award.status === 'PENDING_SIGNATURE' ? 'Sign now' : 'All done'}
+                  {next ? date(next.dueDate) : feeDue ? 'Fee due' : award.status === 'PENDING_SIGNATURE' ? 'Sign now' : 'All done'}
                 </Display>
                 <Eyebrow color={colors.onInkMuted} style={st.sbLabel}>
-                  {next ? `Year ${next.yearNumber} renewal` : award.status === 'PENDING_SIGNATURE' ? `By ${date(award.agreementsDeadline)}` : 'Renewals'}
+                  {next ? `Year ${next.yearNumber} renewal` : feeDue ? `Pay by ${date(award.agreementsDeadline)}` : award.status === 'PENDING_SIGNATURE' ? `By ${date(award.agreementsDeadline)}` : 'Renewals'}
                 </Eyebrow>
               </View>
             </View>
             <View style={st.sbYears}>
               <Splits total={award.durationYears} done={award.progress?.yearsRenewed ?? 0} />
               <View style={{ marginTop: space.sm }}>
-                <Badge status={award.status} />
+                <Badge status={award.status} label={feeDue ? 'Fee due' : undefined} />
               </View>
             </View>
           </View>
@@ -256,11 +262,11 @@ function Dashboard() {
           <Loader />
         ) : apps.error && !apps.data ? (
           <Notice tone="red" title={apps.error.message} />
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && asked.length > 0 ? null : items.length === 0 ? (
           <EmptyState
             title="No applications yet"
-            body={p.status === 'SUBMITTED' || p.status === 'VERIFIED' ? 'Your profile is ready. Pick a scholarship and apply, it is free.' : 'Finish your profile, then apply to scholarships for free.'}
-            action={<Button title="Browse scholarships" variant="secondary" icon="arrow-forward" onPress={() => router.push('/scholarships')} />}
+            body="Pick a university or a scholarship and apply. It is free."
+            action={<Button title="Find scholarships" variant="secondary" icon="arrow-forward" onPress={() => router.push('/scholarships')} />}
           />
         ) : (
           <View style={{ gap: space.sm }}>
@@ -293,6 +299,7 @@ function Dashboard() {
             ))}
           </View>
         )}
+        <UniversityRequestList items={asked} needsDocuments={editing} onChange={() => void requests.refresh()} />
       </Section>
 
     </ScrollView>

@@ -7,7 +7,7 @@ Paste the block below into **App Review Information → Notes** (version 1.0, bu
 ---
 
 SIGN-IN FOR REVIEW
-Login is by mobile number and one-time code (no password). Tap the profile icon (top right) or "Create free profile", type the number with its country code: +447700900123, choose SMS, tap Send code, then enter the 6-digit code given in the Password field. No SMS is sent to this number; the code is fixed for review.
+Login is by mobile number and one-time code (no password). Tap the profile icon (top right) or "Build your athlete card" / Log in, tap +91 to select United Kingdom (+44), type 7700900123 (or enter +447700900123), tap Send code, then enter the 6-digit code given in the Password field. No message is sent to this number; the code is fixed for review.
 
 1. SCREEN RECORDING
 Attached (recorded on a physical iPhone, latest iOS). It starts at app launch and shows: the welcome slides, browsing scholarships and universities, a scholarship's details, log in with the review account, the athlete profile, and account deletion (profile photo, top right > Account > Request account deletion).
@@ -17,9 +17,10 @@ Alumni Connect India helps student-athletes in India (school leavers and college
 
 3. HOW TO USE THE MAIN FEATURES
 - Browse without logging in: Home, Scholarships (search, filter by sport), Universities, scholarship and university pages.
-- Log in with the review account above (no SMS needed).
-- Athlete profile: profile photo (top right) shows personal, academic and sports steps and documents.
-- My scholarship tab: applications, agreements, payments and renewals for the logged-in athlete.
+- Log in with the review account above (no WhatsApp/SMS needed).
+- Apply first: athletes can apply to open scholarships or partner universities using one short form, then add ID documents and a coach reference when requested.
+- Athlete profile: profile photo (top right) shows the short form and full 4-step profile (personal, academic, sports, documents and references).
+- My scholarship tab: applications, university requests, agreements, payments and renewals for the logged-in athlete.
 - Account deletion: profile photo (top right) > Account > Request account deletion (also on the Contact screen). The request goes to our team and is completed within 30 days (https://interested.alumniindia.com/delete-account).
 No sample files are needed; documents can be uploaded from the camera or photos.
 
@@ -46,6 +47,6 @@ Use Control Centre → Screen Recording. Keep it about 1–2 minutes, no editing
 2. Swipe through the 3 welcome slides → **Explore scholarships first**.
 3. On Home, scroll a little; tap a sport tile; open a scholarship; scroll its details.
 4. Open **Universities** → tap the university → scroll.
-5. Tap the **profile icon** (top right) → log in with **+447700900123**, choose SMS, **Send code**, type the review code.
+5. Tap the **profile icon** (top right) → tap `+91` to pick `United Kingdom (+44)`, type `7700900123`, **Send code**, type the review code.
 6. Open **My scholarship** (bottom tab), then the **profile photo** (top right) → scroll to **Account** → tap **Request account deletion** → the confirmation message appears (this sends a request for the review account to our team; that's fine, just ignore it).
 7. Stop recording. In App Store Connect → version 1.0 → **App Review Information → Attachment**, upload the video (or add a private link to it in the Notes).

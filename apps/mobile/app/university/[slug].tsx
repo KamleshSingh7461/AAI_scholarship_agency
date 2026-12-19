@@ -6,6 +6,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { UniversityApplySection } from '@/apply/university-apply';
 import { sportIcon, shortSport } from '@/home/sports';
 import { absoluteApiUrl } from '@/lib/config';
 import type { CatalogProgram, Page, UniversityDetail } from '@/lib/types';
@@ -91,7 +92,7 @@ export default function UniversityScreen() {
             {d.establishedYear ? <Fact icon="calendar-outline" value={String(d.establishedYear)} label="Founded" tint={['#fdf0cf', '#8a5a00']} /> : null}
           </View>
 
-          <Section eyebrow="Apply now" title={`Open scholarships${progs.length ? ` · ${progs.length}` : ''}`}>
+          <Section eyebrow="Apply now" title={programs.data && !progs.length ? 'Apply here' : `Open scholarships${progs.length ? ` · ${progs.length}` : ''}`}>
             {programs.loading && !programs.data ? (
               <Text style={st.muted}>Loading…</Text>
             ) : progs.length ? (
@@ -103,7 +104,7 @@ export default function UniversityScreen() {
                 ))}
               </View>
             ) : (
-              <Text style={st.muted}>No scholarships are open at this university right now.</Text>
+              <UniversityApplySection only={d.id} />
             )}
           </Section>
 

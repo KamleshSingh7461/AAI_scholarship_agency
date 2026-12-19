@@ -6,8 +6,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Animated, { FadeInRight, ZoomIn } from 'react-native-reanimated';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COMPANY } from '@/lib/company';
-import { whatsappSupport } from '@/lib/links';
+import { callSupport, whatsappSupport } from '@/lib/links';
 import { Display, Eyebrow, Text, TextInput } from '@/ui/text';
+import { CountryCode, phonePlaceholder, phoneProblem } from '@/ui/country-code';
+import { HOME_COUNTRY, toE164 } from '@aci/contracts';
 import { colors, fonts, radius, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
 import { sportIcon } from './sports';
@@ -72,14 +74,15 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
   const [sport, setSport] = useState('');
   const [level, setLevel] = useState('');
   const [age, setAge] = useState('');
+  const [country, setCountry] = useState(HOME_COUNTRY);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
-  const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-  const done = [sport, level, age, digits.length === 10 ? 'x' : ''].filter(Boolean).length;
+  const e164 = toE164(country, phone);
+  const done = [sport, level, age, e164 ? 'x' : ''].filter(Boolean).length;
 
   // Pick, let the card print it, then move to the next question.
   const pick = (set: (v: string) => void, v: string) => {
@@ -90,14 +93,14 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
   };
 
   const submit = () => {
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setError('Enter your 10-digit mobile number.');
+    if (!e164) {
+      setError(phoneProblem(country));
       haptic('error');
       return;
     }
     setError(null);
     haptic('select');
-    router.push({ pathname: '/login', params: { phone: digits, from: 'home draft card' } });
+    router.push({ pathname: '/login', params: { phone: e164, from: 'home draft card' } });
   };
 
   return (
@@ -183,14 +186,12 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
           ) : (
             <>
               <View style={[st.phoneRow, { marginTop: 0 }]}>
-                <View style={st.cc}>
-                  <Text style={st.ccText}>+91</Text>
-                </View>
+                <CountryCode iso={country} onChange={(iso) => (setCountry(iso), setError(null))} style={st.cc} />
                 <TextInput
                   style={[st.phoneInput, !!error && { borderColor: colors.brand600 }]}
                   value={phone}
-                  onChangeText={(v) => (setPhone(v.replace(/[^\d ]/g, '').slice(0, 14)), setError(null))}
-                  placeholder="98765 43210"
+                  onChangeText={(v) => (setPhone(v.replace(/[^\d+ ()-]/g, '').slice(0, 20)), setError(null))}
+                  placeholder={phonePlaceholder(country)}
                   placeholderTextColor="rgba(18,17,16,0.35)"
                   keyboardType="phone-pad"
                   autoComplete="tel"
@@ -460,9 +461,14 @@ export function FinalCall({ authed }: { authed: boolean }) {
         <Text style={st.finalBtnText}>{authed ? 'Go to my dashboard' : 'Build my athlete card'}</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
       </Pressable>
-      <Pressable onPress={whatsappSupport} style={st.callBtn} accessibilityRole="button" accessibilityLabel={`Chat with us on WhatsApp at ${COMPANY.whatsapp}`}>
-        <Ionicons name="logo-whatsapp" size={18} color={colors.ink} />
-        <Text style={st.callText}>{`WhatsApp ${COMPANY.whatsapp}`}</Text>
+      <Pressable
+        onPress={COMPANY.whatsapp ? whatsappSupport : callSupport}
+        style={st.callBtn}
+        accessibilityRole="button"
+        accessibilityLabel={COMPANY.whatsapp ? `Chat with us on WhatsApp at ${COMPANY.whatsapp}` : `Call the office on ${COMPANY.phone}`}
+      >
+        <Ionicons name={COMPANY.whatsapp ? 'logo-whatsapp' : 'call'} size={18} color={colors.ink} />
+        <Text style={st.callText}>{COMPANY.whatsapp ? `WhatsApp ${COMPANY.whatsapp}` : `Call ${COMPANY.phone}`}</Text>
       </Pressable>
     </View>
   );
@@ -478,7 +484,6 @@ const st = StyleSheet.create({
   hindi: { marginTop: 4, fontSize: 13.5, fontFamily: fonts.medium, color: 'rgba(255,253,248,0.88)' },
   phoneRow: { marginTop: 8, flexDirection: 'row', gap: 8 },
   cc: { borderRadius: 10, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: colors.paper, paddingHorizontal: 10, justifyContent: 'center' },
-  ccText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.ink },
   phoneInput: { flex: 1, height: 46, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: '#ffffff', paddingHorizontal: 12, fontSize: 16, fontFamily: fonts.medium, color: colors.ink },
   error: { marginTop: 6, fontSize: 12, fontFamily: fonts.semibold, color: colors.brand700 },
   send: { marginTop: 10, minHeight: 48, borderRadius: 12, backgroundColor: colors.brand600, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
