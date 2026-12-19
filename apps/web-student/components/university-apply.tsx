@@ -98,7 +98,8 @@ export function UniversityApplySection({ q, sport }: { q: string; sport: string 
 
 const WHAT_NOW: Partial<Record<UniversityRequestView['status'], string>> = {
   NEW: 'We have it and will check it soon.',
-  IN_REVIEW: 'Our team is checking it with the university.',
+  IN_REVIEW: 'Our team is checking your profile and documents.',
+  SENT: 'We will message you on WhatsApp when the university replies.',
   NOT_SELECTED: 'You can apply to other universities.',
 };
 
@@ -140,11 +141,11 @@ export function UniversityRequestList({ items, needsDocuments }: { items: Univer
                   <span className="font-normal text-slate-500"> · applied {date(r.requestedAt)}</span>
                 </p>
                 <p className="mt-1 text-sm text-slate-600">
-                  {r.status === 'INTERESTED' ? (needsDocuments ? 'Add your ID documents and one reference, so we can send your details.' : 'Our team will contact you with the next step.') : WHAT_NOW[r.status]}
+                  {open && needsDocuments ? 'To process it, we still need your documents. Add them and submit your profile.' : r.status === 'INTERESTED' ? 'Our team will contact you with the next step.' : WHAT_NOW[r.status]}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                {r.status === 'INTERESTED' && needsDocuments && (
+                {open && needsDocuments && (
                   <Link href="/onboarding">
                     <Button tabIndex={-1}>Add my documents</Button>
                   </Link>

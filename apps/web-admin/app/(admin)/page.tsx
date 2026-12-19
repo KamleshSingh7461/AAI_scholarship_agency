@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { relative, statusLabel } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
+import { useRequestCounts } from '@/lib/new-requests';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, ErrorState, PageHeader, PageLoader, Stat, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { MoneyPair } from '@/components/money';
@@ -88,7 +89,7 @@ function MyReferralsCard() {
 type QueueItem = { label: string; hint: string; count: number; href: string };
 
 /** What needs attention, in the order this role works through it. The first item is the role's main job. */
-function queueFor(role: string, d: Dashboard): QueueItem[] {
+function queueFor(role: string, d: Dashboard, requests: { fresh: number; checking: number; interested: number }): QueueItem[] {
   const app = (s: string) => d.pipeline[s] ?? 0;
   const renewals: QueueItem = { label: 'Renewals due', hint: 'Athletes must re-register and re-sign', count: d.statusCounts.RENEWALS_DUE ?? 0, href: '/renewals' };
   const signatures: QueueItem = { label: 'Awaiting signatures', hint: 'Approved — athlete still has to sign', count: app('AGREEMENTS_PENDING'), href: '/applications?status=AGREEMENTS_PENDING' };
@@ -101,6 +102,7 @@ function queueFor(role: string, d: Dashboard): QueueItem[] {
       renewals,
     ];
   return [
+    { label: 'New university requests', hint: 'Athletes who applied to a university without a listed scholarship', count: requests.fresh, href: '/university-requests' },
     { label: 'New applications', hint: 'Start the review', count: app('SUBMITTED'), href: '/applications?status=SUBMITTED' },
     { label: 'In review', hint: 'Verify documents, then forward or reject', count: app('UNDER_REVIEW'), href: '/applications?status=UNDER_REVIEW' },
     withUni,
@@ -115,13 +117,14 @@ export default function DashboardPage() {
   const [breakdown, setBreakdown] = useState<'uni' | 'sport'>('uni');
   const { data, error, mutate } = useApi<Dashboard>('/awards/dashboard', { period });
   const { data: inv } = useApi<Inventory>('/universities/inventory');
+  const requests = useRequestCounts();
 
   if (error) return <ErrorState error={error} retry={() => mutate()} />;
   if (!data) return <PageLoader />;
   const durations = Object.keys(inv?.totals ?? data.totals.byDuration).sort((a, b) => Number(b) - Number(a));
   const rows = breakdown === 'uni' ? data.byUniversity : data.bySport;
   const maxVal = Math.max(1, ...rows.map((r) => r.valueInr));
-  const queue = queueFor(user?.role ?? '', data);
+  const queue = queueFor(user?.role ?? '', data, requests);
   const firstName = (user?.fullName ?? '').split(' ')[0];
 
   return (
@@ -144,7 +147,7 @@ export default function DashboardPage() {
             })()}
           </span>
         </div>
-        <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${queue.length > 3 ? 'xl:grid-cols-5' : 'lg:grid-cols-3'}`}>
+        <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${queue.length > 3 ? 'lg:grid-cols-3 2xl:grid-cols-6' : 'lg:grid-cols-3'}`}>
           {queue.map((q, i) => {
             const primary = i === 0 && q.count > 0;
             return (

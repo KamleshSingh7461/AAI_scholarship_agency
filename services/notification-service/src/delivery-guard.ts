@@ -19,19 +19,31 @@ export const PAUSE_REFUSED_SHARE = 0.25;
 const IST_MS = 330 * 60_000;
 const DAY_MS = 86_400_000;
 
+const hasMetaCode = (error: string | null | undefined, codes: string): boolean => new RegExp(`(^\\s*|"code":\\s*)(${codes})\\b`).test(error ?? '');
+
 /** Meta's "not delivered to maintain healthy ecosystem engagement": a per-person limit on marketing messages, worth retrying later. */
 export function isEcosystemHold(error: string | null | undefined): boolean {
-  return /^\s*131049\b/.test(error ?? '') || /"code":\s*131049\b/.test(error ?? '');
+  return hasMetaCode(error, '131049');
 }
 
 /** Meta refused the message for reasons that say "you are sending too much / too spammy", not "this number cannot get it". */
 export function isRefusal(error: string | null | undefined): boolean {
-  return /(^\s*|"code":\s*)(131049|131048|131056|368)\b/.test(error ?? '');
+  return hasMetaCode(error, '131049|131048|131056|368');
 }
 
 /** Errors after which a broadcast must stop at once: spam rate limit, or the account is restricted. */
 export function isHardStop(error: string | null | undefined): boolean {
-  return /(^\s*|"code":\s*)(131048|368)\b/.test(error ?? '');
+  return hasMetaCode(error, '131048|368');
+}
+
+/** Recipient opted out of marketing messages from businesses (Meta 131050). */
+export function isOptOutError(error: string | null | undefined): boolean {
+  return hasMetaCode(error, '131050');
+}
+
+/** Campaign send errors that should mark FAILED immediately rather than retrying in the background dispatcher. */
+export function isPermanentCampaignError(error: string | null | undefined): boolean {
+  return hasMetaCode(error, '131050|131049|131048|368|131026|132000|132001|132012|132015|132016');
 }
 
 export interface RefusalStats {

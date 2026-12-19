@@ -761,6 +761,13 @@ export class InternalMembershipController {
     private readonly prisma: PrismaService,
   ) {}
 
+  /** User ids of everyone who is a member now (notification-service leaves them out of membership messages). */
+  @Get('active')
+  async active() {
+    const rows = await this.prisma.membership.findMany({ where: { status: 'ACTIVE', OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] }, select: { userId: true }, distinct: ['userId'] });
+    return rows.map((r) => r.userId);
+  }
+
   /** Is this athlete a member now, and what may non-members do (application-service checks this). */
   @Get(':userId')
   async get(@Param('userId', ParseUUIDPipe) userId: string) {

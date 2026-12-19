@@ -1,24 +1,30 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, type OnApplicationShutdown, Param, ParseUUIDPipe, Patch, Post, Query, Res, ServiceUnavailableException } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { Equals, IsDefined, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
+import { Equals, IsArray, IsDefined, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
 import { Events, Role, SHARE_CONSENT_VERSION, UNIVERSITY_REQUEST_STATUSES, type UniversityRequestChangedEvent } from '@aci/contracts';
-import { API, AuditService, CurrentUser, OutboxService, PageQuery, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, AuditService, CurrentUser, Internal, OutboxService, PageQuery, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { ApplicationService } from './application.service';
-import { Clients } from './clients';
+import { renderAthleteSummary } from './athlete-summary-pdf';
+import { Clients, type AthleteNeeds } from './clients';
+import type { ApplicationConfig } from './config';
 import { DEAD, REQUEST_ACTIVE, freeLimitReached, limitMessage } from './free-limits';
 import { PrismaService } from './prisma.service';
+import { askCount, canAskNow, reminderDue, sendingHours, universitiesText } from './request-rules';
 import type { Prisma, UniversityRequest } from './generated/prisma';
 
 const STATUSES: string[] = [...UNIVERSITY_REQUEST_STATUSES];
 /** The outcomes staff can record from each status. CONVERTED has its own action; WITHDRAWN is the athlete's. */
 const NEXT: Record<string, string[]> = {
-  NEW: ['IN_REVIEW', 'INTERESTED', 'NOT_SELECTED'],
-  IN_REVIEW: ['INTERESTED', 'NOT_SELECTED'],
+  NEW: ['IN_REVIEW', 'SENT', 'NOT_SELECTED'],
+  IN_REVIEW: ['SENT', 'NOT_SELECTED'],
+  SENT: ['INTERESTED', 'NOT_SELECTED'],
   INTERESTED: ['NOT_SELECTED'],
   NOT_SELECTED: ['IN_REVIEW'],
 };
-const STAFF_STATUSES = ['IN_REVIEW', 'INTERESTED', 'NOT_SELECTED'];
+const STAFF_STATUSES = ['IN_REVIEW', 'SENT', 'INTERESTED', 'NOT_SELECTED'];
+const SENT_VIA = ['EMAIL', 'WHATSAPP', 'PHONE', 'IN_PERSON'];
 
 class ShareConsentDto {
   @ApiProperty() @Equals(true, { message: 'Please agree to share your details with the university' }) accepted: boolean;
@@ -40,6 +46,13 @@ class RequestQuery extends PageQuery {
 class UpdateRequestDto {
   @ApiPropertyOptional({ enum: STAFF_STATUSES }) @IsOptional() @IsIn(STAFF_STATUSES) status?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) staffNote?: string;
+  /** With SENT: who at the university received it, and how */
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) sentTo?: string;
+  @ApiPropertyOptional({ enum: SENT_VIA }) @IsOptional() @IsIn(SENT_VIA) sentVia?: string;
+}
+
+class ApplicantsDto {
+  @IsArray() userIds: string[];
 }
 
 class ConvertRequestDto {
@@ -50,8 +63,13 @@ class ConvertRequestDto {
 const athleteView = (r: UniversityRequest) => ({ id: r.id, universityId: r.universityId, universityName: r.universityName, status: r.status, requestedAt: r.requestedAt, applicationId: r.applicationId });
 
 @Injectable()
-export class UniversityRequestService {
+export class UniversityRequestService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(UniversityRequestService.name);
+  private timer?: NodeJS.Timeout;
+  private first?: NodeJS.Timeout;
+
   constructor(
+    @Inject(APP_CONFIG) private readonly config: ApplicationConfig,
     private readonly prisma: PrismaService,
     private readonly clients: Clients,
     private readonly redis: RedisService,
@@ -60,8 +78,114 @@ export class UniversityRequestService {
     private readonly applications: ApplicationService,
   ) {}
 
+  private get autoAsk() {
+    return this.config.env.AUTO_DOCUMENT_REQUESTS === 'on';
+  }
+
+  onApplicationBootstrap() {
+    const run = () => void this.remind().catch((e: Error) => this.logger.warn(`Document reminders failed: ${e.message}`));
+    this.first = setTimeout(run, 60_000);
+    this.timer = setInterval(run, 15 * 60_000);
+  }
+  onApplicationShutdown() {
+    clearTimeout(this.first);
+    clearInterval(this.timer);
+  }
+
+  /** The list and applying must work without it, so a failure only leaves the profile details out. */
+  private async needsOf(userIds: string[]): Promise<Map<string, AthleteNeeds>> {
+    const ids = [...new Set(userIds)];
+    const rows = ids.length
+      ? await this.clients.athleteNeeds(ids).catch((e: Error) => {
+          this.logger.warn(`Could not read what applicants still need: ${e.message}`);
+          return [];
+        })
+      : [];
+    return new Map(rows.map((r) => [r.userId, r]));
+  }
+
+  private openRequests(athleteUserId?: string) {
+    return this.prisma.universityRequest.findMany({ where: { status: { in: REQUEST_ACTIVE }, ...(athleteUserId ? { athleteUserId } : {}) }, orderBy: { requestedAt: 'desc' } });
+  }
+
+  /** One WhatsApp message naming what is missing, counted on all of the athlete's open requests. */
+  private async askDocuments(rows: UniversityRequest[], needs: AthleteNeeds) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.universityRequest.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { docsAskedAt: new Date(), docsAskCount: askCount(rows) + 1 } });
+      await this.announce(tx, { ...rows[0], universityName: universitiesText(rows.map((r) => r.universityName)) }, 'DOCUMENTS', { missing: needs.missingText });
+    });
+  }
+
+  /** Applicants whose profile still misses something get at most 3 messages, in the daytime (request-rules.ts). */
+  async remind(now = new Date()): Promise<{ asked: number }> {
+    if (!this.autoAsk || !sendingHours(now)) return { asked: 0 };
+    const done = await this.redis.withLock('request-reminders', 10 * 60_000, async () => {
+      const byAthlete = new Map<string, UniversityRequest[]>();
+      for (const r of await this.openRequests()) byAthlete.set(r.athleteUserId, [...(byAthlete.get(r.athleteUserId) ?? []), r]);
+      const due = [...byAthlete].filter(([, rows]) => reminderDue(rows, now));
+      let asked = 0;
+      for (let i = 0; i < due.length; i += 500) {
+        const part = due.slice(i, i + 500);
+        const needs = await this.needsOf(part.map(([id]) => id));
+        for (const [id, rows] of part) {
+          const n = needs.get(id);
+          if (!n?.missing.length) continue;
+          await this.askDocuments(rows, n);
+          asked++;
+        }
+      }
+      if (asked) this.logger.log(`Asked ${asked} applicant(s) for missing documents`);
+      return { asked };
+    });
+    return done ?? { asked: 0 };
+  }
+
+  /** Staff press "Ask for documents". */
+  async askNow(id: string, actor: AuthUser) {
+    const r = await this.prisma.universityRequest.findUnique({ where: { id } });
+    if (!r) throw new NotFoundException({ message: 'Request not found', code: 'NOT_FOUND' });
+    const done = await this.redis.withLock(`request-ask:${r.athleteUserId}`, 30_000, async () => {
+      const rows = await this.openRequests(r.athleteUserId);
+      if (!rows.length) throw new ConflictException({ message: 'This application is closed', code: 'INVALID_TRANSITION' });
+      if (!canAskNow(rows)) throw new ConflictException({ message: 'This athlete was already asked in the last day', code: 'ALREADY_ASKED' });
+      const [n] = await this.clients.athleteNeeds([r.athleteUserId]);
+      if (!n?.missing.length) {
+        throw new ConflictException({ message: 'Nothing is missing, or the profile is locked. To get a document again, open the profile and press Request changes.', code: 'NOTHING_MISSING' });
+      }
+      await this.askDocuments(rows, n);
+      await this.audit.log(actor, { action: 'university_request.ask_documents', entityType: 'UniversityRequest', entityId: id, after: { missing: n.missing } });
+      return { asked: n.missingText };
+    });
+    if (!done) throw new ConflictException({ message: 'Someone else is doing this now. Reload the page.', code: 'BUSY' });
+    return done;
+  }
+
+  /** One-page PDF for the university. Only once our team has verified the profile, and only with the athlete's consent. */
+  async summary(id: string, actor: AuthUser) {
+    const r = await this.prisma.universityRequest.findUnique({ where: { id } });
+    if (!r) throw new NotFoundException({ message: 'Request not found', code: 'NOT_FOUND' });
+    if (r.status === 'WITHDRAWN') throw new ConflictException({ message: 'The athlete has withdrawn this request', code: 'WITHDRAWN' });
+    if (!r.consentAt) throw new ConflictException({ message: 'This athlete has not agreed to share their details', code: 'NO_CONSENT' });
+    const a = await this.clients.athleteBrief(r.athleteUserId);
+    if (a.status !== 'VERIFIED') throw new ConflictException({ message: "Verify the athlete's profile and documents first", code: 'ATHLETE_NOT_VERIFIED' });
+    const photo = a.photoDocumentId ? await this.clients.documentContent(a.photoDocumentId).catch(() => null) : null;
+    const pdf = await renderAthleteSummary(a, r.universityName, photo, this.config.env.COMPANY_LEGAL_NAME);
+    await this.audit.log(actor, { action: 'university_request.summary', entityType: 'UniversityRequest', entityId: id });
+    return { pdf, fileName: `${r.athleteCode}-summary.pdf` };
+  }
+
+  /** Which of these athletes have an application that is still open or succeeded (for membership messages). */
+  async applicants(userIds: string[]): Promise<string[]> {
+    const athleteUserId = { in: userIds.filter((x) => typeof x === 'string').slice(0, 30_000) };
+    const [a, b] = await Promise.all([
+      this.prisma.universityRequest.findMany({ where: { athleteUserId, status: { in: [...REQUEST_ACTIVE, 'CONVERTED'] } }, select: { athleteUserId: true }, distinct: ['athleteUserId'] }),
+      this.prisma.application.findMany({ where: { athleteUserId, status: { notIn: DEAD } }, select: { athleteUserId: true }, distinct: ['athleteUserId'] }),
+    ]);
+    return [...new Set([...a, ...b].map((x) => x.athleteUserId))];
+  }
+
   /** Tells the athlete (and, for a new one, our team) through notification-service. */
-  private announce(tx: Prisma.TransactionClient, r: UniversityRequest, status: UniversityRequestChangedEvent['status'], profileComplete?: boolean) {
+  private announce(tx: Prisma.TransactionClient, r: UniversityRequest, status: UniversityRequestChangedEvent['status'], extra: Pick<UniversityRequestChangedEvent, 'profileComplete' | 'missing'> = {}) {
     return this.outbox.add<UniversityRequestChangedEvent>(tx, Events.UniversityRequestChanged, {
       requestId: r.id,
       athleteUserId: r.athleteUserId,
@@ -70,7 +194,7 @@ export class UniversityRequestService {
       sport: r.sport,
       universityName: r.universityName,
       status,
-      profileComplete,
+      ...extra,
     });
   }
 
@@ -95,6 +219,9 @@ export class UniversityRequestService {
     if (athlete.isMinor && !guardianName) {
       throw new BadRequestException({ message: 'You are under 18: a parent or guardian must agree and enter their name', code: 'GUARDIAN_CONSENT_REQUIRED' });
     }
+
+    const needs = this.autoAsk ? (await this.needsOf([user.id])).get(user.id) : undefined;
+    const missing = needs?.missing.length ? needs.missingText : undefined;
 
     const saved = await this.redis.withLock(`apply:${user.id}`, 30_000, async () => {
       const [existing, applications, requests, ms] = await Promise.all([
@@ -126,12 +253,19 @@ export class UniversityRequestService {
         consentName: athlete.isMinor ? guardianName! : athlete.fullName,
         consentVersion: consent.version,
         applicationId: null,
+        sentAt: null,
+        sentById: null,
+        sentTo: null,
+        sentVia: null,
+        // The message that confirms the application already names what is missing, so it counts as the first one.
+        docsAskedAt: missing ? new Date() : null,
+        docsAskCount: missing ? 1 : 0,
       };
       return this.prisma.$transaction(async (tx) => {
         const r = existing
           ? await tx.universityRequest.update({ where: { id: existing.id }, data: { ...data, handledById: null, handledAt: null } })
           : await tx.universityRequest.create({ data: { ...data, athleteUserId: user.id, universityId } });
-        await this.announce(tx, r, 'NEW');
+        await this.announce(tx, r, 'NEW', { missing });
         return r;
       });
     });
@@ -167,7 +301,8 @@ export class UniversityRequestService {
       this.prisma.universityRequest.count({ where }),
       this.prisma.universityRequest.groupBy({ by: ['status'], _count: { _all: true } }),
     ]);
-    return { ...toPage(items, total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+    const needs = await this.needsOf(items.map((r) => r.athleteUserId));
+    return { ...toPage(items.map((r) => ({ ...r, profile: needs.get(r.athleteUserId) ?? null })), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
   async update(id: string, dto: UpdateRequestDto, actor: AuthUser) {
@@ -181,18 +316,25 @@ export class UniversityRequestService {
           : { message: 'This request has already moved on. Reload the page.', code: 'INVALID_TRANSITION' },
       );
     }
-    const athlete = status === 'INTERESTED' ? await this.clients.athleteByUser(before.athleteUserId) : null;
+    const sentTo = dto.sentTo?.trim();
+    const athlete = status === 'INTERESTED' || status === 'SENT' ? await this.clients.athleteByUser(before.athleteUserId) : null;
+    if (status === 'SENT') {
+      if (!sentTo || !dto.sentVia) throw new BadRequestException({ message: 'Enter who at the university received it, and how', code: 'SENT_TO_REQUIRED' });
+      if (!before.consentAt) throw new ConflictException({ message: 'This athlete has not agreed to share their details', code: 'NO_CONSENT' });
+      if (athlete!.status !== 'VERIFIED') throw new ConflictException({ message: "Verify the athlete's profile and documents before sending them to the university", code: 'ATHLETE_NOT_VERIFIED' });
+    }
     return this.prisma.$transaction(async (tx) => {
       // Only from the status just checked, so a withdrawal at the same moment is never overwritten.
       const { count } = await tx.universityRequest.updateMany({
         where: { id, ...(status ? { status: before.status } : {}) },
-        data: { ...(status ? { status, handledById: actor.id, handledAt: new Date() } : {}), ...(dto.staffNote !== undefined ? { staffNote: dto.staffNote.trim() || null } : {}) },
+        data: { ...(status ? { status, handledById: actor.id, handledAt: new Date() } : {}), ...(status === 'SENT' ? { sentAt: new Date(), sentById: actor.id, sentTo, sentVia: dto.sentVia } : {}), ...(dto.staffNote !== undefined ? { staffNote: dto.staffNote.trim() || null } : {}) },
       });
       if (!count) throw new ConflictException({ message: 'This request was just changed. Reload the page.', code: 'INVALID_TRANSITION' });
       const after = await tx.universityRequest.findUniqueOrThrow({ where: { id } });
-      if (status === 'INTERESTED') await this.announce(tx, after, 'INTERESTED', ['SUBMITTED', 'VERIFIED'].includes(athlete!.status));
+      if (status === 'INTERESTED') await this.announce(tx, after, 'INTERESTED', { profileComplete: ['SUBMITTED', 'VERIFIED'].includes(athlete!.status) });
+      if (status === 'SENT') await this.announce(tx, after, 'SENT');
       if (status === 'NOT_SELECTED') await this.announce(tx, after, 'NOT_SELECTED');
-      await this.audit.log(actor, { action: 'university_request.update', entityType: 'UniversityRequest', entityId: id, before: { status: before.status, staffNote: before.staffNote }, after: { status: after.status, staffNote: after.staffNote } }, tx);
+      await this.audit.log(actor, { action: 'university_request.update', entityType: 'UniversityRequest', entityId: id, before: { status: before.status, staffNote: before.staffNote }, after: { status: after.status, staffNote: after.staffNote, ...(status === 'SENT' ? { sentTo, sentVia: dto.sentVia } : {}) } }, tx);
       return after;
     });
   }
@@ -210,7 +352,7 @@ export class UniversityRequestService {
       if (program.universityId !== r.universityId) throw new BadRequestException({ message: 'That scholarship belongs to another university', code: 'WRONG_UNIVERSITY' });
       // Already applied to this scholarship (or an earlier try stopped half way): use that application.
       const open = await this.prisma.application.findFirst({ where: { athleteUserId: r.athleteUserId, programId: dto.programId, status: { notIn: DEAD } }, select: { id: true } });
-      const app = open ?? (await this.applications.staffCreate(actor, { athleteUserId: r.athleteUserId, programId: dto.programId, waiveFee: true, note: `From the athlete's application to ${r.universityName}` }));
+      const app = open ?? (await this.applications.staffCreate(actor, { athleteUserId: r.athleteUserId, programId: dto.programId, waiveFee: true, note: `From the athlete's application to ${r.universityName}` }, true));
       await this.prisma.$transaction(async (tx) => {
         await tx.universityRequest.update({ where: { id }, data: { status: 'CONVERTED', applicationId: app.id, handledById: actor.id, handledAt: new Date() } });
         await this.audit.log(actor, { action: 'university_request.convert', entityType: 'UniversityRequest', entityId: id, before: { status: r.status }, after: { status: 'CONVERTED', applicationId: app.id } }, tx);
@@ -261,9 +403,36 @@ export class StaffUniversityRequestsController {
     return this.svc.update(id, dto, u);
   }
 
+  @Post(':id/ask-documents')
+  @HttpCode(200)
+  ask(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.svc.askNow(id, u);
+  }
+
+  @Get(':id/summary')
+  async summary(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Res() res: Response) {
+    const { pdf, fileName } = await this.svc.summary(id, u);
+    res.setHeader('content-type', 'application/pdf');
+    res.setHeader('content-disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('cache-control', 'private, no-store');
+    res.send(Buffer.from(pdf));
+  }
+
   @Post(':id/convert')
   @HttpCode(200)
   convert(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConvertRequestDto, @CurrentUser() u: AuthUser) {
     return this.svc.convert(id, dto, u);
+  }
+}
+
+@Controller('internal/university-requests')
+@Internal()
+export class InternalUniversityRequestsController {
+  constructor(private readonly svc: UniversityRequestService) {}
+
+  @Post('applicants')
+  @HttpCode(200)
+  applicants(@Body() dto: ApplicantsDto) {
+    return this.svc.applicants(dto.userIds);
   }
 }

@@ -4,6 +4,7 @@ import { Role } from '@aci/contracts';
 import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { AthleteService, ageOn, FULL, isAadhaarVerified, requiredDocuments, type FullProfile } from './athlete.service';
 import { applyReadiness } from './apply-ready';
+import { athleteNeeds, needsText } from './athlete-needs';
 import { IdentityService } from './identity.service';
 import { PrismaService } from './prisma.service';
 import { ReviewTrailService } from './review-trail.service';
@@ -272,7 +273,60 @@ export class AthleteAdminController {
 @Controller('internal/athletes')
 @Internal()
 export class InternalAthleteController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly svc: AthleteService,
+  ) {}
+
+  /** For university requests: where each athlete's profile stands and what they still have to add. */
+  @Post('needs')
+  @HttpCode(200)
+  async needs(@Body() body: { userIds: string[] }) {
+    const ids = Array.isArray(body?.userIds) ? body.userIds.filter((x) => typeof x === 'string').slice(0, 1000) : [];
+    if (!ids.length) return [];
+    const rows = await this.prisma.athleteProfile.findMany({ where: { userId: { in: ids } }, include: FULL });
+    return rows.map((p) => {
+      const missing = athleteNeeds({ status: p.status, remaining: this.svc.completeness(p).progress.remaining, documents: p.documents });
+      return {
+        userId: p.userId,
+        status: p.status,
+        review: reviewState(p.documents, requiredDocuments(p)),
+        documents: p.documents.length,
+        verified: p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length,
+        missing,
+        missingText: needsText(missing),
+      };
+    });
+  }
+
+  /** What the athlete agreed to share with a university (contracts shareConsentText), and nothing else. */
+  @Get('by-user/:userId/brief')
+  async brief(@Param('userId', ParseUUIDPipe) userId: string) {
+    const p = await this.prisma.athleteProfile.findUnique({ where: { userId }, include: FULL });
+    if (!p) throw new NotFoundException({ message: 'Athlete profile not found', code: 'PROFILE_NOT_FOUND' });
+    const s = p.sports;
+    return {
+      athleteCode: p.athleteCode,
+      status: p.status,
+      fullName: [p.firstName, p.lastName].filter(Boolean).join(' '),
+      age: p.dateOfBirth ? ageOn(p.dateOfBirth) : null,
+      phone: p.phone,
+      email: p.email,
+      city: p.city,
+      state: p.state,
+      currentClass: p.currentClass,
+      photoDocumentId: p.profilePhotoDocumentId,
+      sport: s?.primarySport ?? null,
+      level: s?.rankingLevel ?? null,
+      ranking: s?.rankingValue ?? null,
+      ageGroup: s?.ageGroup ?? null,
+      club: s?.currentClub ?? null,
+      yearsOfTraining: s?.yearsOfTraining ?? null,
+      bestPerformance: s?.bestPerformance ?? null,
+      medals: { gold: s?.medalsGold ?? 0, silver: s?.medalsSilver ?? 0, bronze: s?.medalsBronze ?? 0 },
+      international: s?.internationalParticipation ? s.internationalDetails || 'Yes' : null,
+    };
+  }
 
   /** Athletes who have submitted their profile, and when (marketing-service gates rewards on this). */
   @Get('completions')

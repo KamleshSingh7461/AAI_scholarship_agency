@@ -28,6 +28,8 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   // Applications to a university without a listed scholarship ("Apply" on a university)
   { key: 'university_request_staff', channel: 'EMAIL', subject: 'New application: {{athleteName}} to {{universityName}}', body: 'An athlete has applied to a university.\n\nAthlete: {{athleteName}} ({{athleteCode}})\nSport: {{sport}}\nUniversity: {{universityName}}\n\nOpen it in the staff portal: {{adminPortalUrl}}/university-requests\n\n— {{brand}}' },
   { key: 'university_request_received', channel: 'WHATSAPP', body: 'Hi {{name}}, we have received your application to {{universityName}}. Our team will check it and message you. Track it: {{studentPortalUrl}}/applications' },
+  { key: 'university_request_documents', channel: 'WHATSAPP', body: 'Hi {{name}}, we have your application to {{universityName}}. To process it, we still need: {{missing}}. Please add this here: {{studentPortalUrl}}/onboarding' },
+  { key: 'university_request_sent', channel: 'WHATSAPP', body: 'Hi {{name}}, our team has checked your profile and sent your application to {{universityName}}. We will message you when they reply. Track it: {{studentPortalUrl}}/applications' },
   { key: 'university_request_interested', channel: 'WHATSAPP', body: 'Good news {{name}}! {{universityName}} is interested in your application. {{nextStep}} Open: {{studentPortalUrl}}/onboarding' },
   { key: 'university_request_not_selected', channel: 'WHATSAPP', body: 'Hi {{name}}, your application to {{universityName}} was not selected this time. You can apply to other universities: {{studentPortalUrl}}/programs' },
 

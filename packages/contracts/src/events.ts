@@ -89,7 +89,10 @@ export interface UniversityRequestChangedEvent {
   athleteName: string;
   sport: string | null;
   universityName: string;
-  status: 'NEW' | 'INTERESTED' | 'NOT_SELECTED';
+  /** DOCUMENTS: a reminder about what is still missing, not a change of status */
+  status: 'NEW' | 'DOCUMENTS' | 'SENT' | 'INTERESTED' | 'NOT_SELECTED';
+  /** With NEW and DOCUMENTS: what the athlete still has to add, e.g. "Government ID, Address proof" */
+  missing?: string;
   /** Sent only with INTERESTED: whether the athlete still has documents or a reference to add. */
   profileComplete?: boolean;
 }

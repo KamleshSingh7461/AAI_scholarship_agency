@@ -118,6 +118,30 @@ export const RECIPES: (Omit<AutomationInput, 'dailyLimit'> & { recipe: string; d
     maxSends: 1,
     onlyWithMatches: true,
   },
+  {
+    recipe: 'membership_applied',
+    name: 'Membership: athletes who applied',
+    description: 'Athletes who applied and are not members: universities see members first, and members can apply to every university. Stops when they join.',
+    templateName: 'aci_membership_benefits',
+    params: { body: [s('firstName', 'Athlete')], buttons: [{ index: 0, value: 'membership', utm: true }] },
+    audience: { athletes: { enabled: true, applied: true, notMembers: true } },
+    waitDays: 1,
+    repeatEveryDays: 7,
+    maxSends: 3,
+    onlyWithMatches: false,
+  },
+  {
+    recipe: 'membership_profile_done',
+    name: 'Membership: profile submitted or verified',
+    description: 'Athletes who finished their profile and are not members. Stops when they join.',
+    templateName: 'aci_membership_benefits',
+    params: { body: [s('firstName', 'Athlete')], buttons: [{ index: 0, value: 'membership', utm: true }] },
+    audience: { athletes: { enabled: true, stages: ['SUBMITTED', 'VERIFIED'], notMembers: true } },
+    waitDays: 3,
+    repeatEveryDays: 14,
+    maxSends: 2,
+    onlyWithMatches: false,
+  },
 ];
 
 interface Plan {

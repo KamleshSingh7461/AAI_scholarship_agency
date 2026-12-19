@@ -27,6 +27,39 @@ export interface AthleteSummary {
   guardian: { name: string; relation?: string; phone?: string; email?: string } | null;
 }
 
+/** Where an applicant's profile stands (athlete-service /internal/athletes/needs) */
+export interface AthleteNeeds {
+  userId: string;
+  status: string;
+  review: 'NOT_CHECKED' | 'IN_PROGRESS' | 'SEND_BACK' | 'READY';
+  documents: number;
+  verified: number;
+  missing: string[];
+  missingText: string;
+}
+
+export interface AthleteBrief {
+  athleteCode: string;
+  status: string;
+  fullName: string;
+  age: number | null;
+  phone: string;
+  email: string | null;
+  city: string | null;
+  state: string | null;
+  currentClass: string | null;
+  photoDocumentId: string | null;
+  sport: string | null;
+  level: string | null;
+  ranking: string | null;
+  ageGroup: string | null;
+  club: string | null;
+  yearsOfTraining: number | null;
+  bestPerformance: string | null;
+  medals: { gold: number; silver: number; bronze: number };
+  international: string | null;
+}
+
 export interface ProgramView {
   id: string;
   code: string;
@@ -79,6 +112,18 @@ export class Clients {
 
   athleteByUser(userId: string) {
     return this.http.get<AthleteSummary>('athlete', `/internal/athletes/by-user/${userId}`);
+  }
+
+  athleteNeeds(userIds: string[]) {
+    return this.http.post<AthleteNeeds[]>('athlete', '/internal/athletes/needs', { userIds });
+  }
+
+  athleteBrief(userId: string) {
+    return this.http.get<AthleteBrief>('athlete', `/internal/athletes/by-user/${userId}/brief`);
+  }
+
+  documentContent(id: string) {
+    return this.http.get<{ mimeType: string; contentBase64: string }>('document', `/internal/documents/${id}/content`);
   }
 
   program(id: string) {

@@ -375,7 +375,7 @@ model UniversityRequest {
   universityName   String
   /// End of the athlete's paid membership (kept current from membership.changed). Members are listed first.
   memberUntil      DateTime?
-  /// NEW | IN_REVIEW | INTERESTED | NOT_SELECTED | CONVERTED (became a scholarship application) | WITHDRAWN
+  /// NEW | IN_REVIEW | SENT (to the university) | INTERESTED | NOT_SELECTED | CONVERTED (became a scholarship application) | WITHDRAWN
   status           String    @default("NEW")
   staffNote        String?
   handledById      String?   @db.Uuid
@@ -386,6 +386,14 @@ model UniversityRequest {
   consentName      String?
   consentVersion   String?
   applicationId    String?   @db.Uuid
+  /// When, by whom, to whom and how (EMAIL | WHATSAPP | PHONE | IN_PERSON) the athlete was sent to the university
+  sentAt           DateTime?
+  sentById         String?   @db.Uuid
+  sentTo           String?
+  sentVia          String?
+  /// When the athlete was last asked for missing documents, and how often (request-rules.ts)
+  docsAskedAt      DateTime?
+  docsAskCount     Int       @default(0)
   /// When the athlete last asked (asking again after it was not selected or withdrawn reopens the same row)
   requestedAt      DateTime  @default(now())
   createdAt        DateTime  @default(now())

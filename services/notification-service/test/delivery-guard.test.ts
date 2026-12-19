@@ -1,7 +1,7 @@
 // Unit tests for retrying held-back messages, daily caps and auto-pause. Run: npm test -w @aci/notification-service (no network).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { batchTime, daysNeeded, inSendingHours, isEcosystemHold, isHardStop, isRefusal, pauseReason, retryDue, spread, tally } from '../src/delivery-guard.ts';
+import { batchTime, daysNeeded, inSendingHours, isEcosystemHold, isHardStop, isOptOutError, isPermanentCampaignError, isRefusal, pauseReason, retryDue, spread, tally } from '../src/delivery-guard.ts';
 
 const H131049 = '131049 This message was not delivered to maintain healthy ecosystem engagement.';
 // 2026-12-08 12:00 IST = 06:30 UTC
@@ -22,6 +22,12 @@ describe('Meta errors', () => {
     assert.equal(isHardStop('131048 Spam rate limit hit'), true);
     assert.equal(isHardStop('368 Temporarily blocked for policy violations'), true);
     assert.equal(isHardStop(H131049), false);
+    assert.equal(isOptOutError('[meta-whatsapp] HTTP 400: {"error":{"code":131050}}'), true);
+    assert.equal(isOptOutError(H131049), false);
+    assert.equal(isPermanentCampaignError('[meta-whatsapp] HTTP 429: {"error":{"code":131048}}'), true);
+    assert.equal(isPermanentCampaignError('[meta-whatsapp] HTTP 400: {"error":{"code":368}}'), true);
+    assert.equal(isPermanentCampaignError('[meta-whatsapp] HTTP 429: {"error":{"code":131056}}'), false);
+    assert.equal(isPermanentCampaignError('[meta-whatsapp] HTTP 500: temporary'), false);
   });
 });
 

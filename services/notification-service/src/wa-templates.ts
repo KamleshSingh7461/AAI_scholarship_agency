@@ -74,6 +74,25 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     samples: { name: 'Kamlesh Singh', universityName: 'IES University, Bhopal' },
   },
   {
+    // Confirms the application and asks for what is missing; also the reminder (at most 3 messages in all)
+    key: 'university_request_documents',
+    name: 'aci_university_request_documents',
+    header: { text: 'Documents needed' },
+    body: 'Dear {{1}},\n\nWe have your application to *{{2}}*. To process it, we still need:\n\n*{{3}}*\n\nPlease add this in your athlete portal, so our team can check it and send your application to the university.',
+    params: ['name', 'universityName', 'missing'],
+    button: { text: 'Add my documents', portal: 'student', path: 'onboarding' },
+    samples: { name: 'Kamlesh Singh', universityName: 'IES University, Bhopal', missing: 'Government ID, Date of birth proof, Address proof' },
+  },
+  {
+    key: 'university_request_sent',
+    name: 'aci_university_request_sent',
+    header: { text: 'Application sent' },
+    body: 'Dear {{1}},\n\nOur team has checked your profile and sent your application to *{{2}}*.\n\nWe will message you here when the university replies.',
+    params: ['name', 'universityName'],
+    button: { text: 'Track application', portal: 'student', path: 'applications' },
+    samples: { name: 'Kamlesh Singh', universityName: 'IES University, Bhopal' },
+  },
+  {
     key: 'university_request_interested',
     name: 'aci_university_request_interested',
     header: { text: 'Application update' },

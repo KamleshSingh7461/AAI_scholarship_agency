@@ -5,9 +5,10 @@ import { Suspense } from 'react';
 import { date, statusLabel } from '@aci/web-shared';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
-import { Card, EmptyState, Input, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
+import { Alert, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { Money } from '@/components/money';
 import type { Application, Paged } from '@/lib/types';
+import { useRequestCounts } from '@/lib/new-requests';
 import { useUrlState } from '@/lib/url-state';
 
 const PIPELINE = ['', 'PAYMENT_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'AGREEMENTS_PENDING', 'AWARDED', 'REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
@@ -29,6 +30,8 @@ function ApplicationsInner() {
   const [page, setPage] = useUrlState('page', 1);
   const { data } = useApi<Paged<Application>>('/applications', { status, q, page, pageSize: 25 });
   const counts = data?.statusCounts ?? {};
+  const { fresh, checking, interested } = useRequestCounts();
+  const waiting = fresh + checking + interested;
   const pick = (v: string) => {
     setStatus(v);
     setPage(1);
@@ -37,6 +40,11 @@ function ApplicationsInner() {
   return (
     <div>
       <PageHeader title="Applications" breadcrumb="Home / Applications" subtitle="Review athletes, forward to the university and record its decision." />
+      {waiting > 0 && (
+        <Alert tone="info" className="mb-4" title={`${waiting} athlete application${waiting === 1 ? '' : 's'} to universities without a listed scholarship`}>
+          They are under <Link href="/university-requests" className="font-semibold underline">University requests</Link>, and come here once the university says yes.
+        </Alert>
+      )}
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
           <label className="relative block max-w-md">

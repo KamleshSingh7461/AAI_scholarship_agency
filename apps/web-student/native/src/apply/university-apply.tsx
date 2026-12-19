@@ -124,10 +124,12 @@ export function UniversityRequestList({ items, needsDocuments, onChange }: { ite
             <Text style={[st.state, r.status === 'INTERESTED' && { color: colors.accent700 }]}>{UNIVERSITY_REQUEST_LABEL[r.status]}</Text>
             <Text style={st.place}>Applied {date(r.requestedAt)}</Text>
           </View>
-          {r.status === 'INTERESTED' ? (
-            <Text style={st.next}>{needsDocuments ? 'Add your ID documents and one reference, so we can send your details.' : 'Our team will contact you with the next step.'}</Text>
+          {OPEN_REQUEST_STATUSES.includes(r.status) && needsDocuments ? (
+            <Text style={st.next}>To process it, we still need your documents. Add them and submit your profile.</Text>
+          ) : r.status === 'INTERESTED' ? (
+            <Text style={st.next}>Our team will contact you with the next step.</Text>
           ) : null}
-          {r.status === 'INTERESTED' && needsDocuments ? <Button title="Add my documents" onPress={() => router.push('/profile/quick')} /> : null}
+          {OPEN_REQUEST_STATUSES.includes(r.status) && needsDocuments ? <Button title="Add my documents" onPress={() => router.push('/profile/quick')} /> : null}
           {r.status === 'CONVERTED' && r.applicationId ? (
             <Button title="See the scholarship application" variant="secondary" onPress={() => router.push({ pathname: '/application/[id]', params: { id: r.applicationId! } })} />
           ) : null}

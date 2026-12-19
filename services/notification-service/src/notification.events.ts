@@ -64,11 +64,18 @@ export class NotificationEvents {
 
   @OnEvent(Events.UniversityRequestChanged)
   async onUniversityRequest(e: UniversityRequestChangedEvent, { tx, event }: EventContext) {
-    const key = { NEW: 'university_request_received', INTERESTED: 'university_request_interested', NOT_SELECTED: 'university_request_not_selected' }[e.status];
+    const key = {
+      // Something missing: one message that confirms the application and asks for it, not two.
+      NEW: e.missing ? 'university_request_documents' : 'university_request_received',
+      DOCUMENTS: 'university_request_documents',
+      SENT: 'university_request_sent',
+      INTERESTED: 'university_request_interested',
+      NOT_SELECTED: 'university_request_not_selected',
+    }[e.status];
     if (!key) return;
     const nextStep = e.profileComplete ? 'Our team will contact you with the details.' : 'Upload your ID documents and add one reference, so we can send your details.';
     await this.notify.enqueue(
-      { templateKey: key, channels: ['WHATSAPP'], userId: e.athleteUserId, data: { name: e.athleteName, universityName: e.universityName, nextStep }, sourceEventId: event.id },
+      { templateKey: key, channels: ['WHATSAPP'], userId: e.athleteUserId, data: { name: e.athleteName, universityName: e.universityName, nextStep, missing: e.missing ?? '' }, sourceEventId: event.id },
       tx,
     );
     if (e.status !== 'NEW') return;

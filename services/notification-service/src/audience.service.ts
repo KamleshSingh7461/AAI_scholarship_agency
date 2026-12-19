@@ -22,6 +22,10 @@ export interface CampaignAudience {
     joinedFrom?: string;
     joinedTo?: string;
     adultsOnly?: boolean;
+    /** Only athletes without a paid membership now */
+    notMembers?: boolean;
+    /** Only athletes with an application to a university or scholarship */
+    applied?: boolean;
   };
   /** Saved WhatsApp contacts */
   contacts?: {
@@ -117,10 +121,20 @@ export class AudienceService {
     };
 
     if (a?.athletes?.enabled) {
-      const { enabled: _e, ...filter } = a.athletes;
+      const { enabled: _e, notMembers, applied, ...filter } = a.athletes;
       const res = await this.http.post<{ rows: AthleteRow[] }>('athlete', '/internal/athletes/audience', filter, { timeoutMs: 60_000 });
-      athletes = res.rows.length;
-      for (const r of res.rows) {
+      let rows = res.rows;
+      // If either list cannot be read nothing is sent: better late than asking a member to buy a membership.
+      if (notMembers) {
+        const members = new Set(await this.http.get<string[]>('marketing', '/internal/membership/active'));
+        rows = rows.filter((r) => !members.has(r.userId));
+      }
+      if (applied && rows.length) {
+        const who = new Set(await this.http.post<string[]>('application', '/internal/university-requests/applicants', { userIds: rows.map((r) => r.userId) }, { timeoutMs: 60_000 }));
+        rows = rows.filter((r) => who.has(r.userId));
+      }
+      athletes = rows.length;
+      for (const r of rows) {
         const { whatsapp, ...rest } = r;
         add(whatsapp, rest);
       }

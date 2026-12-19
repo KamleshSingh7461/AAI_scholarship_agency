@@ -2,7 +2,7 @@
 export const DEAD: string[] = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 export const TERMINAL: string[] = ['AWARDED', ...DEAD];
 /** University requests still open. One that became an application counts as that application instead. */
-export const REQUEST_ACTIVE: string[] = ['NEW', 'IN_REVIEW', 'INTERESTED'];
+export const REQUEST_ACTIVE: string[] = ['NEW', 'IN_REVIEW', 'SENT', 'INTERESTED'];
 
 export interface FreeLimits {
   nonMemberUniversities: number | null;

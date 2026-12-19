@@ -27,14 +27,15 @@ export function shareConsentText(university: string, minor: boolean): string {
 }
 
 /** An athlete's application to a university without a listed scholarship. */
-export const UNIVERSITY_REQUEST_STATUSES = ['NEW', 'IN_REVIEW', 'INTERESTED', 'NOT_SELECTED', 'CONVERTED', 'WITHDRAWN'] as const;
+export const UNIVERSITY_REQUEST_STATUSES = ['NEW', 'IN_REVIEW', 'SENT', 'INTERESTED', 'NOT_SELECTED', 'CONVERTED', 'WITHDRAWN'] as const;
 export type UniversityRequestStatus = (typeof UNIVERSITY_REQUEST_STATUSES)[number];
 /** Still open: the athlete can withdraw it, and it counts towards the free limits. */
-export const OPEN_REQUEST_STATUSES: readonly string[] = ['NEW', 'IN_REVIEW', 'INTERESTED'];
+export const OPEN_REQUEST_STATUSES: readonly string[] = ['NEW', 'IN_REVIEW', 'SENT', 'INTERESTED'];
 /** What the athlete reads. */
 export const UNIVERSITY_REQUEST_LABEL: Record<UniversityRequestStatus, string> = {
   NEW: 'Applied',
   IN_REVIEW: 'Our team is checking',
+  SENT: 'Sent to the university',
   INTERESTED: 'University is interested',
   NOT_SELECTED: 'Not selected',
   CONVERTED: 'Moved to scholarship application',

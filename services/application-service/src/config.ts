@@ -14,6 +14,8 @@ export const config = loadConfig('application', {
   AGENCY_FEE_BPS: z.coerce.number().int().min(0).max(5000).default(600),
   /** GST added on top of the admin fee, in basis points (1800 = 18%). 0 = no tax line. */
   AGENCY_FEE_TAX_BPS: z.coerce.number().int().min(0).max(5000).default(0),
+  /** "on": applicants with documents missing are asked for them by themselves (when they apply, then reminders). Staff can always ask by hand. */
+  AUTO_DOCUMENT_REQUESTS: z.enum(['on', 'off']).default('off'),
   COMPANY_LEGAL_NAME: z.string().min(1).default('Alumni Connect India Private Limited'),
   // Tax invoice particulars (Rule 46, CGST Rules). The supplier's state comes from the GSTIN's first two digits.
   COMPANY_ADDRESS: z.string().optional(),

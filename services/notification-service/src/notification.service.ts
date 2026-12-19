@@ -8,6 +8,7 @@ import { DEFAULT_TEMPLATES, TEMPLATE_UPGRADES, render } from './templates';
 import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
 import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
+import { isOptOutError, isPermanentCampaignError } from './delivery-guard';
 
 const LOGO = Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64');
 import {
@@ -285,10 +286,10 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
     } catch (err) {
       const attempts = log.attempts + 1;
       const msg = (err as Error).message ?? '';
-      // The person has stopped marketing messages from businesses (131050), or Meta limits marketing to them (131049):
-      // retrying does not help. 131050 also means: never broadcast to them again.
-      const noRetry = meta.campaign && /"code":\s*(131050|131049|131026|132000|132001|132012|132015|132016)\b/.test(msg);
-      if (meta.campaign && /"code":\s*131050\b/.test(msg))
+      // Do not retry opt-outs (131050), Meta limits (131049/131048/368), undeliverable numbers or unapproved templates.
+      // 131048/368 must become FAILED immediately so the broadcast guard hard-stops without queuing further retries.
+      const noRetry = !!meta.campaign && isPermanentCampaignError(msg);
+      if (meta.campaign && isOptOutError(msg))
         await this.prisma.waOptOut.upsert({ where: { phone: log.recipient }, create: { phone: log.recipient, source: 'meta', note: 'Stopped marketing messages (Meta 131050)' }, update: {} });
       const retryable = !noRetry && (err as any).retryable !== false && attempts < MAX_ATTEMPTS;
       await this.prisma.notificationLog.update({
@@ -297,7 +298,8 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
           status: retryable ? 'QUEUED' : 'FAILED',
           attempts,
           error: (err as Error).message.slice(0, 500),
-          nextAttemptAt: new Date(Date.now() + 30_000 * 2 ** attempts),
+          // Keep terminal failures timestamped at failure time (not pushed into the future) so campaign resume cutoffs stay accurate.
+          nextAttemptAt: retryable ? new Date(Date.now() + 30_000 * 2 ** attempts) : new Date(),
         },
       });
       this.logger.warn(`Send ${log.channel} to ${maskPhone(log.recipient)} failed (attempt ${attempts}): ${(err as Error).message}`);

@@ -27,7 +27,7 @@ export interface Params {
   buttons: { index: number; value: string; utm: boolean }[];
 }
 export interface Audience {
-  athletes: { enabled: boolean; sports: string[]; states: string[]; genders: string[]; statuses: string[]; stages: string[]; joinedFrom: string; joinedTo: string; adultsOnly: boolean };
+  athletes: { enabled: boolean; sports: string[]; states: string[]; genders: string[]; statuses: string[]; stages: string[]; joinedFrom: string; joinedTo: string; adultsOnly: boolean; notMembers: boolean; applied: boolean };
   contacts: { enabled: boolean; tags: string[]; notSignedUp: boolean };
   excludeTags: string[];
   numbers: string;
@@ -117,7 +117,7 @@ export const count = (v: number, word: string) => `${num(v)} ${word}${v === 1 ? 
 export const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 
 export const blankAudience = (): Audience => ({
-  athletes: { enabled: true, sports: [], states: [], genders: [], statuses: [], stages: [], joinedFrom: '', joinedTo: '', adultsOnly: false },
+  athletes: { enabled: true, sports: [], states: [], genders: [], statuses: [], stages: [], joinedFrom: '', joinedTo: '', adultsOnly: false, notMembers: false, applied: false },
   contacts: { enabled: false, tags: [], notSignedUp: false },
   excludeTags: [],
   numbers: '',
@@ -443,6 +443,8 @@ export function AudienceEditor({ value: aud, onChange, opts, allowNumbers = true
             </Field>
           </div>
           <Checkbox checked={aud.athletes.adultsOnly} onChange={(e) => setA({ adultsOnly: e.target.checked })} label="Only athletes aged 18 or over (date of birth on file)" />
+          <Checkbox checked={aud.athletes.applied} onChange={(e) => setA({ applied: e.target.checked })} label="Only athletes who applied to a university or scholarship" />
+          <Checkbox checked={aud.athletes.notMembers} onChange={(e) => setA({ notMembers: e.target.checked })} label="Leave out members (for membership messages)" />
         </div>
       )}
 
@@ -481,6 +483,8 @@ export function AudienceSummary({ a, title = 'Audience' }: { a: Partial<Audience
     if (f.statuses.length) parts.push(f.statuses.map((s) => PROFILE_STATUS[s] ?? s).join(', '));
     if (f.joinedFrom || f.joinedTo) parts.push(`joined ${f.joinedFrom || '…'} to ${f.joinedTo || 'now'}`);
     if (f.adultsOnly) parts.push('18+');
+    if (f.applied) parts.push('applied');
+    if (f.notMembers) parts.push('not a member');
   }
   const numbers = n.numbers.split(/[\r\n,;]+/).filter((x) => x.trim()).length;
   return (

@@ -162,9 +162,11 @@ export class ApplicationService {
   }
 
   /** Staff "Award Scholarship": create on behalf of an athlete, optionally fee-waived and pre-approved by the university. */
-  async staffCreate(actor: AuthUser, dto: StaffCreateApplicationDto) {
+  /** `unlisted`: also from a closed programme, i.e. one made for a single athlete and never listed on the website. */
+  async staffCreate(actor: AuthUser, dto: StaffCreateApplicationDto, unlisted = false) {
     const [athlete, program] = await Promise.all([this.clients.athleteByUser(dto.athleteUserId), this.clients.program(dto.programId)]);
-    if (program.status !== 'PUBLISHED') throw new ConflictException({ message: 'Program is not published', code: 'PROGRAM_CLOSED' });
+    if (program.status !== 'PUBLISHED' && !(unlisted && program.status === 'CLOSED')) throw new ConflictException({ message: 'Program is not published', code: 'PROGRAM_CLOSED' });
+    if (program.value.annualValue <= 0) throw new ConflictException({ message: 'Set the scholarship value first', code: 'VALUE_REQUIRED' });
     // Staff awarding on an athlete's behalf are not held to the non-member limits.
     const memberUntil = await this.assertCanApply(dto.athleteUserId, program, false);
     const waive = dto.waiveFee || program.fee.totalInr === 0;

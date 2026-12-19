@@ -8,6 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, PortalFooter } from '@aci/web-shared/ui';
 import { statusLabel } from '@aci/web-shared';
+import { useRequestCounts } from '@/lib/new-requests';
 import { CurrencyToggle } from './money';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
@@ -46,6 +47,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // Staff of any role can also be an employee who owns a referral code.
   const { data: refs } = useApi<{ has: boolean }>(role !== 'EMPLOYEE' && role !== 'UNIVERSITY_REP' && user ? '/marketing/my-referrals/has' : null);
   const items = NAV.filter((n) => n.roles.includes(role) || (n.href === '/my-referrals' && refs?.has));
+  const { fresh } = useRequestCounts();
   const portal = role === 'UNIVERSITY_REP' ? 'University portal' : 'Staff portal';
 
   // Employees only have their referral dashboard.
@@ -80,6 +82,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
             >
               <span className={clsx('absolute inset-y-1.5 left-0 w-[3px] transition-colors', active ? 'bg-brand-500' : 'bg-transparent group-hover:bg-paper/25')} />
               {n.label}
+              {n.href === '/university-requests' && fresh > 0 && (
+                <span className="ml-auto rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">
+                  {fresh}<span className="sr-only"> new</span>
+                </span>
+              )}
             </Link>
           </div>
         );

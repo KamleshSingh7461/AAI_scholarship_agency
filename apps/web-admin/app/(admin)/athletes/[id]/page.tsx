@@ -16,7 +16,7 @@ interface UniversityRequest {
   staffNote: string | null;
   requestedAt: string;
 }
-const REQUEST_LABEL: Record<string, string> = { NEW: 'New', IN_REVIEW: 'Being checked', INTERESTED: 'University interested', NOT_SELECTED: 'Not selected', CONVERTED: 'Scholarship application', WITHDRAWN: 'Withdrawn' };
+const REQUEST_LABEL: Record<string, string> = { NEW: 'New', IN_REVIEW: 'Being checked', SENT: 'Sent to university', INTERESTED: 'University interested', NOT_SELECTED: 'Not selected', CONVERTED: 'Scholarship application', WITHDRAWN: 'Withdrawn' };
 
 export default function AthletePage() {
   const { id } = useParams<{ id: string }>();
