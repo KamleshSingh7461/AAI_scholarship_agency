@@ -4,12 +4,20 @@ import type { MeResponse } from '@/native/src/lib/types';
 import { Text } from '@/native/src/ui/text';
 import { colors, fonts, space } from '@/native/src/ui/theme';
 
-/** "Only 35% away from applying", worked out by the server (completeness.progress). */
+/** Before the short form: what is left before applying. After it: how complete the profile our team checks is. */
 export function ApplyProgress({ me }: { me: MeResponse }) {
-  const { percent, remaining } = me.completeness.progress;
+  const { progress, apply, isMinor } = me.completeness;
   if (me.profile.status === 'REJECTED') return null;
-  const left = 100 - percent;
-  const title = left === 0 ? 'You can apply for scholarships' : remaining.length === 0 ? 'All filled in. Submit to start applying' : percent === 0 ? 'A few steps and you can apply' : `You are only ${left}% away from applying`;
+  const total = isMinor ? 8 : 7;
+  const percent = apply.ready ? progress.percent : Math.round(((total - apply.remaining.length) / total) * 100);
+  const remaining = apply.ready ? progress.remaining : apply.remaining;
+  const title = !apply.ready
+    ? `${remaining.length} quick answer${remaining.length === 1 ? '' : 's'} and you can apply`
+    : percent === 100
+      ? 'Your profile is complete'
+      : remaining.length === 0
+        ? 'All filled in. Submit it for checking'
+        : 'You can apply now';
   return (
     <View style={st.wrap} accessibilityRole="progressbar" accessibilityLabel={title} accessibilityValue={{ min: 0, max: 100, now: percent }}>
       <View style={st.head}>
@@ -19,7 +27,7 @@ export function ApplyProgress({ me }: { me: MeResponse }) {
       <View style={st.track}>
         <View style={[st.fill, { width: `${percent}%` }]} />
       </View>
-      {left > 0 && remaining.length ? <Text style={st.hint}>Still needed: {remaining.map((r) => r.label).join(', ')}</Text> : null}
+      {remaining.length ? <Text style={st.hint}>{apply.ready ? 'Needed before a university gets your details: ' : 'Still needed: '}{remaining.map((r) => r.label).join(', ')}</Text> : null}
     </View>
   );
 }

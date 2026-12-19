@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useState } from 'react';
+import { useState } from 'react';
 import { money } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { EmptyState, ErrorState, Input, PageHeader, PageLoader, Pagination, Select } from '@aci/web-shared/ui';
@@ -66,7 +66,7 @@ export default function ProgramsPage() {
 
   return (
     <div>
-      <PageHeader title="Scholarships" subtitle="Open athletic scholarships at partner universities. Values are shown in Indian Rupees." />
+      <PageHeader title="Find scholarships" subtitle="Pick a scholarship or a university and apply. It is free and takes two minutes." />
       <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_9rem]">
         <label>
           <span className="sr-only">Search university or program</span>
@@ -97,7 +97,8 @@ export default function ProgramsPage() {
         q || sport || duration ? (
           <EmptyState title="No match">No scholarships match your filters. Try another sport or length.</EmptyState>
         ) : (
-          <EmptyState title="No scholarships listed yet">You can already apply to our partner universities below.</EmptyState>
+          // Nothing listed between intakes: the universities below are where to apply, not an empty box.
+          null
         )
       ) : (
         <>
@@ -116,9 +117,12 @@ export default function ProgramsPage() {
           )}
         </>
       )}
-      <Suspense>
-        <UniversityApplySection q={q} sport={sport} />
-      </Suspense>
+      {/* Universities have no length of their own: that filter is for scholarships only. */}
+      {!isLoading && (
+        <div className={data?.items.length || q || sport || duration ? 'mt-12 border-t-2 border-ink pt-8' : ''}>
+          <UniversityApplySection q={q} sport={sport} />
+        </div>
+      )}
     </div>
   );
 }

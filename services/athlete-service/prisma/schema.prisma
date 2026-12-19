@@ -38,6 +38,9 @@ model AthleteProfile {
   zipCode                String?
   country                String    @default("India")
 
+  /// What the athlete studies now (contracts CURRENT_CLASSES), asked before applying
+  currentClass           String?
+
   // ---- Guardian (mandatory for athletes under 18: minors cannot sign contracts alone)
   guardianName           String?
   guardianRelation       String?

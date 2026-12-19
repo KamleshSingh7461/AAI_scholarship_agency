@@ -43,8 +43,6 @@ export default function ScholarshipsScreen() {
 
   const { me, refresh: refreshMe } = useAthlete();
   const { isSaved, saved } = useShortlist();
-  // Applying to a university uses up the free allowance: re-read the banner.
-  const [pitchKey, setPitchKey] = useState(0);
   const [onlySaved, setOnlySaved] = useState(params.filter === 'saved');
   const [onlyEligible, setOnlyEligible] = useState(params.filter === 'eligible');
   // Opened from Home's "Saved" heart or "Picked for you".
@@ -74,7 +72,7 @@ export default function ScholarshipsScreen() {
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => (list.refresh(), stats.refresh())} tintColor={colors.brand600} />}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
-          <LimitPitch key={pitchKey} />
+          <LimitPitch />
           <View style={st.searchBox}>
             <Ionicons name="search" size={20} color={colors.slate500} />
             <TextInput
@@ -107,7 +105,7 @@ export default function ScholarshipsScreen() {
               ))}
             </ScrollView>
           ) : null}
-          {list.data ? (
+          {list.data && (list.data.total > 0 || q || sport || filtered) ? (
             <Eyebrow>
               {filtered ? items.length : list.data.total} scholarship{(filtered ? items.length : list.data.total) === 1 ? '' : 's'}
               {onlySaved ? ' saved' : ''}
@@ -123,22 +121,20 @@ export default function ScholarshipsScreen() {
           <Loader />
         ) : list.error ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
-        ) : (
+        ) : !filtered && !q && !sport ? null : (
           <EmptyState
-            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : q || sport ? 'No matches' : 'No scholarships listed yet'}
+            title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : 'No matches'}
             body={
               onlySaved
                 ? 'Tap the heart on any scholarship to keep it here.'
                 : onlyEligible
                   ? 'None of these match your age, gender and sport. Check your profile, or turn the filter off to see all.'
-                  : q || sport
-                    ? 'Try another sport or a different search.'
-                    : 'You can already apply to our partner universities below.'
+                  : 'Try another sport or a different search.'
             }
           />
         )
       }
-      ListFooterComponent={filtered ? null : <UniversityApplySection q={q} sport={sport} onChange={() => setPitchKey((n) => n + 1)} />}
+      ListFooterComponent={filtered ? null : <UniversityApplySection q={q} sport={sport} />}
       renderItem={({ item }) => <ProgrammeCard p={item} />}
     />
   );

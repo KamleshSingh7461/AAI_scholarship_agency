@@ -5,18 +5,19 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Button, EmptyState, PageHeader, PageLoader, StatusBadge } from '@aci/web-shared/ui';
 import { useUniversityRequests } from '@/components/membership-promo';
 import { UniversityRequestList } from '@/components/university-apply';
-import type { Application } from '@/lib/types';
+import type { Application, MeResponse } from '@/lib/types';
 
 export default function ApplicationsPage() {
   const { data } = useApi<{ items: Application[] }>('/applications/mine', { pageSize: 50 });
   const { data: requests } = useUniversityRequests();
-  if (!data || !requests) return <PageLoader />;
+  const { data: me } = useApi<MeResponse>('/athletes/me');
+  if (!data || !requests || !me) return <PageLoader />;
   return (
     <div>
-      <PageHeader title="My applications" subtitle="Track every scholarship you have applied for." />
+      <PageHeader title="My applications" subtitle="Where each of your applications stands." />
       {data.items.length === 0 && requests.items.length > 0 ? null : data.items.length === 0 ? (
         <EmptyState title="No applications yet" action={<Link href="/programs"><Button>Browse scholarships <span className="arrow">→</span></Button></Link>}>
-          Find a scholarship that matches your sport and apply in a few minutes.
+          Pick a university or a scholarship and apply in two minutes.
         </EmptyState>
       ) : (
         <ul className="-mt-4">
@@ -47,7 +48,7 @@ export default function ApplicationsPage() {
           ))}
         </ul>
       )}
-      <UniversityRequestList items={requests.items} />
+      <UniversityRequestList items={requests.items} needsDocuments={['DRAFT', 'CHANGES_REQUESTED'].includes(me.profile.status)} />
     </div>
   );
 }

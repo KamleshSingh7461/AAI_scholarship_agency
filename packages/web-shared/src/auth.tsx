@@ -96,7 +96,7 @@ export function RequireAuth({ children, loginPath = '/login' }: { children: Reac
   const router = useRouter();
   const pathname = usePathname();
   useEffect(() => {
-    if (status === 'anonymous') router.replace(`${loginPath}?next=${encodeURIComponent(pathname)}`);
+    if (status === 'anonymous') router.replace(`${loginPath}?next=${encodeURIComponent(pathname + window.location.search)}`);
   }, [status, router, pathname, loginPath]);
   if (status !== 'authenticated') return <PageLoader label={status === 'loading' ? 'Checking your session…' : 'Redirecting to login…'} />;
   return <>{children}</>;

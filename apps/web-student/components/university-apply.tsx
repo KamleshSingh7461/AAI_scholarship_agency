@@ -1,28 +1,15 @@
 'use client';
 import clsx from 'clsx';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { apiPost, date, type ApiError } from '@aci/web-shared';
+import { useState } from 'react';
+import { OPEN_REQUEST_STATUSES, UNIVERSITY_REQUEST_LABEL } from '@aci/contracts';
+import { apiPost, date } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Button, EmptyState, useToast } from '@aci/web-shared/ui';
-import { freeLimitFull, useMembership, useUniversityRequests, useUsage, type UniversityRequestView } from './membership-promo';
+import { Button, EmptyState, Modal, useToast } from '@aci/web-shared/ui';
+import type { CatalogUniversity } from '@/lib/catalog';
+import { useUniversityRequests, type UniversityRequestView } from './membership-promo';
 
-interface CatalogUniversity {
-  id: string;
-  slug: string;
-  name: string;
-  shortName: string | null;
-  city: string | null;
-  state: string | null;
-  logoUrl: string | null;
-  sportsOffered: string[];
-  openPrograms: number;
-}
-
-const ACTIVE = ['NEW', 'IN_REVIEW'];
-const LABEL: Record<string, string> = { NEW: 'Applied', IN_REVIEW: 'Our team is checking', CLOSED: 'Closed', WITHDRAWN: 'Withdrawn' };
-const initials = (u: CatalogUniversity) =>
+const initials = (u: Pick<CatalogUniversity, 'name' | 'shortName'>) =>
   u.shortName ??
   u.name
     .split(/\s+/)
@@ -31,64 +18,35 @@ const initials = (u: CatalogUniversity) =>
     .map((w) => w[0])
     .join('');
 
-/**
- * Partner universities without a scholarship listed yet, each with "Apply here". It sends the athlete's profile to our
- * team, who take it up with the university; it counts towards the free limits like a scholarship application.
- */
+export function UniversityLogo({ u }: { u: Pick<CatalogUniversity, 'name' | 'shortName' | 'logoUrl'> }) {
+  return (
+    <span className="display grid size-12 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-brand-600 text-lg text-white" aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {u.logoUrl ? <img src={u.logoUrl} alt="" className="size-full bg-white object-contain" /> : initials(u)}
+    </span>
+  );
+}
+
+/** Every partner university, each with Apply (or where the athlete's application there stands). */
 export function UniversityApplySection({ q, sport }: { q: string; sport: string }) {
   const { data: universities } = useApi<CatalogUniversity[]>('/catalog/universities');
-  const { data: requests, mutate } = useUniversityRequests();
-  const { data: m } = useMembership();
-  const usage = useUsage();
-  const toast = useToast();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [needMember, setNeedMember] = useState(false);
-  // "Apply here" on the public website opens /programs?university=<slug>: that university comes first, in view.
-  const chosen = useSearchParams().get('university');
-  const top = useRef<HTMLElement>(null);
-  const ready = !!universities && !!requests;
-  useEffect(() => {
-    if (ready && chosen) top.current?.scrollIntoView({ block: 'start' });
-  }, [ready, chosen]);
-
+  const { data: requests } = useUniversityRequests();
   if (!universities || !requests) return null;
   const term = q.trim().toLowerCase();
   const list = universities.filter(
     (u) =>
-      u.openPrograms === 0 &&
       (!term || [u.name, u.shortName, u.city, u.state].some((x) => x?.toLowerCase().includes(term))) &&
       // Most profiles do not list their sports yet; leave those in rather than hide them.
       (!sport || u.sportsOffered.length === 0 || u.sportsOffered.includes(sport)),
   );
-  if (chosen) list.sort((a, b) => Number(b.slug === chosen) - Number(a.slug === chosen));
   const byUniversity = new Map(requests.items.map((r) => [r.universityId, r]));
-  const full = needMember || freeLimitFull(m, usage);
-
-  const run = async (id: string, fn: () => Promise<unknown>, done: string) => {
-    setBusy(id);
-    try {
-      await fn();
-      setNeedMember(false);
-      toast.success(done);
-    } catch (e) {
-      const err = e as ApiError;
-      if (err.body?.code === 'MEMBERSHIP_REQUIRED') setNeedMember(true);
-      toast.error(err.message);
-    } finally {
-      await mutate();
-      setBusy(null);
-    }
-  };
 
   return (
-    <section ref={top} aria-labelledby="apply-universities" className="mt-12 scroll-mt-24 border-t-2 border-ink pt-8">
+    <section aria-labelledby="apply-universities">
       <h2 id="apply-universities" className="display text-4xl">
-        Apply to a university
+        Universities
       </h2>
-      <p className="mt-3 max-w-2xl text-slate-600">
-        These partner universities have no scholarship listed here yet. Apply and our team will check your profile and contact you about what is possible. This does not
-        confirm a scholarship or a seat.
-      </p>
+      <p className="mt-3 max-w-2xl text-slate-600">Apply to any of these. Our team checks your application and takes it up with the university.</p>
       {list.length === 0 ? (
         <div className="mt-6">
           <EmptyState title="No match">No universities match your filters.</EmptyState>
@@ -101,14 +59,11 @@ export function UniversityApplySection({ q, sport }: { q: string; sport: string 
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {list.map((u) => {
               const r = byUniversity.get(u.id);
-              const applied = !!r && ACTIVE.includes(r.status);
+              const applied = !!r && OPEN_REQUEST_STATUSES.includes(r.status);
               return (
-                <li key={u.id} className={clsx('flex flex-col gap-4 rounded-[6px] border-2 bg-chalk p-5', u.slug === chosen ? 'border-brand-600' : applied ? 'border-ink' : 'border-ink/15')}>
+                <li key={u.id} className={clsx('flex flex-col gap-4 rounded-[6px] border-2 bg-chalk p-5', applied ? 'border-ink' : 'border-ink/15')}>
                   <div className="flex items-start gap-4">
-                    <span className="display grid size-12 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-brand-600 text-lg text-white" aria-hidden>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {u.logoUrl ? <img src={u.logoUrl} alt="" className="size-full bg-white object-contain" /> : initials(u)}
-                    </span>
+                    <UniversityLogo u={u} />
                     <div className="min-w-0">
                       <h3 className="font-semibold leading-snug">{u.name}</h3>
                       <p className="mt-0.5 text-sm text-slate-500">{[u.city, u.state].filter(Boolean).join(', ') || 'India'}</p>
@@ -117,30 +72,18 @@ export function UniversityApplySection({ q, sport }: { q: string; sport: string 
                   <div className="mt-auto flex min-h-11 items-center justify-between gap-3">
                     {applied ? (
                       <>
-                        <p className="text-sm font-bold text-ink">✓ {LABEL[r.status]}</p>
-                        <button
-                          type="button"
-                          className="text-sm text-slate-500 underline hover:text-ink disabled:opacity-50"
-                          disabled={busy !== null}
-                          aria-label={`Withdraw from ${u.name}`}
-                          onClick={() => run(u.id, () => apiPost(`/applications/mine/university-requests/${r.id}/withdraw`), 'Withdrawn')}
-                        >
-                          Withdraw
-                        </button>
+                        <p className="text-sm font-bold text-ink">✓ {UNIVERSITY_REQUEST_LABEL[r.status]}</p>
+                        <Link href="/applications" className="text-sm font-semibold underline underline-offset-4" aria-label={`See your application to ${u.name}`}>
+                          See it
+                        </Link>
                       </>
-                    ) : full ? (
-                      <Link href="/membership" className="text-sm font-bold text-brand-600 hover:underline">
-                        Become a member to apply <span className="arrow">→</span>
-                      </Link>
                     ) : (
-                      <Button
-                        loading={busy === u.id}
-                        disabled={busy !== null}
-                        aria-label={`Apply here: ${u.name}`}
-                        onClick={() => run(u.id, () => apiPost('/applications/mine/university-requests', { universityId: u.id }), 'Applied. Our team will check your profile and contact you.')}
-                      >
-                        Apply here
-                      </Button>
+                      <>
+                        <Link href={`/universities/${u.slug}/apply`} aria-label={`Apply to ${u.name}`} data-track="find scholarships: apply to university">
+                          <Button tabIndex={-1}>Apply</Button>
+                        </Link>
+                        {u.openPrograms > 0 && <span className="text-sm font-semibold text-accent-700">{u.openPrograms} open</span>}
+                      </>
                     )}
                   </div>
                 </li>
@@ -153,26 +96,88 @@ export function UniversityApplySection({ q, sport }: { q: string; sport: string 
   );
 }
 
-/** The athlete's university requests, for My applications. */
-export function UniversityRequestList({ items }: { items: UniversityRequestView[] }) {
+const WHAT_NOW: Partial<Record<UniversityRequestView['status'], string>> = {
+  NEW: 'We have it and will check it soon.',
+  IN_REVIEW: 'Our team is checking it with the university.',
+  NOT_SELECTED: 'You can apply to other universities.',
+};
+
+/** The athlete's applications to universities, for My applications: status, the next step and Withdraw. */
+export function UniversityRequestList({ items, needsDocuments }: { items: UniversityRequestView[]; needsDocuments: boolean }) {
+  const { mutate } = useUniversityRequests();
+  const toast = useToast();
+  const [leaving, setLeaving] = useState<UniversityRequestView | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!items.length) return null;
+  const withdraw = async () => {
+    if (!leaving) return;
+    setBusy(true);
+    try {
+      await apiPost(`/applications/mine/university-requests/${leaving.id}/withdraw`);
+      toast.success('Application withdrawn');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      await mutate();
+      setBusy(false);
+      setLeaving(null);
+    }
+  };
   return (
     <section aria-labelledby="my-universities" className="mt-10">
       <h2 id="my-universities" className="display text-3xl">
         Universities
       </h2>
-      <p className="mt-2 text-sm text-slate-600">Our team checks these by hand and contacts you. You can withdraw from Find scholarships.</p>
       <ul className="mt-3">
-        {items.map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-ink/15 py-4">
-            <span className="min-w-0">
-              <span className="block font-semibold">{r.universityName}</span>
-              <span className="text-sm text-slate-500">{date(r.requestedAt)}</span>
-            </span>
-            <span className={clsx('text-sm font-bold', ACTIVE.includes(r.status) ? 'text-ink' : 'text-slate-500')}>{LABEL[r.status] ?? r.status}</span>
-          </li>
-        ))}
+        {items.map((r) => {
+          const open = OPEN_REQUEST_STATUSES.includes(r.status);
+          return (
+            <li key={r.id} className="grid grid-cols-1 items-center gap-x-6 gap-y-3 border-b border-ink/15 py-5 md:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="min-w-0">
+                <p className="text-lg font-semibold leading-snug">{r.universityName}</p>
+                <p className={clsx('mt-1 text-sm font-bold', r.status === 'INTERESTED' ? 'text-accent-700' : open ? 'text-ink' : 'text-slate-500')}>
+                  {UNIVERSITY_REQUEST_LABEL[r.status]}
+                  <span className="font-normal text-slate-500"> · applied {date(r.requestedAt)}</span>
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {r.status === 'INTERESTED' ? (needsDocuments ? 'Add your ID documents and one reference, so we can send your details.' : 'Our team will contact you with the next step.') : WHAT_NOW[r.status]}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                {r.status === 'INTERESTED' && needsDocuments && (
+                  <Link href="/onboarding">
+                    <Button tabIndex={-1}>Add my documents</Button>
+                  </Link>
+                )}
+                {r.status === 'CONVERTED' && r.applicationId && (
+                  <Link href={`/applications/${r.applicationId}`} className="text-sm font-semibold underline underline-offset-4">
+                    See the scholarship application
+                  </Link>
+                )}
+                {open && (
+                  <button type="button" className="min-h-11 text-sm text-slate-600 underline underline-offset-4 hover:text-ink" aria-label={`Withdraw from ${r.universityName}`} onClick={() => setLeaving(r)}>
+                    Withdraw
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
+      <Modal
+        open={!!leaving}
+        onClose={() => setLeaving(null)}
+        title="Withdraw this application?"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setLeaving(null)}>Keep it</Button>
+            <Button loading={busy} onClick={withdraw}>Withdraw</Button>
+          </>
+        }
+      >
+        <p className="text-slate-700">Your application to {leaving?.universityName} will stop. You can apply again later.</p>
+      </Modal>
     </section>
   );
 }

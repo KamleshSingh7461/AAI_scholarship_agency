@@ -1,5 +1,5 @@
-/** "Apply here" for a university: opens it in the athlete portal, through sign-in when needed. */
-export const applyUrl = (slug: string) => `${STUDENT_APP_URL}/universities/${encodeURIComponent(slug)}`;
+/** Applying to a university in the athlete portal. It stays chosen through login and sign-up. */
+export const applyUrl = (slug: string) => `${STUDENT_APP_URL}/universities/${encodeURIComponent(slug)}/apply`;
 
 /** Server-side fetch to the gateway (public, unauthenticated catalog endpoints). */
 const API = process.env.API_GATEWAY_URL ?? 'http://localhost:8080';

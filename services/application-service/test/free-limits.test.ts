@@ -16,7 +16,7 @@ test('applications and requests share the allowance', () => {
 });
 
 test('withdrawn and closed ones free the place again', () => {
-  assert.equal(freeLimitReached(L, [r('a', 'WITHDRAWN')], [r('b', 'CLOSED'), r('d')], 'c'), null);
+  assert.equal(freeLimitReached(L, [r('a', 'WITHDRAWN')], [r('b', 'NOT_SELECTED'), r('d')], 'c'), null);
 });
 
 test('an award keeps its university but is no longer open', () => {

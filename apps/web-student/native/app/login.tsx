@@ -8,7 +8,6 @@ import { HOME_COUNTRY, normalizePhone, splitE164, toE164 } from '@aci/contracts'
 import { CountryCode, phonePlaceholder, phoneProblem } from '@/native/src/ui/country-code';
 import { useAuth } from '@/native-web/overrides/auth-context';
 import { ApiError, requestOtp } from '@/native-web/overrides/api';
-import { getQuiz } from '@/native/src/lib/quiz';
 import type { OtpChallenge } from '@/native/src/lib/types';
 import { Button, Notice } from '@/native/src/ui/components';
 import { Display, Eyebrow, Text, TextInput } from '@/native/src/ui/text';
@@ -92,9 +91,9 @@ export default function LoginScreen() {
     try {
       const { isNewUser } = await signIn(challenge.challengeId, value, referral || undefined);
       toast(isNewUser ? 'Welcome! Your athlete account is ready.' : 'Welcome back!');
-      // New athletes who did the quiz: straight to their matches, or to the profile (pre-filled) when nothing matches yet.
-      const quiz = isNewUser ? getQuiz() : null;
-      router.dismissTo(quiz ? (quiz.matches > 0 ? '/scholarships' : '/profile') : '/me');
+      // Back to the page that asked for the login, if any. Otherwise new athletes see the scholarships and universities first;
+      // their details are asked when they apply.
+      router.dismissTo(isNewUser ? '/scholarships' : '/me');
     } catch (err) {
       setError((err as Error).message);
       haptic('error');

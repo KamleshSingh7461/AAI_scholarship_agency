@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   Events,
   toMajor,
@@ -11,9 +11,11 @@ import {
   type PaymentEvent,
   type ProfileReviewedEvent,
   type ProfileSubmittedEvent,
+  type UniversityRequestChangedEvent,
   type UserRegisteredEvent,
 } from '@aci/contracts';
-import { OnEvent, type EventContext } from '@aci/nest-common';
+import { APP_CONFIG, OnEvent, type EventContext } from '@aci/nest-common';
+import type { NotificationConfig } from './config';
 import { NotificationService } from './notification.service';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
@@ -30,7 +32,10 @@ const AGREEMENT_NAME: Record<string, string> = {
 /** Translates domain events into athlete-facing messages. */
 @Injectable()
 export class NotificationEvents {
-  constructor(private readonly notify: NotificationService) {}
+  constructor(
+    private readonly notify: NotificationService,
+    @Inject(APP_CONFIG) private readonly config: NotificationConfig,
+  ) {}
 
   @OnEvent(Events.UserRegistered)
   async onUserRegistered(e: UserRegisteredEvent, { tx, event }: EventContext) {
@@ -53,6 +58,28 @@ export class NotificationEvents {
     const status = { VERIFIED: 'Verified', CHANGES_REQUESTED: 'Changes requested', REJECTED: 'Not approved' }[e.status];
     await this.notify.enqueue(
       { templateKey: 'profile_reviewed', channels: ['WHATSAPP'], userId: e.userId, data: { status, remarks: e.remarks?.trim() || 'None' }, sourceEventId: event.id },
+      tx,
+    );
+  }
+
+  @OnEvent(Events.UniversityRequestChanged)
+  async onUniversityRequest(e: UniversityRequestChangedEvent, { tx, event }: EventContext) {
+    const key = { NEW: 'university_request_received', INTERESTED: 'university_request_interested', NOT_SELECTED: 'university_request_not_selected' }[e.status];
+    if (!key) return;
+    const nextStep = e.profileComplete ? 'Our team will contact you with the details.' : 'Upload your ID documents and add one reference, so we can send your details.';
+    await this.notify.enqueue(
+      { templateKey: key, channels: ['WHATSAPP'], userId: e.athleteUserId, data: { name: e.athleteName, universityName: e.universityName, nextStep }, sourceEventId: event.id },
+      tx,
+    );
+    if (e.status !== 'NEW') return;
+    await this.notify.enqueue(
+      {
+        templateKey: 'university_request_staff',
+        channels: ['EMAIL'],
+        to: { email: this.config.env.STAFF_ALERT_EMAIL },
+        data: { athleteName: e.athleteName, athleteCode: e.athleteCode, sport: e.sport ?? 'Not given', universityName: e.universityName },
+        sourceEventId: event.id,
+      },
       tx,
     );
   }

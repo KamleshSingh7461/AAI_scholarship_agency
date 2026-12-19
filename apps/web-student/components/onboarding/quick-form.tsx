@@ -15,7 +15,7 @@ const DOCS: [string, string][] = [
 ];
 
 /**
- * The short registration form: only what is still missing. The server decides what that is (completeness.progress),
+ * The form that completes the profile (after applying): only what is still missing. The server decides what that is (completeness.progress),
  * so a filled profile, an Aadhaar-verified one and a new one all use this same form.
  */
 export function QuickForm({ me, onSaved, onSubmitted }: { me: MeResponse; onSaved: (r: MeResponse) => void; onSubmitted: (r: MeResponse) => void }) {
@@ -224,7 +224,7 @@ export function QuickForm({ me, onSaved, onSubmitted }: { me: MeResponse; onSave
             Submit my profile <span className="arrow">→</span>
           </Button>
         </div>
-        <p className="text-right text-xs text-slate-500">After you submit, the profile is locked while our team checks it, and you can start applying.</p>
+        <p className="text-right text-xs text-slate-500">After you submit, your profile is locked while our team checks it.</p>
       </form>
     </Card>
   );

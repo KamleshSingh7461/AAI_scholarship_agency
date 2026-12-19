@@ -50,8 +50,8 @@ export default function OnboardingPage() {
   const onSubmitted = async (r: MeResponse) => {
     await setMe(r, { revalidate: false });
     void mutate(() => true);
-    toast.success('Profile submitted! You can now apply for scholarships.');
-    router.push('/programs');
+    toast.success('Profile submitted. Our team will check it.');
+    router.push('/applications');
   };
   const submit = async () => {
     setSubmitting(true);
@@ -69,7 +69,7 @@ export default function OnboardingPage() {
   const showForm = manual || !data.verification.canStart || data.profile.identity !== null || data.completeness.progress.percent >= 20;
   const header = (
     <header className="mb-8 border-b-2 border-ink pb-6">
-      <p className="eyebrow text-brand-600">{full || locked ? `${doneCount} of 4 laps complete · progress saved after each step` : 'Short registration · fill in only what is missing'}</p>
+      <p className="eyebrow text-brand-600">{full || locked ? `${doneCount} of 4 laps complete · progress saved after each step` : 'Only what is missing · checked before a university gets your details'}</p>
       <h1 className="display rise mt-3 text-[clamp(3rem,8vw,6rem)]">Complete your profile</h1>
     </header>
   );

@@ -7,6 +7,7 @@ export interface AthleteProfile {
   lastName: string | null;
   dateOfBirth: string | null;
   gender: string | null;
+  currentClass: string | null;
   nationality: string | null;
   profilePhotoDocumentId: string | null;
   email: string | null;
@@ -102,7 +103,9 @@ export interface Completeness {
   missingDocuments: string[];
   requiredDocuments: string[];
   aadhaarVerified: boolean;
-  /** How close the athlete is to being able to apply, and what is left. */
+  /** Whether the athlete can apply now, and what the short form before applying still has to ask. */
+  apply: { ready: boolean; remaining: { key: string; label: string }[] };
+  /** The complete profile, which our team checks before a university gets it. */
   progress: { percent: number; remaining: { key: string; label: string }[] };
   isMinor: boolean;
   canSubmit: boolean;

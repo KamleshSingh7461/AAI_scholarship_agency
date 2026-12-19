@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
 import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { AthleteService, ageOn, FULL, isAadhaarVerified, type FullProfile } from './athlete.service';
+import { applyReadiness } from './apply-ready';
 import { IdentityService } from './identity.service';
 import { PrismaService } from './prisma.service';
 import {
@@ -30,6 +31,9 @@ export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ incl
     userId: p.userId,
     athleteCode: p.athleteCode,
     status: p.status,
+    /** The short form is complete, so this athlete may apply. */
+    canApply: applyReadiness(p).ready,
+    currentClass: p.currentClass,
     aadhaarVerified: isAadhaarVerified(p),
     fullName: [p.firstName, p.lastName].filter(Boolean).join(' ') || null,
     firstName: p.firstName,

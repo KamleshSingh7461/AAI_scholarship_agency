@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
+import { OPEN_REQUEST_STATUSES, UNIVERSITY_REQUEST_LABEL } from '@aci/contracts';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Card, PageLoader, Stat, StatusBadge } from '@aci/web-shared/ui';
 import { date, daysUntil, money, statusLabel } from '@aci/web-shared';
-import { MemberBadge, MemberCard, MembershipHero, RewardsStrip, useMembership, useRewards, useUsage } from '@/components/membership-promo';
+import { MemberBadge, MemberCard, MembershipHero, RewardsStrip, useMembership, useRewards, useUniversityRequests, useUsage } from '@/components/membership-promo';
 import { ApplyProgress } from '@/components/onboarding/apply-progress';
 import { Odometer } from '@/components/race';
 import type { Application, Award, Envelope, MeResponse } from '@/lib/types';
@@ -18,6 +19,9 @@ export default function DashboardPage() {
   const { data: ms } = useMembership();
   const { data: rw } = useRewards();
   const usage = useUsage();
+  const { data: requests } = useUniversityRequests();
+  // One that became a scholarship application is shown as that application.
+  const asked = (requests?.items ?? []).filter((r) => OPEN_REQUEST_STATUSES.includes(r.status)).slice(0, 5);
 
   if (!me || !awards || !apps) return <PageLoader />;
   const p = me.profile;
@@ -51,8 +55,8 @@ export default function DashboardPage() {
         <div className="space-y-3">
           {p.status === 'DRAFT' && (
             <ApplyProgress me={me}>
-              <Link href="/onboarding" className="mt-5 inline-flex h-11 items-center gap-3 rounded-[4px] bg-paper px-5 font-bold text-ink transition-colors hover:bg-brand-600 hover:text-paper">
-                {me.completeness.canSubmit ? 'Submit my profile' : me.verification.canStart ? 'Verify with Aadhaar and finish' : 'Finish my profile'} <span className="arrow">→</span>
+              <Link href={me.completeness.apply.ready ? '/onboarding' : '/programs'} className="mt-5 inline-flex h-11 items-center gap-3 rounded-[4px] bg-paper px-5 font-bold text-ink transition-colors hover:bg-brand-600 hover:text-paper">
+                {!me.completeness.apply.ready ? 'Choose a university' : me.completeness.canSubmit ? 'Submit my profile' : me.verification.canStart ? 'Verify with Aadhaar and finish' : 'Add my documents'} <span className="arrow">→</span>
               </Link>
             </ApplyProgress>
           )}
@@ -124,12 +128,12 @@ export default function DashboardPage() {
             <span className="checker absolute inset-y-0 right-0 w-4" aria-hidden />
             <p className="eyebrow text-white/80">Next step</p>
             <h2 className="display mt-3 text-[clamp(2.75rem,5vw,4rem)]">Find your scholarship</h2>
-            <p className="mt-4 max-w-md text-white/90">Browse open athletic scholarships at partner universities and apply in a few minutes.</p>
+            <p className="mt-4 max-w-md text-white/90">Choose a scholarship or a university and apply in two minutes.</p>
             <Link href="/programs" className="mt-6 inline-flex h-12 items-center gap-3 rounded-[4px] bg-paper px-6 font-bold text-ink transition-colors hover:bg-ink hover:text-paper">
               Browse scholarships <span className="arrow">→</span>
             </Link>
           </section>
-          <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${100 - me.completeness.progress.percent}% away from applying` : 'Thanks — you can apply'} />
+          <Stat label="Profile status" value={statusLabel(p.status)} sub={me.completeness.apply.ready ? 'You can apply' : 'Short form not filled in yet'} />
         </div>
         </>
       )}
@@ -192,10 +196,18 @@ export default function DashboardPage() {
           }
           padded={false}
         >
-          {apps.items.length === 0 ? (
-            <p className="p-5 text-sm text-slate-500">You have not applied to any scholarship yet.</p>
+          {apps.items.length === 0 && asked.length === 0 ? (
+            <p className="p-5 text-sm text-slate-500">You have not applied yet.</p>
           ) : (
             <ul className="divide-y divide-dashed divide-ink/15">
+              {asked.map((r) => (
+                <li key={r.id}>
+                  <Link href="/applications" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-4 transition-colors hover:bg-paper">
+                    <span className="truncate font-semibold">{r.universityName}</span>
+                    <span className="text-sm font-bold">{UNIVERSITY_REQUEST_LABEL[r.status]}</span>
+                  </Link>
+                </li>
+              ))}
               {apps.items.map((a) => (
                 <li key={a.id}>
                   <Link

@@ -28,10 +28,10 @@ export class ApplicationService {
 
   private checkEligibility(athlete: AthleteSummary, program: ProgramView) {
     const problems: string[] = [];
-    if (!['SUBMITTED', 'VERIFIED'].includes(athlete.status)) problems.push('Complete and submit your athlete profile first');
+    if (!athlete.canApply) problems.push(athlete.status === 'REJECTED' ? 'Your profile was not approved. Please contact us' : 'Fill in the short form first');
     if (program.minAge && (athlete.age ?? 0) < program.minAge) problems.push(`Minimum age is ${program.minAge}`);
     if (program.maxAge && (athlete.age ?? 99) > program.maxAge) problems.push(`Maximum age is ${program.maxAge}`);
-    if (program.genderEligibility !== 'ANY' && athlete.gender !== program.genderEligibility) problems.push(`Open to ${program.genderEligibility.toLowerCase()} athletes only`);
+    if (program.genderEligibility !== 'ANY' && athlete.gender !== program.genderEligibility) problems.push(`Open to ${program.genderEligibility.toLowerCase()} athletes only${athlete.gender ? '' : '. Add your gender in your profile'}`);
     // Shared rule (also used by the mobile app's badges): older profile names such as "Swimming" or "Kho-Kho" count as their canonical sport.
     if (!sportEligible(athlete.primarySport, program.eligibleSports)) problems.push(`Open to: ${program.eligibleSports.join(', ')}`);
     if (problems.length) throw new BadRequestException({ message: problems[0], code: 'NOT_ELIGIBLE', problems });

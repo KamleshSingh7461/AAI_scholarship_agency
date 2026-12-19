@@ -6,6 +6,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { OtpLogin } from '@aci/web-shared/otp-login';
 import { clearQuiz, clearReferralCode, getQuizAnswers, getQuizPhone, getReferralCode } from '@aci/web-shared/tracking';
 import { PageLoader } from '@aci/web-shared/ui';
+import { safePath } from '@/lib/next';
 import { NativeFrame, useCompact } from '@/native-web/compact';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? 'http://localhost:3000';
@@ -18,7 +19,7 @@ function LoginInner() {
   const { status } = useAuth();
   const next = params.get('next');
   const signup = params.get('signup') === '1';
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+  const safeNext = safePath(next);
   // Staff referral code from ?ref= or an earlier ?ref= link on the public site (read after mount: it uses cookies).
   const [referral, setReferral] = useState<{ initial: string } | null>(null);
   // Number (and quiz answers, if any) typed on the public site: the /start quiz or a homepage sign-up form (cookies, read after mount).
@@ -125,8 +126,9 @@ function LoginInner() {
               onSuccess={(_user, isNew) => {
                 if (isNew) clearReferralCode();
                 clearQuiz();
-                // From the quiz with matches: show the scholarships first, as promised; the profile is asked when they apply.
-                window.location.replace(isNew ? (quiz?.matches ? '/programs' : '/onboarding') : safeNext ?? '/');
+                // Back to what they were doing (a university they chose to apply to). New athletes with nothing chosen see
+                // the scholarships and universities first; their details are asked when they apply.
+                window.location.replace(isNew ? (safeNext && safeNext !== '/' ? safeNext : '/programs') : safeNext ?? '/');
               }}
             />
             {/* Phones never see the left panel, so the reasons to register go under the form. */}

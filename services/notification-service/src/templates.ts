@@ -25,6 +25,12 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   { key: 'profile_submitted', channel: 'EMAIL', subject: 'Your {{brand}} athlete profile was submitted', body: 'Hi {{name}},\n\nYour athlete profile ({{athleteCode}}) has been submitted and is now under verification.\n\nYou can browse and apply for scholarships here: {{studentPortalUrl}}/programs\n\n— {{brand}}' },
   { key: 'profile_reviewed', channel: 'WHATSAPP', body: 'Hi {{name}}, your athlete profile review is complete: {{status}}. {{remarks}} Details: {{studentPortalUrl}}/profile' },
 
+  // Applications to a university without a listed scholarship ("Apply" on a university)
+  { key: 'university_request_staff', channel: 'EMAIL', subject: 'New application: {{athleteName}} to {{universityName}}', body: 'An athlete has applied to a university.\n\nAthlete: {{athleteName}} ({{athleteCode}})\nSport: {{sport}}\nUniversity: {{universityName}}\n\nOpen it in the staff portal: {{adminPortalUrl}}/university-requests\n\n— {{brand}}' },
+  { key: 'university_request_received', channel: 'WHATSAPP', body: 'Hi {{name}}, we have received your application to {{universityName}}. Our team will check it and message you. Track it: {{studentPortalUrl}}/applications' },
+  { key: 'university_request_interested', channel: 'WHATSAPP', body: 'Good news {{name}}! {{universityName}} is interested in your application. {{nextStep}} Open: {{studentPortalUrl}}/onboarding' },
+  { key: 'university_request_not_selected', channel: 'WHATSAPP', body: 'Hi {{name}}, your application to {{universityName}} was not selected this time. You can apply to other universities: {{studentPortalUrl}}/programs' },
+
   { key: 'application_submitted', channel: 'WHATSAPP', body: 'Your scholarship application {{applicationNo}} has been received. We will update you as it is reviewed. Track it: {{studentPortalUrl}}/applications' },
   { key: 'application_forwarded', channel: 'WHATSAPP', body: 'Good news! Your application {{applicationNo}} has been shortlisted and forwarded to the university for final approval.' },
   { key: 'application_rejected', channel: 'WHATSAPP', body: 'Update on application {{applicationNo}}: it was not approved this time. {{note}} You can apply to other open programs: {{studentPortalUrl}}/programs' },

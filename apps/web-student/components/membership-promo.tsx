@@ -2,6 +2,7 @@
 import clsx from 'clsx';
 import Image from 'next/image';
 import Link from 'next/link';
+import { OPEN_REQUEST_STATUSES, type UniversityRequestStatus } from '@aci/contracts';
 import { date } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { useToast } from '@aci/web-shared/ui';
@@ -408,13 +409,15 @@ export interface Usage {
   open: number;
 }
 
-/** A university the athlete applied to directly ("Apply here"), checked by our team. */
+/** An application to a university without a listed scholarship, checked by our team. */
 export interface UniversityRequestView {
   id: string;
   universityId: string;
   universityName: string;
-  status: 'NEW' | 'IN_REVIEW' | 'CLOSED' | 'WITHDRAWN';
+  status: UniversityRequestStatus;
   requestedAt: string;
+  /** The scholarship application it became */
+  applicationId: string | null;
 }
 
 export const useUniversityRequests = () => useApi<{ items: UniversityRequestView[] }>('/applications/mine/university-requests');
@@ -425,7 +428,7 @@ export function useUsage(): Usage | undefined {
   const { data: requests } = useUniversityRequests();
   if (!data || !requests) return undefined;
   const open = data.items.filter((a) => !TERMINAL.includes(a.status));
-  const asked = requests.items.filter((r) => r.status === 'NEW' || r.status === 'IN_REVIEW');
+  const asked = requests.items.filter((r) => OPEN_REQUEST_STATUSES.includes(r.status));
   const covered = new Set(open.map((a) => a.universityId));
   return {
     universities: new Set([...data.items.filter((a) => !DEAD.includes(a.status)), ...asked].map((x) => x.universityId)).size,

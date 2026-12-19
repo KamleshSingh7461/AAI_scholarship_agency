@@ -33,6 +33,7 @@ export const Events = {
 
   ApplicationSubmitted: 'application.submitted',
   ApplicationStatusChanged: 'application.status_changed',
+  UniversityRequestChanged: 'application.university_request_changed',
 
   AwardOffered: 'award.offered',
   AwardActivated: 'award.activated',
@@ -78,6 +79,19 @@ export interface MembershipChangedEvent {
   active: boolean;
   /** End of the paid year (ISO), or null when it ended early (refund). */
   endsAt: string | null;
+}
+
+/** An athlete applied to a university without a listed scholarship, or staff recorded an outcome. */
+export interface UniversityRequestChangedEvent {
+  requestId: string;
+  athleteUserId: string;
+  athleteCode: string;
+  athleteName: string;
+  sport: string | null;
+  universityName: string;
+  status: 'NEW' | 'INTERESTED' | 'NOT_SELECTED';
+  /** Sent only with INTERESTED: whether the athlete still has documents or a reference to add. */
+  profileComplete?: boolean;
 }
 
 export interface ProfileSubmittedEvent {

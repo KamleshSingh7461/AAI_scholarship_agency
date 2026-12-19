@@ -5,3 +5,4 @@ export * from './fees';
 export * from './countries';
 export * from './phone';
 export * from './sports';
+export * from './apply';

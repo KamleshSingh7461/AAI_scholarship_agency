@@ -26,3 +26,16 @@ export interface CatalogProgram {
   isOpen: boolean;
   university: { id: string; name: string; city: string | null; state: string | null } | null;
 }
+
+/** A partner university as listed publicly. */
+export interface CatalogUniversity {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string | null;
+  city: string | null;
+  state: string | null;
+  logoUrl: string | null;
+  sportsOffered: string[];
+  openPrograms: number;
+}

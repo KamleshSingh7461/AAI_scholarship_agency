@@ -43,11 +43,14 @@ export function nextStep(me: MeResponse, apps: Application[], awards: Award[], e
       icon: 'refresh',
       tone: 'red',
     };
+  // Not applied yet: choosing a university comes before any form.
+  if (!c.apply.ready && ['DRAFT', 'CHANGES_REQUESTED'].includes(p.status) && !apps.length)
+    return { eyebrow: 'Start here', title: 'Choose a university', body: 'Apply free with one short form. ID documents come later.', cta: 'Find a university', href: '/scholarships', icon: 'school-outline', tone: 'red' };
   if (p.status === 'DRAFT') {
     const { percent, remaining } = c.progress;
     return {
-      eyebrow: percent === 0 ? 'Start here' : `Only ${100 - percent}% away from applying`,
-      title: percent === 0 ? 'Build your athlete profile' : 'Finish your profile',
+      eyebrow: `Profile ${percent}% complete`,
+      title: 'Finish your profile',
       body: remaining.length
         ? me.verification.canStart && !p.identity
           ? 'Verify with Aadhaar and most of it is filled in for you.'

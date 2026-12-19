@@ -20,7 +20,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { AcademicLevel, AgeGroup, AthleteDocumentType, FitnessLevel, Gender, RankingLevel, ScoreType } from '@aci/contracts';
+import { AcademicLevel, AgeGroup, AthleteDocumentType, CURRENT_CLASSES, FitnessLevel, Gender, RankingLevel, ScoreType } from '@aci/contracts';
 import { PageQuery } from '@aci/nest-common';
 
 const PHONE = /^\+?[\d\s-]{8,18}$/;
@@ -152,6 +152,8 @@ export class QuickReferenceDto {
 
 /** The short registration form: send only the answers the athlete gave. */
 export class QuickDto {
+  @ApiPropertyOptional({ enum: CURRENT_CLASSES.map((c) => c.value) }) @IsOptional() @IsIn(CURRENT_CLASSES.map((c) => c.value)) currentClass?: string;
+  @ApiPropertyOptional({ enum: Object.values(RankingLevel) }) @IsOptional() @IsIn(Object.values(RankingLevel)) rankingLevel?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 60) firstName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 60) lastName?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() dateOfBirth?: string;

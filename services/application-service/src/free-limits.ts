@@ -1,8 +1,8 @@
 /** Closed without an award: the athlete may apply to the same program again. */
 export const DEAD: string[] = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 export const TERMINAL: string[] = ['AWARDED', ...DEAD];
-/** University requests still being looked at. */
-export const REQUEST_ACTIVE: string[] = ['NEW', 'IN_REVIEW'];
+/** University requests still open. One that became an application counts as that application instead. */
+export const REQUEST_ACTIVE: string[] = ['NEW', 'IN_REVIEW', 'INTERESTED'];
 
 export interface FreeLimits {
   nonMemberUniversities: number | null;

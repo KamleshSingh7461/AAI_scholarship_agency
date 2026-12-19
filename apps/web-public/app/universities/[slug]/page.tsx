@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ProgramCard, SIGNUP_URL } from '@/components/site';
+import { ProgramCard } from '@/components/site';
 import { UniversityLogo } from '@/components/university-card';
 import { applyUrl, publicApi, type CatalogProgram, type UniversityProfile } from '@/lib/api';
 import { JsonLd } from '@/components/json-ld';
@@ -229,8 +229,8 @@ export default async function UniversityProfilePage({ params }: { params: Promis
                 {u.accreditations && <Fact label="Approvals">{u.accreditations}</Fact>}
                 <Fact label="Scholarships open">{u.openPrograms}</Fact>
               </dl>
-              <a href={programs.length ? SIGNUP_URL : applyUrl(u.slug)} className="btn btn-red mt-6 w-full" data-track="university: apply panel">
-                {programs.length ? 'Apply as an athlete' : 'Apply here'} <span className="arrow">→</span>
+              <a href={applyUrl(u.slug)} className="btn btn-red mt-6 w-full" data-track="university: apply panel">
+                Apply as an athlete <span className="arrow">→</span>
               </a>
             </div>
 

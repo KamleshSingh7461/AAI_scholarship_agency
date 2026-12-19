@@ -12,9 +12,12 @@ import {
 } from '@aci/contracts';
 import { AuditService, InternalHttpClient, OutboxService, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
+import { ageOn, applyReadiness } from './apply-ready';
 import { genderConflict, sameName, splitName } from './aadhaar';
 import type { AcademicInfoDto, DocumentsDto, PersonalInfoDto, QuickDto, ReferencesDto, ReviewDto, SportsInfoDto, VerifyDocumentDto } from './dto';
 import type { Prisma } from './generated/prisma';
+
+export { ageOn };
 
 export const IdentityStatus = { VERIFIED: 'VERIFIED', REVIEW: 'REVIEW', REJECTED: 'REJECTED' } as const;
 
@@ -61,13 +64,6 @@ export const isAadhaarVerified = (p: { identity?: { status: string } | null }) =
 /** Documents a verified Aadhaar stands in for. One with only a year of birth does not prove the date. */
 const aadhaarCovers = (p: { identity?: { status: string; verifiedDateOfBirth: Date | null } | null }): string[] =>
   !isAadhaarVerified(p) ? [] : p.identity!.verifiedDateOfBirth ? ['GOVT_ID', 'ADDRESS_PROOF', 'DOB_PROOF'] : ['GOVT_ID', 'ADDRESS_PROOF'];
-
-export function ageOn(dob: Date, on = new Date()): number {
-  let age = on.getUTCFullYear() - dob.getUTCFullYear();
-  const m = on.getUTCMonth() - dob.getUTCMonth();
-  if (m < 0 || (m === 0 && on.getUTCDate() < dob.getUTCDate())) age--;
-  return age;
-}
 
 @Injectable()
 export class AthleteService {
@@ -224,7 +220,7 @@ export class AthleteService {
   async saveQuick(user: AuthUser, dto: QuickDto) {
     const p = await this.editable(user);
     const data: Prisma.AthleteProfileUncheckedUpdateInput = {};
-    for (const k of ['firstName', 'lastName', 'gender', 'nationality', 'addressLine', 'city', 'state', 'zipCode', 'country', 'guardianName', 'guardianRelation'] as const) {
+    for (const k of ['firstName', 'lastName', 'gender', 'nationality', 'addressLine', 'city', 'state', 'zipCode', 'country', 'guardianName', 'guardianRelation', 'currentClass'] as const) {
       const v = dto[k]?.trim();
       if (v) data[k] = v;
     }
@@ -262,6 +258,8 @@ export class AthleteService {
         const primarySport = canonicalSport(dto.primarySport.trim());
         await tx.sportsProfile.upsert({ where: { profileId: p.id }, update: { primarySport }, create: { profileId: p.id, primarySport } });
       }
+      // Needs the sport, which the same form asks for (or already has).
+      if (dto.rankingLevel) await tx.sportsProfile.updateMany({ where: { profileId: p.id }, data: { rankingLevel: dto.rankingLevel } });
       if (dto.schoolName?.trim()) {
         const institutionName = dto.schoolName.trim();
         await tx.academicRecord.upsert({
@@ -357,7 +355,7 @@ export class AthleteService {
     if (missingDocs.length) missing.push(`Mandatory documents: ${missingDocs.join(', ')}`);
     const step4 = !missingDocs.length && p.references.some((r) => r.position === 1);
     if (!p.references.some((r) => r.position === 1)) missing.push('Reference 1');
-    // One entry per thing the athlete has to do, for the "only x% away" bar and the short form.
+    // One entry per thing the athlete has to do, for the progress bar and the form that completes the profile.
     const address = !!(p.addressLine && p.city && (p.country !== 'India' || (p.state && p.zipCode)));
     const todo: [string, string, boolean][] = [
       ['name', 'Your name', this.hasName(p)],
@@ -376,11 +374,13 @@ export class AthleteService {
       ...(minor ? ([['guardian', 'Parent or guardian', !!(p.guardianName && p.guardianPhone)]] as [string, string, boolean][]) : []),
     ];
     const done = todo.filter(([, , ok]) => ok).length;
-    const canApply = p.status === ProfileStatus.SUBMITTED || p.status === ProfileStatus.VERIFIED;
+    const sent = p.status === ProfileStatus.SUBMITTED || p.status === ProfileStatus.VERIFIED;
     return {
-      /** Reaches 100 only when the athlete can really apply; the last 5% is pressing Submit. */
+      /** Whether the athlete can apply now, and what the short form still has to ask. */
+      apply: applyReadiness(p),
+      /** The complete profile, checked by staff before a university gets it. The last 5% is pressing Submit. */
       progress: {
-        percent: canApply ? 100 : Math.floor((done / todo.length) * 95),
+        percent: sent ? 100 : Math.floor((done / todo.length) * 95),
         remaining: todo.filter(([, , ok]) => !ok).map(([key, label]) => ({ key, label })),
       },
       aadhaarVerified: verified,

@@ -29,7 +29,7 @@ export default function ProgramDetailPage() {
   const [err, setErr] = useState<string | null>(null);
   const [needMember, setNeedMember] = useState<string | null>(null);
   const { data: ms } = useMembership();
-  const profileReady = !!me && ['SUBMITTED', 'VERIFIED'].includes(me.profile.status);
+  const profileReady = !!me?.completeness.apply.ready;
   const { data: terms, error: termsError, mutate: reloadTerms } = useApi<ConsentTerms>(profileReady && p?.isOpen ? '/applications/mine/consent' : null, { programId: id });
 
   if (error) return <ErrorState error={error} />;
@@ -101,9 +101,9 @@ export default function ProgramDetailPage() {
                 ['Other', p.benefitsInr.otherPerYear, p.bearers.other],
               ] as const
             ).map(([label, amt, bearer]) => (
-              <div key={label} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 border-b border-dashed border-ink/15 py-4 sm:grid-cols-[minmax(0,1fr)_14rem_8rem] ${bearer === 'STUDENT' ? 'text-slate-500' : ''}`}>
+              <div key={label} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 border-b border-dashed border-ink/15 py-4 2xl:grid-cols-[minmax(0,1fr)_14rem_8rem] ${bearer === 'STUDENT' ? 'text-slate-500' : ''}`}>
                 <span className="font-semibold text-ink">{label}</span>
-                <span className="order-3 col-span-2 text-sm sm:order-none sm:col-span-1 sm:text-base">Paid by {who(bearer)}</span>
+                <span className="order-3 col-span-2 text-sm 2xl:order-none 2xl:col-span-1 2xl:text-base">Paid by {who(bearer)}</span>
                 <span className="text-right font-bold tabular-nums text-ink">{bearer === 'STUDENT' ? '—' : money(amt, 'INR')}</span>
               </div>
             ))}
@@ -151,14 +151,21 @@ export default function ProgramDetailPage() {
                     View application {existing.applicationNo} →
                   </Link>
                 </Alert>
-              ) : !profileReady ? (
-                <Alert tone="warning" title="Finish your profile first">
-                  <Link className="font-semibold underline" href="/onboarding">
-                    Complete the 4-step profile →
-                  </Link>
-                </Alert>
               ) : !p.isOpen ? (
                 <Alert tone="warning">Applications are closed for this scholarship.</Alert>
+              ) : !profileReady ? (
+                me.profile.status === 'REJECTED' ? (
+                  <Alert tone="error" title="Your profile was not approved">{me.profile.reviewRemarks ?? 'Please contact us for the details.'}</Alert>
+                ) : (
+                  <div className="space-y-3">
+                    <Link href={`/basics?next=${encodeURIComponent(`/programs/${p.id}`)}`}>
+                      <Button block size="lg" tabIndex={-1}>
+                        Apply <span className="arrow">→</span>
+                      </Button>
+                    </Link>
+                    <p className="text-sm text-slate-600">One short form first. ID documents come later.</p>
+                  </div>
+                )
               ) : (
                 <div className="space-y-4">
                   <Field label="Why should you get this scholarship? (optional)">

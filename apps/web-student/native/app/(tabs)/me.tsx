@@ -159,14 +159,14 @@ function Dashboard() {
 
       {/* At a glance */}
       <View style={st.stats}>
-        <Stat value={items.length} label={items.length === 1 ? 'Application' : 'Applications'} icon="paper-plane-outline" tint={['#fde3e4', colors.brand700]} />
+        <Stat value={items.length + asked.filter((r) => r.status !== 'CONVERTED').length} label={items.length + asked.filter((r) => r.status !== 'CONVERTED').length === 1 ? 'Application' : 'Applications'} icon="paper-plane-outline" tint={['#fde3e4', colors.brand700]} />
         <Stat value={awards.data?.length ?? 0} label="Awarded" icon="ribbon-outline" tint={['#e3f4e8', colors.accent700]} />
         <Stat value={pendingSign.length} label="To sign" icon="create-outline" tint={['#fdf0cf', '#8a5a00']} />
       </View>
 
       {p.status === 'DRAFT' ? (
-        <Notice tone="amber" title="Complete your athlete profile" action={<Button title="Continue your profile" variant="secondary" icon="arrow-forward" onPress={() => router.push('/profile')} />}>
-          {c.progress.percent === 0 ? 'A few steps and you can apply for a scholarship.' : `You are only ${100 - c.progress.percent}% away from applying for a scholarship.`}
+        <Notice tone="amber" title={c.apply.ready ? 'Finish your profile' : 'Choose a university and apply'} action={<Button title={c.apply.ready ? 'Add my documents' : 'Find a university'} variant="secondary" icon="arrow-forward" onPress={() => router.push(c.apply.ready ? '/profile' : '/scholarships')} />}>
+          {c.apply.ready ? 'Our team checks your ID documents and a reference before a university gets your details.' : 'One short form and it is sent. ID documents come later.'}
         </Notice>
       ) : null}
       {p.status === 'CHANGES_REQUESTED' ? (
@@ -266,8 +266,8 @@ function Dashboard() {
         ) : items.length === 0 && asked.length > 0 ? null : items.length === 0 ? (
           <EmptyState
             title="No applications yet"
-            body={p.status === 'SUBMITTED' || p.status === 'VERIFIED' ? 'Your profile is ready. Pick a scholarship and apply, it is free.' : 'Finish your profile, then apply to scholarships for free.'}
-            action={<Button title="Browse scholarships" variant="secondary" icon="arrow-forward" onPress={() => router.push('/scholarships')} />}
+            body="Pick a university or a scholarship and apply. It is free."
+            action={<Button title="Find scholarships" variant="secondary" icon="arrow-forward" onPress={() => router.push('/scholarships')} />}
           />
         ) : (
           <View style={{ gap: space.sm }}>
@@ -300,7 +300,7 @@ function Dashboard() {
             ))}
           </View>
         )}
-        <UniversityRequestList items={asked} />
+        <UniversityRequestList items={asked} needsDocuments={editing} onChange={() => void requests.refresh()} />
       </Section>
 
     </ScrollView>

@@ -7,6 +7,8 @@ export interface AthleteSummary {
   userId: string;
   athleteCode: string;
   status: string;
+  /** The short form is complete (athlete-service apply-ready.ts) */
+  canApply: boolean;
   fullName: string | null;
   dateOfBirth: string | null;
   age: number | null;

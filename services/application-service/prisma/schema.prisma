@@ -375,12 +375,18 @@ model UniversityRequest {
   universityName   String
   /// End of the athlete's paid membership (kept current from membership.changed). Members are listed first.
   memberUntil      DateTime?
-  /// NEW | IN_REVIEW | CLOSED | WITHDRAWN
+  /// NEW | IN_REVIEW | INTERESTED | NOT_SELECTED | CONVERTED (became a scholarship application) | WITHDRAWN
   status           String    @default("NEW")
   staffNote        String?
   handledById      String?   @db.Uuid
   handledAt        DateTime?
-  /// When the athlete last asked (asking again after it was closed or withdrawn reopens the same row)
+  /// Agreement to share the athlete's details with the university: SELF | GUARDIAN (athlete under 18)
+  consentAt        DateTime?
+  consentBy        String?
+  consentName      String?
+  consentVersion   String?
+  applicationId    String?   @db.Uuid
+  /// When the athlete last asked (asking again after it was not selected or withdrawn reopens the same row)
   requestedAt      DateTime  @default(now())
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

@@ -127,8 +127,8 @@ export default function ProfileHub() {
 
       {!me.locked ? (
         <View style={{ gap: space.sm }}>
-          <Button title={c.canSubmit ? 'Review and submit' : 'Fill in the short form'} variant={me.data.verification.canStart && !p.identity && !c.canSubmit ? 'secondary' : 'primary'} onPress={() => router.push('/profile/quick')} />
-          <Text style={st.progressHint}>One page with only what is missing. The steps below are the full profile; the extra details are optional.</Text>
+          <Button title={c.canSubmit ? 'Review and submit' : 'Finish my profile'} variant={me.data.verification.canStart && !p.identity && !c.canSubmit ? 'secondary' : 'primary'} onPress={() => router.push('/profile/quick')} />
+          <Text style={st.progressHint}>One page with only what is missing. Our team checks it before a university gets your details. The steps below are the full profile.</Text>
         </View>
       ) : null}
 

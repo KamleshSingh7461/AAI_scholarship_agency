@@ -8,7 +8,6 @@
 // Fonts: app/globals.css imports native-web/native.css (font files download only when the app screens use them).
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import AsyncStorage from './async-storage';
 import { AlertHost, ScrollView, StyleSheet, View } from './rn';
 import { HeaderContext, RouterBridge, router, type ScreenOptions } from './router';
 import { fromWeb, type NativeRoute } from './routes';
@@ -21,9 +20,6 @@ import { RoundIcon, TabHeader } from '@/native/src/ui/tab-header';
 import { Display } from '@/native/src/ui/text';
 import { colors } from '@/native/src/ui/theme';
 import { ToastProvider } from '@/native/src/ui/toast';
-
-/** Same as apps/mobile/app/welcome.tsx: the welcome slides show once, on the first visit to a tab. */
-const ONBOARDED_KEY = 'aci.onboarded.v1';
 
 /** Titles while a screen is still loading (before it sets its own), and for the portal-only pages. */
 const DEFAULT_TITLE: Partial<Record<NativeRoute, string>> = {
@@ -46,6 +42,8 @@ const DEFAULT_TITLE: Partial<Record<NativeRoute, string>> = {
 };
 const WEB_PAGES: [RegExp, string, string | undefined][] = [
   [/^\/onboarding/, 'Athlete profile', undefined],
+  [/^\/basics/, 'About you', undefined],
+  [/^\/universities\/[^/]+\/apply/, 'Apply', undefined],
   [/^\/agreements\/return/, 'Agreements', undefined],
   [/^\/identity\/return/, 'Aadhaar verification', undefined],
 ];
@@ -107,15 +105,8 @@ export default function NativeFrame({ children }: { children?: ReactNode }) {
   }, []);
   const header = useMemo(() => ({ slot, register, Header: StackHeader }), [slot, register]);
 
-  // First visit: the welcome slides, as the app's tab layout does.
-  useEffect(() => {
-    if (!tab) return;
-    AsyncStorage.getItem(ONBOARDED_KEY)
-      .then((v) => {
-        if (!v) router.push('/welcome');
-      })
-      .catch(() => undefined);
-  }, [tab]);
+  // Unlike the app, no first-visit jump to /welcome: these tabs are behind the login here, so it would only
+  // pull an athlete who has just registered back to a "register free" screen.
 
   // Page title for the browser tab.
   useEffect(() => {
