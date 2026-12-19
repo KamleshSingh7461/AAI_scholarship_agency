@@ -328,6 +328,21 @@ export class InternalDocumentsController {
     return { ...view(d), contentBase64: buf.toString('base64') };
   }
 
+  /** When each staff member last opened each of these documents, newest first (document.view in the audit log). */
+  @Post('views')
+  @HttpCode(200)
+  async views(@Body() body: { ids: string[] }) {
+    const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
+    if (!ids.length) return [];
+    const rows = await this.prisma.auditLog.findMany({
+      where: { entityType: 'Document', entityId: { in: ids }, action: 'document.view', actorRole: { in: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'] } },
+      distinct: ['entityId', 'actorId'],
+      orderBy: { createdAt: 'desc' },
+      select: { entityId: true, actorId: true, createdAt: true },
+    });
+    return rows.map((r) => ({ documentId: r.entityId, userId: r.actorId, at: r.createdAt }));
+  }
+
   /** Checks that documents exist, are uploaded, and (optionally) belong to the given user. */
   @Post('validate')
   @HttpCode(200)

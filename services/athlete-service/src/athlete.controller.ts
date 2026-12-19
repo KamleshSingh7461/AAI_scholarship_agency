@@ -2,10 +2,12 @@ import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
 import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
-import { AthleteService, ageOn, FULL, isAadhaarVerified, type FullProfile } from './athlete.service';
+import { AthleteService, ageOn, FULL, isAadhaarVerified, requiredDocuments, type FullProfile } from './athlete.service';
 import { applyReadiness } from './apply-ready';
 import { IdentityService } from './identity.service';
 import { PrismaService } from './prisma.service';
+import { ReviewTrailService } from './review-trail.service';
+import { countStates, reviewState } from './review-status';
 import {
   AcademicInfoDto,
   AthleteQuery,
@@ -23,6 +25,14 @@ import {
 import type { Prisma } from './generated/prisma';
 
 const LITE = { sports: true, identity: { select: { status: true } } } satisfies Prisma.AthleteProfileInclude;
+
+/** What reviewState needs. */
+const CHECKS = {
+  documents: { select: { type: true, verificationStatus: true } },
+  identity: { select: { status: true, verifiedDateOfBirth: true } },
+} satisfies Prisma.AthleteProfileSelect;
+
+const LIST = { sports: true, identity: CHECKS.identity, documents: { orderBy: { createdAt: 'asc' } } } satisfies Prisma.AthleteProfileInclude;
 
 /** Compact representation used by other services (application snapshot, finance, notifications). */
 export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ include: typeof LITE }>)) {
@@ -151,6 +161,7 @@ export class AthleteAdminController {
     private readonly svc: AthleteService,
     private readonly identity: IdentityService,
     private readonly http: InternalHttpClient,
+    private readonly trail: ReviewTrailService,
   ) {}
 
   /** University reps only see athletes whose application reached their university; staff see everyone. */
@@ -178,22 +189,31 @@ export class AthleteAdminController {
           }
         : {}),
     };
+    // How far staff are with the documents is for our own team, not for universities.
+    const staff = !isUniversityRep(u);
+    if (staff && q.review) {
+      const rows = await this.prisma.athleteProfile.findMany({ where: { AND: [where, { status: 'SUBMITTED' }] }, select: { id: true, ...CHECKS } });
+      where.id = { in: rows.filter((r) => reviewState(r.documents, requiredDocuments(r)) === q.review).map((r) => r.id) };
+    }
     const [items, total] = await Promise.all([
-      this.prisma.athleteProfile.findMany({ where, include: LITE, orderBy: { submittedAt: 'desc' }, skip: q.skip, take: q.pageSize }),
+      this.prisma.athleteProfile.findMany({ where, include: LIST, orderBy: { submittedAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.athleteProfile.count({ where }),
     ]);
-    return toPage(items.map(summary), total, q);
+    const reviews = staff ? await this.trail.forList(items) : null;
+    return toPage(items.map((p) => ({ ...summary(p), ...(reviews ? { review: reviews.get(p.id) } : {}) })), total, q);
   }
 
   @Get('stats')
   async stats(@CurrentUser() u: AuthUser) {
     const scope = await this.scope(u);
-    const [byStatus, bySport] = await Promise.all([
+    const [byStatus, submitted, bySport] = await Promise.all([
       this.prisma.athleteProfile.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
+      isUniversityRep(u) ? null : this.prisma.athleteProfile.findMany({ where: { status: 'SUBMITTED' }, select: CHECKS }),
       this.prisma.sportsProfile.groupBy({ by: ['primarySport'], where: { profile: scope }, _count: { _all: true }, orderBy: { _count: { primarySport: 'desc' } }, take: 20 }),
     ]);
     return {
       byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])),
+      ...(submitted ? { review: countStates(submitted.map((r) => reviewState(r.documents, requiredDocuments(r)))) } : {}),
       bySport: bySport.map((r) => ({ sport: r.primarySport, count: r._count._all })),
     };
   }
@@ -212,6 +232,15 @@ export class AthleteAdminController {
       return { profile: { ...p, identity }, completeness };
     }
     return { profile: p, completeness };
+  }
+
+  /** Who opened, verified or rejected what on this profile, newest first. */
+  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE)
+  @Get(':id/activity')
+  async activity(@Param('id', ParseUUIDPipe) id: string) {
+    const p = await this.prisma.athleteProfile.findUnique({ where: { id }, select: { id: true, submittedAt: true, documents: true } });
+    if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
+    return { items: await this.trail.activity(p) };
   }
 
   @Roles(Role.ADMIN, Role.REVIEWER)

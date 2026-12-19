@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { date, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Badge, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
+import { DocumentMarks, LastChecked, MarksLegend, REVIEW_LABEL, ReviewBadge, type ProfileReview, type ReviewState } from '@/components/document-review';
 import type { Paged } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -21,14 +22,19 @@ interface AthleteRow {
   state: string | null;
   primarySport: string | null;
   submittedAt: string | null;
+  /** For our own staff only, not for university logins */
+  review?: ProfileReview;
 }
+
+const REVIEW_FILTERS = ['', 'NOT_CHECKED', 'IN_PROGRESS', 'SEND_BACK', 'READY'] as const;
 
 export default function AthletesPage() {
   const [status, setStatus] = useUrlState('status', 'SUBMITTED');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
-  const { data } = useApi<Paged<AthleteRow>>('/athletes', { status, q, page, pageSize: 25 });
-  const { data: stats } = useApi<{ byStatus: Record<string, number>; bySport: { sport: string; count: number }[] }>('/athletes/stats');
+  const [review, setReview] = useUrlState<string>('review', '', REVIEW_FILTERS);
+  const { data } = useApi<Paged<AthleteRow>>('/athletes', { status, q, page, pageSize: 25, review: status === 'SUBMITTED' ? review : '' });
+  const { data: stats } = useApi<{ byStatus: Record<string, number>; review?: Record<ReviewState, number>; bySport: { sport: string; count: number }[] }>('/athletes/stats');
 
   return (
     <div>
@@ -48,6 +54,22 @@ export default function AthletesPage() {
             value={status}
             onChange={(v) => (setStatus(v), setPage(1))}
           />
+          {stats?.review && status === 'SUBMITTED' && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Document check">
+              {REVIEW_FILTERS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={review === r}
+                  onClick={() => (setReview(r), setPage(1))}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${review === r ? 'border-ink bg-ink text-paper' : 'border-slate-300 text-slate-700 hover:border-ink'}`}
+                >
+                  {r ? `${REVIEW_LABEL[r]} · ${stats.review![r]}` : 'All'}
+                </button>
+              ))}
+            </div>
+          )}
+          {stats?.review && <MarksLegend />}
         </div>
         {!data ? (
           <PageLoader />
@@ -59,12 +81,11 @@ export default function AthletesPage() {
               <thead>
                 <tr>
                   <Th>Athlete</Th>
-                  <Th>ID</Th>
-                  <Th>Sport</Th>
-                  <Th>Age</Th>
-                  <Th>Location</Th>
-                  <Th>Submitted</Th>
                   <Th>Status</Th>
+                  <Th>Sport, age, place</Th>
+                  <Th>Submitted</Th>
+                  {stats?.review && <Th>Documents</Th>}
+                  {stats?.review && <Th>Last checked</Th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -75,16 +96,18 @@ export default function AthletesPage() {
                         <Avatar name={a.fullName} size={32} />
                         <span>
                           <span className="block font-semibold text-slate-900 hover:text-brand-700">{a.fullName ?? '—'}</span>
-                          <span className="text-xs text-slate-500">{a.phone}</span>
+                          <span className="block whitespace-nowrap text-xs text-slate-500">{a.athleteCode} · {a.phone}</span>
                         </span>
                       </Link>
                     </Td>
-                    <Td className="font-mono text-xs">{a.athleteCode}</Td>
-                    <Td>{a.primarySport}</Td>
-                    <Td>{a.age ?? '—'}{a.isMinor && <span className="ml-1 text-xs text-amber-600">minor</span>}</Td>
-                    <Td>{[a.city, a.state].filter(Boolean).join(', ')}</Td>
-                    <Td>{date(a.submittedAt)}</Td>
-                    <Td><span className="flex flex-wrap gap-1"><StatusBadge status={a.status} />{a.aadhaarVerified && <Badge tone="green" dot>Aadhaar</Badge>}</span></Td>
+                    <Td><span className="flex flex-wrap gap-1">{a.review && a.status === 'SUBMITTED' ? <ReviewBadge state={a.review.state} /> : <StatusBadge status={a.status} />}{a.aadhaarVerified && <Badge tone="green" dot>Aadhaar</Badge>}</span></Td>
+                    <Td>
+                      <span className="block">{[a.primarySport, a.age].filter(Boolean).join(', ') || '—'}{a.isMinor && <span className="ml-1 text-xs text-amber-600">minor</span>}</span>
+                      <span className="block text-xs text-slate-500">{[a.city, a.state].filter(Boolean).join(', ')}</span>
+                    </Td>
+                    <Td className="whitespace-nowrap">{date(a.submittedAt)}</Td>
+                    {stats?.review && <Td>{a.review && <DocumentMarks documents={a.review.documents} />}</Td>}
+                    {stats?.review && <Td>{a.review && <LastChecked last={a.review.last} />}</Td>}
                   </tr>
                 ))}
               </tbody>

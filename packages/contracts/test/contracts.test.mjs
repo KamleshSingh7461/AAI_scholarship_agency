@@ -98,7 +98,10 @@ test('sports: every old profile name maps onto the canonical list', () => {
   assert.equal(c.canonicalSport(' kho-kho '), 'Kho Kho');
   assert.equal(c.canonicalSport('Kayaking'), 'Canoeing & Kayaking');
   assert.equal(c.canonicalSport('canoeing and kayaking'), 'Canoeing & Kayaking');
-  assert.equal(c.canonicalSport('  Squash   rackets '), 'Squash rackets'); // unknown: kept, tidied
+  assert.equal(c.canonicalSport('  Squash   rackets '), 'Squash');
+  assert.equal(c.canonicalSport('soft-tennis'), 'Soft Tennis');
+  assert.ok(!c.sportEligible('Soft Tennis', ['Tennis'])); // a different sport, not another name for tennis
+  assert.equal(c.canonicalSport('  Wind   surfing '), 'Wind surfing'); // unknown: kept, tidied
   assert.equal(c.findSport('Other'), undefined);
   assert.equal(new Set(c.SPORTS.map((s) => c.sportKey(s))).size, c.SPORTS.length); // no two canonical sports collide
   assert.equal(c.ATHLETE_SPORT_OPTIONS.at(-1), 'Other');

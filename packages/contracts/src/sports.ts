@@ -29,6 +29,8 @@ export const SPORTS = [
   'Rowing',
   'Rugby',
   'Shooting',
+  'Soft Tennis',
+  'Squash',
   'Table Tennis',
   'Taekwondo',
   'Tennis',
@@ -83,6 +85,9 @@ export const SPORT_ALIASES: Readonly<Record<string, Sport>> = {
   'taekwon do': 'Taekwondo',
   'kick boxing': 'Kickboxing',
   'lawn tennis': 'Tennis',
+  softtennis: 'Soft Tennis',
+  'squash rackets': 'Squash',
+  'squash racquets': 'Squash',
   'rifle shooting': 'Shooting',
   'pistol shooting': 'Shooting',
   gymnastic: 'Gymnastics',
@@ -93,7 +98,7 @@ const BY_KEY = new Map<string, Sport>([
   ...Object.entries(SPORT_ALIASES),
 ]);
 
-/** The canonical sport for a name, or undefined when it is not one we know (e.g. "Other", "Squash"). */
+/** The canonical sport for a name, or undefined when it is not one we know (e.g. "Other", "Surfing"). */
 export function findSport(name: string | null | undefined): Sport | undefined {
   if (!name) return undefined;
   return BY_KEY.get(normaliseSportName(name));

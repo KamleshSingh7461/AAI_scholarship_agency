@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { apiPatch, apiPost, date, DOC_LABEL, openDocument, statusLabel } from '@aci/web-shared';
+import { apiPatch, apiPost, date, dateTime, DOC_LABEL, openDocument, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
+import { ActivityCard, useActivity } from '@/components/document-review';
 import { Alert, Badge, Button, Card, Field, Modal, PageLoader, ProfilePhoto, Select, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
 
 interface Dossier {
@@ -89,6 +90,7 @@ function Compare({ value, profile, differs }: { value: string; profile: string; 
 export function AthleteDossier({ profileId, canReview }: { profileId: string; canReview: boolean }) {
   const toast = useToast();
   const { data, mutate } = useApi<Dossier>(`/athletes/${profileId}`);
+  const { data: activity, mutate: reloadActivity } = useActivity(profileId, canReview);
   const [review, setReview] = useState<{ decision: string; remarks: string } | null>(null);
   const [idCheck, setIdCheck] = useState<{ decision: 'APPROVE' | 'REJECT' | 'RESET'; remarks: string } | null>(null);
   const [rejectDoc, setRejectDoc] = useState<{ id: string; remarks: string } | null>(null);
@@ -103,9 +105,18 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
     try {
       await apiPatch(`/athletes/${p.id}/documents/${docId}`, { verificationStatus, remarks });
       void mutate();
+      void reloadActivity();
     } catch (e) {
       toast.error((e as Error).message);
     }
+  };
+
+  /** The decision that stands and the last time staff opened it, for the line under each document. */
+  const trail = (type: string) => {
+    const mine = (activity?.items ?? []).filter((a) => a.documentType === type);
+    const status = p.documents.find((d) => d.type === type)?.verificationStatus;
+    const decided = status !== 'PENDING' ? mine.find((a) => a.action === `DOCUMENT_${status}`) : undefined;
+    return [decided, mine.find((a) => a.action === 'OPENED')].filter((x): x is NonNullable<typeof x> => !!x);
   };
 
   const submitReview = async () => {
@@ -115,6 +126,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
       toast.success(`Profile ${statusLabel(review.decision).toLowerCase()}`);
       setReview(null);
       void mutate();
+      void reloadActivity();
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -248,15 +260,27 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
       )}
 
       <Card title={`Documents · ${p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length} of ${p.documents.length} verified`} subtitle="Open each document and verify it. All mandatory documents must be verified before the profile can be verified." padded={false}>
+        {canReview && p.status === 'SUBMITTED' && p.documents.some((d) => d.verificationStatus === 'REJECTED') && (
+          <div className="px-5 pt-4">
+            <Alert tone="warning" title="The athlete cannot upload again yet">
+              A document is rejected, but the profile is still locked. When you have checked everything, press “Request changes” so the athlete can upload it again.
+            </Alert>
+          </div>
+        )}
         <ul className="divide-y divide-slate-100">
           {p.documents.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-slate-900">{DOC_LABEL[d.type] ?? d.type}</p>
                 {d.remarks && <p className="text-xs text-red-600">{d.remarks}</p>}
+                {trail(d.type).map((t) => (
+                  <p key={t.action} className="text-xs text-slate-500">
+                    {t.action === 'OPENED' ? 'Last opened' : d.verificationStatus === 'REJECTED' ? 'Rejected' : 'Verified'} by {t.by ?? 'staff'}, {dateTime(t.at)}
+                  </p>
+                ))}
               </div>
-              <StatusBadge status={d.verificationStatus} />
-              <Button size="sm" variant="secondary" onClick={() => openDocument(d.documentId)}>
+              <StatusBadge status={d.verificationStatus} label={d.verificationStatus === 'REJECTED' ? 'Rejected' : undefined} />
+              <Button size="sm" variant="secondary" onClick={() => void openDocument(d.documentId).then(() => reloadActivity()).catch((e: Error) => toast.error(e.message))}>
                 Open
               </Button>
               {canReview && (
@@ -274,6 +298,8 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
           {p.documents.length === 0 && <li className="px-5 py-4 text-sm text-slate-500">No documents uploaded.</li>}
         </ul>
       </Card>
+
+      {canReview && <ActivityCard items={activity?.items} />}
 
       <Modal
         open={!!idCheck}

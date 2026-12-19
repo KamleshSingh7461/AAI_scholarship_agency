@@ -65,6 +65,12 @@ export const isAadhaarVerified = (p: { identity?: { status: string } | null }) =
 const aadhaarCovers = (p: { identity?: { status: string; verifiedDateOfBirth: Date | null } | null }): string[] =>
   !isAadhaarVerified(p) ? [] : p.identity!.verifiedDateOfBirth ? ['GOVT_ID', 'ADDRESS_PROOF', 'DOB_PROOF'] : ['GOVT_ID', 'ADDRESS_PROOF'];
 
+/** Mandatory documents this athlete has to have, less those a verified Aadhaar stands in for. */
+export const requiredDocuments = (p: Parameters<typeof aadhaarCovers>[0]): string[] => {
+  const covered = aadhaarCovers(p);
+  return MANDATORY_ATHLETE_DOCUMENTS.filter((t) => !covered.includes(t));
+};
+
 @Injectable()
 export class AthleteService {
   constructor(
@@ -349,8 +355,7 @@ export class AthleteService {
     if (!step3) missing.push('Sports metrics (Step 3)');
     const types = new Set(p.documents.map((d) => d.type));
     const verified = isAadhaarVerified(p);
-    const covered = aadhaarCovers(p);
-    const needed = MANDATORY_ATHLETE_DOCUMENTS.filter((t) => !covered.includes(t));
+    const needed = requiredDocuments(p);
     const missingDocs = needed.filter((t) => !types.has(t));
     if (missingDocs.length) missing.push(`Mandatory documents: ${missingDocs.join(', ')}`);
     const step4 = !missingDocs.length && p.references.some((r) => r.position === 1);
