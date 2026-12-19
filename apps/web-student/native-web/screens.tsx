@@ -25,6 +25,7 @@ const SCREENS: Record<NativeRoute, ComponentType> = {
   'agreements/index': load(() => import('@/native/app/agreements/index')),
   'agreements/[id]': load(() => import('@/native/app/agreements/[id]')),
   'profile/index': load(() => import('@/native/app/profile/index')),
+  'profile/quick': load(() => import('@/native/app/profile/quick')),
   'profile/personal': load(() => import('@/native/app/profile/personal')),
   'profile/academic': load(() => import('@/native/app/profile/academic')),
   'profile/sports': load(() => import('@/native/app/profile/sports')),

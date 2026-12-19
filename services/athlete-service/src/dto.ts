@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  Equals,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -26,7 +27,8 @@ const PHONE = /^\+?[\d\s-]{8,18}$/;
 
 export class PersonalInfoDto {
   @ApiProperty() @IsString() @Length(1, 60) firstName: string;
-  @ApiProperty() @IsString() @Length(1, 60) lastName: string;
+  /** Required, except for a person whose Aadhaar shows one name only (checked in the service). */
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) lastName?: string;
   @ApiProperty({ example: '2006-05-14' }) @IsDateString() dateOfBirth: string;
   @ApiProperty({ enum: Object.values(Gender) }) @IsIn(Object.values(Gender)) gender: string;
   @ApiProperty() @IsString() @Length(2, 60) nationality: string;
@@ -137,6 +139,54 @@ export class ReferencesDto {
   @ValidateNested({ each: true })
   @Type(() => ReferenceDto)
   references: ReferenceDto[];
+}
+
+export class QuickReferenceDto {
+  @ApiProperty() @IsString() @Length(2, 120) name: string;
+  @ApiProperty({ enum: ['COACH', 'TRAINER', 'TEACHER', 'SPORTS_OFFICIAL', 'OTHER'] })
+  @IsIn(['COACH', 'TRAINER', 'TEACHER', 'SPORTS_OFFICIAL', 'OTHER'])
+  designation: string;
+  @ApiProperty() @IsString() @Length(2, 160) organization: string;
+  @ApiProperty() @Matches(PHONE) phone: string;
+}
+
+/** The short registration form: send only the answers the athlete gave. */
+export class QuickDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 60) firstName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 60) lastName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() dateOfBirth?: string;
+  @ApiPropertyOptional({ enum: Object.values(Gender) }) @IsOptional() @IsIn(Object.values(Gender)) gender?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 60) nationality?: string;
+  @ApiPropertyOptional() @IsOptional() @IsEmail() email?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(3, 250) addressLine?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 80) city?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 80) state?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^[A-Za-z0-9 -]{3,10}$/) zipCode?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 60) country?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 120) guardianName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) guardianRelation?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(PHONE) guardianPhone?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 60) primarySport?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 200) schoolName?: string;
+  @ApiPropertyOptional({ type: QuickReferenceDto }) @IsOptional() @ValidateNested() @Type(() => QuickReferenceDto) reference?: QuickReferenceDto;
+}
+
+export class IdentityStartDto {
+  /** The athlete (or their parent) ticked the consent box on the page. */
+  @ApiProperty() @Equals(true, { message: 'Please agree before continuing to DigiLocker' }) consent: boolean;
+  @ApiProperty({ enum: ['SELF', 'GUARDIAN'] }) @IsIn(['SELF', 'GUARDIAN']) consentBy: 'SELF' | 'GUARDIAN';
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 120) guardianName?: string;
+}
+
+export class IdentityCompleteDto {
+  @ApiProperty() @IsString() @Length(20, 200) state: string;
+  @ApiProperty() @IsString() @Length(4, 2000) code: string;
+}
+
+export class IdentityDecisionDto {
+  /** APPROVE takes the Aadhaar values, REJECT closes verification, RESET removes the check so the athlete can try again. */
+  @ApiProperty({ enum: ['APPROVE', 'REJECT', 'RESET'] }) @IsIn(['APPROVE', 'REJECT', 'RESET']) decision: 'APPROVE' | 'REJECT' | 'RESET';
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) remarks?: string;
 }
 
 export class ReviewDto {

@@ -7,7 +7,7 @@ import { Alert, Button, Checkbox, Field, Input, Select, Textarea, useToast } fro
 import { FileUpload } from '@/components/file-upload';
 import type { AcademicRecord, AthleteProfile, MeResponse, Reference, SportsProfile } from '@/lib/types';
 
-const INDIAN_STATES = [
+export const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
   'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
   'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir',
@@ -34,7 +34,7 @@ function MedalLabel({ color, children }: { color: string; children: ReactNode })
   );
 }
 
-function ageFrom(dob: string): number | null {
+export function ageFrom(dob: string): number | null {
   if (!dob) return null;
   const d = new Date(dob);
   const now = new Date();
@@ -72,6 +72,8 @@ export function PersonalStep({ profile, onSaved, locked }: { profile: AthletePro
   const age = ageFrom(f.dateOfBirth);
   const minor = age !== null && age < 18;
   const inIndia = f.country === 'India';
+  const verified = profile.identity?.status === 'VERIFIED';
+  const dobVerified = verified && !!profile.identity?.verifiedDateOfBirth;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -90,14 +92,15 @@ export function PersonalStep({ profile, onSaved, locked }: { profile: AthletePro
   return (
     <form onSubmit={submit} className="space-y-8">
       <Section title="Basic details">
+        {verified && <Alert tone="success">{dobVerified ? 'Name, date of birth and gender are' : 'Name and gender are'} verified with Aadhaar and cannot be changed here.</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="First name" required><Input value={f.firstName} onChange={set('firstName')} required disabled={locked} /></Field>
-          <Field label="Last name" required><Input value={f.lastName} onChange={set('lastName')} required disabled={locked} /></Field>
+          <Field label="First name" required><Input value={f.firstName} onChange={set('firstName')} required disabled={locked || verified} /></Field>
+          <Field label="Last name" required={!verified}><Input value={f.lastName} onChange={set('lastName')} required={!verified} disabled={locked || verified} /></Field>
           <Field label="Date of birth" required hint={age !== null ? `Age ${age}` : 'DD/MM/YYYY'}>
-            <Input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} required disabled={locked} max={new Date().toISOString().slice(0, 10)} />
+            <Input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} required disabled={locked || dobVerified} max={new Date().toISOString().slice(0, 10)} />
           </Field>
           <Field label="Gender" required>
-            <Select value={f.gender} onChange={set('gender')} required disabled={locked}>
+            <Select value={f.gender} onChange={set('gender')} required disabled={locked || (verified && !!profile.gender)}>
               <option value="">Select</option>
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
@@ -503,10 +506,11 @@ export function DocumentsStep({ me, onSaved, locked }: { me: MeResponse; onSaved
   return (
     <div className="grid gap-10 lg:grid-cols-2">
       <div className="space-y-8">
+        {me.completeness.aadhaarVerified && <Alert tone="success">Your Aadhaar check replaces the {me.completeness.requiredDocuments.includes('DOB_PROOF') ? 'ID and address documents. A date of birth proof is still needed, because your Aadhaar shows only the year' : 'ID, date of birth and address documents'}.</Alert>}
         {DOC_GROUPS.map((g) => (
           <Section key={g.title} title={g.title}>
             <div className="space-y-2">
-              {g.items.map(([type, label, required]) => (
+              {g.items.filter(([type, , required]) => !required || docs[type] || me.completeness.requiredDocuments.includes(type)).map(([type, label]) => [type, label, me.completeness.requiredDocuments.includes(type)] as const).map(([type, label, required]) => (
                 <FileUpload
                   key={type}
                   label={label}

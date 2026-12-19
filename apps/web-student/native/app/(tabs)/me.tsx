@@ -105,9 +105,10 @@ function Dashboard() {
   const award = awards.data?.find((a) => ACTIVE_AWARD.includes(a.status)) ?? awards.data?.[0];
   const pendingSign = envelopes.data?.filter((e) => e.status === 'SENT' || e.status === 'VIEWED') ?? [];
   const next = award?.progress?.nextRenewal;
+  /** Both agreements are signed; only the admin fee is left before the scholarship starts. */
+  const feeDue = award?.status === 'PENDING_SIGNATURE' && !!award.scholarshipSignedAt && !!award.agencySignedAt && award.agencyFeeStatus === 'PENDING';
   const items = apps.data?.items ?? [];
   const asked = requests.data?.items ?? [];
-  const stepsDone = Object.values(c.steps).filter(Boolean).length;
   const editing = p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED';
 
   const actions: { icon: IconName; title: string; sub: string; href: Href; tint: [string, string]; badge?: number }[] = [
@@ -149,9 +150,9 @@ function Dashboard() {
         {editing ? (
           <View style={st.heroProgress}>
             <View style={st.track}>
-              <View style={[st.fill, { width: `${(stepsDone / 4) * 100}%` }]} />
+              <View style={[st.fill, { width: `${c.progress.percent}%` }]} />
             </View>
-            <Text style={st.heroProgressText}>{stepsDone}/4 steps</Text>
+            <Text style={st.heroProgressText}>{c.progress.percent}%</Text>
           </View>
         ) : null}
       </Pressable>
@@ -165,7 +166,7 @@ function Dashboard() {
 
       {p.status === 'DRAFT' ? (
         <Notice tone="amber" title="Complete your athlete profile" action={<Button title="Continue your profile" variant="secondary" icon="arrow-forward" onPress={() => router.push('/profile')} />}>
-          {`You need to finish the 4-step profile before you can apply. ${c.missing.length} item${c.missing.length === 1 ? '' : 's'} left.`}
+          {c.progress.percent === 0 ? 'A few steps and you can apply for a scholarship.' : `You are only ${100 - c.progress.percent}% away from applying for a scholarship.`}
         </Notice>
       ) : null}
       {p.status === 'CHANGES_REQUESTED' ? (
@@ -219,17 +220,17 @@ function Dashboard() {
               </View>
               <View style={st.sbCell}>
                 <Display size={24} color={next && next.status !== 'UPCOMING' ? colors.gold : colors.chalk}>
-                  {next ? date(next.dueDate) : award.status === 'PENDING_SIGNATURE' ? 'Sign now' : 'All done'}
+                  {next ? date(next.dueDate) : feeDue ? 'Fee due' : award.status === 'PENDING_SIGNATURE' ? 'Sign now' : 'All done'}
                 </Display>
                 <Eyebrow color={colors.onInkMuted} style={st.sbLabel}>
-                  {next ? `Year ${next.yearNumber} renewal` : award.status === 'PENDING_SIGNATURE' ? `By ${date(award.agreementsDeadline)}` : 'Renewals'}
+                  {next ? `Year ${next.yearNumber} renewal` : feeDue ? `Pay by ${date(award.agreementsDeadline)}` : award.status === 'PENDING_SIGNATURE' ? `By ${date(award.agreementsDeadline)}` : 'Renewals'}
                 </Eyebrow>
               </View>
             </View>
             <View style={st.sbYears}>
               <Splits total={award.durationYears} done={award.progress?.yearsRenewed ?? 0} />
               <View style={{ marginTop: space.sm }}>
-                <Badge status={award.status} />
+                <Badge status={award.status} label={feeDue ? 'Fee due' : undefined} />
               </View>
             </View>
           </View>

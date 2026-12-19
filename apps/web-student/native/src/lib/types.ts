@@ -71,6 +71,18 @@ export interface AthleteProfile {
   sports: SportsProfile | null;
   documents: ProfileDocument[];
   references: Reference[];
+  /** The Aadhaar check, if one was made. */
+  identity: {
+    status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
+    verifiedName: string;
+    /** Null when the Aadhaar shows only a year of birth */
+    verifiedDateOfBirth: string | null;
+    verifiedYearOfBirth: number;
+    verifiedGender: string | null;
+    mismatch: string[];
+    verifiedAt: string | null;
+    remarks: string | null;
+  } | null;
 }
 
 export interface ProfileDocument {
@@ -141,6 +153,10 @@ export interface Completeness {
   steps: { personal: boolean; academic: boolean; sports: boolean; documents: boolean };
   missing: string[];
   missingDocuments: string[];
+  requiredDocuments: string[];
+  aadhaarVerified: boolean;
+  /** How close the athlete is to being able to apply, and what is left. */
+  progress: { percent: number; remaining: { key: string; label: string }[] };
   isMinor: boolean;
   canSubmit: boolean;
 }
@@ -148,6 +164,8 @@ export interface Completeness {
 export interface MeResponse {
   profile: AthleteProfile;
   completeness: Completeness;
+  /** Aadhaar verification through DigiLocker: what the athlete can do now. */
+  verification: { available: boolean; canStart: boolean; canAcceptAadhaar: boolean };
 }
 
 export interface Application {
@@ -216,6 +234,10 @@ export interface Award {
   totalValue: number;
   status: AwardStatus;
   agreementsDeadline: string;
+  scholarshipSignedAt: string | null;
+  agencySignedAt: string | null;
+  /** NOT_REQUIRED | PENDING | PAID | WAIVED */
+  agencyFeeStatus: string;
   years: { id: string; yearNumber: number; academicYear: string; status: AwardYearStatus; dueDate: string }[];
   progress?: {
     yearsCompleted: number;

@@ -4,6 +4,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Card, PageLoader, Stat, StatusBadge } from '@aci/web-shared/ui';
 import { date, daysUntil, money, statusLabel } from '@aci/web-shared';
 import { MemberBadge, MemberCard, MembershipHero, RewardsStrip, useMembership, useRewards, useUsage } from '@/components/membership-promo';
+import { ApplyProgress } from '@/components/onboarding/apply-progress';
 import { Odometer } from '@/components/race';
 import type { Application, Award, Envelope, MeResponse } from '@/lib/types';
 
@@ -23,6 +24,8 @@ export default function DashboardPage() {
   const award = awards.find((a) => ['ACTIVE', 'RENEWAL_DUE', 'SUSPENDED', 'PENDING_SIGNATURE'].includes(a.status)) ?? awards[0];
   const pendingEnvelopes = envelopes?.filter((e) => ['SENT', 'VIEWED'].includes(e.status)) ?? [];
   const next = award?.progress?.nextRenewal;
+  /** Both agreements are signed; only the admin fee is left before the scholarship starts. */
+  const feeDue = award?.status === 'PENDING_SIGNATURE' && !!award.scholarshipSignedAt && !!award.agencySignedAt && award.agencyFeeStatus === 'PENDING';
   const dueIn = next ? daysUntil(next.dueDate) : null;
   const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Athlete';
 
@@ -35,7 +38,7 @@ export default function DashboardPage() {
           {award && (
             <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-slate-600">
               {award.universityName} · {award.sport} · {award.durationYears}
-              -year award <StatusBadge status={award.status} />
+              -year award <StatusBadge status={award.status} label={feeDue ? 'Fee due' : undefined} />
             </p>
           )}
         </div>
@@ -47,12 +50,11 @@ export default function DashboardPage() {
       {(p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED' || pendingEnvelopes.length > 0 || (next && ['DUE', 'OVERDUE', 'SUSPENDED'].includes(next.status))) && (
         <div className="space-y-3">
           {p.status === 'DRAFT' && (
-            <Alert tone="warning" title="Complete your athlete profile">
-              You need to finish the 4-step profile before you can apply. {me.completeness.missing.length} item(s) left.{' '}
-              <Link href="/onboarding" className="font-semibold underline">
-                Continue profile →
+            <ApplyProgress me={me}>
+              <Link href="/onboarding" className="mt-5 inline-flex h-11 items-center gap-3 rounded-[4px] bg-paper px-5 font-bold text-ink transition-colors hover:bg-brand-600 hover:text-paper">
+                {me.completeness.canSubmit ? 'Submit my profile' : me.verification.canStart ? 'Verify with Aadhaar and finish' : 'Finish my profile'} <span className="arrow">→</span>
               </Link>
-            </Alert>
+            </ApplyProgress>
           )}
           {p.status === 'CHANGES_REQUESTED' && (
             <Alert tone="warning" title="Our team asked for changes to your profile">
@@ -103,10 +105,10 @@ export default function DashboardPage() {
               </div>
               <div className="flex flex-col-reverse bg-ink px-5 pb-5 pt-6">
                 <dt className="mt-3 text-sm text-paper/55">
-                  Next renewal · {next ? statusLabel(next.status) : award.status === 'PENDING_SIGNATURE' ? `deadline ${date(award.agreementsDeadline)}` : 'all years renewed'}
+                  {feeDue ? `Admin fee · pay by ${date(award.agreementsDeadline)}` : <>Next renewal · {next ? statusLabel(next.status) : award.status === 'PENDING_SIGNATURE' ? `deadline ${date(award.agreementsDeadline)}` : 'all years renewed'}</>}
                 </dt>
                 <dd className={`display text-[clamp(2.25rem,4vw,3rem)] ${next && next.status !== 'UPCOMING' ? 'text-[#f4c65a]' : ''}`}>
-                  {next ? date(next.dueDate) : award.status === 'PENDING_SIGNATURE' ? 'Sign agreements' : '—'}
+                  {next ? date(next.dueDate) : feeDue ? 'Fee due' : award.status === 'PENDING_SIGNATURE' ? 'Sign agreements' : '—'}
                 </dd>
               </div>
             </dl>
@@ -127,7 +129,7 @@ export default function DashboardPage() {
               Browse scholarships <span className="arrow">→</span>
             </Link>
           </section>
-          <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${4 - p.stepsCompleted.length} step(s) to go` : 'Thanks — you can apply'} />
+          <Stat label="Profile status" value={statusLabel(p.status)} sub={p.status === 'DRAFT' ? `${100 - me.completeness.progress.percent}% away from applying` : 'Thanks — you can apply'} />
         </div>
         </>
       )}

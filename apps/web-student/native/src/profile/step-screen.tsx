@@ -35,10 +35,11 @@ export function StepScreen({
           </Notice>
         ) : null}
         {children}
-        {error ? <Notice tone="red" title={error} /> : null}
       </ScrollView>
       {!locked && onSave ? (
         <View style={[st.footer, { paddingBottom: insets.bottom + space.md }]}>
+          {/* Above the button, so it is seen wherever the form is scrolled to. */}
+          {error ? <Notice tone="red" title={error} /> : null}
           <Button title={saveLabel} onPress={onSave} loading={saving} />
         </View>
       ) : null}
@@ -48,5 +49,5 @@ export function StepScreen({
 
 const st = StyleSheet.create({
   wrap: { padding: space.lg, gap: space.lg, paddingBottom: space.xxl },
-  footer: { paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.slate200 },
+  footer: { gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.slate200 },
 });

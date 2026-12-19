@@ -30,6 +30,8 @@ jobs:
         run: npm test -w @aci/contracts
       - name: Generate Prisma clients
         run: npm run prisma:generate
+      - name: Aadhaar rules tests
+        run: npm test -w @aci/athlete-service
       - name: Build services, gateway and web apps
         run: npm run build -ws --if-present
       - name: Migrations apply cleanly to empty databases

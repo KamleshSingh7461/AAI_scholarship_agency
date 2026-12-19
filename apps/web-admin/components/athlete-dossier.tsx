@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { apiPatch, apiPost, date, DOC_LABEL, openDocument, statusLabel } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
-import { Alert, Button, Card, Field, Modal, PageLoader, ProfilePhoto, Select, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
+import { Alert, Badge, Button, Card, Field, Modal, PageLoader, ProfilePhoto, Select, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
 
 interface Dossier {
   profile: {
@@ -10,7 +10,7 @@ interface Dossier {
     athleteCode: string;
     status: string;
     firstName: string;
-    lastName: string;
+    lastName: string | null;
     dateOfBirth: string;
     gender: string;
     nationality: string;
@@ -30,6 +30,19 @@ interface Dossier {
     academics: { level: string; institutionName: string; boardOrUniversity: string | null; stream: string | null; degree: string | null; yearOfPassing: number | null; scoreType: string | null; scoreValue: string | null }[];
     sports: Record<string, any> | null;
     documents: { id: string; type: string; documentId: string; verificationStatus: string; remarks: string | null }[];
+    identity: {
+      status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
+      verifiedName: string;
+      verifiedDateOfBirth: string | null;
+      verifiedYearOfBirth: number;
+      verifiedGender: string | null;
+      mismatch: string[];
+      verifiedAt: string | null;
+      consentBy: string;
+      consentGuardianName: string | null;
+      decidedAt: string | null;
+      remarks: string | null;
+    } | null;
     references: { position: number; name: string; designation: string; organization: string; relationship: string | null; phone: string; email: string | null }[];
   };
   completeness: { missing: string[]; isMinor: boolean };
@@ -63,16 +76,28 @@ function Medals({ gold = 0, silver = 0, bronze = 0 }: { gold?: number; silver?: 
   );
 }
 
+function Compare({ value, profile, differs }: { value: string; profile: string; differs: boolean }) {
+  return (
+    <>
+      {value || '—'}
+      {differs && <span className="block text-xs font-semibold text-red-700">Profile says: {profile || '—'}</span>}
+    </>
+  );
+}
+
 /** Full athlete profile with inline document verification and profile review (staff). */
 export function AthleteDossier({ profileId, canReview }: { profileId: string; canReview: boolean }) {
   const toast = useToast();
   const { data, mutate } = useApi<Dossier>(`/athletes/${profileId}`);
   const [review, setReview] = useState<{ decision: string; remarks: string } | null>(null);
+  const [idCheck, setIdCheck] = useState<{ decision: 'APPROVE' | 'REJECT' | 'RESET'; remarks: string } | null>(null);
   const [rejectDoc, setRejectDoc] = useState<{ id: string; remarks: string } | null>(null);
 
   if (!data) return <PageLoader />;
   const p = data.profile;
   const s = p.sports ?? {};
+  const id = p.identity;
+  const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
 
   const verifyDoc = async (docId: string, verificationStatus: string, remarks?: string) => {
     try {
@@ -95,14 +120,27 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
     }
   };
 
+  const decideIdentity = async () => {
+    if (!idCheck) return;
+    try {
+      await apiPost(`/athletes/${p.id}/identity/decision`, { decision: idCheck.decision, remarks: idCheck.remarks.trim() || undefined });
+      toast.success('Aadhaar check updated');
+      setIdCheck(null);
+      void mutate();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <Card
         title={
           <span className="flex items-center gap-3">
-            <ProfilePhoto documentId={p.profilePhotoDocumentId} name={`${p.firstName} ${p.lastName}`} size={48} />
+            <ProfilePhoto documentId={p.profilePhotoDocumentId} name={fullName} size={48} />
             <span className="flex flex-wrap items-center gap-2">
               Athlete profile · {p.athleteCode} <StatusBadge status={p.status} />
+              {id?.status === 'VERIFIED' && <Badge tone="green" dot>Aadhaar verified</Badge>}
             </span>
           </span>
         }
@@ -121,7 +159,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
         {data.completeness.missing.length > 0 && <Alert tone="warning" className="mb-4">Incomplete: {data.completeness.missing.join(' · ')}</Alert>}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <dl className="grid grid-cols-2 gap-3">
-            <KV k="Name" v={`${p.firstName} ${p.lastName}`} />
+            <KV k="Name" v={fullName} />
             <KV k="Date of birth" v={`${date(p.dateOfBirth)}${data.completeness.isMinor ? ' (minor)' : ''}`} />
             <KV k="Gender" v={statusLabel(p.gender)} />
             <KV k="Nationality" v={p.nationality} />
@@ -170,6 +208,45 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
         {p.reviewRemarks && <p className="mt-4 text-xs text-slate-500">Last review remarks: {p.reviewRemarks}</p>}
       </Card>
 
+      {id && (
+        <Card
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              Aadhaar check (DigiLocker){' '}
+              <Badge tone={id.status === 'VERIFIED' ? 'green' : id.status === 'REVIEW' ? 'amber' : 'red'} dot>
+                {id.status === 'VERIFIED' ? 'Verified' : id.status === 'REVIEW' ? 'Needs a decision' : 'Rejected'}
+              </Badge>
+            </span>
+          }
+          actions={
+            canReview && (
+              <>
+                {id.status === 'REVIEW' && <Button size="sm" variant="success" onClick={() => setIdCheck({ decision: 'APPROVE', remarks: '' })}>Use Aadhaar details</Button>}
+                {id.status !== 'REJECTED' && <Button size="sm" variant="secondary" onClick={() => setIdCheck({ decision: 'REJECT', remarks: '' })}>Reject</Button>}
+                <Button size="sm" variant="ghost" onClick={() => setIdCheck({ decision: 'RESET', remarks: '' })}>Let the athlete verify again</Button>
+              </>
+            )
+          }
+        >
+          {id.status === 'REVIEW' && (
+            <Alert tone="warning" className="mb-4" title="Aadhaar and the profile do not match">
+              Check the documents, or call the athlete, before you decide. Nothing in the profile has been changed.
+            </Alert>
+          )}
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <KV k="Name on Aadhaar" v={<Compare value={id.verifiedName} profile={fullName} differs={id.mismatch.includes('name')} />} />
+            <KV k="Date of birth" v={<Compare value={id.verifiedDateOfBirth ? date(id.verifiedDateOfBirth) : `Year ${id.verifiedYearOfBirth} only`} profile={date(p.dateOfBirth)} differs={id.mismatch.includes('dateOfBirth')} />} />
+            <KV k="Gender" v={<Compare value={statusLabel(id.verifiedGender)} profile={statusLabel(p.gender)} differs={id.mismatch.includes('gender')} />} />
+            <KV k="Agreed by" v={id.consentBy === 'GUARDIAN' ? `Parent or guardian: ${id.consentGuardianName ?? ''}` : 'The athlete'} />
+          </dl>
+          <p className="mt-4 text-xs text-slate-500">
+            {id.verifiedAt && `Verified ${date(id.verifiedAt)}. `}
+            {id.remarks && `Remarks: ${id.remarks}. `}
+            The Aadhaar number and document are never stored. A verified Aadhaar replaces the ID, {id.verifiedDateOfBirth ? 'date of birth and address documents' : 'and address documents, but not the date of birth proof: this one shows only the year'}.
+          </p>
+        </Card>
+      )}
+
       <Card title={`Documents · ${p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length} of ${p.documents.length} verified`} subtitle="Open each document and verify it. All mandatory documents must be verified before the profile can be verified." padded={false}>
         <ul className="divide-y divide-slate-100">
           {p.documents.map((d) => (
@@ -198,6 +275,32 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
         </ul>
       </Card>
 
+      <Modal
+        open={!!idCheck}
+        onClose={() => setIdCheck(null)}
+        title={idCheck?.decision === 'APPROVE' ? 'Use the Aadhaar details' : idCheck?.decision === 'REJECT' ? 'Reject the Aadhaar check' : 'Let the athlete verify again'}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIdCheck(null)}>Cancel</Button>
+            <Button variant={idCheck?.decision === 'REJECT' ? 'danger' : undefined} disabled={idCheck?.decision !== 'APPROVE' && !idCheck?.remarks.trim()} onClick={decideIdentity}>Confirm</Button>
+          </>
+        }
+      >
+        {idCheck && (
+          <div className="space-y-4 text-sm">
+            <p>
+              {idCheck.decision === 'APPROVE'
+                ? 'The name, date of birth and gender in the profile are changed to what Aadhaar shows, and the account is marked Aadhaar verified. The old values stay in the audit log.'
+                : idCheck.decision === 'REJECT'
+                  ? 'The athlete must upload the ID, date of birth and address documents instead, and cannot use DigiLocker again. A submitted profile goes back to the athlete if those are missing.'
+                  : 'This check is removed and the athlete can verify again, for example after using the wrong Aadhaar. A submitted profile goes back to the athlete if documents are missing.'}
+            </p>
+            <Field label={idCheck.decision === 'APPROVE' ? 'Remarks (optional)' : 'Reason (the athlete may see this)'}>
+              <Textarea value={idCheck.remarks} onChange={(e) => setIdCheck({ ...idCheck, remarks: e.target.value })} maxLength={500} />
+            </Field>
+          </div>
+        )}
+      </Modal>
       <Modal
         open={!!review}
         onClose={() => setReview(null)}
