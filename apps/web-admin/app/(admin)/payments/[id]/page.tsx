@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { dateTime, money, openDocument, statusLabel } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageHeader, PageLoader, Stat, StatusBadge, Table, Td, Th } from '@aci/web-shared/ui';
@@ -93,8 +94,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export default function PaymentDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const role = user?.role ?? '';
-  const canRefund = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role);
+  const canRefund = can(user, 'payments.refund');
   const { data: p, error, mutate } = useApi<PaymentDetails>(`/payments/${id}/details`);
   const { data: invoices } = useApi<InvoiceRow[]>(canRefund ? '/awards/tax-invoices' : null);
   const [refunding, setRefunding] = useState(false);

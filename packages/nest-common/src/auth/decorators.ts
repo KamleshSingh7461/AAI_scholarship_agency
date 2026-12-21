@@ -1,9 +1,10 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { Role } from '@aci/contracts';
+import type { Permission, Role } from '@aci/contracts';
 
 export const IS_PUBLIC = 'aci:is_public';
 export const IS_INTERNAL = 'aci:is_internal';
 export const ROLES = 'aci:roles';
+export const PERMISSION = 'aci:permission';
 
 /** No authentication required (a valid token is still parsed and attached if present). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -14,9 +15,14 @@ export const Internal = () => SetMetadata(IS_INTERNAL, true);
 /** Restrict to the given roles. SUPER_ADMIN always passes. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 
+/** Staff actions: needs at least one of these permissions (see permissions.ts in @aci/contracts). */
+export const Can = (...any: Permission[]) => SetMetadata(PERMISSION, any);
+
 export interface AuthUser {
   id: string;
+  /** Main role. For access decisions use @Can / can() / hasRole(), which look at every role the person holds. */
   role: Role;
+  roles: Role[];
   phone: string;
   sessionId: string;
   universityId?: string;

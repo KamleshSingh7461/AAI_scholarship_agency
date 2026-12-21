@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiPost } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, StatusBadge, Table, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
@@ -20,7 +21,7 @@ export default function UniversitiesPage() {
   const [busy, setBusy] = useState(false);
   const wantsLogin = login.phone.replace(/\D/g, '').length > 0;
   const { data } = useApi<Paged<University>>('/universities', { q, pageSize: 100 });
-  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
+  const isAdmin = can(user, 'catalogue.edit');
 
   const create = async () => {
     setBusy(true);
@@ -35,7 +36,7 @@ export default function UniversitiesPage() {
           toast.error(`University created, but the portal login could not be added: ${(e as Error).message}. Add it from the "Portal logins" tab.`);
         }
       } else {
-        toast.success('University created');
+        toast.success('University created as a draft. Complete it, then send it for approval.');
       }
       router.push(`/universities/${u.id}`);
     } catch (e) {
@@ -85,7 +86,7 @@ export default function UniversitiesPage() {
                   <Td className="text-xs">{[u.contactName, u.contactEmail].filter(Boolean).join(' · ')}</Td>
                   <Td className="text-right">{u._count?.programs ?? 0}</Td>
                   <Td className="text-right">{u._count?.agreements ?? 0}</Td>
-                  <Td><StatusBadge status={u.status} /></Td>
+                  <Td><StatusBadge status={u.status} />{u.submittedAt && <span className="mt-1 block text-xs font-semibold text-amber-700">To approve</span>}</Td>
                 </tr>
               ))}
             </tbody>
@@ -114,14 +115,14 @@ export default function UniversitiesPage() {
           <Field label="Contact email"><Input value={f.contactEmail} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} /></Field>
           <Field label="Contact phone"><Input value={f.contactPhone} onChange={(e) => setF({ ...f, contactPhone: e.target.value })} /></Field>
           <Field label="Description" className="sm:col-span-2"><Textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
+          {can(user, 'staff.manage') && <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
             <p className="text-sm font-semibold text-slate-900">University portal login</p>
             <p className="mt-1 text-xs text-slate-500">The university signs in to its own dashboard with this mobile number and a one-time code. You can add more later.</p>
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Login mobile number"><Input value={login.phone} onChange={(e) => setLogin({ ...login, phone: e.target.value })} placeholder="+91 98XXXXXXXX" inputMode="tel" /></Field>
               <Field label="Name of the person"><Input value={login.fullName} onChange={(e) => setLogin({ ...login, fullName: e.target.value })} placeholder="Sports coordinator" /></Field>
             </div>
-          </div>
+          </div>}
         </div>
       </Modal>
     </div>

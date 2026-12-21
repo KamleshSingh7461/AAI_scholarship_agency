@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { date, money } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Select, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
@@ -32,7 +33,7 @@ export default function StudentsPage() {
         breadcrumb="Home / Students"
         subtitle="Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed representation agreement."
         actions={
-          ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '') && (
+          can(user, 'applications.create') && (
             <Button onClick={() => setAwardOpen(true)}>
               Award scholarship
             </Button>

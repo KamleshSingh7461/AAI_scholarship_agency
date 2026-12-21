@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Events, Role, sportEligible } from '@aci/contracts';
-import { APP_CONFIG, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
+import { Events, hasRole, Role, sportEligible } from '@aci/contracts';
+import { APP_CONFIG, assertSecondPerson, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { Clients, type AthleteSummary, type ProgramView } from './clients';
@@ -8,8 +8,10 @@ import { AwardService } from './award.service';
 import { ApplicationStateMachine } from './state-machine';
 import { CONSENT_VERSION, consentRecord, consentTerms, formatPct } from './consent';
 import { DEAD, REQUEST_ACTIVE, TERMINAL, freeLimitReached, limitMessage } from './free-limits';
-import type { CreateApplicationDto, StaffCreateApplicationDto, UniversityDecisionDto } from './dto';
+import type { ConfirmApprovalDto, CreateApplicationDto, StaffCreateApplicationDto, UniversityDecisionDto } from './dto';
 import type { Application, Prisma } from './generated/prisma';
+
+const NOTHING_WAITING = { approvalRecordedById: null, approvalRecordedByRole: null, approvalRecordedAt: null, approvalNote: null, approvalDocumentId: null };
 
 @Injectable()
 export class ApplicationService {
@@ -167,6 +169,10 @@ export class ApplicationService {
     const [athlete, program] = await Promise.all([this.clients.athleteByUser(dto.athleteUserId), this.clients.program(dto.programId)]);
     if (program.status !== 'PUBLISHED' && !(unlisted && program.status === 'CLOSED')) throw new ConflictException({ message: 'Program is not published', code: 'PROGRAM_CLOSED' });
     if (program.value.annualValue <= 0) throw new ConflictException({ message: 'Set the scholarship value first', code: 'VALUE_REQUIRED' });
+    if (dto.universityApproved) {
+      if (athlete.status !== 'VERIFIED') throw this.notVerified();
+      await this.assertLetter(dto.universityApprovalDocumentId);
+    }
     // Staff awarding on an athlete's behalf are not held to the non-member limits.
     const memberUntil = await this.assertCanApply(dto.athleteUserId, program, false);
     const waive = dto.waiveFee || program.fee.totalInr === 0;
@@ -185,13 +191,15 @@ export class ApplicationService {
           createdByStaffId: actor.id,
         },
       });
-      await tx.applicationStatusHistory.create({ data: { applicationId: created.id, toStatus: 'DRAFT', actorId: actor.id, actorRole: actor.role, note: dto.note ?? 'Created by staff' } });
+      // The athlete reads this history. An approval that a second person still has to confirm must not show in it.
+      const note = dto.universityApproved ? 'Created by staff' : dto.note ?? 'Created by staff';
+      await tx.applicationStatusHistory.create({ data: { applicationId: created.id, toStatus: 'DRAFT', actorId: actor.id, actorRole: actor.role, note } });
       await this.audit.log(actor, { action: 'application.staff_create', entityType: 'Application', entityId: created.id, after: dto }, tx);
       if (!waive) return this.sm.transition(tx, created, 'PAYMENT_PENDING', actor, 'Created by staff; awaiting fee');
-      let a = await this.sm.transition(tx, created, 'SUBMITTED', actor, dto.note ?? 'Created by staff', { submittedAt: new Date() });
+      let a = await this.sm.transition(tx, created, 'SUBMITTED', actor, note, { submittedAt: new Date() });
       if (dto.universityApproved) {
-        a = await this.sm.transition(tx, a, 'UNDER_REVIEW', actor, 'Pre-approved');
-        a = await this.sm.transition(tx, a, 'FORWARDED_TO_UNIVERSITY', actor, 'Pre-approved', { forwardedAt: new Date() });
+        a = await this.sm.transition(tx, a, 'UNDER_REVIEW', actor, note);
+        a = await this.sm.transition(tx, a, 'FORWARDED_TO_UNIVERSITY', actor, note, { forwardedAt: new Date() });
       }
       return a;
     });
@@ -277,12 +285,15 @@ export class ApplicationService {
   }
 
   /**
-   * The university's final decision (MoU: the university keeps the absolute right to accept or reject).
-   * On approval: reserve a seat, create the award and send both agreements for e-signature.
+   * The university's final decision (MoU: the university keeps the absolute right to accept or reject). A rejection
+   * applies at once. An approval is only recorded here: a second person confirms it (confirmApproval) before anything
+   * is awarded.
    */
   async universityDecision(id: string, dto: UniversityDecisionDto, actor: AuthUser) {
     const app = await this.get(id);
     this.assertCanView(app, actor);
+    // The university's own login is the university speaking. Anyone else has to attach what the university wrote.
+    if (dto.documentId || (dto.decision === 'APPROVED' && !hasRole(actor, Role.UNIVERSITY_REP))) await this.assertLetter(dto.documentId);
     if (dto.decision === 'REJECTED') {
       const updated = await this.prisma.$transaction((tx) =>
         this.sm.transition(tx, app, 'UNIVERSITY_REJECTED', actor, dto.note, {
@@ -291,12 +302,53 @@ export class ApplicationService {
           universityDecisionNote: dto.note,
           universityApprovalDocumentId: dto.documentId,
           rejectionReason: dto.note,
+          ...NOTHING_WAITING,
         }),
       );
       await this.maybeRefund(updated, dto.note ?? 'Rejected by university');
       return updated;
     }
 
+    await this.assertCanAward(app);
+    if (app.approvalRecordedAt) throw new ConflictException({ message: 'An approval is already recorded and waiting for a second person', code: 'APPROVAL_WAITING' });
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.application.updateMany({
+        where: { id, status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: null },
+        data: { approvalRecordedById: actor.id, approvalRecordedByRole: actor.role, approvalRecordedAt: new Date(), approvalNote: dto.note ?? null, approvalDocumentId: dto.documentId ?? null },
+      });
+      if (count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
+      await this.audit.log(actor, { action: 'application.approval_recorded', entityType: 'Application', entityId: id, after: { note: dto.note, documentId: dto.documentId } }, tx);
+      return tx.application.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  /** The second person did not accept the recorded approval: it is cleared and the application waits for a decision again. */
+  async returnApproval(id: string, reason: string, actor: AuthUser) {
+    const app = await this.get(id);
+    if (app.status !== 'FORWARDED_TO_UNIVERSITY' || !app.approvalRecordedAt) throw this.nothingWaiting();
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.application.updateMany({ where: { id, status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: app.approvalRecordedAt }, data: NOTHING_WAITING });
+      if (count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
+      await tx.applicationNote.create({ data: { applicationId: id, authorId: actor.id, authorName: actor.name ?? actor.phone, body: `Approval sent back: ${reason}` } });
+      await this.audit.log(
+        actor,
+        { action: 'application.approval_returned', entityType: 'Application', entityId: id, before: { recordedById: app.approvalRecordedById, documentId: app.approvalDocumentId }, after: { reason } },
+        tx,
+      );
+      return tx.application.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  private nothingWaiting = () => new ConflictException({ message: 'No approval is waiting on this application. Reload the page.', code: 'NOTHING_WAITING' });
+  private notVerified = () => new ConflictException({ message: "Verify the athlete's profile and documents before recording the university's approval", code: 'ATHLETE_NOT_VERIFIED' });
+
+  private async assertLetter(documentId: string | undefined) {
+    if (!documentId) throw new BadRequestException({ message: "Attach the university's approval letter", code: 'LETTER_REQUIRED' });
+    const doc = await this.clients.document(documentId);
+    if (doc?.category !== 'UNIVERSITY_LETTER') throw new BadRequestException({ message: "The attached file is not a university letter. Upload it again.", code: 'LETTER_REQUIRED' });
+  }
+
+  private async assertCanAward(app: Application) {
     if (app.status !== 'FORWARDED_TO_UNIVERSITY') {
       throw new ConflictException({ message: `Cannot approve an application in ${app.status}`, code: 'INVALID_TRANSITION' });
     }
@@ -308,21 +360,38 @@ export class ApplicationService {
     }
 
     const athlete = await this.clients.athleteByUser(app.athleteUserId);
-    if (athlete.status !== 'VERIFIED') {
-      throw new ConflictException({ message: "Verify the athlete's profile and documents before recording the university's approval", code: 'ATHLETE_NOT_VERIFIED' });
+    if (athlete.status !== 'VERIFIED') throw this.notVerified();
+  }
+
+  /** Confirms a recorded approval: reserves a seat, creates the award and sends both agreements for e-signature. */
+  async confirmApproval(id: string, dto: ConfirmApprovalDto, actor: AuthUser) {
+    const app = await this.get(id);
+    if (!app.approvalRecordedAt) throw this.nothingWaiting();
+    if (app.approvalRecordedAt.getTime() !== new Date(dto.recordedAt).getTime()) {
+      throw new ConflictException({ message: 'Another approval was recorded after you opened this. Reload the page and check it again.', code: 'STALE' });
     }
+    const alone = assertSecondPerson(actor, [app.approvalRecordedById], dto.soloReason);
+    await this.assertCanAward(app);
 
     // Seat first: if the program is full we stop here and nothing else changes.
     await this.clients.reserveSeat(app.programId, app.id);
     const program = await this.clients.program(app.programId);
     try {
       const award = await this.prisma.$transaction(async (tx) => {
-        let a = await this.sm.transition(tx, app, 'UNIVERSITY_APPROVED', actor, dto.note, {
-          universityDecisionAt: new Date(),
-          universityDecisionById: actor.id,
-          universityDecisionNote: dto.note,
-          universityApprovalDocumentId: dto.documentId,
+        // Still the approval that was looked at? The row stays locked until the award exists.
+        const { count } = await tx.application.updateMany({ where: { id, status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: app.approvalRecordedAt }, data: NOTHING_WAITING });
+        if (count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
+        let a = await this.sm.transition(tx, app, 'UNIVERSITY_APPROVED', actor, app.approvalNote ?? undefined, {
+          universityDecisionAt: app.approvalRecordedAt,
+          universityDecisionById: app.approvalRecordedById,
+          universityDecisionNote: app.approvalNote,
+          universityApprovalDocumentId: app.approvalDocumentId,
         });
+        await this.audit.log(
+          actor,
+          { action: 'application.approval_confirmed', entityType: 'Application', entityId: id, before: { recordedById: app.approvalRecordedById }, after: { documentId: app.approvalDocumentId, ...(alone ? { approvedAlone: alone } : {}) } },
+          tx,
+        );
         const created = await this.awards.createOffer(tx, a, program);
         a = await this.sm.transition(tx, a, 'AGREEMENTS_PENDING', null, 'Scholarship Award Agreement and Representation Agreement sent for signature');
         return created;

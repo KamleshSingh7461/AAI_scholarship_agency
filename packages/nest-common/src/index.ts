@@ -17,3 +17,4 @@ export * from './exception.filter';
 export * from './pagination';
 export * from './prisma-base';
 export * from './util';
+export * from './http/two-person';

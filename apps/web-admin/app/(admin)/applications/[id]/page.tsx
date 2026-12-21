@@ -3,11 +3,13 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { apiPost, dateTime, money, openDocument, statusLabel } from '@aci/web-shared';
+import { can, hasRole } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, Field, Modal, PageHeader, PageLoader, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
 import { AthleteDossier } from '@/components/athlete-dossier';
 import { FileButton } from '@/components/file-button';
+import { reasonOk, SoloReason, useSecondPerson } from '@/components/second-person';
 import { Money } from '@/components/money';
 import type { Application } from '@/lib/types';
 import { BackLink } from '@/components/back-link';
@@ -25,7 +27,8 @@ const STAGE_OF: Record<string, number> = {
 };
 
 /** Plain-language "what happens next" for the current stage and the viewer's role. */
-function nextStepFor(status: string, staff: boolean, canDecide: boolean): string {
+function nextStepFor(status: string, staff: boolean, canDecide: boolean, toConfirm: boolean): string {
+  if (toConfirm) return 'The approval is recorded. A second person has to check the letter and confirm it.';
   switch (status) {
     case 'PAYMENT_PENDING':
       return 'Waiting for the athlete to pay the application fee.';
@@ -34,7 +37,7 @@ function nextStepFor(status: string, staff: boolean, canDecide: boolean): string
     case 'UNDER_REVIEW':
       return staff ? 'Verify the documents below, then forward to the university — or reject.' : 'Our team is reviewing this application.';
     case 'FORWARDED_TO_UNIVERSITY':
-      return canDecide ? "Record the university's decision (attach its letter if you have one)." : "Waiting for the university's decision.";
+      return canDecide ? "Record the university's decision, with its letter." : "Waiting for the university's decision.";
     case 'UNIVERSITY_APPROVED':
     case 'AGREEMENTS_PENDING':
       return 'Waiting for the athlete to sign both agreements.';
@@ -55,9 +58,10 @@ export default function ApplicationReviewPage() {
   const [busy, setBusy] = useState(false);
 
   if (!a) return <PageLoader />;
-  const role = user?.role ?? '';
-  const staff = ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'].includes(role);
-  const canDecide = ['SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_REP'].includes(role);
+  const rep = hasRole(user, 'UNIVERSITY_REP');
+  const staff = can(user, 'applications.review');
+  const toConfirm = a.status === 'FORWARDED_TO_UNIVERSITY' && !!a.approvalRecordedAt;
+  const canDecide = can(user, 'awards.record') && !toConfirm;
 
   const act = async () => {
     if (!dialog) return;
@@ -71,7 +75,7 @@ export default function ApplicationReviewPage() {
         'uni-reject': ['university-decision', { decision: 'REJECTED', note: dialog.note || undefined, documentId: dialog.documentId }],
       }[dialog.kind] as [string, object];
       await apiPost(`/applications/${id}/${path[0]}`, path[1]);
-      toast.success('Application updated');
+      toast.success(dialog.kind === 'approve' ? 'Approval recorded. A second person now confirms it.' : 'Application updated');
       setDialog(null);
       void mutate();
     } catch (e) {
@@ -122,7 +126,7 @@ export default function ApplicationReviewPage() {
   );
   const hasActions = (staff && ['SUBMITTED', 'UNDER_REVIEW'].includes(a.status)) || (canDecide && a.status === 'FORWARDED_TO_UNIVERSITY');
   const stage = STAGE_OF[a.status] ?? -1;
-  const nextStep = nextStepFor(a.status, staff, canDecide);
+  const nextStep = nextStepFor(a.status, staff, canDecide, toConfirm);
 
   return (
     <div className="space-y-6">
@@ -153,19 +157,20 @@ export default function ApplicationReviewPage() {
         </p>
       </section>
 
-      {a.status === 'FORWARDED_TO_UNIVERSITY' && (
+      {a.status === 'FORWARDED_TO_UNIVERSITY' && !toConfirm && (
         <Alert tone="info" title="Waiting for the university's final decision">
-          The university keeps the absolute right to accept or reject. Record its decision here (attach the approval letter if you have one). Approval reserves a seat and sends
-          both agreements to the athlete.
+          The university keeps the absolute right to accept or reject. Record its decision here with the approval letter. A second person then confirms it, which reserves a seat
+          and sends both agreements to the athlete.
         </Alert>
       )}
+      {toConfirm && <ConfirmApproval a={a} onDone={() => void mutate()} />}
       {a.award && (
         <Alert tone={a.award.status === 'PENDING_SIGNATURE' ? 'warning' : 'success'} title={`Scholarship ${a.award.awardNo}: ${statusLabel(a.award.status)}`}>
           <Link href={`/students/${a.award.id}`} className="font-semibold underline">Open scholarship record →</Link>
         </Alert>
       )}
       {a.award && a.award.agencyFeeStatus && a.award.agencyFeeStatus !== 'NOT_REQUIRED' && (
-        <AgencyFeePanel award={a.award} canSettle={['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role)} onDone={() => void mutate()} />
+        <AgencyFeePanel award={a.award} canSettle={can(user, 'fees.settle')} onDone={() => void mutate()} />
       )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_380px]">
@@ -181,7 +186,7 @@ export default function ApplicationReviewPage() {
             {a.statement && <blockquote className="mt-4 rounded-xl bg-slate-50 p-4 text-sm italic text-slate-700">“{a.statement}”</blockquote>}
           </Card>
           {staff && <ConsentCard a={a} />}
-          {role !== 'UNIVERSITY_REP' || a.status !== 'PAYMENT_PENDING' ? <AthleteDossier profileId={a.athleteProfileId} canReview={staff} /> : null}
+          {can(user, 'athletes.profile') && (!rep || a.status !== 'PAYMENT_PENDING') ? <AthleteDossier profileId={a.athleteProfileId} canReview={can(user, 'athletes.verify')} /> : null}
         </div>
 
         <div className="space-y-6">
@@ -199,11 +204,16 @@ export default function ApplicationReviewPage() {
               ))}
             </ol>
           </Card>
-          {role !== 'UNIVERSITY_REP' && (
+          {!rep && (
             <Card title="Internal notes" subtitle="Never visible to the athlete or the university">
               <div className="space-y-3">
-                <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note…" />
-                <Button size="sm" disabled={!note} onClick={addNote}>Add note</Button>
+                {staff && (
+                  <>
+                    <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note…" />
+                    <Button size="sm" disabled={!note} onClick={addNote}>Add note</Button>
+                  </>
+                )}
+                {!staff && !a.notes?.length && <p className="text-sm text-slate-500">No notes.</p>}
                 <ul className="space-y-3">
                   {a.notes?.map((n) => (
                     <li key={n.id} className="rounded-lg bg-slate-50 p-3 text-sm">
@@ -240,7 +250,7 @@ export default function ApplicationReviewPage() {
             <Button
               variant={dialog?.kind === 'reject' || dialog?.kind === 'uni-reject' ? 'danger' : dialog?.kind === 'approve' ? 'success' : 'primary'}
               loading={busy}
-              disabled={dialog?.kind === 'reject' && (dialog.note?.length ?? 0) < 3}
+              disabled={(dialog?.kind === 'reject' && (dialog.note?.length ?? 0) < 3) || (dialog?.kind === 'approve' && !rep && !dialog.documentId)}
               onClick={act}
             >
               Confirm
@@ -252,14 +262,15 @@ export default function ApplicationReviewPage() {
           <div className="space-y-4">
             {dialog.kind === 'approve' && (
               <Alert tone="info" title="What happens next">
-                A seat is reserved in the program, the scholarship is created in <em>Pending signature</em>, and the athlete gets WhatsApp + email to sign both agreements.
+                A second person checks this and confirms it. Then a seat is reserved, the scholarship is created in <em>Pending signature</em>, and the athlete gets WhatsApp + email
+                to sign both agreements. The athlete is not told before that.
               </Alert>
             )}
             <Field label={dialog.kind === 'reject' ? 'Reason (sent to the athlete)' : 'Note'}>
               <Textarea value={dialog.note} onChange={(e) => setDialog({ ...dialog, note: e.target.value })} />
             </Field>
             {(dialog.kind === 'approve' || dialog.kind === 'uni-reject') && (
-              <Field label="University letter (optional)">
+              <Field label={dialog.kind === 'approve' && !rep ? 'University approval letter' : 'University letter (optional)'} required={dialog.kind === 'approve' && !rep}>
                 <div className="flex items-center gap-3">
                   <FileButton
                     label={dialog.fileName ?? 'Attach letter'}
@@ -275,6 +286,91 @@ export default function ApplicationReviewPage() {
         )}
       </Modal>
     </div>
+  );
+}
+
+/** The second person's side of an approval: check the letter, then confirm or send it back. */
+function ConfirmApproval({ a, onDone }: { a: Application; onDone: () => void }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const { blocked, needsReason } = useSecondPerson([a.approvalRecordedById]);
+  const [dialog, setDialog] = useState<'confirm' | 'return' | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const may = can(user, 'awards.confirm');
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      if (dialog === 'confirm') {
+        await apiPost(`/applications/${a.id}/university-decision/confirm`, { recordedAt: a.approvalRecordedAt, ...(needsReason ? { soloReason: text.trim() } : {}) });
+        toast.success('Confirmed. The agreements are on their way to the athlete.');
+      } else {
+        await apiPost(`/applications/${a.id}/university-decision/return`, { reason: text.trim() });
+        toast.success('Sent back. The application waits for a decision again.');
+      }
+      setDialog(null);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      onDone();
+    }
+  };
+  const open = (d: 'confirm' | 'return') => {
+    setText('');
+    setDialog(d);
+  };
+
+  return (
+    <Card
+      title="Approval to confirm"
+      subtitle={`Recorded ${dateTime(a.approvalRecordedAt!)} · ${statusLabel(a.approvalRecordedByRole)}`}
+      actions={
+        may && (
+          <>
+            <Button size="sm" variant="ghost" onClick={() => open('return')}>Send back</Button>
+            <Button size="sm" variant="success" disabled={blocked} onClick={() => open('confirm')}>Confirm approval</Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-3 text-sm text-slate-700">
+        {a.approvalNote && <p>{a.approvalNote}</p>}
+        {a.approvalDocumentId ? (
+          <Button size="sm" variant="secondary" onClick={() => void openDocument(a.approvalDocumentId!).catch((e: Error) => toast.error(e.message))}>Open the university letter</Button>
+        ) : (
+          <p>No letter: the university recorded this itself, in its own portal.</p>
+        )}
+        <p>{may && blocked ? 'You recorded this approval, so another admin has to confirm it.' : 'Nothing is reserved or sent until a second person confirms it, and the athlete does not see it yet.'}</p>
+      </div>
+      <Modal
+        open={!!dialog}
+        onClose={() => setDialog(null)}
+        title={dialog === 'confirm' ? 'Confirm the approval' : 'Send the approval back'}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button>
+            <Button variant={dialog === 'confirm' ? 'success' : 'primary'} loading={busy} disabled={dialog === 'confirm' ? !reasonOk(needsReason, text) : text.trim().length < 3} onClick={send}>
+              {dialog === 'confirm' ? 'Confirm and send agreements' : 'Send back'}
+            </Button>
+          </>
+        }
+      >
+        {dialog === 'confirm' ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700">
+              A seat at {a.universityName} is reserved for {a.athleteName}, worth {money(a.totalValue, a.currency)} over {a.durationYears} years, and both agreements go to the athlete.
+            </p>
+            {needsReason && <SoloReason value={text} onChange={setText} />}
+          </div>
+        ) : (
+          <Field label="What is wrong? (staff only)">
+            <Textarea aria-label="What is wrong" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
+          </Field>
+        )}
+      </Modal>
+    </Card>
   );
 }
 

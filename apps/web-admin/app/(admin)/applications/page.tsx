@@ -11,7 +11,9 @@ import type { Application, Paged } from '@/lib/types';
 import { useRequestCounts } from '@/lib/new-requests';
 import { useUrlState } from '@/lib/url-state';
 
-const PIPELINE = ['', 'PAYMENT_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'AGREEMENTS_PENDING', 'AWARDED', 'REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
+/** Not a status: approvals one person recorded and a second has to confirm. */
+const TO_CONFIRM = 'TO_CONFIRM';
+const PIPELINE = ['', 'PAYMENT_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', TO_CONFIRM, 'AGREEMENTS_PENDING', 'AWARDED', 'REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 
 export default function ApplicationsPage() {
   return (
@@ -28,7 +30,7 @@ function ApplicationsInner() {
   const [status, setStatus] = useUrlState('status', user?.role === 'UNIVERSITY_REP' ? 'FORWARDED_TO_UNIVERSITY' : 'SUBMITTED', PIPELINE);
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
-  const { data } = useApi<Paged<Application>>('/applications', { status, q, page, pageSize: 25 });
+  const { data } = useApi<Paged<Application> & { awaitingApproval?: number }>('/applications', { ...(status === TO_CONFIRM ? { approval: 'waiting' } : { status }), q, page, pageSize: 25 });
   const counts = data?.statusCounts ?? {};
   const { fresh, checking, interested } = useRequestCounts();
   const waiting = fresh + checking + interested;
@@ -51,7 +53,7 @@ function ApplicationsInner() {
             <Input placeholder="Search name, application no, athlete ID, phone" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
           </label>
           <Tabs
-            tabs={PIPELINE.map((s) => ({ value: s, label: s ? statusLabel(s) : 'All', count: s ? counts[s] ?? 0 : Object.values(counts).reduce((a, b) => a + b, 0) }))}
+            tabs={PIPELINE.map((s) => ({ value: s, label: s === TO_CONFIRM ? 'Approval to confirm' : s ? statusLabel(s) : 'All', count: s === TO_CONFIRM ? data?.awaitingApproval ?? 0 : s ? counts[s] ?? 0 : Object.values(counts).reduce((a, b) => a + b, 0) }))}
             value={status}
             onChange={pick}
           />

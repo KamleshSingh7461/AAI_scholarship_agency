@@ -1,7 +1,8 @@
 // Apply-first flow, end to end, against the LOCAL stack only (npm run dev). All people are made up.
 // Run: node scripts/e2e-apply.mjs
 import assert from 'node:assert/strict';
-const API = 'http://localhost:8080/api/v1';
+import { API as BASE } from './api-client.mjs';
+const API = `${BASE}/api/v1`;
 const VER = '2026-12-19';
 let n = 0; const ok = (m) => console.log(`ok ${++n} ${m}`);
 const call = async (method, path, body, token) => {
@@ -57,6 +58,24 @@ assert.equal((await call('POST', REQ, { universityId: plain[0].id, consent: yes 
 // --- staff outcomes
 const up = (b, i = id) => call('PATCH', `/applications/university-requests/${i}`, b, staff);
 assert.equal((await up({ status: 'WITHDRAWN' })).s, 400);
+assert.equal((await up({ status: 'INTERESTED' })).s, 409); ok('"interested" cannot be recorded before the request was sent');
+const sent = { status: 'SENT', sentTo: 'Test Sports Office', sentVia: 'EMAIL' };
+assert.equal((await up(sent)).j.code, 'ATHLETE_NOT_VERIFIED'); ok('it cannot go to the university before the profile is verified');
+// --- documents and reference after applying
+const doc = await upload(t, 'GOVT_ID');
+await call('PUT', '/athletes/me/documents', { documents: ['GOVT_ID', 'DOB_PROOF', 'ADDRESS_PROOF'].map((type) => ({ type, documentId: doc })) }, t);
+r = await call('PUT', '/athletes/me/quick', { gender: 'MALE', nationality: 'Indian', email: 'test.adult@example.com', addressLine: '1 Test Road', state: 'Madhya Pradesh', zipCode: '462001', schoolName: 'Test School', reference: { name: 'Test Coach', designation: 'COACH', organization: 'Test Club', phone: '9000022222' } }, t);
+assert.equal(r.j.completeness.canSubmit, true, JSON.stringify(r.j.completeness ?? r.j));
+r = await call('POST', '/athletes/me/submit', {}, t); assert.equal(r.j.profile.status, 'SUBMITTED'); ok('documents and the reference can be added after applying, then submitted');
+const pid = r.j.profile.id;
+for (const d of r.j.profile.documents) {
+  await call('GET', `/documents/${d.documentId}/url`, null, staff);
+  await call('PATCH', `/athletes/${pid}/documents/${d.id}`, { verificationStatus: 'VERIFIED', documentId: d.documentId }, staff);
+}
+const { updatedAt: version } = (await call('GET', `/athletes/${pid}`, null, staff)).j.profile;
+r = await call('POST', `/athletes/${pid}/review`, { decision: 'VERIFIED', version }, staff); assert.equal(r.j.status, 'VERIFIED', JSON.stringify(r.j).slice(0, 200));
+assert.equal((await up({ status: 'SENT' })).j.code, 'SENT_TO_REQUIRED');
+assert.equal((await up(sent)).j.status, 'SENT'); ok('after staff verify, it is sent, with who received it');
 assert.equal((await up({ status: 'INTERESTED' })).j.status, 'INTERESTED');
 assert.equal((await up({ status: 'IN_REVIEW' })).s, 409); ok('staff record "interested"; steps cannot go backwards');
 assert.equal((await call('POST', `/applications/university-requests/${id}/convert`, { programId: '00000000-0000-4000-8000-000000000000' }, t)).s, 403); ok('an athlete cannot convert');
@@ -67,7 +86,7 @@ const progs = (await call('GET', `/programs?universityId=${withProg.id}&status=P
 r = await call('POST', REQ, { universityId: withProg.id, consent: yes }, t); assert.equal(r.s, 201, JSON.stringify(r.j)); const id2 = r.j.id;
 const conv = (p, i = id2) => call('POST', `/applications/university-requests/${i}/convert`, { programId: p }, staff);
 assert.equal((await conv(progs[0].id)).s, 409); ok('cannot convert before "interested"');
-await up({ status: 'INTERESTED' }, id2);
+assert.equal((await up(sent, id2)).j.status, 'SENT'); assert.equal((await up({ status: 'INTERESTED' }, id2)).j.status, 'INTERESTED');
 const other = (await call('GET', '/programs?status=PUBLISHED&pageSize=100', null, staff)).j.items.find((p) => p.universityId !== withProg.id && p.university?.id !== withProg.id);
 if (other) { assert.equal((await conv(other.id)).j.code, 'WRONG_UNIVERSITY'); ok("another university's scholarship is refused"); }
 const both = await Promise.all([conv(progs[0].id), conv(progs[0].id)]); const good = both.filter((x) => x.s === 200);
@@ -75,20 +94,10 @@ assert.ok(good.length >= 1, JSON.stringify(both)); const appId = good[0].j.appli
 let mine = (await call('GET', '/applications/mine?pageSize=50', null, t)).j.items; assert.equal(mine.length, 1); assert.equal(mine[0].id, appId);
 r = (await call('GET', REQ, null, t)).j.items.find((x) => x.id === id2); assert.equal(r.status, 'CONVERTED'); assert.equal(r.applicationId, appId); assert.equal(r.staffNote, undefined);
 ok('converting twice at once makes one application, and the athlete sees the link');
-// --- safety: documents before a university gets anything
+// --- the application then follows the normal path
 const st = await call('GET', `/applications/${appId}`, null, staff); assert.equal(st.j.status, 'SUBMITTED', JSON.stringify(st.j).slice(0, 200));
 r = await call('POST', `/applications/${appId}/review`, {}, staff); assert.equal(r.j.status, 'UNDER_REVIEW', JSON.stringify(r.j));
-r = await call('POST', `/applications/${appId}/forward`, {}, staff); assert.equal(r.j.code, 'ATHLETE_NOT_VERIFIED', JSON.stringify(r.j)); ok('it cannot go to the university before the profile is verified');
-// --- documents and reference after applying
-const doc = await upload(t, 'GOVT_ID');
-await call('PUT', '/athletes/me/documents', { documents: ['GOVT_ID', 'DOB_PROOF', 'ADDRESS_PROOF'].map((type) => ({ type, documentId: doc })) }, t);
-r = await call('PUT', '/athletes/me/quick', { gender: 'MALE', nationality: 'Indian', email: 'test.adult@example.com', addressLine: '1 Test Road', state: 'Madhya Pradesh', zipCode: '462001', schoolName: 'Test School', reference: { name: 'Test Coach', designation: 'COACH', organization: 'Test Club', phone: '9000022222' } }, t);
-assert.equal(r.j.completeness.canSubmit, true, JSON.stringify(r.j.completeness ?? r.j));
-r = await call('POST', '/athletes/me/submit', {}, t); assert.equal(r.j.profile.status, 'SUBMITTED'); ok('documents and the reference can be added after applying, then submitted');
-const pid = r.j.profile.id;
-for (const d of r.j.profile.documents) await call('PATCH', `/athletes/${pid}/documents/${d.id}`, { verificationStatus: 'VERIFIED' }, staff);
-r = await call('POST', `/athletes/${pid}/review`, { decision: 'VERIFIED' }, staff); assert.equal(r.j.status, 'VERIFIED', JSON.stringify(r.j).slice(0, 200));
-r = await call('POST', `/applications/${appId}/forward`, {}, staff); assert.equal(r.j.status, 'FORWARDED_TO_UNIVERSITY', JSON.stringify(r.j)); ok('after staff verify, it is forwarded to the university');
+r = await call('POST', `/applications/${appId}/forward`, {}, staff); assert.equal(r.j.status, 'FORWARDED_TO_UNIVERSITY', JSON.stringify(r.j)); ok('the application is forwarded to the university');
 // --- scholarship directly with the short form only; minor; free limits
 const b = (await login(rnd())).accessToken;
 await call('PUT', '/athletes/me/quick', { firstName: 'Test', lastName: 'Young', dateOfBirth: '2010-02-03', primarySport: 'Hockey', rankingLevel: 'NONE', currentClass: 'CLASS_10', city: 'Pune' }, b);

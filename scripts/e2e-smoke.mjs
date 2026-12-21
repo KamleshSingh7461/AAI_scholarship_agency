@@ -3,7 +3,7 @@
 // (mock payment + mock e-sign providers, AUTH_DEV_ECHO_OTP=true). Run `npm run seed:demo` first.
 // Flow: free application with agency-fee consent → approval → agency fee paid + agreements signed → ACTIVE.
 // Usage: npm run e2e
-import { API, env, Session, TINY_PDF, TINY_PNG, waitFor } from './api-client.mjs';
+import { API, env, Session, staff, TINY_PDF, TINY_PNG, waitFor } from './api-client.mjs';
 
 let step = 0;
 const ok = (msg) => console.log(`  \x1b[32m✔\x1b[0m ${String(++step).padStart(2)} ${msg}`);
@@ -89,9 +89,10 @@ ok(`4-step profile completed and submitted (${submitted.profile.athleteCode})`);
 await admin.login(env.SEED_SUPER_ADMIN_PHONE, 'staff');
 const prof = await admin.get(`/api/v1/athletes/${submitted.profile.id}`);
 for (const d of prof.profile.documents) {
-  await admin.patch(`/api/v1/athletes/${prof.profile.id}/documents/${d.id}`, { verificationStatus: 'VERIFIED' });
+  await admin.get(`/api/v1/documents/${d.documentId}/url`);
+  await admin.patch(`/api/v1/athletes/${prof.profile.id}/documents/${d.id}`, { verificationStatus: 'VERIFIED', documentId: d.documentId });
 }
-await admin.post(`/api/v1/athletes/${prof.profile.id}/review`, { decision: 'VERIFIED', remarks: 'Documents verified' });
+await admin.post(`/api/v1/athletes/${prof.profile.id}/review`, { decision: 'VERIFIED', remarks: 'Documents verified', version: prof.profile.updatedAt });
 ok('staff verified every document and the profile');
 
 // ---------------------------------------------------------------- apply (free) with agency-fee consent
@@ -114,7 +115,11 @@ ok(`application ${app.applicationNo} submitted with consent ${terms.version} (du
 // ---------------------------------------------------------------- review → university approval → agreements
 await admin.post(`/api/v1/applications/${app.id}/review`, { note: 'Strong state-level record' });
 await admin.post(`/api/v1/applications/${app.id}/forward`, { note: 'Forwarded to IES' });
-const approved = await admin.post(`/api/v1/applications/${app.id}/university-decision`, { decision: 'APPROVED', note: 'Approved by Board of Members' });
+const letter = await admin.upload({ fileName: 'approval.pdf', mimeType: 'application/pdf', bytes: TINY_PDF, category: 'UNIVERSITY_LETTER' });
+const recorded = await admin.post(`/api/v1/applications/${app.id}/university-decision`, { decision: 'APPROVED', note: 'Approved by Board of Members', documentId: letter });
+assert(recorded.status === 'FORWARDED_TO_UNIVERSITY' && recorded.approvalRecordedAt, 'approval waits for a second person');
+const second = await staff(admin, 1, ['ADMIN']);
+const approved = await second.post(`/api/v1/applications/${app.id}/university-decision/confirm`, { recordedAt: recorded.approvalRecordedAt });
 assert(approved.status === 'AGREEMENTS_PENDING' && approved.award?.status === 'PENDING_SIGNATURE', 'award offered');
 ok(`reviewed → forwarded → university approved → award ${approved.award.awardNo} offered, seat reserved`);
 

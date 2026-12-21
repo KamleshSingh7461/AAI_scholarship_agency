@@ -1,18 +1,23 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { normalizePhone, Role } from '@aci/contracts';
-import { API, AuditService, ClientIp, CurrentUser, Internal, InternalHttpClient, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { COMBINABLE_ROLES, normalizePhone, Role, ROLE_PERMISSIONS } from '@aci/contracts';
+import { API, AuditService, Can, ClientIp, CurrentUser, Internal, InternalHttpClient, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
 import { CreateStaffDto, EnsureAthleteDto, UpdateUserDto } from './dto';
 import { PrismaService } from './prisma.service';
 import { TokenService } from './token.service';
 import { publicUser } from './auth.controller';
-import type { Prisma } from './generated/prisma';
+import type { Prisma, User } from './generated/prisma';
 
 class UserQuery extends PageQuery {
   @IsOptional()
   @IsIn(Object.values(Role))
   role?: Role;
+
+  /** `staff`: everyone who can sign in to the staff portal, i.e. all accounts except athletes */
+  @IsOptional()
+  @IsIn(['staff'])
+  kind?: 'staff';
 
   /** University logins for one university */
   @IsOptional()
@@ -22,21 +27,35 @@ class UserQuery extends PageQuery {
 
 /** Roles each staff role may create/assign. SUPER_ADMIN may assign anything (enforced by the guard bypass). */
 const ASSIGNABLE: Partial<Record<Role, Role[]>> = {
-  [Role.ADMIN]: [Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP],
+  [Role.ADMIN]: [Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP, Role.SUPPORT, Role.CATALOGUE_EDITOR, Role.EMPLOYEE],
 };
 
-/** How a role reads in the staff-access WhatsApp ("...staff portal with the role *Reviewer*"). */
+/** How a role reads in the staff-access WhatsApp ("...staff portal with the role *Verifier*"). */
 const ROLE_NAMES: Partial<Record<Role, string>> = {
   [Role.SUPER_ADMIN]: 'Super admin',
   [Role.ADMIN]: 'Admin',
   [Role.FINANCE]: 'Finance',
-  [Role.REVIEWER]: 'Reviewer',
+  [Role.REVIEWER]: 'Verifier',
+  [Role.SUPPORT]: 'Support agent',
+  [Role.CATALOGUE_EDITOR]: 'Catalogue editor',
   [Role.UNIVERSITY_REP]: 'University representative',
 };
 
+const rolesOfUser = (u: Pick<User, 'role' | 'extraRoles'>) => [u.role, ...u.extraRoles] as Role[];
+const isAdmin = (u: Pick<User, 'role'>) => u.role === Role.SUPER_ADMIN || u.role === Role.ADMIN;
+
+/** The roles asked for, main one first. Only COMBINABLE_ROLES may be held together. */
+function requestedRoles(dto: { role?: Role; roles?: Role[] }): Role[] | undefined {
+  const roles = dto.roles ?? (dto.role ? [dto.role] : undefined);
+  if (!roles || roles.length < 2) return roles;
+  const alone = roles.find((r) => !COMBINABLE_ROLES.includes(r));
+  if (alone) throw new BadRequestException({ message: `The role ${ROLE_NAMES[alone] ?? 'Employee'} cannot be combined with another role`, code: 'ROLE_NOT_COMBINABLE' });
+  return COMBINABLE_ROLES.filter((r) => roles.includes(r));
+}
+
 @ApiTags('users (staff)')
 @Controller(`${API}/auth/users`)
-@Roles(Role.ADMIN)
+@Can('staff.manage')
 export class UsersController {
   constructor(
     private readonly prisma: PrismaService,
@@ -49,8 +68,8 @@ export class UsersController {
    * Tells the person on WhatsApp that they have staff-portal access and with which role. Best effort: the account
    * change has happened either way, and a failed message shows in WhatsApp & messages → delivery logs.
    */
-  private async notifyAccess(user: { id: string; phone: string; fullName: string | null; role: string }) {
-    const role = ROLE_NAMES[user.role as Role];
+  private async notifyAccess(user: { id: string; phone: string; fullName: string | null; role: string; extraRoles: string[] }) {
+    const role = rolesOfUser(user).map((r) => ROLE_NAMES[r]).filter(Boolean).join(', ');
     if (!role) return;
     try {
       await this.http.post('notification', '/internal/notify', {
@@ -65,17 +84,26 @@ export class UsersController {
     }
   }
 
-  private assertCanAssign(actor: AuthUser, role: Role) {
+  private assertCanAssign(actor: AuthUser, roles: Role[]) {
     if (actor.role === Role.SUPER_ADMIN) return;
-    if (!ASSIGNABLE[actor.role]?.includes(role)) {
-      throw new ForbiddenException({ message: `You cannot assign the ${role} role`, code: 'FORBIDDEN_ROLE' });
+    const refused = roles.find((r) => !ASSIGNABLE[actor.role]?.includes(r));
+    if (refused) throw new ForbiddenException({ message: `You cannot assign the ${ROLE_NAMES[refused] ?? refused} role`, code: 'FORBIDDEN_ROLE' });
+  }
+
+  /** Admins manage the people below them. Admins and super admins are managed by a super admin only. */
+  private assertCanManage(actor: AuthUser, target: User) {
+    if (isAdmin(target) && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException({ message: 'Only a super admin can change an admin', code: 'FORBIDDEN' });
     }
   }
 
   @Get()
   async list(@Query() q: UserQuery) {
     const where: Prisma.UserWhereInput = {
-      ...(q.role ? { role: q.role } : {}),
+      AND: [
+        q.role ? { OR: [{ role: q.role }, { extraRoles: { has: q.role } }] } : {},
+        q.kind === 'staff' ? { role: { not: Role.ATHLETE } } : {},
+      ],
       ...(q.universityId ? { universityId: q.universityId } : {}),
       ...(q.q
         ? { OR: [{ phone: { contains: q.q } }, { fullName: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }] }
@@ -90,20 +118,28 @@ export class UsersController {
 
   @Post()
   async create(@Body() dto: CreateStaffDto, @CurrentUser() actor: AuthUser, @ClientIp() ip: string) {
-    this.assertCanAssign(actor, dto.role);
+    const [role, ...extraRoles] = requestedRoles(dto)!;
+    this.assertCanAssign(actor, [role, ...extraRoles]);
     const phone = normalizePhone(dto.phone);
     if (!phone) throw new BadRequestException({ message: 'Invalid phone number', code: 'INVALID_PHONE' });
-    if (dto.role === Role.UNIVERSITY_REP && !dto.universityId) {
+    if (role === Role.UNIVERSITY_REP && !dto.universityId) {
       throw new BadRequestException({ message: 'University reps must be linked to a university', code: 'UNIVERSITY_REQUIRED' });
     }
     const existing = await this.prisma.user.findUnique({ where: { phone } });
     const email = dto.email?.trim().toLowerCase() || undefined;
     // An employee (referral-code login) can be given a staff role too: the referral code stays linked to the same account.
-    if (existing?.role === Role.EMPLOYEE && dto.role !== Role.EMPLOYEE) {
+    if (existing?.role === Role.EMPLOYEE && role !== Role.EMPLOYEE) {
       await this.assertEmailFree(email, existing.id);
       const user = await this.prisma.user.update({
         where: { id: existing.id },
-        data: { fullName: dto.fullName, email: email ?? existing.email, role: dto.role, universityId: dto.universityId, status: 'ACTIVE' },
+        data: {
+          fullName: dto.fullName,
+          role,
+          extraRoles,
+          universityId: dto.universityId,
+          status: 'ACTIVE',
+          ...(email && email !== existing.email ? { email, emailVerifiedAt: null } : {}),
+        },
       });
       await this.tokens.revokeAllForUser(user.id, 'ADMIN_CHANGE');
       await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: user.id, before: publicUser(existing), after: publicUser(user), ip });
@@ -113,7 +149,7 @@ export class UsersController {
     if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
     await this.assertEmailFree(email);
     const user = await this.prisma.user.create({
-      data: { phone, fullName: dto.fullName, email, role: dto.role, universityId: dto.universityId, createdById: actor.id },
+      data: { phone, fullName: dto.fullName, email, emailVerifiedAt: email ? new Date() : null, role, extraRoles, universityId: dto.universityId, createdById: actor.id },
     });
     await this.audit.log(actor, { action: 'user.create', entityType: 'User', entityId: user.id, after: publicUser(user), ip });
     await this.notifyAccess(user);
@@ -123,26 +159,43 @@ export class UsersController {
   @Patch(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() actor: AuthUser, @ClientIp() ip: string) {
     const before = await this.prisma.user.findUniqueOrThrow({ where: { id } });
-    if (before.role === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
-      throw new ForbiddenException({ message: 'Only a super admin can modify a super admin', code: 'FORBIDDEN' });
+    this.assertCanManage(actor, before);
+    const roles = requestedRoles(dto);
+    const was = rolesOfUser(before);
+    const roleChanged = !!roles && (roles.length !== was.length || roles.some((r) => !was.includes(r)));
+    if (roleChanged) {
+      if (before.role === Role.ATHLETE) {
+        throw new ConflictException({ message: 'This is an athlete account. Staff need their own account with another number.', code: 'ATHLETE_ACCOUNT' });
+      }
+      this.assertCanAssign(actor, roles);
     }
-    if (dto.role) this.assertCanAssign(actor, dto.role);
-    if (id === actor.id && (dto.status === 'DISABLED' || (dto.role && dto.role !== before.role))) {
+    const role = roles?.[0] ?? (before.role as Role);
+    if (id === actor.id && (dto.status === 'DISABLED' || roleChanged)) {
       throw new ForbiddenException({ message: 'You cannot disable yourself or change your own role', code: 'SELF_LOCKOUT' });
     }
-    if ((dto.role ?? before.role) === Role.UNIVERSITY_REP && !(dto.universityId ?? before.universityId)) {
+    if (role === Role.UNIVERSITY_REP && !(dto.universityId ?? before.universityId)) {
       throw new BadRequestException({ message: 'University reps must be linked to a university', code: 'UNIVERSITY_REQUIRED' });
     }
-    if (dto.email !== undefined) {
-      dto.email = dto.email.trim().toLowerCase();
-      await this.assertEmailFree(dto.email, id);
-    }
-    const user = await this.prisma.user.update({ where: { id }, data: dto });
-    if (dto.status === 'DISABLED' || (dto.role && dto.role !== before.role)) {
+    const email = dto.email?.trim().toLowerCase();
+    const emailChanged = email !== undefined && email !== before.email;
+    if (emailChanged) await this.assertEmailFree(email, id);
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: {
+        fullName: dto.fullName,
+        status: dto.status,
+        universityId: dto.universityId,
+        ...(roleChanged ? { role, extraRoles: roles.slice(1) } : {}),
+        // Not a login until the person, signed in with their phone, confirms it. Otherwise whoever sets it could log in as them.
+        ...(emailChanged ? { email, emailVerifiedAt: null } : {}),
+      },
+    });
+    const universityChanged = dto.universityId !== undefined && dto.universityId !== before.universityId;
+    if (dto.status === 'DISABLED' || roleChanged || universityChanged || (emailChanged && before.role !== Role.ATHLETE)) {
       await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
     }
     await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: id, before: publicUser(before), after: publicUser(user), ip });
-    if (user.status === 'ACTIVE' && (user.role !== before.role || before.status !== 'ACTIVE')) await this.notifyAccess(user);
+    if (user.status === 'ACTIVE' && (roleChanged || before.status !== 'ACTIVE')) await this.notifyAccess(user);
     return publicUser(user);
   }
 
@@ -156,6 +209,7 @@ export class UsersController {
   @Post(':id/sessions/revoke')
   @HttpCode(200)
   async revoke(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser, @ClientIp() ip: string) {
+    this.assertCanManage(actor, await this.prisma.user.findUniqueOrThrow({ where: { id } }));
     const revoked = await this.tokens.revokeAllForUser(id, 'ADMIN_REVOKED');
     await this.audit.log(actor, { action: 'user.sessions.revoke', entityType: 'User', entityId: id, ip });
     return { revoked };
@@ -167,11 +221,12 @@ export class UsersController {
 export class InternalUsersController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Active staff who can be assigned WhatsApp inbox chats (super admins and admins). */
+  /** Active staff who can be assigned WhatsApp inbox chats. */
   @Get('staff')
   async staff() {
+    const inbox = Object.values(Role).filter((r) => ROLE_PERMISSIONS[r].includes('inbox.use'));
     const rows = await this.prisma.user.findMany({
-      where: { role: { in: ['SUPER_ADMIN', 'ADMIN'] }, status: 'ACTIVE' },
+      where: { OR: [{ role: { in: inbox } }, { extraRoles: { hasSome: inbox } }], status: 'ACTIVE' },
       select: { id: true, fullName: true, phone: true, role: true },
       orderBy: { fullName: 'asc' },
     });

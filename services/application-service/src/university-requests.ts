@@ -4,7 +4,7 @@ import { ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { Equals, IsArray, IsDefined, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
 import { Events, Role, SHARE_CONSENT_VERSION, UNIVERSITY_REQUEST_STATUSES, type UniversityRequestChangedEvent } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, CurrentUser, Internal, OutboxService, PageQuery, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, AuditService, Can, CurrentUser, Internal, OutboxService, PageQuery, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { ApplicationService } from './application.service';
 import { renderAthleteSummary } from './athlete-summary-pdf';
 import { Clients, type AthleteNeeds } from './clients';
@@ -389,7 +389,7 @@ export class MyUniversityRequestsController {
 
 @ApiTags('applications (staff)')
 @Controller(`${API}/applications/university-requests`)
-@Roles(Role.ADMIN, Role.REVIEWER)
+@Can('requests.manage')
 export class StaffUniversityRequestsController {
   constructor(private readonly svc: UniversityRequestService) {}
 

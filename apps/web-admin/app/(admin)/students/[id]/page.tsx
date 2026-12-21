@@ -2,6 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { apiPost, date, dateTime, money, openDocument, statusLabel } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, Stat, StatusBadge, Table, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
@@ -21,8 +22,8 @@ export default function AwardDetailPage() {
   const { user } = useAuth();
   const toast = useToast();
   const { data: a, mutate } = useApi<Award>(`/awards/${id}`);
-  const isFinance = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(user?.role ?? '');
-  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
+  const isFinance = can(user, 'finance.read');
+  const isAdmin = can(user, 'awards.manage');
   const { data: ledger, mutate: reloadLedger } = useApi<Ledger>(isFinance && a?.grantDate ? `/finance/awards/${id}` : null);
   const [action, setAction] = useState<null | 'suspend' | 'reinstate' | 'revoke'>(null);
   const [reason, setReason] = useState('');
@@ -56,7 +57,7 @@ export default function AwardDetailPage() {
         actions={
           <>
             <StatusBadge status={a.status} />
-            {['PENDING_SIGNATURE', 'RENEWAL_DUE', 'SUSPENDED'].includes(a.status) && (
+            {can(user, 'awards.remind') && ['PENDING_SIGNATURE', 'RENEWAL_DUE', 'SUSPENDED'].includes(a.status) && (
               <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => apiPost(`/awards/${id}/remind`), 'Reminder sent on WhatsApp')}>
                 Remind
               </Button>
@@ -151,7 +152,7 @@ export default function AwardDetailPage() {
                   <Td>{date(y.dueDate)}</Td>
                   <Td className="text-xs">
                     {y.registrationSubmittedAt ? `✓ ${date(y.registrationSubmittedAt)}${y.currentCourse ? ` · ${y.currentCourse}` : ''}` : '—'}
-                    {y.registrationDocumentId && (
+                    {y.registrationDocumentId && can(user, 'documents.personal') && (
                       <button className="ml-2 text-brand-700 underline" onClick={() => openDocument(y.registrationDocumentId!)}>doc</button>
                     )}
                   </Td>
@@ -165,7 +166,7 @@ export default function AwardDetailPage() {
         </Card>
       )}
 
-      {a.grantDate && ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'UNIVERSITY_REP'].includes(user?.role ?? '') && (
+      {a.grantDate && can(user, 'awards.registration') && (
         <Card title="University confirmation (audit)" subtitle="Every booked amount must be backed by the university's own written confirmation.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr_auto] md:items-end">
             <Field label="Status">

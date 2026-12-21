@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { relative, statusLabel } from '@aci/web-shared';
-import { useAuth } from '@aci/web-shared/auth';
+import { can, hasRole } from '@aci/contracts';
+import { useAuth, type SessionUser } from '@aci/web-shared/auth';
 import { useRequestCounts } from '@/lib/new-requests';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, ErrorState, PageHeader, PageLoader, Stat, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
@@ -43,7 +44,7 @@ interface MyReferrals {
 /** Staff who also own an employee referral code see their referral numbers here, next to their main work. */
 function MyReferralsCard() {
   const { user } = useAuth();
-  const isStaff = !!user && user.role !== 'EMPLOYEE' && user.role !== 'UNIVERSITY_REP';
+  const isStaff = !!user && !hasRole(user, 'EMPLOYEE', 'UNIVERSITY_REP');
   const { data: has } = useApi<{ has: boolean }>(isStaff ? '/marketing/my-referrals/has' : null);
   const month = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 7); // IST
   const { data } = useApi<MyReferrals>(has?.has ? '/marketing/my-referrals' : null, { month });
@@ -89,19 +90,20 @@ function MyReferralsCard() {
 type QueueItem = { label: string; hint: string; count: number; href: string };
 
 /** What needs attention, in the order this role works through it. The first item is the role's main job. */
-function queueFor(role: string, d: Dashboard, requests: { fresh: number; checking: number; interested: number }): QueueItem[] {
+function queueFor(user: SessionUser | null, toConfirm: number, d: Dashboard, requests: { fresh: number; checking: number; interested: number }): QueueItem[] {
   const app = (s: string) => d.pipeline[s] ?? 0;
   const renewals: QueueItem = { label: 'Renewals due', hint: 'Athletes must re-register and re-sign', count: d.statusCounts.RENEWALS_DUE ?? 0, href: '/renewals' };
   const signatures: QueueItem = { label: 'Awaiting signatures', hint: 'Approved — athlete still has to sign', count: app('AGREEMENTS_PENDING'), href: '/applications?status=AGREEMENTS_PENDING' };
   const withUni: QueueItem = { label: 'With university', hint: 'Waiting for the final decision', count: app('FORWARDED_TO_UNIVERSITY'), href: '/applications?status=FORWARDED_TO_UNIVERSITY' };
-  if (role === 'UNIVERSITY_REP') return [{ ...withUni, label: 'Awaiting your decision', hint: 'Approve or reject forwarded athletes' }, signatures, renewals];
-  if (role === 'FINANCE')
+  if (hasRole(user, 'UNIVERSITY_REP')) return [{ ...withUni, label: 'Awaiting your decision', hint: 'Approve or reject forwarded athletes' }, signatures, renewals];
+  if (!can(user, 'applications.review'))
     return [
       { label: 'Fee not paid yet', hint: 'Applications waiting on payment', count: app('PAYMENT_PENDING'), href: '/applications?status=PAYMENT_PENDING' },
       { ...signatures, hint: 'Revenue books when both are signed' },
       renewals,
     ];
   return [
+    ...(can(user, 'awards.confirm') ? [{ label: 'Approvals to confirm', hint: 'Check the university letter, then confirm', count: toConfirm, href: '/applications?status=TO_CONFIRM' }] : []),
     { label: 'New university requests', hint: 'Athletes who applied to a university without a listed scholarship', count: requests.fresh, href: '/university-requests' },
     { label: 'New applications', hint: 'Start the review', count: app('SUBMITTED'), href: '/applications?status=SUBMITTED' },
     { label: 'In review', hint: 'Verify documents, then forward or reject', count: app('UNDER_REVIEW'), href: '/applications?status=UNDER_REVIEW' },
@@ -118,13 +120,14 @@ export default function DashboardPage() {
   const { data, error, mutate } = useApi<Dashboard>('/awards/dashboard', { period });
   const { data: inv } = useApi<Inventory>('/universities/inventory');
   const requests = useRequestCounts();
+  const { data: waiting } = useApi<{ awaitingApproval: number }>(can(user, 'awards.confirm') ? '/applications' : null, { approval: 'waiting', pageSize: 1 });
 
   if (error) return <ErrorState error={error} retry={() => mutate()} />;
   if (!data) return <PageLoader />;
   const durations = Object.keys(inv?.totals ?? data.totals.byDuration).sort((a, b) => Number(b) - Number(a));
   const rows = breakdown === 'uni' ? data.byUniversity : data.bySport;
   const maxVal = Math.max(1, ...rows.map((r) => r.valueInr));
-  const queue = queueFor(user?.role ?? '', data, requests);
+  const queue = queueFor(user, waiting?.awaitingApproval ?? 0, data, requests);
   const firstName = (user?.fullName ?? '').split(' ')[0];
 
   return (

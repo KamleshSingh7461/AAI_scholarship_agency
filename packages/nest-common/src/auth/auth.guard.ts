@@ -1,11 +1,11 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { timingSafeEqual } from 'node:crypto';
-import { Role } from '@aci/contracts';
+import { can, hasRole, Role, type Permission } from '@aci/contracts';
 import { APP_CONFIG } from '../tokens';
 import type { BaseConfig } from '../config';
 import { RedisService } from '../redis/redis.service';
-import { IS_INTERNAL, IS_PUBLIC, ROLES, type AuthUser } from './decorators';
+import { IS_INTERNAL, IS_PUBLIC, PERMISSION, ROLES, type AuthUser } from './decorators';
 import { revokedSessionKey, revokedUserKey } from './revocation';
 import { JwtVerifier } from './jwt-verifier';
 
@@ -81,10 +81,19 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException({ message: 'Your account is not linked to a university', code: 'NO_UNIVERSITY' });
     }
 
-    const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, targets);
-    if (roles?.length && req.user.role !== Role.SUPER_ADMIN && !roles.includes(req.user.role)) {
-      throw new ForbiddenException({ message: 'You do not have access to this resource', code: 'FORBIDDEN' });
+    // The rule nearest the endpoint decides: one on the method replaces the class's, whichever kind either is.
+    for (const target of targets) {
+      const roles = this.reflector.get<Role[]>(ROLES, target);
+      const any = this.reflector.get<Permission[]>(PERMISSION, target);
+      if (!roles?.length && !any?.length) continue;
+      if (roles?.length && !hasRole(req.user, Role.SUPER_ADMIN, ...roles)) this.refuse();
+      if (any?.length && !can(req.user, ...any)) this.refuse();
+      break;
     }
     return true;
+  }
+
+  private refuse(): never {
+    throw new ForbiddenException({ message: 'You do not have access to this resource', code: 'FORBIDDEN' });
   }
 }

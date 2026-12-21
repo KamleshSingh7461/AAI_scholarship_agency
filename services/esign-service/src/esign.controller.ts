@@ -4,7 +4,7 @@ import { Cron } from '@nestjs/schedule';
 import type { Request } from 'express';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 import { AgreementType, EnvelopeStatus, Role } from '@aci/contracts';
-import { API, AuditService, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, Can, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { EsignService, type CreateEnvelopeInput } from './esign.service';
 import { PrismaService } from './prisma.service';
 import type { Prisma } from './generated/prisma';
@@ -112,7 +112,7 @@ export class AthleteEnvelopeController {
 /** "Signed Paperwork" admin page. */
 @ApiTags('esign (staff)')
 @Controller(`${API}/esign`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('agreements.read')
 export class StaffEnvelopeController {
   constructor(
     private readonly svc: EsignService,
@@ -159,14 +159,14 @@ export class StaffEnvelopeController {
     return { ...view(e), content: await this.svc.content(e) };
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('agreements.remind')
   @Post('envelopes/:id/remind')
   @HttpCode(200)
   remind(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.svc.remind(id, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post('envelopes/:id/sync')
   @HttpCode(200)
   async sync(@Param('id', ParseUUIDPipe) id: string) {
@@ -175,14 +175,14 @@ export class StaffEnvelopeController {
 
   // ---------------- Templates (versioned legal text) ----------------
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Get('templates')
   templates() {
     return this.prisma.agreementTemplate.findMany({ orderBy: [{ type: 'asc' }, { version: 'desc' }], include: { _count: { select: { envelopes: true } } } });
   }
 
   /** Templates are immutable once used: editing always creates a new version. */
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post('templates')
   async createTemplate(@Body() dto: TemplateDto, @CurrentUser() u: AuthUser) {
     const latest = await this.prisma.agreementTemplate.findFirst({ where: { type: dto.type, universityId: dto.universityId ?? null }, orderBy: { version: 'desc' } });
@@ -196,7 +196,7 @@ export class StaffEnvelopeController {
     return t;
   }
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post('templates/:id/activate')
   @HttpCode(200)
   async activate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {

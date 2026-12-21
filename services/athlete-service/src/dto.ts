@@ -195,11 +195,13 @@ export class ReviewDto {
   @ApiProperty({ enum: ['VERIFIED', 'CHANGES_REQUESTED', 'REJECTED'] })
   @IsIn(['VERIFIED', 'CHANGES_REQUESTED', 'REJECTED'])
   decision: 'VERIFIED' | 'CHANGES_REQUESTED' | 'REJECTED';
+  @ApiProperty({ description: "The profile's updatedAt when it was opened; refused if it changed since" }) @IsDateString() version: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
 }
 
 export class VerifyDocumentDto {
   @ApiProperty({ enum: ['VERIFIED', 'REJECTED', 'PENDING'] }) @IsIn(['VERIFIED', 'REJECTED', 'PENDING']) verificationStatus: string;
+  @ApiProperty({ description: 'The file that was looked at; refused if the athlete has replaced it' }) @IsUUID() documentId: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) remarks?: string;
 }
 

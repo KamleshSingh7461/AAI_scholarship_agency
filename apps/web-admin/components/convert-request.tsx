@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { apiPost, money, toMinorUnits, type ApiError } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, ErrorState, Field, Input, Modal, PageLoader, Select, useToast } from '@aci/web-shared/ui';
@@ -27,7 +28,7 @@ export function ConvertModal({ r, onClose, onDone }: { r: Request; onClose: () =
   const toast = useToast();
   const router = useRouter();
   const { user } = useAuth();
-  const admin = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
+  const admin = can(user, 'catalogue.publish');
   const { data: programs, error } = useApi<Paged<{ id: string; name: string; academicYear: string }>>('/programs', { universityId: r.universityId, status: 'PUBLISHED', pageSize: 100 });
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

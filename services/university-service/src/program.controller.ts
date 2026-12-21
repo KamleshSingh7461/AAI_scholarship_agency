@@ -1,18 +1,18 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
-import { API, CurrentUser, Internal, Public, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, Can, CurrentUser, Internal, Public, toPage, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { isOpen, programValue, ProgramService } from './program.service';
 import { SeatService } from './seat.service';
 import { FxClient } from './fx.client';
-import { CatalogQuery, CreateProgramDto, ProgramQuery, SeatDto, UpdateProgramDto } from './dto';
+import { CatalogQuery, CreateProgramDto, ProgramQuery, PublishDto, ReturnDto, SeatDto, UpdateProgramDto } from './dto';
 import { assertUniversityScope } from './university.controller';
 import type { Prisma } from './generated/prisma';
 
 @ApiTags('programs (staff)')
 @Controller(`${API}/programs`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('catalogue.read')
 export class ProgramController {
   constructor(
     private readonly prisma: PrismaService,
@@ -45,33 +45,49 @@ export class ProgramController {
     return this.programs.present(p);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.edit')
   @Post()
   create(@Body() dto: CreateProgramDto, @CurrentUser() u: AuthUser) {
     return this.programs.create(dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.edit')
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProgramDto, @CurrentUser() u: AuthUser) {
     return this.programs.update(id, dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.publish')
   @Post(':id/publish')
   @HttpCode(200)
-  publish(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.programs.setStatus(id, 'PUBLISHED', u);
+  publish(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PublishDto, @CurrentUser() u: AuthUser) {
+    return this.programs.publish(id, dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  /** Tells the people who publish that a draft is ready. */
+  @Can('catalogue.edit')
+  @Post(':id/submit')
+  @HttpCode(200)
+  submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.programs.submit(id, u);
+  }
+
+  /** Second person: sends a draft or a waiting edit back with what has to change. */
+  @Can('catalogue.publish')
+  @Post(':id/return')
+  @HttpCode(200)
+  sendBack(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReturnDto, @CurrentUser() u: AuthUser) {
+    return this.programs.sendBack(id, dto.note, u);
+  }
+
+  @Can('catalogue.publish')
   @Post(':id/close')
   @HttpCode(200)
   close(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.programs.setStatus(id, 'CLOSED', u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.publish')
   @Post(':id/archive')
   @HttpCode(200)
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -147,7 +163,8 @@ export class CatalogController {
   @Get('programs/:slug')
   async get(@Param('slug') slug: string) {
     const p = await this.prisma.scholarshipProgram.findFirst({
-      where: { OR: [{ slug }, ...(/^[0-9a-f-]{36}$/.test(slug) ? [{ id: slug }] : [])], status: { in: ['PUBLISHED', 'CLOSED'] } },
+      // A closed one that was never published was made for a single athlete: it has no public page of its own.
+      where: { OR: [{ slug, publishedAt: { not: null } }, ...(/^[0-9a-f-]{36}$/.test(slug) ? [{ id: slug }] : [])], status: { in: ['PUBLISHED', 'CLOSED'] } },
       include: { university: true },
     });
     if (!p) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });

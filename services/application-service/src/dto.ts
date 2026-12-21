@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { Equals, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateNested } from 'class-validator';
+import { Equals, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateNested } from 'class-validator';
 import { ApplicationStatus, AwardStatus, AwardYearStatus } from '@aci/contracts';
 import { PageQuery } from '@aci/nest-common';
 
@@ -29,7 +29,7 @@ export class StaffCreateApplicationDto {
   @ApiProperty() @IsUUID() athleteUserId: string;
   @ApiProperty() @IsUUID() programId: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() waiveFee?: boolean;
-  @ApiPropertyOptional({ description: 'Mark as already approved by the university and send agreements immediately' })
+  @ApiPropertyOptional({ description: 'Record that the university has already approved (needs its letter). A second person confirms it before anything is awarded' })
   @IsOptional()
   @IsBoolean()
   universityApproved?: boolean;
@@ -55,7 +55,14 @@ export class UniversityDecisionDto {
   @ApiPropertyOptional({ description: 'Approval letter from the university' }) @IsOptional() @IsUUID() documentId?: string;
 }
 
+export class ConfirmApprovalDto {
+  @ApiProperty({ description: 'approvalRecordedAt of the approval that was looked at; refused if another one was recorded since' }) @IsDateString() recordedAt: string;
+  @ApiPropertyOptional({ description: 'Super admin only, when confirming an approval they recorded themselves' }) @IsOptional() @IsString() @MaxLength(1000) soloReason?: string;
+}
+
 export class ApplicationQuery extends PageQuery {
+  /** Only approvals waiting for a second person */
+  @IsOptional() @IsIn(['waiting']) approval?: 'waiting';
   @IsOptional() @IsIn(Object.values(ApplicationStatus)) status?: string;
   @IsOptional() @IsUUID() programId?: string;
   @IsOptional() @IsUUID() universityId?: string;

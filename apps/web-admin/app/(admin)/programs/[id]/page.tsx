@@ -1,9 +1,11 @@
 'use client';
 import { useParams } from 'next/navigation';
 import { apiPatch, apiPost } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, PageHeader, PageLoader, Stat, StatusBadge, useToast } from '@aci/web-shared/ui';
+import { PublishPanel } from '@/components/second-person';
 import { ProgramForm } from '@/components/program-form';
 import type { Program } from '@/lib/types';
 import { BackLink } from '@/components/back-link';
@@ -16,13 +18,14 @@ export default function ProgramPage() {
   const { user } = useAuth();
   const { data: p, mutate } = useApi<Program>(`/programs/${id}`);
   if (!p) return <PageLoader />;
-  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
+  const canEdit = can(user, 'catalogue.edit');
+  const canPublish = can(user, 'catalogue.publish');
   const frozen = p.seatsReserved + p.seatsAwarded > 0;
 
-  const setStatus = async (action: 'publish' | 'close' | 'archive') => {
+  const setStatus = async (action: 'close' | 'archive') => {
     try {
       await apiPost(`/programs/${id}/${action}`);
-      toast.success(`Program ${action === 'publish' ? 'published' : action + 'd'}`);
+      toast.success(`Program ${action}d`);
       void mutate();
     } catch (e) {
       toast.error((e as Error).message);
@@ -43,9 +46,8 @@ export default function ProgramPage() {
                 <Button size="sm" variant="secondary">Public page</Button>
               </a>
             )}
-            {isAdmin && p.status !== 'PUBLISHED' && p.status !== 'ARCHIVED' && <Button size="sm" variant="success" onClick={() => setStatus('publish')}>Publish</Button>}
-            {isAdmin && p.status === 'PUBLISHED' && <Button size="sm" variant="secondary" onClick={() => setStatus('close')}>Close applications</Button>}
-            {isAdmin && p.status !== 'ARCHIVED' && <Button size="sm" variant="ghost" onClick={() => setStatus('archive')}>Archive</Button>}
+            {canPublish && p.status === 'PUBLISHED' && <Button size="sm" variant="secondary" onClick={() => setStatus('close')}>Close applications</Button>}
+            {canPublish && p.status !== 'ARCHIVED' && <Button size="sm" variant="ghost" onClick={() => setStatus('archive')}>Archive</Button>}
           </>
         }
       />
@@ -55,16 +57,17 @@ export default function ProgramPage() {
         <Stat label="Reserved (awaiting signature)" value={p.seatsReserved} tone="amber" />
         <Stat label="Left" value={p.seatsLeft} />
       </div>
-      {isAdmin ? (
+      <PublishPanel kind="programs" item={p} onDone={() => void mutate()} />
+      {canEdit ? (
         <ProgramForm
-          program={p}
+          program={{ ...p, ...p.pendingChanges }}
           frozen={frozen}
           usdInrRate4={p.value.usdInrRate4}
           onSubmit={async (payload) => {
             try {
               const { universityId: _u, ...rest } = payload;
-              await apiPatch(`/programs/${id}`, rest);
-              toast.success('Saved');
+              const saved = await apiPatch<Program>(`/programs/${id}`, rest);
+              toast.success(saved.pendingChanges ? 'Saved. The website changes once a second person approves it.' : 'Saved');
               void mutate();
             } catch (e) {
               toast.error((e as Error).message);

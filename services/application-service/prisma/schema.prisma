@@ -67,6 +67,13 @@ model Application {
   universityDecisionById       String?   @db.Uuid
   universityDecisionNote       String?
   universityApprovalDocumentId String?   @db.Uuid
+  /// The university's approval as recorded by one person, waiting for a second person to confirm it. Nothing is
+  /// awarded until then. All empty when nothing is waiting.
+  approvalRecordedById         String?   @db.Uuid
+  approvalRecordedByRole       String?
+  approvalRecordedAt           DateTime?
+  approvalNote                 String?
+  approvalDocumentId           String?   @db.Uuid
   rejectionReason              String?
   createdByStaffId             String?   @db.Uuid
 
@@ -81,6 +88,7 @@ model Application {
   @@index([universityId, status])
   @@index([universityId, memberUntil])
   @@index([status, updatedAt])
+  @@index([approvalRecordedAt])
   @@map("applications")
 }
 

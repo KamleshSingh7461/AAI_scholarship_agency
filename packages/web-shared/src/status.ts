@@ -64,6 +64,9 @@ const MAP: Record<string, [string, Tone]> = {
   AGENCY_FEE: ['Admin fee', 'gray'],
   MEMBERSHIP: ['Membership', 'gray'],
   EMPLOYEE: ['Employee', 'gray'],
+  REVIEWER: ['Verifier', 'blue'],
+  SUPPORT: ['Support agent', 'blue'],
+  CATALOGUE_EDITOR: ['Catalogue editor', 'blue'],
 };
 
 export function statusLabel(s: string | null | undefined): string {

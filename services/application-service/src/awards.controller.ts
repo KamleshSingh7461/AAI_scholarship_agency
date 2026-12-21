@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { convert, Role, type Currency } from '@aci/contracts';
-import { API, APP_CONFIG, CurrentUser, Internal, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, Can, CurrentUser, Internal, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { AwardService } from './award.service';
@@ -79,7 +79,7 @@ export class RenewalsController {
   }
 
   /** Staff view: "Yearly Renewals" page. */
-  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+  @Can('awards.read')
   @Get()
   async list(@Query() q: RenewalQuery, @CurrentUser() u: AuthUser) {
     const scope: Prisma.AwardYearWhereInput = u.role === Role.UNIVERSITY_REP ? { award: { universityId: u.universityId } } : q.universityId ? { award: { universityId: q.universityId } } : {};
@@ -121,7 +121,7 @@ export class RenewalsController {
 
 @ApiTags('awards (staff)')
 @Controller(`${API}/awards`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('awards.read')
 export class StaffAwardsController {
   constructor(
     private readonly prisma: PrismaService,
@@ -255,49 +255,49 @@ export class StaffAwardsController {
   }
 
   /** Settle the admin fee without an online payment: record an offline payment or waive it. */
-  @Roles(Role.ADMIN, Role.FINANCE)
+  @Can('fees.settle')
   @Post(':id/agency-fee')
   @HttpCode(200)
   settleAgencyFee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleAgencyFeeDto, @CurrentUser() u: AuthUser) {
     return this.awards.settleAgencyFee(id, u, dto);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('awards.manage')
   @Post(':id/suspend')
   @HttpCode(200)
   suspend(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AwardActionDto, @CurrentUser() u: AuthUser) {
     return this.awards.suspend(id, dto.reason, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('awards.manage')
   @Post(':id/reinstate')
   @HttpCode(200)
   reinstate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AwardActionDto, @CurrentUser() u: AuthUser) {
     return this.awards.reinstate(id, dto.reason, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('awards.manage')
   @Post(':id/revoke')
   @HttpCode(200)
   revoke(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AwardActionDto, @CurrentUser() u: AuthUser) {
     return this.awards.revoke(id, dto.reason, !!dto.returnSeat, u);
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE, Role.UNIVERSITY_REP)
+  @Can('awards.registration')
   @Post(':id/university-confirmation')
   @HttpCode(200)
   confirm(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmationDto, @CurrentUser() u: AuthUser) {
     return this.awards.setUniversityConfirmation(id, dto, u);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('awards.remind')
   @Post(':id/remind')
   @HttpCode(200)
   remind(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.awards.remind(id, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post(':id/resend-agreements')
   @HttpCode(200)
   resend(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -334,7 +334,7 @@ export class InternalAwardsController {
 
 @ApiTags('tax invoices (staff)')
 @Controller(`${API}/awards/tax-invoices`)
-@Roles(Role.ADMIN, Role.FINANCE)
+@Can('finance.read')
 export class TaxInvoicesController {
   constructor(private readonly invoices: InvoiceService) {}
 

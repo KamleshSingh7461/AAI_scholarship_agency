@@ -10,8 +10,11 @@ export interface SessionUser {
   email: string | null;
   fullName: string | null;
   role: string;
+  /** All of the person's roles; `role` is the main one. */
+  roles?: string[];
   status: string;
   universityId: string | null;
+  emailConfirmed?: boolean;
 }
 
 interface AuthState {

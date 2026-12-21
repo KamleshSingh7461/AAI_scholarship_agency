@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, PageHeader, StatusBadge, Table, Td, Th } from '@aci/web-shared/ui';
@@ -19,11 +20,34 @@ interface UniversityRequest {
 const REQUEST_LABEL: Record<string, string> = { NEW: 'New', IN_REVIEW: 'Being checked', SENT: 'Sent to university', INTERESTED: 'University interested', NOT_SELECTED: 'Not selected', CONVERTED: 'Scholarship application', WITHDRAWN: 'Withdrawn' };
 
 export default function AthletePage() {
+  const { user } = useAuth();
+  return can(user, 'athletes.profile') ? <FullProfile /> : <Basics />;
+}
+
+/** For roles that work with athletes but do not check their identity: no address, birth date, guardian or documents. */
+function Basics() {
+  const { id } = useParams<{ id: string }>();
+  const { data: a } = useApi<{ fullName: string | null; athleteCode: string; status: string; phone: string; primarySport: string | null; city: string | null; state: string | null }>(`/athletes/${id}/basics`);
+  return (
+    <div className="space-y-6">
+      <BackLink to="/athletes">← Athletes</BackLink>
+      <PageHeader title={a?.fullName ?? 'Athlete'} subtitle={a?.athleteCode} actions={a && <StatusBadge status={a.status} />} />
+      {a && (
+        <Card title="Contact">
+          <p className="text-sm">{[a.phone, a.primarySport, [a.city, a.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</p>
+          <p className="mt-3 text-xs text-slate-500">Personal details and documents are only open to people who check them.</p>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function FullProfile() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const { data: dossier } = useApi<{ profile: { userId: string; firstName: string; lastName: string | null; athleteCode: string } }>(`/athletes/${id}`);
   const { data: apps } = useApi<Paged<Application>>(dossier ? '/applications' : null, { athleteUserId: dossier?.profile.userId, pageSize: 50 });
-  const staff = ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'].includes(user?.role ?? '');
+  const staff = can(user, 'athletes.verify');
   const { data: requests } = useApi<Paged<UniversityRequest>>(dossier && staff ? '/applications/university-requests' : null, { athleteUserId: dossier?.profile.userId, pageSize: 50 });
   return (
     <div className="space-y-6">

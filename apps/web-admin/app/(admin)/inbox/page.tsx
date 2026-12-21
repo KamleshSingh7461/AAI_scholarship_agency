@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Bot, Globe, MessageCirclePlus, Pencil, Search, Trash2, Zap } from 'lucide-react';
 import { apiDelete, apiPost, apiPut } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, PageLoader, Select, Spinner, Textarea, useToast } from '@aci/web-shared/ui';
@@ -43,7 +44,7 @@ function Inbox() {
   }, [q]);
   useEffect(() => setPages(1), [search, status, assignee, tag, unread]);
 
-  const allowed = user && ['SUPER_ADMIN', 'ADMIN'].includes(user.role);
+  const allowed = can(user, 'inbox.use');
   const query = { q: search, status, assignee, tag, unread: unread || undefined, limit: PAGE * pages };
   const { data: list, mutate: reloadList, error } = useApi<ListResponse>(allowed ? '/notifications/whatsapp/inbox' : null, query, { refreshInterval: 5000, keepPreviousData: true });
   const { data: counts, mutate: reloadCounts } = useApi<Counts>(allowed ? '/notifications/whatsapp/inbox/counts' : null, undefined, { refreshInterval: 10000 });
@@ -58,7 +59,7 @@ function Inbox() {
 
   const open = (id: string | null) => router.replace(id ? `/inbox?c=${id}` : '/inbox', { scroll: false });
 
-  if (user && !allowed) return <EmptyState title="Only admins can open the WhatsApp inbox" />;
+  if (user && !allowed) return <EmptyState title="Your role does not include the WhatsApp inbox" />;
 
   const rows = [...(list?.unread ?? []), ...(list?.items ?? [])];
   const statusTabs: { value: StatusFilter; label: string; count?: number }[] = [
@@ -80,9 +81,11 @@ function Inbox() {
               WhatsApp inbox
               {!!counts?.unread && <span className="ml-2 rounded-full bg-emerald-600 px-2 py-0.5 align-middle text-xs font-semibold text-white">{counts.unread}</span>}
             </h1>
-            <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setQuickOpen(true)} title="Quick replies" aria-label="Manage quick replies">
-              <Zap className="size-5" />
-            </button>
+            {can(user, 'inbox.manage') && (
+              <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setQuickOpen(true)} title="Quick replies" aria-label="Manage quick replies">
+                <Zap className="size-5" />
+              </button>
+            )}
             <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setStartOpen(true)} title="New chat" aria-label="Start a new chat">
               <MessageCirclePlus className="size-5" />
             </button>

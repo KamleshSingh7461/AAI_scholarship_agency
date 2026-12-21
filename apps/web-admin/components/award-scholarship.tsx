@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { apiPost, money } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Checkbox, Field, Input, Modal, Select, Textarea, useToast } from '@aci/web-shared/ui';
+import { FileButton } from '@/components/file-button';
 import type { Application, Paged, Program } from '@/lib/types';
 
 interface AthleteSummary {
@@ -26,6 +27,9 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
   const waiveFee = true; // no application fees any more
   const [approved, setApproved] = useState(true);
   const [note, setNote] = useState('');
+  const [letter, setLetter] = useState<{ id: string; name: string } | null>(null);
+  const needsLetter = approved && !letter;
+  const notVerified = approved && !!athlete && athlete.status !== 'VERIFIED';
   const [busy, setBusy] = useState(false);
   const { data: athletes } = useApi<Paged<AthleteSummary>>(open ? '/athletes' : null, { q, pageSize: 8 });
   const { data: programs } = useApi<Paged<Program>>(open ? '/programs' : null, { status: 'PUBLISHED', pageSize: 100 });
@@ -35,8 +39,8 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
     if (!athlete || !programId) return;
     setBusy(true);
     try {
-      const app = await apiPost<Application>('/applications', { athleteUserId: athlete.userId, programId, waiveFee, universityApproved: approved, note: note || undefined });
-      toast.success(approved ? 'Scholarship offered — agreements sent to the athlete on WhatsApp' : 'Application created');
+      const app = await apiPost<Application>('/applications', { athleteUserId: athlete.userId, programId, waiveFee, universityApproved: approved, universityApprovalDocumentId: approved ? letter?.id : undefined, note: note || undefined });
+      toast.success(approved ? 'Approval recorded. A second person now confirms it.' : 'Application created');
       onDone();
       onClose();
       router.push(`/applications/${app.id}`);
@@ -56,14 +60,14 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={busy} disabled={!athlete || !programId} onClick={submit}>
-            {approved ? 'Award & send agreements' : 'Create application'}
+          <Button loading={busy} disabled={!athlete || !programId || needsLetter || notVerified} onClick={submit}>
+            {approved ? 'Record approval' : 'Create application'}
           </Button>
         </>
       }
     >
       <div className="space-y-5">
-        <Field label="Athlete" hint="Athletes must have submitted their profile. Verification is required before agreements are sent.">
+        <Field label="Athlete" hint="Athletes must have submitted their profile. They must be verified before an approval can be recorded.">
           {athlete ? (
             <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200">
               <span>
@@ -103,8 +107,16 @@ export function AwardScholarshipModal({ open, onClose, onDone }: { open: boolean
             Value {money(program.value.totalValue, program.value.currency)} over {program.durationYears} years
           </p>
         )}
-        <Checkbox checked={approved} onChange={(e) => setApproved(e.target.checked)} label="The university has already approved this athlete — reserve the seat and send both agreements now" />
-        {approved && <Alert tone="info">The athlete will get a WhatsApp message to sign the Scholarship Award Agreement and the Representation Agreement in the portal.</Alert>}
+        <Checkbox checked={approved} onChange={(e) => setApproved(e.target.checked)} label="The university has already approved this athlete" />
+        {approved && (
+          <>
+            {notVerified && <Alert tone="warning">Verify this athlete&apos;s profile and documents first.</Alert>}
+            <Field label="University approval letter" required>
+              <FileButton label={letter?.name ?? 'Attach letter'} category="UNIVERSITY_LETTER" subType="APPLICATION_DECISION" onUploaded={(id, name) => setLetter({ id, name })} />
+            </Field>
+            <Alert tone="info">A second person confirms this. Only then is the seat reserved, and the athlete gets a WhatsApp message to sign both agreements.</Alert>
+          </>
+        )}
         <Field label="Note (kept in the audit trail)">
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Approved by IES Board of Members on 12 Aug" />
         </Field>

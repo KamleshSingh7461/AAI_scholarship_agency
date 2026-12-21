@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { date, statusLabel } from '@aci/web-shared';
+import { can } from '@aci/contracts';
+import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Badge, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { DocumentMarks, LastChecked, MarksLegend, REVIEW_LABEL, ReviewBadge, type ProfileReview, type ReviewState } from '@/components/document-review';
@@ -29,6 +31,7 @@ interface AthleteRow {
 const REVIEW_FILTERS = ['', 'NOT_CHECKED', 'IN_PROGRESS', 'SEND_BACK', 'READY'] as const;
 
 export default function AthletesPage() {
+  const { user } = useAuth();
   const [status, setStatus] = useUrlState('status', 'SUBMITTED');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
@@ -38,7 +41,7 @@ export default function AthletesPage() {
 
   return (
     <div>
-      <PageHeader title="Athlete profiles" breadcrumb="Home / Athletes" subtitle="Verify documents and approve profiles. Only verified athletes can be forwarded to universities." />
+      <PageHeader title="Athlete profiles" breadcrumb="Home / Athletes" subtitle={can(user, 'athletes.verify') ? 'Verify documents and approve profiles. Only verified athletes can be forwarded to universities.' : undefined} />
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
         {['SUBMITTED', 'VERIFIED', 'CHANGES_REQUESTED', 'DRAFT'].map((s) => (
           <Stat key={s} label={statusLabel(s)} value={stats?.byStatus[s] ?? 0} />

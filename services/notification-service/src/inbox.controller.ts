@@ -2,8 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Pu
 import { ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { Role } from '@aci/contracts';
-import { API, CurrentUser, PageQuery, Roles, type AuthUser } from '@aci/nest-common';
+import { API, Can, CurrentUser, PageQuery, type AuthUser } from '@aci/nest-common';
 import { InboxService } from './inbox.service';
 import { INBOX_STATUSES } from './inbox.util';
 
@@ -123,11 +122,11 @@ class QuickReplyDto {
 }
 
 /**
- * Staff WhatsApp inbox (super admins and admins): chats with people who write to our WhatsApp number.
+ * Staff WhatsApp inbox (admins and support agents): chats with people who write to our WhatsApp number.
  * Routes under /notifications/whatsapp/inbox.
  */
 @ApiTags('notifications')
-@Roles(Role.ADMIN)
+@Can('inbox.use')
 @Controller(`${API}/notifications/whatsapp/inbox`)
 export class InboxController {
   constructor(private readonly inbox: InboxService) {}
@@ -159,16 +158,19 @@ export class InboxController {
     return this.inbox.quickReplies();
   }
 
+  @Can('inbox.manage')
   @Post('quick-replies')
   createQuickReply(@Body() dto: QuickReplyDto, @CurrentUser() u: AuthUser) {
     return this.inbox.saveQuickReply(null, dto, u);
   }
 
+  @Can('inbox.manage')
   @Put('quick-replies/:qid')
   updateQuickReply(@Param('qid', ParseUUIDPipe) qid: string, @Body() dto: QuickReplyDto, @CurrentUser() u: AuthUser) {
     return this.inbox.saveQuickReply(qid, dto, u);
   }
 
+  @Can('inbox.manage')
   @Delete('quick-replies/:qid')
   deleteQuickReply(@Param('qid', ParseUUIDPipe) qid: string, @CurrentUser() u: AuthUser) {
     return this.inbox.deleteQuickReply(qid, u);
@@ -191,8 +193,8 @@ export class InboxController {
   }
 
   @Get(':id/athlete')
-  athlete(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inbox.athlete(id).then((a) => a ?? { none: true });
+  athlete(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.inbox.athlete(id, u).then((a) => a ?? { none: true });
   }
 
   @Get(':id/history')

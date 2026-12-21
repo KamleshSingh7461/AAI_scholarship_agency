@@ -30,7 +30,7 @@ export function UniversityLogins({ universityId, universityName, canManage }: { 
     setBusy(true);
     try {
       await apiPost('/auth/users', { phone: f.phone, fullName: f.fullName, email: f.email || undefined, role: 'UNIVERSITY_REP', universityId });
-      toast.success(`${f.fullName} can now sign in to the university portal with ${f.phone}${f.email ? ` or ${f.email}` : ''}`);
+      toast.success(`${f.fullName} can now sign in to the university portal with ${f.phone}${f.email ? `, and with ${f.email} once they confirm it there` : ''}`);
       setOpen(false);
       setF({ phone: '', fullName: '', email: '' });
       void mutate();
@@ -46,7 +46,7 @@ export function UniversityLogins({ universityId, universityName, canManage }: { 
     setBusy(true);
     try {
       await apiPatch(`/auth/users/${editing.id}`, { email: editEmail.trim() });
-      toast.success(`${editing.fullName ?? 'They'} can now also sign in with ${editEmail.trim()}`);
+      toast.success(`${editing.fullName ?? 'They'} can also sign in with ${editEmail.trim()} once they confirm it in the portal`);
       setEditing(null);
       void mutate();
     } catch (e) {

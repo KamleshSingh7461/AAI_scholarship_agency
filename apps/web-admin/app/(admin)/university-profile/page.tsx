@@ -2,6 +2,7 @@
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, PageHeader, PageLoader } from '@aci/web-shared/ui';
+import { PublishPanel } from '@/components/second-person';
 import { UniversityProfileEditor } from '@/components/university-profile-editor';
 import type { University } from '@/lib/types';
 
@@ -16,7 +17,8 @@ export default function UniversityProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader title="University profile" subtitle={`How ${u.name} appears to athletes and parents on the public website.`} />
-      <UniversityProfileEditor key={u.id} university={u} isAdmin={false} onSaved={() => void mutate()} />
+      <PublishPanel kind="universities" item={u} onDone={() => void mutate()} />
+      <UniversityProfileEditor key={u.id} university={{ ...u, ...u.pendingChanges }} canEdit canFeature={false} onSaved={() => void mutate()} />
     </div>
   );
 }

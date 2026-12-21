@@ -12,10 +12,17 @@ export const Role = {
   ATHLETE: 'ATHLETE',
   /** Employee with a referral code: signs in to the staff portal only to see their own referrals and points. */
   EMPLOYEE: 'EMPLOYEE',
+  /** Answers the WhatsApp inbox; sees only an athlete's basics. */
+  SUPPORT: 'SUPPORT',
+  /** Drafts universities and scholarships; someone else publishes them. */
+  CATALOGUE_EDITOR: 'CATALOGUE_EDITOR',
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 
-export const STAFF_ROLES: Role[] = [Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE, Role.REVIEWER];
+export const STAFF_ROLES: Role[] = [Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE, Role.REVIEWER, Role.SUPPORT, Role.CATALOGUE_EDITOR];
+
+/** Roles one person may hold together. Every other role stands alone. First in the list = shown as their main role. */
+export const COMBINABLE_ROLES: Role[] = [Role.FINANCE, Role.REVIEWER, Role.CATALOGUE_EDITOR, Role.SUPPORT];
 
 export const OtpChannel = { SMS: 'SMS', WHATSAPP: 'WHATSAPP' } as const;
 export type OtpChannel = (typeof OtpChannel)[keyof typeof OtpChannel];

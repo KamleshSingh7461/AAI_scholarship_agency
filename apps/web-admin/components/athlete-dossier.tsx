@@ -10,6 +10,7 @@ interface Dossier {
     id: string;
     athleteCode: string;
     status: string;
+    updatedAt: string;
     firstName: string;
     lastName: string | null;
     dateOfBirth: string;
@@ -93,7 +94,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
   const { data: activity, mutate: reloadActivity } = useActivity(profileId, canReview);
   const [review, setReview] = useState<{ decision: string; remarks: string } | null>(null);
   const [idCheck, setIdCheck] = useState<{ decision: 'APPROVE' | 'REJECT' | 'RESET'; remarks: string } | null>(null);
-  const [rejectDoc, setRejectDoc] = useState<{ id: string; remarks: string } | null>(null);
+  const [rejectDoc, setRejectDoc] = useState<{ id: string; documentId: string; remarks: string } | null>(null);
 
   if (!data) return <PageLoader />;
   const p = data.profile;
@@ -101,14 +102,15 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
   const id = p.identity;
   const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
 
-  const verifyDoc = async (docId: string, verificationStatus: string, remarks?: string) => {
+  /** `documentId` is the file on this page: the server refuses when the athlete has replaced it, or when you have not opened it. */
+  const verifyDoc = async (d: { id: string; documentId: string }, verificationStatus: string, remarks?: string) => {
     try {
-      await apiPatch(`/athletes/${p.id}/documents/${docId}`, { verificationStatus, remarks });
-      void mutate();
+      await apiPatch(`/athletes/${p.id}/documents/${d.id}`, { verificationStatus, documentId: d.documentId, remarks });
       void reloadActivity();
     } catch (e) {
       toast.error((e as Error).message);
     }
+    void mutate();
   };
 
   /** The decision that stands and the last time staff opened it, for the line under each document. */
@@ -122,14 +124,15 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
   const submitReview = async () => {
     if (!review) return;
     try {
-      await apiPost(`/athletes/${p.id}/review`, { decision: review.decision, remarks: review.remarks || undefined });
+      await apiPost(`/athletes/${p.id}/review`, { decision: review.decision, remarks: review.remarks || undefined, version: p.updatedAt });
       toast.success(`Profile ${statusLabel(review.decision).toLowerCase()}`);
-      setReview(null);
-      void mutate();
       void reloadActivity();
     } catch (e) {
       toast.error((e as Error).message);
     }
+    // Also after a refusal: the profile may have changed since this page was opened, so look again.
+    setReview(null);
+    void mutate();
   };
 
   const decideIdentity = async () => {
@@ -259,7 +262,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
         </Card>
       )}
 
-      <Card title={`Documents · ${p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length} of ${p.documents.length} verified`} subtitle="Open each document and verify it. All mandatory documents must be verified before the profile can be verified." padded={false}>
+      <Card title={`Documents · ${p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length} of ${p.documents.length} verified`} subtitle="Open each document yourself, then verify it. All mandatory documents must be verified before the profile can be verified." padded={false}>
         {canReview && p.status === 'SUBMITTED' && p.documents.some((d) => d.verificationStatus === 'REJECTED') && (
           <div className="px-5 pt-4">
             <Alert tone="warning" title="The athlete cannot upload again yet">
@@ -285,10 +288,10 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
               </Button>
               {canReview && (
                 <>
-                  <Button size="sm" variant="success" onClick={() => verifyDoc(d.id, 'VERIFIED')} disabled={d.verificationStatus === 'VERIFIED'}>
+                  <Button size="sm" variant="success" onClick={() => verifyDoc(d, 'VERIFIED')} disabled={d.verificationStatus === 'VERIFIED'}>
                     Verify
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setRejectDoc({ id: d.id, remarks: '' })}>
+                  <Button size="sm" variant="ghost" onClick={() => setRejectDoc({ id: d.id, documentId: d.documentId, remarks: '' })}>
                     Reject
                   </Button>
                 </>
@@ -360,7 +363,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
         footer={
           <>
             <Button variant="secondary" onClick={() => setRejectDoc(null)}>Cancel</Button>
-            <Button variant="danger" disabled={!rejectDoc?.remarks} onClick={() => rejectDoc && verifyDoc(rejectDoc.id, 'REJECTED', rejectDoc.remarks).then(() => setRejectDoc(null))}>
+            <Button variant="danger" disabled={!rejectDoc?.remarks} onClick={() => rejectDoc && verifyDoc(rejectDoc, 'REJECTED', rejectDoc.remarks).then(() => setRejectDoc(null))}>
               Reject
             </Button>
           </>

@@ -12,7 +12,7 @@ function NewProgramInner() {
   const universityId = useSearchParams().get('universityId') ?? undefined;
   return (
     <div>
-      <PageHeader title="New scholarship program" breadcrumb="Home / Programs / New" subtitle="Programs start as drafts. Publish when ready to show them on the public site." />
+      <PageHeader title="New scholarship program" breadcrumb="Home / Programs / New" subtitle="Programs start as drafts. Send it for approval when ready: a second person publishes it." />
       <ProgramForm
         universityId={universityId}
         onSubmit={async (payload) => {

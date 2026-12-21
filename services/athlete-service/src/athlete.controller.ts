@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Role } from '@aci/contracts';
-import { API, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { can, Role } from '@aci/contracts';
+import { API, Can, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { AthleteService, ageOn, FULL, isAadhaarVerified, requiredDocuments, type FullProfile } from './athlete.service';
 import { applyReadiness } from './apply-ready';
 import { athleteNeeds, needsText } from './athlete-needs';
@@ -67,6 +67,12 @@ export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ incl
     profilePhotoDocumentId: p.profilePhotoDocumentId,
     submittedAt: p.submittedAt,
   };
+}
+
+/** For staff who help or bill an athlete but do not check them: who it is and where they stand. No address, birth date, guardian or files. */
+export function basics(p: Prisma.AthleteProfileGetPayload<{ include: typeof LITE }>) {
+  const { profileId, userId, athleteCode, status, currentClass, aadhaarVerified, fullName, firstName, lastName, phone, primarySport, submittedAt, isMinor } = summary(p);
+  return { profileId, userId, athleteCode, status, currentClass, aadhaarVerified, fullName, firstName, lastName, phone, primarySport, submittedAt, isMinor };
 }
 
 @ApiTags('athlete (self)')
@@ -155,7 +161,7 @@ export class AthleteSelfController {
 
 @ApiTags('athletes (staff)')
 @Controller(`${API}/athletes`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('athletes.basics')
 export class AthleteAdminController {
   constructor(
     private readonly prisma: PrismaService,
@@ -190,8 +196,8 @@ export class AthleteAdminController {
           }
         : {}),
     };
-    // How far staff are with the documents is for our own team, not for universities.
-    const staff = !isUniversityRep(u);
+    // How far staff are with the documents is for the people who check them.
+    const staff = can(u, 'athletes.verify');
     if (staff && q.review) {
       const rows = await this.prisma.athleteProfile.findMany({ where: { AND: [where, { status: 'SUBMITTED' }] }, select: { id: true, ...CHECKS } });
       where.id = { in: rows.filter((r) => reviewState(r.documents, requiredDocuments(r)) === q.review).map((r) => r.id) };
@@ -200,6 +206,7 @@ export class AthleteAdminController {
       this.prisma.athleteProfile.findMany({ where, include: LIST, orderBy: { submittedAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.athleteProfile.count({ where }),
     ]);
+    if (!can(u, 'athletes.profile')) return toPage(items.map(basics), total, q);
     const reviews = staff ? await this.trail.forList(items) : null;
     return toPage(items.map((p) => ({ ...summary(p), ...(reviews ? { review: reviews.get(p.id) } : {}) })), total, q);
   }
@@ -209,7 +216,7 @@ export class AthleteAdminController {
     const scope = await this.scope(u);
     const [byStatus, submitted, bySport] = await Promise.all([
       this.prisma.athleteProfile.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
-      isUniversityRep(u) ? null : this.prisma.athleteProfile.findMany({ where: { status: 'SUBMITTED' }, select: CHECKS }),
+      can(u, 'athletes.verify') ? this.prisma.athleteProfile.findMany({ where: { status: 'SUBMITTED' }, select: CHECKS }) : null,
       this.prisma.sportsProfile.groupBy({ by: ['primarySport'], where: { profile: scope }, _count: { _all: true }, orderBy: { _count: { primarySport: 'desc' } }, take: 20 }),
     ]);
     return {
@@ -219,6 +226,14 @@ export class AthleteAdminController {
     };
   }
 
+  @Get(':id/basics')
+  async basic(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    const p = await this.prisma.athleteProfile.findFirst({ where: { id, ...(await this.scope(u)) }, include: LITE });
+    if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
+    return basics(p);
+  }
+
+  @Can('athletes.profile')
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const p = await this.prisma.athleteProfile.findFirst({
@@ -236,7 +251,7 @@ export class AthleteAdminController {
   }
 
   /** Who opened, verified or rejected what on this profile, newest first. */
-  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE)
+  @Can('athletes.verify')
   @Get(':id/activity')
   async activity(@Param('id', ParseUUIDPipe) id: string) {
     const p = await this.prisma.athleteProfile.findUnique({ where: { id }, select: { id: true, submittedAt: true, documents: true } });
@@ -244,21 +259,21 @@ export class AthleteAdminController {
     return { items: await this.trail.activity(p) };
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('athletes.verify')
   @Post(':id/review')
   @HttpCode(200)
   review(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReviewDto, @CurrentUser() u: AuthUser) {
     return this.svc.review(id, dto, u);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('athletes.verify')
   @Post(':id/identity/decision')
   @HttpCode(200)
   decideIdentity(@Param('id', ParseUUIDPipe) id: string, @Body() dto: IdentityDecisionDto, @CurrentUser() u: AuthUser) {
     return this.identity.decide(id, dto, u);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('athletes.verify')
   @Patch(':id/documents/:docId')
   verifyDoc(
     @Param('id', ParseUUIDPipe) id: string,

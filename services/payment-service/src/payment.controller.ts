@@ -21,8 +21,8 @@ import { Cron } from '@nestjs/schedule';
 import type { Request, Response } from 'express';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, CurrentUser, Internal, InternalHttpClient, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { can, Role } from '@aci/contracts';
+import { API, APP_CONFIG, Can, CurrentUser, Internal, InternalHttpClient, PageQuery, Public, RedisService, toPage, type AuthUser } from '@aci/nest-common';
 import type { PaymentConfig } from './config';
 import { PaymentService, type CreateOrderInput } from './payment.service';
 import { PrismaService } from './prisma.service';
@@ -64,13 +64,13 @@ export class PaymentController {
     return toPage(items.map((o) => this.svc.view(o)), total, q);
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE)
+  @Can('payments.read')
   @Get('summary')
   summary() {
     return this.svc.summary();
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+  @Can('payments.read')
   @Get()
   async list(@Query() q: PaymentQuery) {
     const where: Prisma.PaymentOrderWhereInput = {
@@ -90,7 +90,7 @@ export class PaymentController {
    * Everything staff need about one payment: payer, gateway ids, refunds (wherever they were made), the gateway's
    * events in order, and the athlete it belongs to.
    */
-  @Roles(Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+  @Can('payments.read')
   @Get(':id/details')
   async details(@Param('id', ParseUUIDPipe) id: string) {
     const o = await this.prisma.paymentOrder.findUnique({ where: { id }, include: { refunds: { orderBy: { createdAt: 'asc' } } } });
@@ -147,13 +147,13 @@ export class PaymentController {
 
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.svc.view(await this.svc.getForUser(id, u, STAFF_ROLES.includes(u.role)));
+    return this.svc.view(await this.svc.getForUser(id, u, can(u, 'payments.read')));
   }
 
   /** GST-ready receipt data (the student portal renders it as a printable page). */
   @Get(':id/receipt')
   async receipt(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    const o = await this.svc.getForUser(id, u, STAFF_ROLES.includes(u.role));
+    const o = await this.svc.getForUser(id, u, can(u, 'payments.read'));
     if (!['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(o.status)) throw new NotFoundException({ message: 'No receipt for unpaid orders' });
     const e = this.config.env;
     return {
@@ -180,7 +180,7 @@ export class PaymentController {
     return this.svc.view(await this.svc.verifyReturn(o, body ?? {}));
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE)
+  @Can('payments.refund')
   @Post(':id/refund')
   @HttpCode(200)
   async refund(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto, @CurrentUser() u: AuthUser) {

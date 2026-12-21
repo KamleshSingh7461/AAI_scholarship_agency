@@ -19,8 +19,8 @@ import type { Response } from 'express';
 import { IsArray, IsBase64, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { randomUUID, createHash } from 'node:crypto';
-import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { can, hasRole, Role, STAFF_ROLES, type Permission } from '@aci/contracts';
+import { API, APP_CONFIG, AuditService, Can, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, toPage, type AuthUser } from '@aci/nest-common';
 import type { DocumentConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { ALLOWED_TYPES, StorageService, SYSTEM_TYPES } from './storage.service';
@@ -115,8 +115,33 @@ export function view(d: Document) {
 /** Document categories a university rep may open, and only for athletes who reached their university. */
 const REP_READABLE = ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'RENEWAL_DOCUMENT'];
 
-/** Only the owner or an admin may delete; reviewers, finance and reps may not remove an athlete's evidence. */
-const CAN_DELETE_OTHERS: Role[] = [Role.SUPER_ADMIN, Role.ADMIN];
+/**
+ * What staff need to open each kind of document. An athlete's own files (ID, date of birth, medical, marksheets) are for
+ * the people who check them and nobody else. A category missing here is closed to staff.
+ */
+const STAFF_READ: Record<string, Permission> = {
+  ATHLETE_DOCUMENT: 'documents.personal',
+  RENEWAL_DOCUMENT: 'documents.personal',
+  OTHER: 'documents.personal',
+  AGREEMENT_SIGNED: 'agreements.read',
+  UNIVERSITY_LETTER: 'applications.read',
+  MOU: 'partnerships.read',
+  RECEIPT: 'payments.read',
+  REPORT: 'reports.read',
+};
+
+/** What staff need to upload each kind. The rest is only created by the system. */
+const STAFF_UPLOAD: Record<string, Permission[]> = {
+  ATHLETE_DOCUMENT: ['documents.personal'],
+  RENEWAL_DOCUMENT: ['documents.personal'],
+  OTHER: ['documents.personal'],
+  UNIVERSITY_LETTER: ['awards.record', 'awards.registration', 'partnerships.manage'],
+  MOU: ['partnerships.manage'],
+  [PUBLIC_MEDIA]: ['catalogue.edit'],
+};
+
+const isStaffUser = (u: AuthUser) => hasRole(u, ...STAFF_ROLES);
+const staffMayRead = (u: AuthUser, category: string) => category === PUBLIC_MEDIA || (!!STAFF_READ[category] && can(u, STAFF_READ[category]));
 
 @ApiTags('documents')
 @Controller(`${API}/documents`)
@@ -131,7 +156,7 @@ export class DocumentsController {
 
   private async canRead(u: AuthUser, d: Document): Promise<boolean> {
     if (d.ownerUserId && d.ownerUserId === u.id) return true;
-    if (STAFF_ROLES.includes(u.role)) return true;
+    if (isStaffUser(u)) return staffMayRead(u, d.category);
     if (isUniversityRep(u)) {
       if (!d.ownerUserId || !REP_READABLE.includes(d.category)) return false;
       const scope = await fetchUniversityScope(this.http, u);
@@ -150,8 +175,11 @@ export class DocumentsController {
   /** Step 1 of an upload: returns a presigned POST the browser sends the file to directly. */
   @Post('uploads')
   async createUpload(@Body() dto: CreateUploadDto, @CurrentUser() u: AuthUser) {
-    const isStaff = STAFF_ROLES.includes(u.role);
+    const isStaff = isStaffUser(u);
     const repMedia = u.role === Role.UNIVERSITY_REP && dto.category === PUBLIC_MEDIA;
+    if (isStaff && !can(u, ...(STAFF_UPLOAD[dto.category] ?? []))) {
+      throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
+    }
     if (!isStaff && !repMedia && !ATHLETE_UPLOADABLE.has(dto.category)) {
       throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
     }
@@ -212,9 +240,14 @@ export class DocumentsController {
 
   @Get()
   async list(@Query() q: ListQuery, @CurrentUser() u: AuthUser) {
-    const isStaff = STAFF_ROLES.includes(u.role);
+    const isStaff = isStaffUser(u);
     const owner = isStaff ? q.ownerUserId : u.id;
-    const where = { status: 'AVAILABLE', ...(owner ? { ownerUserId: owner } : {}), ...(q.category ? { category: q.category } : {}) };
+    const readable = isStaff ? CATEGORIES.filter((c) => staffMayRead(u, c)) : [...CATEGORIES];
+    const where = {
+      status: 'AVAILABLE',
+      ...(owner ? { ownerUserId: owner } : {}),
+      category: { in: q.category ? readable.filter((c) => c === q.category) : readable },
+    };
     const [items, total] = await Promise.all([
       this.prisma.document.findMany({ where, orderBy: { createdAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.document.count({ where }),
@@ -240,7 +273,7 @@ export class DocumentsController {
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const d = await this.getReadable(id, u);
-    if (d.ownerUserId !== u.id && !CAN_DELETE_OTHERS.includes(u.role)) {
+    if (d.ownerUserId !== u.id && !can(u, 'documents.delete')) {
       throw new ForbiddenException({ message: 'You cannot delete this document', code: 'FORBIDDEN' });
     }
     // Signed agreements and MoUs are legal records: never deletable through the API.
@@ -328,14 +361,14 @@ export class InternalDocumentsController {
     return { ...view(d), contentBase64: buf.toString('base64') };
   }
 
-  /** When each staff member last opened each of these documents, newest first (document.view in the audit log). */
+  /** When each staff member, whatever their role, last opened each of these documents, newest first (document.view in the audit log). */
   @Post('views')
   @HttpCode(200)
   async views(@Body() body: { ids: string[] }) {
     const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
     if (!ids.length) return [];
     const rows = await this.prisma.auditLog.findMany({
-      where: { entityType: 'Document', entityId: { in: ids }, action: 'document.view', actorRole: { in: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'] } },
+      where: { entityType: 'Document', entityId: { in: ids }, action: 'document.view', actorRole: { in: STAFF_ROLES } },
       distinct: ['entityId', 'actorId'],
       orderBy: { createdAt: 'desc' },
       select: { entityId: true, actorId: true, createdAt: true },
@@ -359,7 +392,7 @@ export class InternalDocumentsController {
 
 @ApiTags('documents')
 @Controller(`${API}/documents/admin`)
-@Roles(Role.ADMIN, Role.REVIEWER)
+@Can('athletes.verify')
 export class DocumentsAdminController {
   constructor(private readonly prisma: PrismaService) {}
 

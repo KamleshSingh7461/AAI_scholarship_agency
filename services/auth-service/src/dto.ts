@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { OtpChannel, Role } from '@aci/contracts';
+
+/** Roles staff can be given. ATHLETE is left out: an athlete account never becomes a staff account, or the other way. */
+const STAFF_ASSIGNABLE = Object.values(Role).filter((r) => r !== Role.ATHLETE);
 
 export type Audience = 'student' | 'staff';
 
@@ -48,6 +51,16 @@ export class VerifyOtpDto {
   referralCode?: string;
 }
 
+export class ConfirmEmailDto {
+  @ApiProperty()
+  @IsUUID()
+  challengeId: string;
+
+  @ApiProperty({ example: '123456' })
+  @Matches(/^\d{6}$/, { message: 'Code must be 6 digits' })
+  code: string;
+}
+
 export class UpdateMeDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -81,9 +94,20 @@ export class CreateStaffDto {
   @IsEmail()
   email?: string;
 
-  @ApiProperty({ enum: [Role.ADMIN, Role.FINANCE, Role.REVIEWER, Role.UNIVERSITY_REP, Role.SUPER_ADMIN] })
-  @IsIn([Role.ADMIN, Role.FINANCE, Role.REVIEWER, Role.UNIVERSITY_REP, Role.SUPER_ADMIN])
-  role: Role;
+  /** One role. Use `roles` to give several. */
+  @ApiPropertyOptional({ enum: STAFF_ASSIGNABLE })
+  @ValidateIf((o: CreateStaffDto) => !o.roles)
+  @IsIn(STAFF_ASSIGNABLE)
+  role?: Role;
+
+  @ApiPropertyOptional({ enum: STAFF_ASSIGNABLE, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(4)
+  @ArrayUnique()
+  @IsIn(STAFF_ASSIGNABLE, { each: true })
+  roles?: Role[];
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -103,10 +127,19 @@ export class UpdateUserDto {
   @IsEmail()
   email?: string;
 
-  @ApiPropertyOptional({ enum: Object.values(Role) })
+  @ApiPropertyOptional({ enum: STAFF_ASSIGNABLE })
   @IsOptional()
-  @IsIn(Object.values(Role))
+  @IsIn(STAFF_ASSIGNABLE)
   role?: Role;
+
+  @ApiPropertyOptional({ enum: STAFF_ASSIGNABLE, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(4)
+  @ArrayUnique()
+  @IsIn(STAFF_ASSIGNABLE, { each: true })
+  roles?: Role[];
 
   @ApiPropertyOptional({ enum: ['ACTIVE', 'DISABLED'] })
   @IsOptional()

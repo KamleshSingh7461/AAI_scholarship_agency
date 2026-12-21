@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { maskPhone, normalizePhone } from '@aci/contracts';
+import { can, maskPhone, normalizePhone } from '@aci/contracts';
 import { APP_CONFIG, AuditService, InternalHttpClient, type AuthUser } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
@@ -300,7 +300,8 @@ export class InboxService {
     return { ok: true };
   }
 
-  async athlete(id: string): Promise<AthleteCard | null> {
+  /** The athlete's card beside the chat. Support agents get the basics only: no email, birth date or gender. */
+  async athlete(id: string, u: AuthUser): Promise<Partial<AthleteCard> | null> {
     const c = await this.conversation(id);
     const found = await this.http.post<AthleteCard | null>('athlete', '/internal/athletes/find', { phone: c.phone, userId: c.userId ?? undefined }).catch((err) => {
       this.logger.warn(`athlete lookup failed: ${(err as Error).message}`);
@@ -310,7 +311,10 @@ export class InboxService {
       await this.prisma.waConversation.update({ where: { id }, data: { userId: found.userId } });
       await this.event(id, 'linked', `Matched to ${found.fullName ?? 'an athlete account'}`, null, { userId: found.userId });
     }
-    return found;
+    if (!found) return null;
+    const { profileId, userId, athleteCode, fullName, city, state, primarySport, status, stage, stepsCompleted, stepsTotal, submittedAt, updatedAt } = found;
+    const card = { profileId, userId, athleteCode, fullName, city, state, primarySport, status, stage, stepsCompleted, stepsTotal, submittedAt, updatedAt };
+    return can(u, 'athletes.profile') ? { ...card, age: found.age, gender: found.gender, email: found.email } : card;
   }
 
   templates() {
@@ -455,7 +459,7 @@ export class InboxService {
     let name: string | null = null;
     if (assigneeId) {
       const staff = (await this.staff()).find((s) => s.id === assigneeId);
-      if (!staff) throw new BadRequestException('Choose an admin to assign the chat to');
+      if (!staff) throw new BadRequestException('Choose someone who can use the WhatsApp inbox');
       name = staff.fullName || `Staff …${staff.phone.slice(-4)}`;
     }
     if (c.assigneeId === assigneeId) return this.get(id);

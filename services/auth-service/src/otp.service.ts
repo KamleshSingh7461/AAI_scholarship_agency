@@ -7,13 +7,13 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Events, isIndianPhone, maskPhone, normalizePhone, Role, STAFF_ROLES, type UserRegisteredEvent } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient, OutboxService, RedisService } from '@aci/nest-common';
 import type { AuthConfig } from './config';
 import { PrismaService } from './prisma.service';
 import type { Audience, LoginChannel } from './dto';
-import type { User } from './generated/prisma';
+import type { OtpChallenge, User } from './generated/prisma';
 
 interface OtpDeliveryResult {
   delivered: boolean;
@@ -97,7 +97,7 @@ export class OtpService {
     let allowed = true;
     const user = email ? await this.findByEmail(email) : await this.prisma.user.findUnique({ where: { phone: phone! } });
     if (input.audience === 'staff') {
-      allowed = !!user && user.status === 'ACTIVE' && STAFF_ROLES.concat(Role.UNIVERSITY_REP, Role.EMPLOYEE).includes(user.role as Role);
+      allowed = this.mayUseStaffPortal(user, !!email);
     } else if (user && user.status !== 'ACTIVE') {
       allowed = false;
     }
@@ -162,18 +162,22 @@ export class OtpService {
     };
   }
 
+  private mayUseStaffPortal(user: User | null, byEmail: boolean): user is User {
+    return !!user && user.status === 'ACTIVE' && STAFF_ROLES.concat(Role.UNIVERSITY_REP, Role.EMPLOYEE).includes(user.role as Role) && (!byEmail || !!user.emailVerifiedAt);
+  }
+
   /** Emails are stored as typed by staff, so match case-insensitively. */
   private findByEmail(email: string) {
     return this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
   }
 
-  /** Verifies the code and returns the (possibly newly created) user. */
-  async verify(input: { challengeId: string; code: string; ip: string; referralCode?: string }): Promise<{ user: User; isNewUser: boolean; audience: Audience }> {
+  private readonly invalid = () => new UnauthorizedException({ message: 'The code is incorrect or has expired', code: 'OTP_INVALID' });
+
+  /** Counts the attempt, checks the code and uses it up. */
+  private async consume(input: { challengeId: string; code: string; ip: string }): Promise<OtpChallenge> {
+    const invalid = this.invalid;
     const perIp = await this.redis.hit(`otp:verify-ip:${input.ip}`, 60, 600);
     if (perIp.limited) this.tooMany('Too many attempts. Try again later.', perIp.ttl);
-
-    const invalid = () =>
-      new UnauthorizedException({ message: 'The code is incorrect or has expired', code: 'OTP_INVALID' });
 
     // Atomically count the attempt before comparing, so parallel guesses cannot exceed maxAttempts.
     const bumped = await this.prisma.otpChallenge.updateMany({
@@ -199,18 +203,74 @@ export class OtpService {
       data: { consumedAt: new Date() },
     });
     if (consumed.count !== 1) throw invalid();
+    return ch;
+  }
+
+  /** A signed-in staff member asks for a code at the email an admin set for them. */
+  async requestEmailConfirm(userId: string, meta: { ip: string; userAgent?: string }) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.role === Role.ATHLETE || !user.email) throw new BadRequestException({ message: 'There is no email to confirm on your account', code: 'NO_EMAIL' });
+    if (user.emailVerifiedAt) throw new BadRequestException({ message: 'Your email is already confirmed', code: 'EMAIL_CONFIRMED' });
+    const env = this.config.env;
+    const cooldown = `otp:cooldown:${user.email}`;
+    if ((await this.redis.client.set(cooldown, '1', 'EX', env.AUTH_OTP_RESEND_COOLDOWN_SECONDS, 'NX')) !== 'OK') {
+      this.tooMany('Please wait before requesting another code', Math.max(await this.redis.client.ttl(cooldown), 1));
+    }
+    const hourly = await this.redis.hit(`otp:email:${user.email}`, env.AUTH_OTP_MAX_PER_HOUR, 3600);
+    if (hourly.limited) this.tooMany('Too many codes requested for this email address. Try again later.', hourly.ttl);
+
+    const id = randomUUID();
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.prisma.otpChallenge.create({
+      data: {
+        id,
+        email: user.email,
+        channel: 'EMAIL',
+        purpose: 'EMAIL_CONFIRM',
+        codeHash: this.hash(id, code),
+        maxAttempts: env.AUTH_OTP_MAX_ATTEMPTS,
+        expiresAt: new Date(Date.now() + env.AUTH_OTP_TTL_SECONDS * 1000),
+        ip: meta.ip,
+        userAgent: meta.userAgent?.slice(0, 300),
+      },
+    });
+    const sent = await this.http
+      .post<OtpDeliveryResult>('notification', '/internal/otp-email', { email: user.email, code, ttlMinutes: Math.round(env.AUTH_OTP_TTL_SECONDS / 60) })
+      .catch(() => null);
+    if (!sent?.delivered) {
+      await this.redis.client.del(cooldown);
+      throw new HttpException({ message: 'We could not send the code right now. Please try again.', code: 'OTP_DELIVERY_FAILED' }, HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    return { challengeId: id, maskedEmail: maskEmail(user.email), expiresInSeconds: env.AUTH_OTP_TTL_SECONDS, ...(env.AUTH_DEV_ECHO_OTP && !this.config.isProd ? { devCode: code } : {}) };
+  }
+
+  async confirmEmail(userId: string, input: { challengeId: string; code: string; ip: string }): Promise<User> {
+    const ch = await this.consume(input);
+    // The code must be for the address on this account now, not one it had when the code was sent.
+    const { count } = ch.purpose === 'EMAIL_CONFIRM' && ch.email ? await this.prisma.user.updateMany({ where: { id: userId, email: ch.email, status: 'ACTIVE' }, data: { emailVerifiedAt: new Date() } }) : { count: 0 };
+    if (count !== 1) throw this.invalid();
+    return this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  }
+
+  /** Verifies the code and returns the (possibly newly created) user. */
+  async verify(input: { challengeId: string; code: string; ip: string; referralCode?: string }): Promise<{ user: User; isNewUser: boolean; audience: Audience }> {
+    const invalid = this.invalid;
+    const ch = await this.consume(input);
+    if (ch.purpose === 'EMAIL_CONFIRM') throw invalid();
 
     const audience: Audience = ch.purpose === 'STAFF_LOGIN' ? 'staff' : 'student';
     if (ch.email) {
       // Email codes exist only for the staff & university portal and never create accounts.
       const existing = await this.findByEmail(ch.email);
-      if (!existing || audience !== 'staff') throw invalid();
+      // Checked again: the account may have been disabled, or its email changed, since the code was asked for.
+      if (audience !== 'staff' || !this.mayUseStaffPortal(existing, true)) throw invalid();
       const user = await this.prisma.user.update({ where: { id: existing.id }, data: { lastLoginAt: new Date() } });
       return { user, isNewUser: false, audience };
     }
     const phone = ch.phone;
     if (!phone) throw invalid();
     const existing = await this.prisma.user.findUnique({ where: { phone } });
+    if (existing && (existing.status !== 'ACTIVE' || (audience === 'staff' && !this.mayUseStaffPortal(existing, false)))) throw invalid();
     if (existing) {
       const user = await this.prisma.user.update({
         where: { id: existing.id },

@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { NotificationChannel, OtpChannel, Role } from '@aci/contracts';
-import { API, AuditService, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, Can, CurrentUser, Internal, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
 import type { Prisma } from './generated/prisma';
@@ -149,13 +149,13 @@ export class NotificationController {
     return toPage(items, total, q);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('messages.templates')
   @Get('templates')
   templates() {
     return this.prisma.notificationTemplate.findMany({ orderBy: [{ key: 'asc' }, { channel: 'asc' }] });
   }
 
-  @Roles(Role.ADMIN)
+  @Can('messages.templates')
   @Put('templates/:id')
   async updateTemplate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTemplateDto, @CurrentUser() u: AuthUser) {
     const before = await this.prisma.notificationTemplate.findUniqueOrThrow({ where: { id } });
@@ -164,7 +164,7 @@ export class NotificationController {
     return after;
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE)
+  @Can('messages.logs')
   @Get('logs')
   async logs(@Query() q: LogQuery) {
     const where: Prisma.NotificationLogWhereInput = {
@@ -184,13 +184,13 @@ export class NotificationController {
   }
 
   /** Messages per channel over the last `days` days: queued, sent, failed, and WhatsApp delivered / read receipts. */
-  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE)
+  @Can('messages.logs')
   @Get('logs/summary')
   async summary(@Query() q: SummaryQuery) {
     const days = q.days ?? 7;
     const rows: { channel: string; status: string; delivery: string | null; n: bigint }[] = await this.prisma.$queryRawUnsafe(
       `SELECT channel, status, "deliveryStatus" AS delivery, count(*) AS n FROM notification_logs
-       WHERE "createdAt" >= now() - make_interval(days => $1) GROUP BY 1, 2, 3`,
+       WHERE "createdAt" >= now() - make_interval(days => $1::int) GROUP BY 1, 2, 3`,
       days,
     );
     const out: Record<string, { total: number; sent: number; failed: number; queued: number; delivered: number; read: number; deliveryFailed: number }> = {};
@@ -212,7 +212,7 @@ export class NotificationController {
   }
 
   /** Staff can manually message an athlete (e.g. "Remind" button on Signed Paperwork). */
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('messages.send')
   @Post('send')
   @HttpCode(202)
   async send(@Body() dto: NotifyDto, @CurrentUser() u: AuthUser) {

@@ -126,6 +126,11 @@ export class Clients {
     return this.http.get<{ mimeType: string; contentBase64: string }>('document', `/internal/documents/${id}/content`);
   }
 
+  async document(id: string) {
+    const [r] = await this.http.post<{ id: string; ok: boolean; document: { category: string } | null }[]>('document', '/internal/documents/validate', { ids: [id] });
+    return r?.ok ? r.document : null;
+  }
+
   program(id: string) {
     return this.http.get<ProgramView>('university', `/internal/programs/${id}`);
   }

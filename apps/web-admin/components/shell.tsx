@@ -4,56 +4,62 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAuth } from '@aci/web-shared/auth';
+import { can, hasRole, rolesOf, type Permission, type Role } from '@aci/contracts';
+import { useAuth, type SessionUser } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, PortalFooter } from '@aci/web-shared/ui';
 import { statusLabel } from '@aci/web-shared';
 import { useRequestCounts } from '@/lib/new-requests';
+import { ConfirmEmail } from './confirm-email';
 import { CurrencyToggle } from './money';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
 
-type Role = 'SUPER_ADMIN' | 'ADMIN' | 'FINANCE' | 'REVIEWER' | 'UNIVERSITY_REP' | 'EMPLOYEE';
-const ALL: Role[] = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'UNIVERSITY_REP'];
-
-export const NAV: { section: string; href: string; label: string; roles: Role[] }[] = [
-  { section: 'Work', href: '/', label: 'Dashboard', roles: ALL },
-  { section: 'Work', href: '/students', label: 'Students', roles: ALL },
-  { section: 'Work', href: '/applications', label: 'Applications', roles: ALL },
-  { section: 'Work', href: '/university-requests', label: 'University requests', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'] },
-  { section: 'Work', href: '/inbox', label: 'WhatsApp inbox', roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { section: 'Work', href: '/athletes', label: 'Athlete profiles', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER', 'FINANCE', 'UNIVERSITY_REP'] },
-  { section: 'Work', href: '/paperwork', label: 'Signed Paperwork', roles: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER', 'FINANCE', 'UNIVERSITY_REP'] },
-  { section: 'Work', href: '/renewals', label: 'Yearly Renewals', roles: ALL },
-  { section: 'Finance', href: '/finance', label: 'Money & Value', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE'] },
-  { section: 'Finance', href: '/payments', label: 'Payments', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
-  { section: 'Finance', href: '/reports', label: 'Reports', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER'] },
-  { section: 'Growth', href: '/marketing', label: 'Marketing', roles: ['SUPER_ADMIN'] },
-  { section: 'Growth', href: '/rewards', label: 'Membership & rewards', roles: ['SUPER_ADMIN'] },
-  { section: 'Growth', href: '/my-referrals', label: 'My referrals', roles: ['EMPLOYEE'] },
-  { section: 'Setup', href: '/university-profile', label: 'University profile', roles: ['UNIVERSITY_REP'] },
-  { section: 'Setup', href: '/universities', label: 'Universities', roles: ALL },
-  { section: 'Setup', href: '/programs', label: 'Programs', roles: ALL },
-  { section: 'Setup', href: '/settings', label: 'Settings', roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { section: 'Setup', href: '/whatsapp', label: 'WhatsApp & messages', roles: ['SUPER_ADMIN'] },
+/** Shown to people with the permission, or with one of the roles for pages that go with the role itself. */
+export const NAV: { section: string; href: string; label: string; needs: Permission | Role[] }[] = [
+  { section: 'Work', href: '/', label: 'Dashboard', needs: 'awards.read' },
+  { section: 'Work', href: '/students', label: 'Students', needs: 'awards.read' },
+  { section: 'Work', href: '/applications', label: 'Applications', needs: 'applications.read' },
+  { section: 'Work', href: '/university-requests', label: 'University requests', needs: 'requests.manage' },
+  { section: 'Work', href: '/inbox', label: 'WhatsApp inbox', needs: 'inbox.use' },
+  { section: 'Work', href: '/athletes', label: 'Athlete profiles', needs: 'athletes.basics' },
+  { section: 'Work', href: '/paperwork', label: 'Signed Paperwork', needs: 'agreements.read' },
+  { section: 'Work', href: '/renewals', label: 'Yearly Renewals', needs: 'awards.read' },
+  { section: 'Finance', href: '/finance', label: 'Money & Value', needs: 'finance.read' },
+  { section: 'Finance', href: '/payments', label: 'Payments', needs: 'payments.read' },
+  { section: 'Finance', href: '/reports', label: 'Reports', needs: 'reports.read' },
+  { section: 'Growth', href: '/marketing', label: 'Marketing', needs: ['SUPER_ADMIN'] },
+  { section: 'Growth', href: '/rewards', label: 'Membership & rewards', needs: ['SUPER_ADMIN'] },
+  { section: 'Growth', href: '/my-referrals', label: 'My referrals', needs: ['EMPLOYEE'] },
+  { section: 'Setup', href: '/university-profile', label: 'University profile', needs: ['UNIVERSITY_REP'] },
+  { section: 'Setup', href: '/universities', label: 'Universities', needs: 'catalogue.read' },
+  { section: 'Setup', href: '/programs', label: 'Programs', needs: 'catalogue.read' },
+  { section: 'Setup', href: '/settings', label: 'Settings', needs: 'staff.manage' },
+  { section: 'Setup', href: '/whatsapp', label: 'WhatsApp & messages', needs: ['SUPER_ADMIN'] },
 ];
+
+const allowed = (user: SessionUser | null, needs: Permission | Role[]) => (Array.isArray(needs) ? hasRole(user, ...needs) : can(user, needs));
+const isOn = (href: string, pathname: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const role = (user?.role ?? 'REVIEWER') as Role;
   // Staff of any role can also be an employee who owns a referral code.
-  const { data: refs } = useApi<{ has: boolean }>(role !== 'EMPLOYEE' && role !== 'UNIVERSITY_REP' && user ? '/marketing/my-referrals/has' : null);
-  const items = NAV.filter((n) => n.roles.includes(role) || (n.href === '/my-referrals' && refs?.has));
+  const { data: refs } = useApi<{ has: boolean }>(user && !hasRole(user, 'EMPLOYEE', 'UNIVERSITY_REP') ? '/marketing/my-referrals/has' : null);
+  const items = NAV.filter((n) => allowed(user, n.needs) || (n.href === '/my-referrals' && refs?.has));
   const { fresh } = useRequestCounts();
-  const portal = role === 'UNIVERSITY_REP' ? 'University portal' : 'Staff portal';
+  const portal = hasRole(user, 'UNIVERSITY_REP') ? 'University portal' : 'Staff portal';
 
-  // Employees only have their referral dashboard.
+  // A page outside the person's roles (often the dashboard, right after signing in) opens their first page instead.
+  // My referrals is left alone: whether staff have a code is only known after a moment.
+  const page = NAV.find((n) => isOn(n.href, pathname));
+  const refused = !!user && !!page && page.href !== '/my-referrals' && !allowed(user, page.needs);
+  const home = items[0]?.href;
   useEffect(() => {
-    if (role === 'EMPLOYEE' && !pathname.startsWith('/my-referrals')) router.replace('/my-referrals');
-  }, [role, pathname, router]);
+    if (refused && home) router.replace(home);
+  }, [refused, home, router]);
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -66,7 +72,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const nav = (
     <nav aria-label="Admin">
       {items.map((n, i) => {
-        const active = n.href === '/' ? pathname === '/' : pathname.startsWith(n.href);
+        const active = isOn(n.href, pathname);
         const newSection = i === 0 || items[i - 1].section !== n.section;
         return (
           <div key={n.href}>
@@ -107,7 +113,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Avatar name={user?.fullName ?? user?.phone} size={34} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{user?.fullName ?? user?.phone}</p>
-            <p className="eyebrow text-[0.58rem] text-paper/50">{statusLabel(user?.role)}</p>
+            <p className="eyebrow text-[0.58rem] text-paper/50">{rolesOf(user).map(statusLabel).join(' · ')}</p>
           </div>
         </div>
         <button onClick={() => logout()} className="eyebrow px-0.5 text-[0.62rem] text-paper/55 hover:text-paper">
@@ -144,7 +150,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
-        {role === 'EMPLOYEE' && !pathname.startsWith('/my-referrals') ? null : children}
+        {!pathname.startsWith('/inbox') && <ConfirmEmail />}
+        {refused ? null : children}
         {/* The inbox fills the screen like WhatsApp Web */}
         {!pathname.startsWith('/inbox') && <PortalFooter siteUrl={PUBLIC_SITE} />}
       </main>

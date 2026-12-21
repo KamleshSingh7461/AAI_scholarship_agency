@@ -1,11 +1,11 @@
 import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Role } from '@aci/contracts';
-import { API, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
+import { can, Role } from '@aci/contracts';
+import { API, Can, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
-import {
+import { ConfirmApprovalDto,
   ApplicationQuery,
   ConsentQuery,
   CreateApplicationDto,
@@ -22,7 +22,12 @@ export const UNIVERSITY_VISIBLE_STATUSES = ['FORWARDED_TO_UNIVERSITY', 'UNIVERSI
 
 /** Fields an athlete may see about their own application (no internal notes, no reviewer ids). */
 function athleteView(a: any) {
-  const { reviewerId, universityDecisionById, createdByStaffId, notes, programSnapshot, ...rest } = a;
+  const {
+    reviewerId, universityDecisionById, createdByStaffId, notes, programSnapshot,
+    // Not decided until a second person confirms it, so the athlete does not see it yet.
+    approvalRecordedById, approvalRecordedByRole, approvalRecordedAt, approvalNote, approvalDocumentId,
+    ...rest
+  } = a;
   return rest;
 }
 
@@ -87,9 +92,14 @@ export class MyApplicationsController {
   }
 }
 
+const AWAITING_APPROVAL = { status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: { not: null } } satisfies Prisma.ApplicationWhereInput;
+
+/** The parent or guardian's details are for people who may see the athlete's profile. */
+const forViewer = <T extends { guardian: unknown }>(a: T, u: AuthUser): T => (can(u, 'athletes.profile') ? a : { ...a, guardian: null });
+
 @ApiTags('applications (staff)')
 @Controller(`${API}/applications`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('applications.read')
 export class StaffApplicationsController {
   constructor(
     private readonly prisma: PrismaService,
@@ -103,6 +113,7 @@ export class StaffApplicationsController {
         ? { universityId: u.universityId, status: { in: q.status ? UNIVERSITY_VISIBLE_STATUSES.filter((s) => s === q.status) : UNIVERSITY_VISIBLE_STATUSES } }
         : { ...(q.status ? { status: q.status } : {}), ...(q.universityId ? { universityId: q.universityId } : {}) }),
       ...(q.programId ? { programId: q.programId } : {}),
+      ...(q.approval ? AWAITING_APPROVAL : {}),
       ...(q.athleteUserId ? { athleteUserId: q.athleteUserId } : {}),
       ...(q.q
         ? {
@@ -115,7 +126,7 @@ export class StaffApplicationsController {
           }
         : {}),
     };
-    const [items, total, counts] = await Promise.all([
+    const [items, total, counts, awaitingApproval] = await Promise.all([
       this.prisma.application.findMany({
         where,
         // Universities see members' applications first (membership perk); staff keep newest activity first.
@@ -130,8 +141,9 @@ export class StaffApplicationsController {
         _count: { _all: true },
         where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {},
       }),
+      this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}) } }),
     ]);
-    return { ...toPage(items, total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+    return { ...toPage(items.map((a) => forViewer(a, u)), total, q), awaitingApproval, statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
   @Get(':id')
@@ -146,52 +158,68 @@ export class StaffApplicationsController {
     });
     if (!a) throw new NotFoundException({ message: 'Application not found', code: 'NOT_FOUND' });
     this.svc.assertCanView(a, u);
-    return u.role === Role.UNIVERSITY_REP ? { ...a, notes: [] } : a;
+    return forViewer(u.role === Role.UNIVERSITY_REP ? { ...a, notes: [] } : a, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('applications.create')
   @Post()
   staffCreate(@Body() dto: StaffCreateApplicationDto, @CurrentUser() u: AuthUser) {
     return this.svc.staffCreate(u, dto);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('applications.review')
   @Post(':id/notes')
   async note(@Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto, @CurrentUser() u: AuthUser) {
     await this.svc.get(id);
     return this.prisma.applicationNote.create({ data: { applicationId: id, authorId: u.id, authorName: u.name ?? u.phone, body: dto.body } });
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('applications.review')
   @Post(':id/review')
   @HttpCode(200)
   review(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransitionDto, @CurrentUser() u: AuthUser) {
     return this.svc.startReview(id, u, dto.note);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('applications.review')
   @Post(':id/forward')
   @HttpCode(200)
   forward(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransitionDto, @CurrentUser() u: AuthUser) {
     return this.svc.forward(id, u, dto.note);
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('applications.review')
   @Post(':id/reject')
   @HttpCode(200)
   reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectDto, @CurrentUser() u: AuthUser) {
     return this.svc.reject(id, u, dto.reason);
   }
 
-  /** Records the university's decision. University reps decide for their own university. */
-  @Roles(Role.ADMIN, Role.UNIVERSITY_REP)
+  /** Records the university's decision. University reps decide for their own university. An approval then waits for a second person. */
+  @Can('awards.record')
   @Post(':id/university-decision')
   @HttpCode(200)
   decide(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UniversityDecisionDto, @CurrentUser() u: AuthUser) {
     return this.svc.universityDecision(id, dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  /** Second person: confirms the recorded approval, which creates the award and sends the agreements. */
+  @Can('awards.confirm')
+  @Post(':id/university-decision/confirm')
+  @HttpCode(200)
+  confirmApproval(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmApprovalDto, @CurrentUser() u: AuthUser) {
+    return this.svc.confirmApproval(id, dto, u);
+  }
+
+  /** Second person: sends the recorded approval back, with the reason. The application stays with the university. */
+  @Can('awards.confirm')
+  @Post(':id/university-decision/return')
+  @HttpCode(200)
+  returnApproval(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectDto, @CurrentUser() u: AuthUser) {
+    return this.svc.returnApproval(id, dto.reason, u);
+  }
+
+  @Can('awards.manage')
   @Post(':id/withdraw')
   @HttpCode(200)
   withdraw(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransitionDto, @CurrentUser() u: AuthUser) {

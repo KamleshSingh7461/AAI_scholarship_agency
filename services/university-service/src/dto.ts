@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -67,8 +67,18 @@ export class CreateUniversityDto extends UniversityProfileDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) contactPhone?: string;
 }
 
+export class PublishDto {
+  @ApiProperty({ description: 'updatedAt of what was looked at; refused if it changed since' }) @IsDateString() version: string;
+  @ApiPropertyOptional({ description: 'Super admin only, when publishing something they prepared themselves' }) @IsOptional() @IsString() @MaxLength(1000) soloReason?: string;
+  @ApiPropertyOptional({ description: 'Scholarships only: why it is published without a seat allocation from the university' }) @IsOptional() @IsString() @MaxLength(1000) noAllocationReason?: string;
+}
+
+export class ReturnDto {
+  @ApiProperty({ description: 'What has to change' }) @IsString() @Length(3, 1000) note: string;
+}
+
 export class UpdateUniversityDto extends PartialType(CreateUniversityDto) {
-  @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
+  @ApiPropertyOptional({ enum: ['INACTIVE'], description: 'Take the university off the website. To make it public, publish it.' }) @IsOptional() @IsIn(['INACTIVE']) status?: string;
   @ApiPropertyOptional({ description: 'Show on the public homepage' }) @IsOptional() @IsBoolean() featured?: boolean;
 }
 
@@ -152,7 +162,8 @@ export class CreateProgramDto {
   @ApiProperty() @Type(() => Number) @IsInt() @Min(1) @Max(100000) seatsTotal: number;
 }
 
-export class UpdateProgramDto extends PartialType(CreateProgramDto) {}
+/** A scholarship never moves to another university. */
+export class UpdateProgramDto extends PartialType(OmitType(CreateProgramDto, ['universityId'] as const)) {}
 
 export class ProgramQuery extends PageQuery {
   @IsOptional() @IsUUID() universityId?: string;

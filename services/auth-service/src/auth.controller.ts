@@ -2,9 +2,9 @@ import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Logger, Pa
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, ClientIp, CurrentUser, InternalHttpClient, Public, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, AuditService, ClientIp, CurrentUser, InternalHttpClient, Public, type AuthUser } from '@aci/nest-common';
 import type { AuthConfig } from './config';
-import { RefreshTokenDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
+import { RefreshTokenDto, ConfirmEmailDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
 import { PrismaService } from './prisma.service';
@@ -19,6 +19,8 @@ export function publicUser(u: User) {
     email: u.email,
     fullName: u.fullName,
     role: u.role,
+    roles: [u.role, ...u.extraRoles],
+    emailConfirmed: !!u.email && !!u.emailVerifiedAt,
     status: u.status,
     universityId: u.universityId,
     preferredOtpChannel: u.preferredOtpChannel,
@@ -46,6 +48,7 @@ export class AuthController {
     private readonly tokens: TokenService,
     private readonly prisma: PrismaService,
     private readonly http: InternalHttpClient,
+    private readonly audit: AuditService,
   ) {}
 
   private readonly logger = new Logger(AuthController.name);
@@ -171,8 +174,33 @@ export class AuthController {
   }
 
   @Patch('me')
-  async updateMe(@CurrentUser() u: AuthUser, @Body() dto: UpdateMeDto) {
-    return publicUser(await this.prisma.user.update({ where: { id: u.id }, data: dto }));
+  async updateMe(@CurrentUser() u: AuthUser, @Body() dto: UpdateMeDto, @ClientIp() ip: string) {
+    const before = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+    if (before.role === Role.ATHLETE) return publicUser(await this.prisma.user.update({ where: { id: u.id }, data: dto }));
+    // A staff email is a way to log in. If the person holding the phone could add one, they would keep access after
+    // that phone is signed out, so an admin sets it and the person then confirms it with a code.
+    if (dto.email !== undefined && dto.email.trim().toLowerCase() !== before.email) {
+      throw new ForbiddenException({ message: 'Ask an admin to change your email', code: 'EMAIL_BY_ADMIN' });
+    }
+    const user = await this.prisma.user.update({ where: { id: u.id }, data: { fullName: dto.fullName, preferredOtpChannel: dto.preferredOtpChannel } });
+    await this.audit.log(u, { action: 'user.update_self', entityType: 'User', entityId: u.id, before: publicUser(before), after: publicUser(user), ip });
+    return publicUser(user);
+  }
+
+  /** Staff: send a code to the email an admin has set on this account. */
+  @Post('me/email/code')
+  @HttpCode(200)
+  emailCode(@CurrentUser() u: AuthUser, @ClientIp() ip: string, @Req() req: Request) {
+    return this.otp.requestEmailConfirm(u.id, { ip, userAgent: req.headers['user-agent'] });
+  }
+
+  /** Staff: type that code. Only then can the email be used to log in. */
+  @Post('me/email/confirm')
+  @HttpCode(200)
+  async confirmEmail(@CurrentUser() u: AuthUser, @Body() dto: ConfirmEmailDto, @ClientIp() ip: string) {
+    const user = await this.otp.confirmEmail(u.id, { ...dto, ip });
+    await this.audit.log(u, { action: 'user.email_confirmed', entityType: 'User', entityId: u.id, after: { email: user.email }, ip });
+    return publicUser(user);
   }
 
   /** Log out every device. */

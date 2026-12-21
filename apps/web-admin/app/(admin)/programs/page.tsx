@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { money } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
@@ -20,7 +21,7 @@ export default function ProgramsPage() {
         title="Scholarship programs"
         breadcrumb="Home / Programs"
         subtitle="What each scholarship is worth, who funds each part, how many seats, and the application fee."
-        actions={['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '') && <Link href="/programs/new"><Button>New program</Button></Link>}
+        actions={can(user, 'catalogue.edit') && <Link href="/programs/new"><Button>New program</Button></Link>}
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
@@ -59,7 +60,7 @@ export default function ProgramsPage() {
                     <Td className="text-right"><Money minor={p.value.totalValue} currency={p.value.currency} rate4={p.value.usdInrRate4} /></Td>
                     <Td className="text-right">{p.fee.totalInr ? money(p.fee.totalInr, 'INR') : 'Free'}<span className="block text-xs text-slate-400">{p.feeType.toLowerCase()}</span></Td>
                     <Td className="text-right">{p.seatsLeft} / {p.seatsTotal}</Td>
-                    <Td><StatusBadge status={p.status} /></Td>
+                    <Td><StatusBadge status={p.status} />{p.submittedAt && <span className="mt-1 block text-xs font-semibold text-amber-700">To approve</span>}</Td>
                   </tr>
                 ))}
               </tbody>
