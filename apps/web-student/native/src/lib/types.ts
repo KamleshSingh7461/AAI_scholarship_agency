@@ -57,6 +57,7 @@ export interface AthleteProfile {
   email: string | null;
   phone: string;
   whatsappNumber: string | null;
+  currentClass?: string | null;
   addressLine: string | null;
   city: string | null;
   state: string | null;
@@ -175,6 +176,7 @@ export interface Application {
   applicationNo: string;
   programId: string;
   programName: string;
+  universityId: string;
   universityName: string;
   academicYear: string;
   durationYears: number;

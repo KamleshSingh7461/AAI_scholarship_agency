@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Animated, { FadeInRight, ZoomIn } from '@/native-web/reanimated';
 import { Pressable, ScrollView, StyleSheet, View } from '@/native-web/rn';
 import { COMPANY } from '@/native/src/lib/company';
-import { callSupport } from '@/native/src/lib/links';
+import { callSupport, whatsappSupport } from '@/native/src/lib/links';
 import { Display, Eyebrow, Text, TextInput } from '@/native/src/ui/text';
 import { CountryCode, phonePlaceholder, phoneProblem } from '@/native/src/ui/country-code';
 import { HOME_COUNTRY, toE164 } from '@aci/contracts';
@@ -462,9 +462,14 @@ export function FinalCall({ authed }: { authed: boolean }) {
         <Text style={st.finalBtnText}>{authed ? 'Go to my dashboard' : 'Build my athlete card'}</Text>
         <Ionicons name="arrow-forward" size={18} color={colors.chalk} />
       </Pressable>
-      <Pressable onPress={callSupport} style={st.callBtn} accessibilityRole="button" accessibilityLabel={`Call the office on ${COMPANY.phone}`}>
-        <Ionicons name="call" size={18} color={colors.ink} />
-        <Text style={st.callText}>{`Call ${COMPANY.phone}`}</Text>
+      <Pressable
+        onPress={COMPANY.whatsapp ? whatsappSupport : callSupport}
+        style={st.callBtn}
+        accessibilityRole="button"
+        accessibilityLabel={COMPANY.whatsapp ? `Chat with us on WhatsApp at ${COMPANY.whatsapp}` : `Call the office on ${COMPANY.phone}`}
+      >
+        <Ionicons name={COMPANY.whatsapp ? 'logo-whatsapp' : 'call'} size={18} color={colors.ink} />
+        <Text style={st.callText}>{COMPANY.whatsapp ? `WhatsApp ${COMPANY.whatsapp}` : `Call ${COMPANY.phone}`}</Text>
       </Pressable>
     </View>
   );
