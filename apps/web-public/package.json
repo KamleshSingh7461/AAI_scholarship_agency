@@ -12,7 +12,7 @@
     "@aci/contracts": "0.1.0",
     "@aci/web-shared": "0.1.0",
     "clsx": "^2.1.1",
-    "next": "15.5.26",
+    "next": "15.5.29",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "swr": "^2.3.6"

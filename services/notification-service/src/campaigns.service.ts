@@ -7,7 +7,7 @@ import { MetaGraph } from './meta-graph';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
 import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_TEMPLATES } from './wa-templates';
-import { daysNeeded, pauseReason, spread, tally } from './delivery-guard';
+import { daysNeeded, parseDailyLimit, pauseReason, spread, tally } from './delivery-guard';
 import type { ResultRow } from './delivery-guard';
 import { AudienceService, hasAudience, type CampaignAudience } from './audience.service';
 import {
@@ -166,6 +166,12 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     };
   }
 
+  private dailyLimit(raw: unknown): number | null {
+    const n = parseDailyLimit(raw);
+    if (n === undefined) throw new BadRequestException('People per day must be between 10 and 100,000, or empty for no limit');
+    return n;
+  }
+
   private async validate(input: CampaignInput) {
     const name = String(input?.name ?? '').trim().replace(/\s+/g, ' ');
     if (!name) throw new BadRequestException('Give the campaign a name');
@@ -175,10 +181,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     if (problems.length) throw new BadRequestException(problems.join('. '));
     const a = input.audience ?? {};
     if (!hasAudience(a)) throw new BadRequestException('Choose who gets the message');
-    const raw = input.dailyLimit;
-    const dailyLimit = raw == null || (raw as unknown) === '' || Number(raw) === 0 ? null : Math.floor(Number(raw));
-    if (dailyLimit !== null && (!Number.isFinite(dailyLimit) || dailyLimit < 10 || dailyLimit > 100_000)) throw new BadRequestException('People per day must be between 10 and 100,000, or empty for no limit');
-    return { name, t, dailyLimit };
+    return { name, t, dailyLimit: this.dailyLimit(input.dailyLimit) };
   }
 
   async create(input: CampaignInput, u: AuthUser) {
@@ -313,15 +316,21 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
     return this.get(id);
   }
 
-  async resume(id: string, u: AuthUser) {
+  /**
+   * Sends the messages on hold. `limit` changes the people per day from here on (null = no limit); left out, the
+   * campaign keeps its own. Refusals from before the resume no longer count towards the automatic pause.
+   */
+  async resume(id: string, u: AuthUser, limit?: number | null) {
     const c = await this.prisma.waCampaign.findUnique({ where: { id } });
     if (!c) throw new NotFoundException('Campaign not found');
     if (c.status !== 'PAUSED') throw new BadRequestException('Only a paused campaign can be resumed');
-    const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'PAUSED' }, data: { status: 'SENDING', pausedAt: null, pauseReason: null, resumedAt: new Date() } });
+    const dailyLimit = limit === undefined ? c.dailyLimit : this.dailyLimit(limit);
+    const now = new Date();
+    const claimed = await this.prisma.waCampaign.updateMany({ where: { id, status: 'PAUSED' }, data: { status: 'SENDING', pausedAt: null, pauseReason: null, resumedAt: now, dailyLimit } });
     if (!claimed.count) return this.get(id);
     // Spread what is left from now on, within the daily limit.
     const rows = await this.prisma.notificationLog.findMany({ where: { campaignId: id, status: 'PAUSED' }, select: { id: true }, orderBy: { createdAt: 'asc' } });
-    const times = spread(rows.length, c.dailyLimit, new Date());
+    const times = spread(rows.length, dailyLimit, now);
     for (let i = 0; i < rows.length; ) {
       const at = times[i];
       let j = i;
@@ -329,7 +338,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
       await this.prisma.notificationLog.updateMany({ where: { id: { in: rows.slice(i, j).map((r) => r.id) }, status: 'PAUSED' }, data: { status: 'QUEUED', nextAttemptAt: at } });
       i = j;
     }
-    await this.audit.log(u, { action: 'whatsapp.campaign.resume', entityType: 'WaCampaign', entityId: id, after: { queued: rows.length } });
+    await this.audit.log(u, { action: 'whatsapp.campaign.resume', entityType: 'WaCampaign', entityId: id, before: { dailyLimit: c.dailyLimit }, after: { queued: rows.length, dailyLimit } });
     setTimeout(() => void this.notify.dispatch(), 50);
     return this.get(id);
   }

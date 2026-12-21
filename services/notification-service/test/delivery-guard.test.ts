@@ -1,7 +1,7 @@
 // Unit tests for retrying held-back messages, daily caps and auto-pause. Run: npm test -w @aci/notification-service (no network).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { batchTime, daysNeeded, inSendingHours, isEcosystemHold, isHardStop, isOptOutError, isPermanentCampaignError, isRefusal, pauseReason, retryDue, spread, tally } from '../src/delivery-guard.ts';
+import { batchTime, daysNeeded, inSendingHours, isEcosystemHold, isHardStop, isOptOutError, isPermanentCampaignError, isRefusal, parseDailyLimit, pauseReason, retryDue, spread, tally } from '../src/delivery-guard.ts';
 
 const H131049 = '131049 This message was not delivered to maintain healthy ecosystem engagement.';
 // 2026-12-08 12:00 IST = 06:30 UTC
@@ -33,11 +33,14 @@ describe('Meta errors', () => {
 
 describe('auto-pause', () => {
   it('waits for enough results', () => {
-    assert.equal(pauseReason({ results: 20, refused: 15, hardStops: 0 }), null);
+    assert.equal(pauseReason({ results: 199, refused: 199, hardStops: 0 }), null);
   });
-  it('pauses when a quarter or more are refused', () => {
-    assert.equal(pauseReason({ results: 100, refused: 24, hardStops: 0 }), null);
-    assert.match(pauseReason({ results: 100, refused: 25, hardStops: 0 }) ?? '', /refused 25 of 100/);
+  it('keeps going at the share Meta normally holds back', () => {
+    assert.equal(pauseReason({ results: 1000, refused: 390, hardStops: 0 }), null);
+  });
+  it('pauses when 60% or more are refused', () => {
+    assert.equal(pauseReason({ results: 200, refused: 119, hardStops: 0 }), null);
+    assert.match(pauseReason({ results: 200, refused: 120, hardStops: 0 }) ?? '', /refused 120 of 200/);
   });
   it('stops at once on a spam rate limit', () => {
     assert.match(pauseReason({ results: 3, refused: 1, hardStops: 1 }) ?? '', /spam rate limit/);
@@ -50,6 +53,17 @@ describe('auto-pause', () => {
       { status: 'FAILED', delivery: null, reason: '{"code":131048}', n: 1 },
     ]);
     assert.deepEqual(s, { results: 96, refused: 31, hardStops: 1 });
+  });
+});
+
+describe('people per day', () => {
+  it('reads a number, and empty or 0 as no limit', () => {
+    assert.equal(parseDailyLimit(250), 250);
+    assert.equal(parseDailyLimit('250'), 250);
+    for (const none of [null, undefined, '', 0]) assert.equal(parseDailyLimit(none), null);
+  });
+  it('rejects anything outside 10 to 100,000', () => {
+    for (const bad of [9, -5, 100_001, 'abc', NaN]) assert.equal(parseDailyLimit(bad), undefined);
   });
 });
 

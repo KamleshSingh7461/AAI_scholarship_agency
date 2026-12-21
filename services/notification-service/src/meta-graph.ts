@@ -177,6 +177,20 @@ export class MetaGraph {
   }
 
   /**
+   * The messaging limit tier ("TIER_2K"). Since October 2025 Meta sets it for the whole business portfolio in a new
+   * field; the old per-number field is deprecated and only used when the new one cannot be read.
+   */
+  async messagingLimit(): Promise<string | null> {
+    if (!this.o.phoneNumberId) throw new Error('META_WA_PHONE_NUMBER_ID is not set');
+    const read = async (field: string) => {
+      const v = (await this.graph('GET', `${this.o.phoneNumberId}?fields=${field}`))?.[field];
+      return typeof v === 'string' && v && v !== 'TIER_NOT_SET' ? v : null;
+    };
+    const current = await read('whatsapp_business_manager_messaging_limit').catch(() => null);
+    return current ?? (await read('messaging_limit_tier'));
+  }
+
+  /**
    * Health of the WhatsApp connection: the phone number (name, quality, messaging limit), the business account, the
    * access token and whether our app receives the webhook. Each part fails on its own so one error does not hide the rest.
    */
@@ -191,15 +205,15 @@ export class MetaGraph {
     const [phone, account, token, webhook] = await Promise.all([
       part(async () => {
         if (!this.o.phoneNumberId) throw new Error('META_WA_PHONE_NUMBER_ID is not set');
-        const p = await this.graph(
-          'GET',
-          `${this.o.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status,name_status,status,platform_type,throughput`,
-        );
+        const [p, limit] = await Promise.all([
+          this.graph('GET', `${this.o.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,code_verification_status,name_status,status,platform_type,throughput`),
+          this.messagingLimit().catch(() => null),
+        ]);
         return {
           displayPhoneNumber: p.display_phone_number as string | undefined,
           verifiedName: p.verified_name as string | undefined,
           qualityRating: p.quality_rating as string | undefined,
-          messagingLimit: p.messaging_limit_tier as string | undefined,
+          messagingLimit: limit ?? undefined,
           nameStatus: p.name_status as string | undefined,
           verification: p.code_verification_status as string | undefined,
           status: p.status as string | undefined,

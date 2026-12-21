@@ -108,6 +108,7 @@ const LIMIT_LABEL: Record<string, string> = {
   TIER_50: '50 customers / day',
   TIER_250: '250 customers / day',
   TIER_1K: '1,000 customers / day',
+  TIER_2K: '2,000 customers / day',
   TIER_10K: '10,000 customers / day',
   TIER_100K: '100,000 customers / day',
   TIER_UNLIMITED: 'Unlimited',

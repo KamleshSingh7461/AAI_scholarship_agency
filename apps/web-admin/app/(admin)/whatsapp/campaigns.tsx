@@ -93,6 +93,7 @@ export function Campaigns() {
 
   return (
     <div className="space-y-6">
+      <UsageCard />
       <Card
         padded={false}
         title="Broadcast campaigns"
@@ -174,6 +175,84 @@ export function Campaigns() {
         />
       )}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ Meta's 24-hour limit
+
+interface Usage {
+  connected: boolean;
+  limit: number | null;
+  unlimited: boolean;
+  limitCheckedAt: string | null;
+  limitError: string | null;
+  used: number;
+  byKind: { broadcast: number; automation: number; other: number };
+  reserve: number;
+  room: number | null;
+  nextFreeAt: string | null;
+  days: { day: string; people: number }[];
+}
+const useUsage = () => useApi<Usage>('/notifications/whatsapp/campaigns/usage', undefined, { refreshInterval: 15_000 });
+
+/** People messaged in the last 24 hours against the limit Meta gives our number, and the last 7 days. */
+function UsageCard() {
+  const { data: u, error } = useUsage();
+  if (error) return <Alert tone="error" title="Could not load today's count">{(error as Error).message}</Alert>;
+  if (!u) return null;
+  const share = u.limit ? Math.min(100, (u.used / u.limit) * 100) : 0;
+  const full = u.room === 0;
+  const bar = full ? 'bg-red-600' : share >= 75 ? 'bg-amber-500' : 'bg-emerald-600';
+  return (
+    <Card title="People messaged in the last 24 hours" subtitle="Everyone this platform messaged first on WhatsApp: broadcasts, automations, login codes and updates. Each person counts once.">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <p className="text-3xl font-bold tabular-nums text-slate-900">
+            {num(u.used)}
+            {u.limit ? <span className="text-base font-medium text-slate-500"> of {num(u.limit)}</span> : null}
+          </p>
+          <p className="text-sm text-slate-600">
+            {u.limit ? (
+              full ? (
+                <span className="font-medium text-red-700">No room for broadcasts now{u.nextFreeAt ? `. Room opens from ${dateTime(u.nextFreeAt)}` : ''}</span>
+              ) : (
+                <>
+                  Broadcasts can reach <strong className="tabular-nums">{num(u.room ?? 0)}</strong> more people now
+                </>
+              )
+            ) : u.unlimited ? (
+              'No limit from Meta'
+            ) : (
+              'Limit not known'
+            )}
+          </p>
+        </div>
+        {u.limit ? (
+          <div role="progressbar" aria-label="Share of Meta's limit used" aria-valuenow={Math.round(share)} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200">
+            <div className={`h-full rounded-full ${bar}`} style={{ width: `${share}%` }} />
+          </div>
+        ) : null}
+        <p className="text-xs text-slate-500">
+          Broadcasts {num(u.byKind.broadcast)} · automations {num(u.byKind.automation)} · login codes and updates {num(u.byKind.other)}.
+          {u.limit ? ` ${num(u.reserve)} places are kept free for login codes and updates; broadcasts over the limit wait and go out when there is room.` : ''}
+        </p>
+        <div className="grid grid-cols-4 gap-x-3 gap-y-2 border-t border-slate-100 pt-3 sm:grid-cols-7">
+          {u.days.map((d, i) => (
+            <div key={d.day}>
+              <p className="text-[11px] text-slate-500">{i === 6 ? 'Today' : new Date(`${d.day}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</p>
+              <p className="text-sm font-semibold tabular-nums text-slate-900">{num(d.people)}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">
+          {!u.connected
+            ? 'This server is not connected to Meta, so there is no limit to show.'
+            : u.limitError
+              ? `Meta's limit could not be read just now${u.limitCheckedAt ? `; showing the one from ${dateTime(u.limitCheckedAt)}` : ', so broadcasts are not held back'}. Trying again every minute.`
+              : `Limit read from Meta ${u.limitCheckedAt ? relative(u.limitCheckedAt) : ''}. It updates here by itself when Meta changes it.`}
+        </p>
+      </div>
+    </Card>
   );
 }
 
@@ -294,7 +373,7 @@ function Editor({ initial, onClose, onSaved }: { initial: CampaignFull | null; o
 function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () => void; onEdit: (c: CampaignFull) => void; onChanged: () => void }) {
   const toast = useToast();
   const { data: c, error, mutate } = useApi<CampaignFull>(`/notifications/whatsapp/campaigns/${id}`, undefined, { refreshInterval: (d) => (d?.status === 'SENDING' || d?.status === 'SCHEDULED' || d?.status === 'PAUSED' ? 5000 : 0) });
-  const { data: overview } = useApi<{ meta: { phone: { ok: boolean; data?: { messagingLimit?: string } } } | null }>('/notifications/whatsapp/overview');
+  const { data: usage } = useUsage();
   const [testPhone, setTestPhone] = useState('');
   const [when, setWhen] = useState('');
   const [confirm, setConfirm] = useState<'now' | 'later' | null>(null);
@@ -333,8 +412,6 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
       toast.error((err as Error).message);
     }
   };
-  const limit = overview?.meta?.phone.ok ? overview.meta.phone.data?.messagingLimit : undefined;
-  const limitN = limit ? Number(limit.replace(/\D/g, '').replace(/^1$/, '')) * (limit.includes('K') ? 1000 : 1) : NaN;
   const s = c.stats;
   const n = c.recipientCount;
 
@@ -358,7 +435,14 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
 
         {c.status === 'PAUSED' && (
           <Alert tone="warning" title={`Paused${c.pausedAt ? ` ${relative(c.pausedAt)}` : ''}`}>
-            {c.pauseReason ?? 'Paused.'} Messages not sent yet are on hold; resume to send them (still within the daily limit), or cancel.
+            {c.pauseReason ?? 'Paused.'} Messages not sent yet are on hold; resume to send them, or stop sending.
+            <ResumeForm
+              waiting={s.queued}
+              dailyLimit={c.pauseReason?.startsWith('Paused automatically') ? Math.min(c.dailyLimit ?? RESUME_PER_DAY, RESUME_PER_DAY) : c.dailyLimit}
+              room={usage?.room ?? null}
+              busy={busy === 'resume'}
+              onResume={(dailyLimit) => act('resume', () => apiPost(`/notifications/whatsapp/campaigns/${id}/resume`, { dailyLimit }), 'Resumed.')}
+            />
           </Alert>
         )}
         {(c.status === 'SENDING' || c.status === 'SENT') && (c.waiting > 0 || c.retries > 0 || c.dailyLimit) && (
@@ -447,12 +531,10 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
                             'Counting recipients…'
                           )}
                         </p>
-                        {count && Number.isFinite(limitN) && count.total > limitN && (
+                        {count && usage?.limit && Math.min(count.total, c.dailyLimit ?? Infinity) > (confirm === 'now' ? (usage.room ?? Infinity) : usage.limit - usage.reserve) && (
                           <p className="text-red-700">
-                            Your WhatsApp number can message {limit} new people per day.{' '}
-                            {c.dailyLimit && c.dailyLimit <= limitN
-                              ? `This campaign sends ${num(c.dailyLimit)} a day, so it stays within that.`
-                              : 'Meta will reject the rest: edit the draft and set People per day to this limit or less.'}
+                            Your WhatsApp number can message {num(usage.limit)} people in 24 hours
+                            {confirm === 'now' ? `, and broadcasts have room for ${num(usage.room ?? 0)} now` : ''}. The rest wait and go out as room opens.
                           </p>
                         )}
                         <div className="flex gap-2">
@@ -553,11 +635,6 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
                   Pause
                 </Button>
               )}
-              {c.status === 'PAUSED' && (
-                <Button loading={busy === 'resume'} onClick={() => act('resume', () => apiPost(`/notifications/whatsapp/campaigns/${id}/resume`), 'Resumed.')}>
-                  Resume
-                </Button>
-              )}
               {(c.status === 'SCHEDULED' || c.status === 'SENDING' || c.status === 'PAUSED') && (
                 <Button
                   variant="danger"
@@ -580,6 +657,39 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Suggested people per day after Meta refused messages, or when a campaign has no limit of its own. */
+const RESUME_PER_DAY = 250;
+
+/** Resume a paused campaign, choosing how many people a day get it from here on. */
+function ResumeForm({ waiting, dailyLimit, room, busy, onResume }: { waiting: number; dailyLimit: number | null; room: number | null; busy: boolean; onResume: (dailyLimit: number | null) => void }) {
+  const [perDay, setPerDay] = useState(String(dailyLimit ?? RESUME_PER_DAY));
+  const value = perDay.trim() ? Number(perDay) : null;
+  const invalid = value !== null && (!Number.isInteger(value) || value < 10 || value > 100_000);
+  return (
+    <form
+      className="mt-3 flex flex-wrap items-start gap-x-3 gap-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (invalid) return;
+        if (value === null && !window.confirm(`Send all ${num(waiting)} waiting messages without a daily limit? Meta is more likely to refuse them.`)) return;
+        onResume(value);
+      }}
+    >
+      <Field
+        label="People per day"
+        className="w-full max-w-[18rem]"
+        error={invalid ? 'Enter a whole number from 10 to 100,000, or leave it empty for no limit.' : null}
+        hint={`${value ? `${num(waiting)} waiting: about ${num(Math.ceil(waiting / value))} day${Math.ceil(waiting / value) === 1 ? '' : 's'}.` : `No daily limit: all ${num(waiting)} go out as soon as possible.`}${room !== null && Math.min(value ?? waiting, waiting) > room ? ` Meta's limit has room for ${num(room)} now; the rest wait.` : ''}`}
+      >
+        <Input type="text" inputMode="numeric" aria-label="People per day" value={perDay} onChange={(e) => setPerDay(e.target.value)} placeholder="No limit" />
+      </Field>
+      <Button type="submit" loading={busy} disabled={invalid} className="sm:mt-[1.625rem]">
+        Resume
+      </Button>
+    </form>
   );
 }
 

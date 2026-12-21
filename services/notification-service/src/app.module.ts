@@ -17,6 +17,7 @@ import { InboxController } from './inbox.controller';
 import { DeliveryGuardService } from './delivery-guard.service';
 import { InboxService } from './inbox.service';
 import { BotService } from './bot.service';
+import { WaLimitService } from './wa-limit.service';
 import { WhatsAppBotController } from './whatsapp-bot.controller';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
 import { CountrySmsRouter } from './providers/sms-router';
@@ -45,6 +46,7 @@ import { StplSms } from './providers/stpl';
     InboxService,
     BotService,
     DeliveryGuardService,
+    WaLimitService,
     {
       provide: SMS_PROVIDER,
       inject: [APP_CONFIG],

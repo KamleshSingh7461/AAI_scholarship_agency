@@ -12,9 +12,12 @@ export const SEND_FROM_HOUR_IST = 10;
 export const SEND_UNTIL_HOUR_IST = 20;
 
 /** A broadcast pauses itself once at least this many messages have a result ... */
-export const PAUSE_MIN_RESULTS = 50;
-/** ... and this share of them were refused by Meta. */
-export const PAUSE_REFUSED_SHARE = 0.25;
+export const PAUSE_MIN_RESULTS = 200;
+/**
+ * ... and this share of them were refused by Meta. Meta normally holds back about a third of marketing messages
+ * (131049, each person's own limit across all businesses), so only a far higher share means something is wrong.
+ */
+export const PAUSE_REFUSED_SHARE = 0.6;
 
 const IST_MS = 330 * 60_000;
 const DAY_MS = 86_400_000;
@@ -105,6 +108,13 @@ export function inSendingHours(d: Date): Date {
  */
 export function batchTime(start: Date, day: number): Date {
   return day <= 0 ? start : inSendingHours(new Date(start.getTime() + day * DAY_MS));
+}
+
+/** People a day from user input: null for no limit (empty or 0), undefined when it is not a number from 10 to 100,000. */
+export function parseDailyLimit(raw: unknown): number | null | undefined {
+  if (raw == null || raw === '' || Number(raw) === 0) return null;
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n >= 10 && n <= 100_000 ? n : undefined;
 }
 
 /** The send time of each of `count` messages when at most `dailyLimit` go out per day (no limit: all now). */

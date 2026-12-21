@@ -3,6 +3,8 @@ import { maskPhone, NotificationChannel, OtpChannel } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
+import { inSendingHours } from './delivery-guard';
+import { WaLimitService } from './wa-limit.service';
 import { noteOutbound } from './inbox-outbound';
 import { DEFAULT_TEMPLATES, TEMPLATE_UPGRADES, render } from './templates';
 import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
@@ -38,6 +40,10 @@ export interface EnqueueInput {
 }
 
 const MAX_ATTEMPTS = 5;
+/** Broadcast messages over Meta's 24-hour limit are looked at again after this wait, within sending hours. */
+const LIMIT_WAIT_MS = 10 * 60_000;
+/** Broadcast and automation messages, the ones that wait for room in the limit */
+const BROADCAST = { status: 'QUEUED', OR: [{ campaignId: { not: null } }, { automationId: { not: null } }] };
 
 @Injectable()
 export class NotificationService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -52,6 +58,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
     @Inject(WHATSAPP_PROVIDER) private readonly whatsapp: WhatsAppProvider,
     @Inject(EMAIL_PROVIDER) private readonly email: EmailProvider,
+    private readonly limit: WaLimitService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -210,6 +217,21 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
     return queued;
   }
 
+  /**
+   * Whether broadcasts and automations may send now. When Meta's 24-hour limit is used up, the ones that are due wait;
+   * login codes and application updates are never held.
+   */
+  private async broadcastsAllowed(): Promise<boolean> {
+    const due = { ...BROADCAST, nextAttemptAt: { lte: new Date() } };
+    if (!(await this.prisma.notificationLog.findFirst({ where: due, select: { id: true } }))) return false;
+    const room = await this.limit.room();
+    if (room === null) return false;
+    if (room > 0) return true;
+    const held = await this.prisma.notificationLog.updateMany({ where: due, data: { nextAttemptAt: inSendingHours(new Date(Date.now() + LIMIT_WAIT_MS)) } });
+    this.logger.log(`WhatsApp 24-hour limit used up: ${held.count} broadcast message(s) wait`);
+    return false;
+  }
+
   /** Worker: claims due rows (safe across replicas), sends them, retries with exponential backoff. */
   async dispatch(): Promise<void> {
     if (this.busy) return;
@@ -219,12 +241,19 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       await this.prisma.$executeRawUnsafe(
         `UPDATE notification_logs SET status = 'QUEUED' WHERE status = 'SENDING' AND "nextAttemptAt" < now() - interval '5 minutes'`,
       );
-      const claimed: { id: string }[] = await this.prisma.$queryRawUnsafe(
+      const broadcasts = await this.broadcastsAllowed().catch((err) => {
+        this.logger.warn(`limit check failed, broadcasts wait: ${(err as Error).message}`);
+        return false;
+      });
+      const claimed: { id: string; broadcast: boolean }[] = await this.prisma.$queryRawUnsafe(
         `UPDATE notification_logs SET status = 'SENDING', "nextAttemptAt" = now()
          WHERE id IN (SELECT id FROM notification_logs WHERE status = 'QUEUED' AND "nextAttemptAt" <= now()
+                        AND ($1::boolean OR ("campaignId" IS NULL AND "automationId" IS NULL))
                       ORDER BY ("campaignId" IS NOT NULL OR "automationId" IS NOT NULL), "nextAttemptAt" LIMIT 25 FOR UPDATE SKIP LOCKED)
-         RETURNING id`,
+         RETURNING id, ("campaignId" IS NOT NULL OR "automationId" IS NOT NULL) AS broadcast`,
+        broadcasts,
       );
+      this.limit.note(claimed.filter((c) => c.broadcast).length);
       for (const { id } of claimed) await this.sendOne(id);
     } catch (err) {
       this.logger.warn(`dispatch failed: ${(err as Error).message}`);

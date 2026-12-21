@@ -7,6 +7,7 @@ import { API, CurrentUser, PageQuery, Roles, toPage, type AuthUser } from '@aci/
 import { CampaignsService, type CampaignAudience } from './campaigns.service';
 import type { CampaignParams } from './campaign-templates';
 import { PrismaService } from './prisma.service';
+import { WaLimitService } from './wa-limit.service';
 
 class CampaignDto {
   @IsString()
@@ -22,6 +23,15 @@ class CampaignDto {
   /** At most this many people a day; null or 0 = everyone at once */
   @IsOptional()
   @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  dailyLimit?: number | null;
+}
+
+class ResumeDto {
+  /** People per day from now on; null or 0 for no limit. Leave out to keep the campaign's own limit */
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(100_000)
@@ -64,11 +74,18 @@ export class CampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
     private readonly prisma: PrismaService,
+    private readonly limit: WaLimitService,
   ) {}
 
   @Get()
   list() {
     return this.campaigns.list();
+  }
+
+  /** People messaged in the last 24 hours against the limit Meta gives our number. */
+  @Get('usage')
+  usage() {
+    return this.limit.usage();
   }
 
   @Get('templates')
@@ -133,8 +150,8 @@ export class CampaignsController {
 
   @Post(':id/resume')
   @HttpCode(200)
-  resume(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.campaigns.resume(id, u);
+  resume(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ResumeDto, @CurrentUser() u: AuthUser) {
+    return this.campaigns.resume(id, u, dto?.dailyLimit);
   }
 
   @Post(':id/reopen')
