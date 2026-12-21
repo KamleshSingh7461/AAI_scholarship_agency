@@ -14,8 +14,8 @@ const PERSON = { select: { id: true, fullName: true, role: true, extraRoles: tru
 type WithPerson = StaffPhone & { user: Pick<User, 'id' | 'fullName' | 'role' | 'extraRoles' | 'status'> };
 
 const rolesOfUser = (u: Pick<User, 'role' | 'extraRoles'>) => [u.role, ...u.extraRoles] as Role[];
-/** Would these roles check IDs at all, on an approved phone? */
-const checksIds = (roles: Role[]) => can({ roles }, ...APPROVED_PHONE_PERMISSIONS);
+/** Would these roles check IDs at all, on an approved phone? University logins need no approval (see TokenService). */
+const checksIds = (roles: Role[]) => !roles.includes(Role.UNIVERSITY_REP) && can({ roles }, ...APPROVED_PHONE_PERMISSIONS);
 
 const view = (p: StaffPhone, current = false) => ({
   id: p.id,
@@ -30,7 +30,7 @@ const view = (p: StaffPhone, current = false) => ({
   current,
 });
 
-/** Phones with the staff app: which are signed in, which may be used for ID checks, and where push messages go. */
+/** Phones with the staff or university app: which are signed in, which may be used for ID checks, and where push messages go. */
 @Injectable()
 export class PhonesService {
   constructor(
@@ -79,8 +79,8 @@ export class PhonesService {
       /** Their role checks IDs, so it makes sense to ask for approval. */
       mayCheckIds: checksIds(u.roles),
       /** The access token was issued before the approval changed: fetch a new one. */
-      refreshNeeded: (phone.idChecks === 'APPROVED') === !!u.phoneNotApproved,
-      updateRequired: olderThan(dto.appVersion, this.config.env.AUTH_STAFF_APP_MIN_VERSION),
+      refreshNeeded: u.role !== Role.UNIVERSITY_REP && (phone.idChecks === 'APPROVED') === !!u.phoneNotApproved,
+      updateRequired: olderThan(dto.appVersion, u.role === Role.UNIVERSITY_REP ? this.config.env.AUTH_UNIVERSITY_APP_MIN_VERSION : this.config.env.AUTH_STAFF_APP_MIN_VERSION),
     };
   }
 

@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { can } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
+import { APP } from '@/lib/app-info';
 import { money, stateOf, toDmy, type Scholarship } from '@/lib/catalogue';
 import { statusLabel } from '@/lib/format';
 import { useApi } from '@/lib/use-api';
@@ -21,13 +22,14 @@ export default function ScholarshipScreen() {
   usePoll(reload, 60_000);
   if (!p) return error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />;
   const s = stateOf(p);
+  const editor = can(user, 'catalogue.edit', 'catalogue.propose');
   const cost = (amount: number, by: string) => (amount ? `${money(amount, p.currency)}, ${PAID_BY[by]}` : '—');
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <Stack.Screen options={{ title: p.code }} />
       <Card title="Scholarship" right={<Badge label={s.label} tone={s.tone} />}>
         <Text style={{ fontSize: 20, fontWeight: '800', marginBottom: space.sm }}>{p.name}</Text>
-        <Row label="University" value={p.university?.name ?? '—'} />
+        {APP.oneUniversity ? null : <Row label="University" value={p.university?.name ?? '—'} />}
         <Row label="Kind" value={`${statusLabel(p.scholarshipType)}, ${p.coverageType === 'FULL' ? 'full' : 'partial'}`} />
         <Row label="Length" value={`${p.durationYears} years, from ${p.academicYear}`} />
         <Row label="Seats" value={`${p.seatsTotal} (${p.seatsAwarded} awarded, ${p.seatsReserved} held)`} />
@@ -50,9 +52,10 @@ export default function ScholarshipScreen() {
         <Row label="Courses" value={p.courses.join(', ') || '—'} last={!p.eligibilityCriteria} />
         {p.eligibilityCriteria ? <Row label="Other rules" value={p.eligibilityCriteria} last /> : null}
       </Card>
-      {p.university && p.university.status !== 'ACTIVE' ? <Notice title="The university is not public yet">Publish the university first, then this scholarship.</Notice> : null}
+      {p.university && p.university.status !== 'ACTIVE' ? <Notice title="The university is not public yet">{APP.oneUniversity ? 'Your page has to be public first, then this scholarship.' : 'Publish the university first, then this scholarship.'}</Notice> : null}
       <PublishCard kind="programs" item={p} onDone={reload} />
-      {can(user, 'catalogue.edit') && p.status !== 'ARCHIVED' ? <Button title="Edit" variant="secondary" onPress={() => router.push({ pathname: '/catalogue/scholarship/edit', params: { id } })} /> : null}
+      {editor && p.status !== 'ARCHIVED' ? <Button title="Edit" variant="secondary" onPress={() => router.push({ pathname: '/catalogue/scholarship/edit', params: { id } })} /> : null}
+      {editor ? <Button title="Copy to a new scholarship" variant="ghost" onPress={() => router.push({ pathname: '/catalogue/scholarship/edit', params: { from: id } })} /> : null}
     </Screen>
   );
 }

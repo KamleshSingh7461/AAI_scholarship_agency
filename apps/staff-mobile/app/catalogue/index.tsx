@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { can } from '@aci/contracts';
+import { useAuth } from '@/auth/auth-context';
 import { stateOf, type Scholarship, type University } from '@/lib/catalogue';
 import type { Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
@@ -16,6 +18,8 @@ type Kind = 'universities' | 'programs';
 
 /** Universities and scholarships: find one, or start a new one. */
 export default function Catalogue() {
+  const { user } = useAuth();
+  const editor = can(user, 'catalogue.edit');
   const insets = useSafeAreaInsets();
   const [kind, setKind] = useState<Kind>('universities');
   const [typed, setTyped] = useState('');
@@ -54,7 +58,7 @@ export default function Catalogue() {
             ]}
           />
           <Field value={typed} onChangeText={setTyped} placeholder={kind === 'universities' ? 'Search by name or city' : 'Search by name or code'} accessibilityLabel="Search" autoCorrect={false} />
-          <Button title={kind === 'universities' ? 'New university' : 'New scholarship'} variant="secondary" onPress={() => router.push(`/catalogue/${screen}/edit`)} />
+          {editor ? <Button title={kind === 'universities' ? 'New university' : 'New scholarship'} variant="secondary" onPress={() => router.push(`/catalogue/${screen}/edit`)} /> : null}
         </View>
       }
       renderItem={({ item: x }) => {
@@ -74,7 +78,7 @@ export default function Catalogue() {
           </Pressable>
         );
       }}
-      ListEmptyComponent={data ? <EmptyState title="Nothing found" body={q ? 'Try another word.' : 'Start with a new one.'} /> : error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />}
+      ListEmptyComponent={data ? <EmptyState title="Nothing found" body={q ? 'Try another word.' : editor ? 'Start with a new one.' : undefined} /> : error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />}
       ListFooterComponent={size < 100 && (data?.total ?? 0) > items.length && items.length ? <Button title="Show more" variant="ghost" onPress={() => setSize((n) => Math.min(100, n + 25))} /> : undefined}
     />
   );

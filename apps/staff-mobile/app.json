@@ -15,7 +15,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
-        "backgroundColor": "#121110"
+        "backgroundColor": "#ffffff"
       },
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
@@ -45,6 +45,15 @@
       "expo-status-bar",
       "expo-font",
       "expo-image",
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
       [
         "expo-secure-store",
         {
@@ -76,8 +85,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Take photos of universities for the website.",
-          "photosPermission": "Choose photos of universities for the website.",
+          "cameraPermission": "Take photos of universities for the website, and photos to send in a chat.",
+          "photosPermission": "Choose photos of universities for the website, and photos to send in a chat.",
           "microphonePermission": false
         }
       ]

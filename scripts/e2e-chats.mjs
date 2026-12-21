@@ -3,7 +3,7 @@
 // service needs META_APP_SECRET, and Expo's push service on port 4998 (see e2e-kit.mjs).
 // Usage: npm run e2e:chats
 import { createHmac, randomUUID } from 'node:crypto';
-import { API, Session, sleep, staff, waitFor } from './api-client.mjs';
+import { API, Session, sleep, staff, TINY_PDF, TINY_PNG, waitFor } from './api-client.mjs';
 import { check, finish, got, Phone, pushed } from './e2e-kit.mjs';
 import { loadRootEnv } from './lib.mjs';
 
@@ -40,6 +40,7 @@ const answer = (s, body, extra = {}) => s.req('POST', `${path}/reply`, { body, .
 await waitFor('push for the waiting chat', () => got(phone.push, 'A chat needs an answer'), { timeoutMs: 10_000 });
 
 console.log('1. Reading is per person');
+check(chat.waitingText === 'I want to talk to your team', `the list shows what the person wrote, not our auto-reply: ${chat.waitingText}`);
 check(chat.unreadCount === 1, `unread for the first person: ${chat.unreadCount}`);
 await a.post(`${path}/seen`, { messageId: await newest() });
 check((await find(a)).unreadCount === 0, 'read by the one who opened it');
@@ -57,6 +58,7 @@ check((await answer(b, 'Me too', { seenId })).code === 'CHAT_TAKEN', 'a colleagu
 await b.post(`${path}/assign`, { assigneeId: b.user.id });
 check((await answer(b, 'Me too', { seenId })).code === 'CHAT_CHANGED', 'after taking over, an answer written before reading is refused');
 check(!!(await answer(b, 'Now me', { seenId: await newest() })).id, 'after reading it is sent');
+check((await find(b)).waitingText === null, 'an answered chat shows the last message again');
 
 console.log('3. A message that came in while typing stays open');
 const old = await newest();
@@ -64,7 +66,20 @@ await write('One more question');
 await answer(b, 'Answer to the first', { seenId: old });
 check((await find(b)).unanswered === 1, 'the newer question still waits');
 
-console.log('4. Somebody who leaves');
+console.log('4. Photos and PDFs');
+const file = async (s, bytes, extra = {}) => s.req('POST', `${path}/file`, { contentBase64: Buffer.from(bytes).toString('base64'), fileName: 'fee letter.exe', seenId: await newest(), ...extra }, { expect: [400, 409] });
+const fileId = randomUUID();
+const pdf = await file(b, TINY_PDF, { clientId: fileId, caption: 'The fees' });
+check(pdf.kind === 'document' && pdf.body === 'The fees' && pdf.fileName === 'fee letter.pdf' && pdf.status !== 'failed', `a PDF is sent, named after what it is: ${pdf.fileName} ${pdf.status}`);
+check((await file(b, TINY_PDF, { clientId: fileId })).id === pdf.id, 'the same file sent again is one message');
+const png = await file(b, TINY_PNG);
+check(png.kind === 'image' && png.mediaMime === 'image/png' && !png.fileName, 'a photo is sent');
+check((await file(b, new TextEncoder().encode('<html>'))).statusCode === 400, 'anything else is refused');
+check((await file(a, TINY_PNG)).code === 'CHAT_TAKEN', 'a colleague cannot send into this chat');
+const page = await fetch(`${API}${path}/media/${pdf.id}/pages/1`, { headers: { authorization: `Bearer ${b.token}` } });
+check(page.status === 200 && page.headers.get('content-type') === 'image/jpeg' && page.headers.get('x-pages') === '1', `the PDF opens as a picture: ${page.status}`);
+
+console.log('5. Somebody who leaves');
 const before = pushed.length;
 await root.patch(`/api/v1/auth/users/${b.user.id}`, { status: 'DISABLED' });
 await waitFor('the chat back in the queue', async () => !(await find(a)).assigneeId, { timeoutMs: 15_000 });

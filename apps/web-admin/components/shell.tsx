@@ -11,6 +11,7 @@ import { Avatar, PortalFooter } from '@aci/web-shared/ui';
 import { statusLabel } from '@aci/web-shared';
 import { useRequestCounts } from '@/lib/new-requests';
 import { ConfirmEmail } from './confirm-email';
+import { dutiesText } from './duties';
 import { CurrencyToggle } from './money';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
@@ -21,6 +22,7 @@ export const NAV: { section: string; href: string; label: string; needs: Permiss
   { section: 'Work', href: '/students', label: 'Students', needs: 'awards.read' },
   { section: 'Work', href: '/applications', label: 'Applications', needs: 'applications.read' },
   { section: 'Work', href: '/university-requests', label: 'University requests', needs: 'requests.manage' },
+  { section: 'Work', href: '/athlete-requests', label: 'Athlete requests', needs: 'requests.answer' },
   { section: 'Work', href: '/inbox', label: 'WhatsApp inbox', needs: 'inbox.use' },
   { section: 'Work', href: '/athletes', label: 'Athlete profiles', needs: 'athletes.basics' },
   { section: 'Work', href: '/paperwork', label: 'Signed Paperwork', needs: 'agreements.read' },
@@ -34,10 +36,14 @@ export const NAV: { section: string; href: string; label: string; needs: Permiss
   { section: 'Setup', href: '/university-profile', label: 'University profile', needs: ['UNIVERSITY_REP'] },
   { section: 'Setup', href: '/universities', label: 'Universities', needs: 'catalogue.read' },
   { section: 'Setup', href: '/programs', label: 'Programs', needs: 'catalogue.read' },
+  { section: 'Setup', href: '/team', label: 'Team', needs: 'team.manage' },
   { section: 'Setup', href: '/settings', label: 'Settings', needs: 'staff.manage' },
   { section: 'Setup', href: '/activity', label: 'Activity log', needs: 'audit.read' },
   { section: 'Setup', href: '/whatsapp', label: 'WhatsApp & messages', needs: ['SUPER_ADMIN'] },
 ];
+
+/** Pages both sides have, in the words of a university. */
+const UNIVERSITY_LABEL: Record<string, string> = { '/universities': 'Seats & agreements', '/programs': 'Scholarships', '/university-profile': 'Public page', '/paperwork': 'Signed papers', '/renewals': 'Yearly renewals' };
 
 const allowed = (user: SessionUser | null, needs: Permission | Role[]) => (Array.isArray(needs) ? hasRole(user, ...needs) : can(user, needs));
 const isOn = (href: string, pathname: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
@@ -49,9 +55,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // Staff of any role can also be an employee who owns a referral code.
   const { data: refs } = useApi<{ has: boolean }>(user && !hasRole(user, 'EMPLOYEE', 'UNIVERSITY_REP') ? '/marketing/my-referrals/has' : null);
-  const items = NAV.filter((n) => allowed(user, n.needs) || (n.href === '/my-referrals' && refs?.has));
+  const rep = hasRole(user, 'UNIVERSITY_REP');
+  const items = NAV.filter((n) => allowed(user, n.needs) || (n.href === '/my-referrals' && refs?.has)).map((n) =>
+    // A university has one record: straight to it, not to a list of one.
+    rep ? { ...n, to: n.href === '/universities' ? `/universities/${user?.universityId}` : n.href, label: UNIVERSITY_LABEL[n.href] ?? n.label } : { ...n, to: n.href },
+  );
   const { fresh } = useRequestCounts();
-  const portal = hasRole(user, 'UNIVERSITY_REP') ? 'University portal' : 'Staff portal';
+  const portal = rep ? 'University portal' : 'Staff portal';
 
   // A page outside the person's roles (often the dashboard, right after signing in) opens their first page instead.
   // My referrals is left alone: whether staff have a code is only known after a moment.
@@ -61,6 +71,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (refused && home) router.replace(home);
   }, [refused, home, router]);
+
+  useEffect(() => {
+    if (user) document.title = `${portal} · Alumni Connect India`;
+  }, [user, portal, pathname]);
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -79,7 +93,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div key={n.href}>
             {newSection && <p className={clsx('eyebrow mb-1 px-3 text-[0.6rem] text-paper/35', i > 0 && 'mt-6')}>{n.section}</p>}
             <Link
-              href={n.href}
+              href={n.to}
               onClick={() => setOpen(false)}
               aria-current={active ? 'page' : undefined}
               className={clsx(
@@ -104,7 +118,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col bg-ink px-4 pb-4 pt-6 text-paper">
       <Link href="/" className="block px-2" aria-label={`${portal} home`}>
-        <Image src="/wordmark.png" alt="Alumni Connect India Private Limited" width={983} height={285} className="h-9 w-auto invert" priority />
+        <Image src="/wordmark-white.png" alt="Alumni Connect India" width={1200} height={271} className="h-9 w-auto" priority />
       </Link>
       <p className="eyebrow mt-3 px-2 text-[0.6rem] text-paper/45">{portal}</p>
       <div className="mt-8 flex-1 overflow-y-auto">{nav}</div>
@@ -114,7 +128,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Avatar name={user?.fullName ?? user?.phone} size={34} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{user?.fullName ?? user?.phone}</p>
-            <p className="eyebrow text-[0.58rem] text-paper/50">{rolesOf(user).map(statusLabel).join(' · ')}</p>
+            <p className="eyebrow text-[0.58rem] text-paper/50">{rep ? dutiesText(user?.universityAccess) : rolesOf(user).map(statusLabel).join(' · ')}</p>
           </div>
         </div>
         <button onClick={() => logout()} className="eyebrow px-0.5 text-[0.62rem] text-paper/55 hover:text-paper">
@@ -129,7 +143,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 hidden h-screen lg:block print:!hidden">{sidebar}</aside>
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-ink px-4 text-paper lg:hidden print:hidden">
         <Link href="/" aria-label={`${portal} home`}>
-          <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-7 w-auto invert" />
+          <Image src="/wordmark-white.png" alt="Alumni Connect India" width={1200} height={271} className="h-7 w-auto" />
         </Link>
         <button
           onClick={() => setOpen(true)}

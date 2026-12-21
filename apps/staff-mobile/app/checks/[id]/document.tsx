@@ -2,13 +2,12 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DocumentPages } from '@/ui/document-pages';
 import { ApiError, api } from '@/lib/api';
 import { docLabel } from '@/lib/athletes';
 import { Button } from '@/ui/components';
 import { Chips } from '@/ui/chips';
 import { Field } from '@/ui/field';
-import { ProtectedPicture } from '@/ui/protected-picture';
-import { Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
 
@@ -19,9 +18,6 @@ export default function CheckDocument() {
   const p = useLocalSearchParams<{ id: string; row: string; file: string; type: string; status: string }>();
   const toast = useToast();
   const insets = useSafeAreaInsets();
-  const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(0);
-  const [zoom, setZoom] = useState(1);
   const [reason, setReason] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,21 +39,13 @@ export default function CheckDocument() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.slate200 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={insets.top + 44}>
       <Stack.Screen options={{ title: docLabel(p.type) }} />
-      <ProtectedPicture path={`/documents/${p.file}/pages/${page}`} zoom={zoom} onPages={setPages} />
-      <View style={{ padding: space.md, paddingBottom: insets.bottom + space.md, gap: space.sm, backgroundColor: colors.paper }}>
-        {reason === null ? (
-          <>
-            <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
-              <Button title="Back" variant="secondary" style={{ flex: 1 }} disabled={page <= 1} onPress={() => setPage((x) => x - 1)} />
-              <Text style={{ fontSize: 14, fontWeight: '700' }}>{pages ? `${page} of ${pages}` : '…'}</Text>
-              <Button title="Next" variant="secondary" style={{ flex: 1 }} disabled={page >= pages} onPress={() => setPage((x) => x + 1)} />
-              <Button title={`${(zoom % 3) + 1}×`} variant="secondary" onPress={() => setZoom((z) => (z % 3) + 1)} />
-            </View>
+      <DocumentPages
+        base={`/documents/${p.file}/pages`}
+        footer={(opened) => reason === null ? (
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Button title="Reject" variant="secondary" style={{ flex: 1 }} disabled={!pages} onPress={() => setReason('')} />
-              <Button title={p.status === 'VERIFIED' ? 'Verified' : 'Verify'} style={{ flex: 1 }} loading={busy} disabled={!pages || p.status === 'VERIFIED'} onPress={() => void decide('VERIFIED')} />
+              <Button title="Reject" variant="secondary" style={{ flex: 1 }} disabled={!opened} onPress={() => setReason('')} />
+              <Button title={p.status === 'VERIFIED' ? 'Verified' : 'Verify'} style={{ flex: 1 }} loading={busy} disabled={!opened || p.status === 'VERIFIED'} onPress={() => void decide('VERIFIED')} />
             </View>
-          </>
         ) : (
           <>
             <Chips value={REASONS.includes(reason) ? reason : null} onChange={setReason} options={REASONS.map((r) => ({ value: r, label: r }))} />
@@ -68,7 +56,7 @@ export default function CheckDocument() {
             </View>
           </>
         )}
-      </View>
+      />
     </KeyboardAvoidingView>
   );
 }

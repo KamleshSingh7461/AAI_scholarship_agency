@@ -10,10 +10,10 @@ const MAX_SIDE = 2000;
 export const mediaUrl = (u: string) => (u.startsWith('/') ? `${API_URL}${u}` : u);
 
 /**
- * Takes or chooses a photo for the public website and uploads it. It is saved anew first: smaller, and without the hidden
- * details a camera adds (place, time, phone). Null when the person cancels.
+ * Takes or chooses a photo. It is saved anew: smaller, and without the hidden details a camera adds (place, time,
+ * phone). Null when the person cancels.
  */
-export async function addPhoto(from: 'camera' | 'library'): Promise<string | null> {
+export async function pickImage(from: 'camera' | 'library', base64 = false) {
   if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error('Allow the camera for this app in the phone settings first.');
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
   const picked = from === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
@@ -24,18 +24,27 @@ export async function addPhoto(from: 'camera' | 'library'): Promise<string | nul
   if (Math.max(photo.width, photo.height) > MAX_SIDE) edit.resize(photo.width >= photo.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
   // A logo often has a see-through background, which JPEG would turn black
   const png = photo.mimeType === 'image/png';
-  const saved = await (await edit.renderAsync()).saveAsync({ format: png ? SaveFormat.PNG : SaveFormat.JPEG, compress: 0.82 });
-  const [name, type] = png ? ['photo.png', 'image/png'] : ['photo.jpg', 'image/jpeg'];
-  const blob = await (await fetch(saved.uri)).blob();
+  const saved = await (await edit.renderAsync()).saveAsync({ format: png ? SaveFormat.PNG : SaveFormat.JPEG, compress: 0.82, base64 });
+  return { uri: saved.uri, base64: saved.base64, name: png ? 'photo.png' : 'photo.jpg', type: png ? 'image/png' : 'image/jpeg' };
+}
 
+/** Sends a file on this phone to the server; the answer is its id there. */
+export async function uploadFile({ uri, name, type }: { uri: string; name: string; type: string }, category: string, subType: string): Promise<string> {
+  const blob = await (await fetch(uri)).blob();
   const { document, upload } = await api<{ document: { id: string }; upload: { url: string; fields: Record<string, string> } }>('/documents/uploads', {
-    body: { fileName: name, mimeType: type, sizeBytes: blob.size, category: 'UNIVERSITY_MEDIA', subType: 'IMAGE' },
+    body: { fileName: name, mimeType: type, sizeBytes: blob.size, category, subType },
   });
   const form = new FormData();
   for (const [k, v] of Object.entries(upload.fields)) form.append(k, v);
-  form.append('file', Platform.OS === 'web' ? blob : ({ uri: saved.uri, name, type } as unknown as Blob), name);
+  form.append('file', Platform.OS === 'web' ? blob : ({ uri, name, type } as unknown as Blob), name);
   const sent = await fetch(upload.url, { method: 'POST', body: form }).catch(() => null);
-  if (!sent?.ok) throw new Error('The photo could not be sent. Please try again.');
+  if (!sent?.ok) throw new Error('The file could not be sent. Please try again.');
   await api(`/documents/${document.id}/complete`, { method: 'POST' });
-  return `/api/v1/media/${document.id}`;
+  return document.id;
+}
+
+/** Uploads a photo for the public website. Null when the person cancels. */
+export async function addPhoto(from: 'camera' | 'library'): Promise<string | null> {
+  const saved = await pickImage(from);
+  return saved && `/api/v1/media/${await uploadFile(saved, 'UNIVERSITY_MEDIA', 'IMAGE')}`;
 }

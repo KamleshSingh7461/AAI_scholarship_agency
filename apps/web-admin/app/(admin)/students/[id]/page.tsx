@@ -24,6 +24,7 @@ export default function AwardDetailPage() {
   const { data: a, mutate } = useApi<Award>(`/awards/${id}`);
   const isFinance = can(user, 'finance.read');
   const isAdmin = can(user, 'awards.manage');
+  const rep = user?.role === 'UNIVERSITY_REP';
   const { data: ledger, mutate: reloadLedger } = useApi<Ledger>(isFinance && a?.grantDate ? `/finance/awards/${id}` : null);
   const [action, setAction] = useState<null | 'suspend' | 'reinstate' | 'revoke'>(null);
   const [reason, setReason] = useState('');
@@ -53,7 +54,7 @@ export default function AwardDetailPage() {
       <BackLink to="/students">← Students</BackLink>
       <PageHeader
         title={a.athleteName}
-        subtitle={`${a.awardNo} · ${a.athleteCode} · ${a.whatsappNumber} · ${a.universityName} · ${a.sport ?? ''}`}
+        subtitle={[a.awardNo, a.athleteCode, a.whatsappNumber, !rep && a.universityName, a.sport].filter(Boolean).join(' · ')}
         actions={
           <>
             <StatusBadge status={a.status} />
@@ -78,9 +79,9 @@ export default function AwardDetailPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Total value" value={<Money minor={a.totalValue} currency={a.currency} rate4={a.usdInrRate4} />} sub={`${money(a.annualValue, a.currency)} × ${a.durationYears} years`} tone="green" />
-        <Stat label="Date passed out (grant)" value={a.grantDate ? date(a.grantDate) : '—'} sub={a.grantDate ? `Revenue booked ${date(a.grantDate)}` : `Sign by ${date(a.agreementsDeadline)}`} />
+        <Stat label={rep ? 'Granted' : 'Date passed out (grant)'} value={a.grantDate ? date(a.grantDate) : '—'} sub={a.grantDate ? (rep ? 'Both agreements signed' : `Revenue booked ${date(a.grantDate)}`) : `Sign by ${date(a.agreementsDeadline)}`} />
         <Stat label="Current year" value={`${a.currentYear} of ${a.durationYears}`} sub={a.startDate ? `${date(a.startDate)} → ${date(a.endDate)}` : ''} />
-        <Stat label="University confirmation" value={statusLabel(a.universityConfirmationStatus)} sub={a.universityConfirmedAt ? date(a.universityConfirmedAt) : 'Needed for audit'} tone={a.universityConfirmationStatus === 'CONFIRMED' ? 'green' : 'amber'} />
+        <Stat label={rep ? 'Your confirmation' : 'University confirmation'} value={statusLabel(a.universityConfirmationStatus)} sub={a.universityConfirmedAt ? date(a.universityConfirmedAt) : rep ? 'Not given yet' : 'Needed for audit'} tone={a.universityConfirmationStatus === 'CONFIRMED' ? 'green' : 'amber'} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -118,7 +119,7 @@ export default function AwardDetailPage() {
                   <p className="font-semibold text-slate-900">{label}</p>
                   <p className="text-xs text-slate-500">{at ? `Signed ${dateTime(at)}` : 'Not signed yet'}</p>
                 </div>
-                {doc && (
+                {doc && can(user, 'agreements.read') && !(rep && doc === a.agencySignedDocumentId) && (
                   <Button size="sm" variant="secondary" onClick={() => openDocument(doc)}>
                     View
                   </Button>
@@ -167,7 +168,7 @@ export default function AwardDetailPage() {
       )}
 
       {a.grantDate && can(user, 'awards.registration') && (
-        <Card title="University confirmation (audit)" subtitle="Every booked amount must be backed by the university's own written confirmation.">
+        <Card title={rep ? 'Confirm this scholarship' : 'University confirmation (audit)'} subtitle={rep ? 'Confirm that your university gives this student the scholarship above. You can attach your letter.' : "Every booked amount must be backed by the university's own written confirmation."}>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr_auto] md:items-end">
             <Field label="Status">
               <Select value={conf.status} onChange={(e) => setConf({ ...conf, status: e.target.value })}>

@@ -4,10 +4,15 @@ export interface SessionUser {
   id: string;
   phone: string;
   email: string | null;
+  /** False: an admin added this email and the person has not confirmed it */
+  emailConfirmed?: boolean;
   fullName: string | null;
   role: Role;
   roles: Role[];
   status: string;
+  /** University logins: which university, and what they may do there (UNIVERSITY_DUTIES) */
+  universityId?: string | null;
+  universityAccess?: string[];
 }
 
 export interface OtpChallenge {

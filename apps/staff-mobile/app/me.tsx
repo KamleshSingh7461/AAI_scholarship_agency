@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { rolesOf } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
+import { APP, roleText } from '@/lib/app-info';
 import { APP_VERSION } from '@/lib/config';
 import { confirm } from '@/lib/confirm';
-import { phoneLine, statusLabel } from '@/lib/format';
+import { phoneLine } from '@/lib/format';
 import { pushState, type PushState } from '@/lib/push';
 import type { Phone } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
+import { Wordmark } from '@/ui/brand';
 import { Badge, Button, Card, ErrorState, Loader, Row } from '@/ui/components';
 import { Screen } from '@/ui/screen';
 import { Eyebrow, Text } from '@/ui/text';
@@ -26,7 +27,7 @@ export default function Me() {
   useEffect(() => void pushState().then(setPush).catch(() => undefined), []);
 
   const signOutPhone = async (p: Phone) => {
-    if (!(await confirm(`Sign out ${p.name}?`, 'It needs a new code to sign in, and a new approval for ID checks.', 'Sign out'))) return;
+    if (!(await confirm(`Sign out ${p.name}?`, APP.signOutPhoneText, 'Sign out'))) return;
     try {
       await api(`/auth/me/phones/${p.id}/sign-out`, { method: 'POST' });
       toast('Phone signed out');
@@ -49,7 +50,7 @@ export default function Me() {
       <Card>
         <Row label="Name" value={user?.fullName ?? '—'} />
         <Row label="Mobile" value={user?.phone ?? '—'} />
-        <Row label="Roles" value={rolesOf(user).map(statusLabel).join(', ')} />
+        <Row label={APP.rolesLabel} value={roleText(user).join(', ')} />
         {phone?.mayCheckIds ? <Row label="ID checks on this phone" value={{ NONE: 'Off', ASKED: 'Waiting for approval', APPROVED: 'Approved' }[phone.phone.idChecks]} /> : null}
         <Row label="Notifications" value={PUSH[push]} last />
         {push === 'on' ? <Button title="Send me a test" variant="ghost" onPress={() => void test()} /> : null}
@@ -69,7 +70,10 @@ export default function Me() {
       </Card>
 
       <Button title="Sign out of this phone" variant="secondary" onPress={() => void signOut()} />
-      <Eyebrow style={{ textAlign: 'center' }}>Version {APP_VERSION}</Eyebrow>
+      <View style={{ alignItems: 'center', gap: space.sm, marginTop: space.lg }}>
+        <Wordmark height={34} />
+        <Eyebrow>{APP.name}, version {APP_VERSION}</Eyebrow>
+      </View>
     </Screen>
   );
 }

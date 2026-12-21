@@ -88,7 +88,9 @@ await handed.signIn(aNo);
 const n = pushed.length;
 await sPhone.call('POST', '/auth/me/phone/test-push');
 await sleep(2500);
-check(pushed.length === n, 'after a colleague takes the phone, the first person’s messages stop');
+// Only the message this person asked for: other work may push to the colleague meanwhile.
+const late = pushed.slice(n).filter((x) => x.title === 'Notifications work');
+check(!late.length, `after a colleague takes the phone, the first person’s messages stop: ${JSON.stringify(late)}`);
 gone.add(handed.push);
 await handed.call('POST', '/auth/me/phone/test-push');
 await waitFor('push to the removed app', () => pushed.length > n, { timeoutMs: 10_000 });

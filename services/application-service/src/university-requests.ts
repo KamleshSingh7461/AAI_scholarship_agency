@@ -2,8 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode
 import type { Response } from 'express';
 import { ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { Equals, IsArray, IsDefined, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
-import { Events, Role, SHARE_CONSENT_VERSION, UNIVERSITY_REQUEST_STATUSES, type UniversityRequestChangedEvent } from '@aci/contracts';
+import { Equals, IsArray, IsBoolean, IsDefined, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
+import { Events, Role, SHARE_CONSENT_VERSION, UNIVERSITY_REQUEST_STATUSES, type StaffPushRequestedEvent, type UniversityAlertEvent, type UniversityRequestChangedEvent } from '@aci/contracts';
 import { API, APP_CONFIG, AuditService, Can, CurrentUser, Internal, OutboxService, PageQuery, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { ApplicationService } from './application.service';
 import { renderAthleteSummary } from './athlete-summary-pdf';
@@ -12,6 +12,7 @@ import type { ApplicationConfig } from './config';
 import { DEAD, REQUEST_ACTIVE, freeLimitReached, limitMessage } from './free-limits';
 import { PrismaService } from './prisma.service';
 import { askCount, canAskNow, reminderDue, sendingHours, universitiesText } from './request-rules';
+import { UNIVERSITY_SEES, UNIVERSITY_VISIBLE_REQUESTS } from './university-view';
 import type { Prisma, UniversityRequest } from './generated/prisma';
 
 const STATUSES: string[] = [...UNIVERSITY_REQUEST_STATUSES];
@@ -24,7 +25,10 @@ const NEXT: Record<string, string[]> = {
   NOT_SELECTED: ['IN_REVIEW'],
 };
 const STAFF_STATUSES = ['IN_REVIEW', 'SENT', 'INTERESTED', 'NOT_SELECTED'];
-const SENT_VIA = ['EMAIL', 'WHATSAPP', 'PHONE', 'IN_PERSON'];
+/** Nobody started with a new request, or the university has not answered: staff are reminded after this many days. */
+const LATE_NEW_DAYS = 2;
+const LATE_ANSWER_DAYS = 7;
+const SENT_VIA = ['EMAIL', 'WHATSAPP', 'PHONE', 'IN_PERSON', 'PORTAL'];
 
 class ShareConsentDto {
   @ApiProperty() @Equals(true, { message: 'Please agree to share your details with the university' }) accepted: boolean;
@@ -51,6 +55,15 @@ class UpdateRequestDto {
   @ApiPropertyOptional({ enum: SENT_VIA }) @IsOptional() @IsIn(SENT_VIA) sentVia?: string;
 }
 
+class ReceivedQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: UNIVERSITY_VISIBLE_REQUESTS }) @IsOptional() @IsIn(UNIVERSITY_VISIBLE_REQUESTS) status?: string;
+}
+
+class AnswerRequestDto {
+  @ApiProperty() @IsBoolean() interested: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
+
 class ApplicantsDto {
   @IsArray() userIds: string[];
 }
@@ -61,6 +74,12 @@ class ConvertRequestDto {
 
 /** What the athlete may see: no staff notes or staff ids. */
 const athleteView = (r: UniversityRequest) => ({ id: r.id, universityId: r.universityId, universityName: r.universityName, status: r.status, requestedAt: r.requestedAt, applicationId: r.applicationId });
+
+/** What the university gets: no staff notes, phone or email. Contact details are in the summary PDF, which records who opened it. */
+const universityView = (r: UniversityRequest) => ({
+  id: r.id, athleteCode: r.athleteCode, athleteName: r.athleteName, sport: r.sport, status: r.status, requestedAt: r.requestedAt, sentAt: r.sentAt,
+  answeredAt: r.answeredAt, universityNote: r.universityNote, applicationId: r.applicationId,
+});
 
 @Injectable()
 export class UniversityRequestService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -257,6 +276,8 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
         sentById: null,
         sentTo: null,
         sentVia: null,
+        universityNote: null,
+        answeredAt: null,
         // The message that confirms the application already names what is missing, so it counts as the first one.
         docsAskedAt: missing ? new Date() : null,
         docsAskCount: missing ? 1 : 0,
@@ -305,7 +326,78 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
     return { ...toPage(items.map((r) => ({ ...r, profile: needs.get(r.athleteUserId) ?? null })), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
-  async update(id: string, dto: UpdateRequestDto, actor: AuthUser) {
+  /** The university's side: athletes our team has sent to it. One who was turned down by us before that never shows. */
+  async received(q: ReceivedQuery, u: AuthUser) {
+    const mine = { universityId: u.universityId, sentAt: { not: null }, status: { in: UNIVERSITY_VISIBLE_REQUESTS } } satisfies Prisma.UniversityRequestWhereInput;
+    const where: Prisma.UniversityRequestWhereInput = {
+      ...mine,
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.q ? { OR: [{ athleteName: { contains: q.q, mode: 'insensitive' } }, { athleteCode: { contains: q.q, mode: 'insensitive' } }] } : {}),
+    };
+    const [items, total, counts] = await Promise.all([
+      this.prisma.universityRequest.findMany({ where, orderBy: [{ memberUntil: { sort: 'desc', nulls: 'last' } }, { sentAt: 'asc' }], skip: q.skip, take: q.pageSize }),
+      this.prisma.universityRequest.count({ where }),
+      this.prisma.universityRequest.groupBy({ by: ['status'], where: mine, _count: { _all: true } }),
+    ]);
+    // A converted request leads to its application only once that has reached the university too.
+    const reached = await this.prisma.application.findMany({
+      where: { id: { in: items.flatMap((r) => r.applicationId ?? []) }, ...UNIVERSITY_SEES },
+      select: { id: true },
+    });
+    const open = new Set(reached.map((a) => a.id));
+    return {
+      ...toPage(items.map((r) => ({ ...universityView(r), applicationId: r.applicationId && open.has(r.applicationId) ? r.applicationId : null })), total, q),
+      statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])),
+    };
+  }
+
+  /** The request as the university may use it; anything else is "not found", so it learns nothing about it. */
+  private async receivedOne(id: string, u: AuthUser): Promise<UniversityRequest> {
+    const r = await this.prisma.universityRequest.findUnique({ where: { id } });
+    if (!r || !u.universityId || r.universityId !== u.universityId || !r.sentAt || !UNIVERSITY_VISIBLE_REQUESTS.includes(r.status)) {
+      throw new NotFoundException({ message: 'Request not found', code: 'NOT_FOUND' });
+    }
+    return r;
+  }
+
+  async answer(id: string, dto: AnswerRequestDto, u: AuthUser) {
+    const r = await this.receivedOne(id, u);
+    if (r.status !== 'SENT') throw new ConflictException({ message: 'This athlete was already answered. Reload the page.', code: 'INVALID_TRANSITION' });
+    return universityView(await this.update(id, { status: dto.interested ? 'INTERESTED' : 'NOT_SELECTED' }, u, { universityNote: dto.note?.trim() || null, answeredAt: new Date() }));
+  }
+
+  async receivedSummary(id: string, u: AuthUser) {
+    await this.receivedOne(id, u);
+    return this.summary(id, u);
+  }
+
+  /** What waits too long, and what was sent and answered in the last 7 days. */
+  async kpis(u: AuthUser, now = Date.now()) {
+    const ago = (days: number) => new Date(now - days * 86_400_000);
+    const [counts, oldest, late, noAnswer, sent, sentMine] = await Promise.all([
+      this.prisma.universityRequest.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.universityRequest.findFirst({ where: { status: 'NEW' }, orderBy: { requestedAt: 'asc' }, select: { requestedAt: true } }),
+      this.prisma.universityRequest.count({ where: { status: 'NEW', requestedAt: { lt: ago(LATE_NEW_DAYS) } } }),
+      this.prisma.universityRequest.count({ where: { status: 'SENT', sentAt: { lt: ago(LATE_ANSWER_DAYS) } } }),
+      this.prisma.universityRequest.count({ where: { sentAt: { gte: ago(7) } } }),
+      this.prisma.universityRequest.count({ where: { sentAt: { gte: ago(7) }, sentById: u.id } }),
+    ]);
+    return {
+      status: Object.fromEntries(STATUSES.map((s) => [s, counts.find((c) => c.status === s)?._count._all ?? 0])),
+      oldestNewAt: oldest?.requestedAt ?? null,
+      late: { days: LATE_NEW_DAYS, count: late },
+      noAnswer: { days: LATE_ANSWER_DAYS, count: noAnswer },
+      sentWeek: { team: sent, mine: sentMine },
+    };
+  }
+
+  async one(id: string) {
+    const r = await this.prisma.universityRequest.findUnique({ where: { id } });
+    if (!r) throw new NotFoundException({ message: 'Request not found', code: 'NOT_FOUND' });
+    return { ...r, profile: (await this.needsOf([r.athleteUserId])).get(r.athleteUserId) ?? null };
+  }
+
+  async update(id: string, dto: UpdateRequestDto, actor: AuthUser, answer: { universityNote?: string | null; answeredAt?: Date } = {}) {
     const before = await this.prisma.universityRequest.findUnique({ where: { id } });
     if (!before) throw new NotFoundException({ message: 'Request not found', code: 'NOT_FOUND' });
     const status = dto.status && dto.status !== before.status ? dto.status : undefined;
@@ -316,7 +408,7 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
           : { message: 'This request has already moved on. Reload the page.', code: 'INVALID_TRANSITION' },
       );
     }
-    const sentTo = dto.sentTo?.trim();
+    const sentTo = dto.sentTo?.trim() || (dto.sentVia === 'PORTAL' ? 'University portal' : undefined);
     const athlete = status === 'INTERESTED' || status === 'SENT' ? await this.clients.athleteByUser(before.athleteUserId) : null;
     if (status === 'SENT') {
       if (!sentTo || !dto.sentVia) throw new BadRequestException({ message: 'Enter who at the university received it, and how', code: 'SENT_TO_REQUIRED' });
@@ -327,13 +419,20 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
       // Only from the status just checked, so a withdrawal at the same moment is never overwritten.
       const { count } = await tx.universityRequest.updateMany({
         where: { id, ...(status ? { status: before.status } : {}) },
-        data: { ...(status ? { status, handledById: actor.id, handledAt: new Date() } : {}), ...(status === 'SENT' ? { sentAt: new Date(), sentById: actor.id, sentTo, sentVia: dto.sentVia } : {}), ...(dto.staffNote !== undefined ? { staffNote: dto.staffNote.trim() || null } : {}) },
+        data: { ...(status ? { status, handledById: actor.id, handledAt: new Date() } : {}), ...(status === 'SENT' ? { sentAt: new Date(), sentById: actor.id, sentTo, sentVia: dto.sentVia, universityNote: null, answeredAt: null } : {}), ...answer, ...(dto.staffNote !== undefined ? { staffNote: dto.staffNote.trim() || null } : {}) },
       });
       if (!count) throw new ConflictException({ message: 'This request was just changed. Reload the page.', code: 'INVALID_TRANSITION' });
       const after = await tx.universityRequest.findUniqueOrThrow({ where: { id } });
       if (status === 'INTERESTED') await this.announce(tx, after, 'INTERESTED', { profileComplete: ['SUBMITTED', 'VERIFIED'].includes(athlete!.status) });
-      if (status === 'SENT') await this.announce(tx, after, 'SENT');
+      if (status === 'SENT') {
+        await this.announce(tx, after, 'SENT');
+        await this.outbox.add<UniversityAlertEvent>(tx, Events.UniversityAlert, { universityId: after.universityId, kind: 'REQUEST_NEW', reference: after.athleteCode });
+      }
       if (status === 'NOT_SELECTED') await this.announce(tx, after, 'NOT_SELECTED');
+      // Answered by the university itself: the team has not seen it yet
+      if (actor.role === Role.UNIVERSITY_REP && (status === 'INTERESTED' || status === 'NOT_SELECTED')) {
+        await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, { kind: `REQUEST_${status}`, userIds: [], may: 'requests.manage', role: Role.REVIEWER });
+      }
       await this.audit.log(actor, { action: 'university_request.update', entityType: 'UniversityRequest', entityId: id, before: { status: before.status, staffNote: before.staffNote }, after: { status: after.status, staffNote: after.staffNote, ...(status === 'SENT' ? { sentTo, sentVia: dto.sentVia } : {}) } }, tx);
       return after;
     });
@@ -354,6 +453,9 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
       const open = await this.prisma.application.findFirst({ where: { athleteUserId: r.athleteUserId, programId: dto.programId, status: { notIn: DEAD } }, select: { id: true } });
       const app = open ?? (await this.applications.staffCreate(actor, { athleteUserId: r.athleteUserId, programId: dto.programId, waiveFee: true, note: `From the athlete's application to ${r.universityName}` }, true));
       await this.prisma.$transaction(async (tx) => {
+        // The short form never asked for a course or the fee terms. One they applied for themselves already has both.
+        const made = await tx.application.findUniqueOrThrow({ where: { id: app.id } });
+        if (!made.agencyConsentAt && !made.confirmAskedAt) await this.applications.askToConfirm(tx, made);
         await tx.universityRequest.update({ where: { id }, data: { status: 'CONVERTED', applicationId: app.id, handledById: actor.id, handledAt: new Date() } });
         await this.audit.log(actor, { action: 'university_request.convert', entityType: 'UniversityRequest', entityId: id, before: { status: r.status }, after: { status: 'CONVERTED', applicationId: app.id } }, tx);
       });
@@ -398,6 +500,16 @@ export class StaffUniversityRequestsController {
     return this.svc.list(q);
   }
 
+  @Get('kpis')
+  kpis(@CurrentUser() u: AuthUser) {
+    return this.svc.kpis(u);
+  }
+
+  @Get(':id')
+  one(@Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.one(id);
+  }
+
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRequestDto, @CurrentUser() u: AuthUser) {
     return this.svc.update(id, dto, u);
@@ -422,6 +534,34 @@ export class StaffUniversityRequestsController {
   @HttpCode(200)
   convert(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConvertRequestDto, @CurrentUser() u: AuthUser) {
     return this.svc.convert(id, dto, u);
+  }
+}
+
+/** The university's own side of these requests, for its portal and app. */
+@ApiTags('applications (university)')
+@Controller(`${API}/applications/received-requests`)
+@Can('requests.answer')
+export class ReceivedRequestsController {
+  constructor(private readonly svc: UniversityRequestService) {}
+
+  @Get()
+  list(@Query() q: ReceivedQuery, @CurrentUser() u: AuthUser) {
+    return this.svc.received(q, u);
+  }
+
+  @Post(':id/answer')
+  @HttpCode(200)
+  answer(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AnswerRequestDto, @CurrentUser() u: AuthUser) {
+    return this.svc.answer(id, dto, u);
+  }
+
+  @Get(':id/summary')
+  async summary(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Res() res: Response) {
+    const { pdf, fileName } = await this.svc.receivedSummary(id, u);
+    res.setHeader('content-type', 'application/pdf');
+    res.setHeader('content-disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('cache-control', 'private, no-store');
+    res.send(Buffer.from(pdf));
   }
 }
 

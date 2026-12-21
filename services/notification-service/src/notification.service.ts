@@ -9,10 +9,10 @@ import { noteOutbound } from './inbox-outbound';
 import { DEFAULT_TEMPLATES, TEMPLATE_UPGRADES, render } from './templates';
 import { WA_BY_KEY, waButtonSuffix, waParam } from './wa-templates';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
-import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
+import { LOGO_PNG_BASE64 } from './brand-logo';
 import { isOptOutError, isPermanentCampaignError } from './delivery-guard';
 
-const LOGO = Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64');
+const LOGO = Buffer.from(LOGO_PNG_BASE64, 'base64');
 import {
   EMAIL_PROVIDER,
   SMS_PROVIDER,
@@ -136,7 +136,7 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       key: 'otp',
       subject: 'Your login code',
       text,
-      vars: {},
+      vars: { code, minutes: ttlMinutes },
       company: this.emailCompany(),
       footerNote: 'You are receiving this email because someone tried to log in to the staff & university portal with this address.',
     });
@@ -164,6 +164,8 @@ export class NotificationService implements OnApplicationBootstrap, OnApplicatio
       gstin: e.COMPANY_GSTIN,
       supportEmail: e.COMPANY_EMAIL,
       studentPortalUrl: this.config.studentWebUrl.replace(/\/$/, ''),
+      adminPortalUrl: this.config.adminWebUrl.replace(/\/$/, ''),
+      publicSiteUrl: this.config.publicWebUrl.replace(/\/$/, ''),
     };
   }
 

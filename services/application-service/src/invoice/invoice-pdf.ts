@@ -107,7 +107,7 @@ export async function renderInvoicePdf(inv: InvoicePdfInput): Promise<Uint8Array
   // ---- Header: logo left, title right
   let y = A4.h - M;
   const logo = await doc.embedPng(Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64'));
-  const lw = 170;
+  const lw = 230;
   const lh = (logo.height / logo.width) * lw;
   page.drawImage(logo, { x: M, y: y - lh, width: lw, height: lh });
   text('TAX INVOICE', A4.w - M, y - 16, { font: bold, size: 18, right: true });

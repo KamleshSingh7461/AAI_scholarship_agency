@@ -197,6 +197,9 @@ export interface Application {
   paymentOrderId: string | null;
   submittedAt: string | null;
   rejectionReason: string | null;
+  /** Made by our team after "Apply here": choose a course and accept the fee terms before it goes to the university */
+  toConfirm?: boolean;
+  preferredCourse?: string | null;
   createdAt: string;
   updatedAt: string;
   history?: { id: string; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string }[];

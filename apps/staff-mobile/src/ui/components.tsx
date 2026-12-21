@@ -57,13 +57,13 @@ export function Button({
   );
 }
 
-/** Chalk card with an optional mono label over a dashed rule. */
+/** White card with an optional heading. */
 export function Card({ title, children, style, right }: { title?: string; children: ReactNode; style?: StyleProp<ViewStyle>; right?: ReactNode }) {
   return (
     <View style={[s.card, style]}>
       {title ? (
         <View style={s.cardHead}>
-          <Eyebrow color={colors.slate600}>{title}</Eyebrow>
+          <Text style={s.cardTitle}>{title}</Text>
           {right}
         </View>
       ) : null}
@@ -95,12 +95,24 @@ export function Notice({ tone = 'amber', title, children, action }: { tone?: Ton
   );
 }
 
-export function Row({ label, value, last }: { label: string; value: ReactNode; last?: boolean }) {
+/** With onPress the row is a button and shows a chevron. */
+export function Row({ label, value, last, onPress }: { label: string; value: ReactNode; last?: boolean; onPress?: () => void }) {
+  const shown = typeof value === 'string' || typeof value === 'number' ? <Text style={s.rowValue}>{value}</Text> : value;
+  if (!onPress)
+    return (
+      <View style={[s.row, !last && s.rowRule]}>
+        <Text style={s.rowLabel}>{label}</Text>
+        {shown}
+      </View>
+    );
   return (
-    <View style={[s.row, !last && s.rowRule]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [s.row, !last && s.rowRule, pressed && { backgroundColor: colors.slate100 }]} accessibilityRole="button">
       <Text style={s.rowLabel}>{label}</Text>
-      {typeof value === 'string' || typeof value === 'number' ? <Text style={s.rowValue}>{value}</Text> : value}
-    </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {shown}
+        <Ionicons name="chevron-forward" size={18} color={colors.slate400} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -151,11 +163,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
-/** Dashed box with a display headline, for "nothing here yet". */
+/** For "nothing here yet". */
 export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
   return (
     <View style={s.empty}>
-      <Display size={26}>{title}</Display>
+      <Display size={20}>{title}</Display>
       {body ? <Text style={s.emptyBody}>{body}</Text> : null}
       {action ? <View style={{ marginTop: space.md, alignSelf: 'stretch' }}>{action}</View> : null}
     </View>
@@ -178,32 +190,30 @@ export const s = StyleSheet.create({
   btnInner: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   btn_primary: { backgroundColor: colors.brand600 },
   btn_dark: { backgroundColor: colors.ink },
-  btn_secondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.ink },
+  btn_secondary: { backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
   btn_ghost: { backgroundColor: 'transparent', minHeight: 44 },
   btnPressed_primary: { backgroundColor: colors.ink },
   btnPressed_dark: { backgroundColor: colors.slate700 },
-  btnPressed_secondary: { backgroundColor: colors.ink },
-  btnPressed_ghost: { backgroundColor: 'rgba(18,17,16,0.06)' },
+  btnPressed_secondary: { backgroundColor: colors.slate100 },
+  btnPressed_ghost: { backgroundColor: colors.slate100 },
   btnOff: { opacity: 0.45 },
   btnText: { fontSize: 16, fontWeight: '700', letterSpacing: 0.1 },
-  card: { backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
+  card: { backgroundColor: colors.chalk, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.line, ...shadow },
   cardHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: space.sm,
+    gap: space.md,
     marginBottom: space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(18,17,16,0.18)',
-    borderStyle: 'dashed',
   },
-  badge: { alignSelf: 'flex-start', borderRadius: radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
-  badgeText: { fontFamily: fonts.mono, fontSize: 10.5, letterSpacing: 0.9, textTransform: 'uppercase' },
+  cardTitle: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: colors.ink },
+  badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeText: { fontFamily: fonts.semibold, fontSize: 12.5 },
   notice: { borderRadius: radius.sm, borderLeftWidth: 4, paddingVertical: space.lg, paddingHorizontal: space.lg },
   noticeTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, lineHeight: 20 },
   noticeBody: { fontSize: 14, marginTop: 4, lineHeight: 20, color: colors.slate700 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, gap: space.md },
-  rowRule: { borderBottomWidth: 1, borderBottomColor: 'rgba(18,17,16,0.12)', borderStyle: 'dashed' },
+  rowRule: { borderBottomWidth: 1, borderBottomColor: colors.line },
   rowLabel: { color: colors.slate600, fontSize: 14, flexShrink: 1 },
   rowValue: { color: colors.ink, fontSize: 14, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
   nav: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 14, paddingHorizontal: space.lg, minHeight: 56 },
@@ -211,11 +221,11 @@ export const s = StyleSheet.create({
   navTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
   navSub: { fontSize: 13, color: colors.slate500, marginTop: 2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.lg },
-  track: { width: 144, height: 4, backgroundColor: 'rgba(18,17,16,0.12)', overflow: 'hidden' },
-  runner: { width: 44, height: 4, backgroundColor: colors.brand600 },
+  track: { width: 144, height: 4, borderRadius: 2, backgroundColor: colors.slate200, overflow: 'hidden' },
+  runner: { width: 44, height: 4, borderRadius: 2, backgroundColor: colors.brand600 },
   errorText: { color: colors.slate600, fontSize: 15, textAlign: 'center', lineHeight: 21 },
-  empty: { borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(18,17,16,0.22)', borderRadius: radius.xl, padding: space.xl, alignItems: 'flex-start', gap: space.sm },
+  empty: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.chalk, borderRadius: radius.xl, padding: space.xl, alignItems: 'flex-start', gap: space.sm },
   emptyBody: { fontSize: 14, color: colors.slate600, lineHeight: 20 },
   splits: { flexDirection: 'row', gap: 3 },
-  split: { flex: 1, height: 8, backgroundColor: 'rgba(18,17,16,0.12)' },
+  split: { flex: 1, height: 8, backgroundColor: colors.slate200 },
 });

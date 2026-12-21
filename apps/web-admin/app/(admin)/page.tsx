@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { relative, statusLabel } from '@aci/web-shared';
 import { can, hasRole } from '@aci/contracts';
 import { useAuth, type SessionUser } from '@aci/web-shared/auth';
+import { UniversityDashboard } from '@/components/university-dashboard';
 import { useRequestCounts } from '@/lib/new-requests';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, ErrorState, PageHeader, PageLoader, Stat, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
@@ -95,7 +96,6 @@ function queueFor(user: SessionUser | null, toConfirm: number, d: Dashboard, req
   const renewals: QueueItem = { label: 'Renewals due', hint: 'Athletes must re-register and re-sign', count: d.statusCounts.RENEWALS_DUE ?? 0, href: '/renewals' };
   const signatures: QueueItem = { label: 'Awaiting signatures', hint: 'Approved — athlete still has to sign', count: app('AGREEMENTS_PENDING'), href: '/applications?status=AGREEMENTS_PENDING' };
   const withUni: QueueItem = { label: 'With university', hint: 'Waiting for the final decision', count: app('FORWARDED_TO_UNIVERSITY'), href: '/applications?status=FORWARDED_TO_UNIVERSITY' };
-  if (hasRole(user, 'UNIVERSITY_REP')) return [{ ...withUni, label: 'Awaiting your decision', hint: 'Approve or reject forwarded athletes' }, signatures, renewals];
   if (!can(user, 'applications.review'))
     return [
       { label: 'Fee not paid yet', hint: 'Applications waiting on payment', count: app('PAYMENT_PENDING'), href: '/applications?status=PAYMENT_PENDING' },
@@ -114,6 +114,11 @@ function queueFor(user: SessionUser | null, toConfirm: number, d: Dashboard, req
 }
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  return hasRole(user, 'UNIVERSITY_REP') ? <UniversityDashboard /> : <StaffDashboard />;
+}
+
+function StaffDashboard() {
   const { user } = useAuth();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['value']>('year');
   const [breakdown, setBreakdown] = useState<'uni' | 'sport'>('uni');

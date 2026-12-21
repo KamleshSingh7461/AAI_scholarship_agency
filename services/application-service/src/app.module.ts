@@ -8,7 +8,7 @@ import { ApplicationStateMachine } from './state-machine';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
 import { InvoiceService } from './invoice.service';
-import { InternalUniversityRequestsController, MyUniversityRequestsController, StaffUniversityRequestsController, UniversityRequestService } from './university-requests';
+import { InternalUniversityRequestsController, MyUniversityRequestsController, ReceivedRequestsController, StaffUniversityRequestsController, UniversityRequestService } from './university-requests';
 import { LifecycleService } from './lifecycle.service';
 import { ApplicationEventHandlers } from './event.handlers';
 import { InternalUniversityScopeController, MyApplicationsController, StaffApplicationsController } from './applications.controller';
@@ -21,6 +21,7 @@ import { InternalAwardsController, MyAwardsController, RenewalsController, Staff
   controllers: [
     MyUniversityRequestsController,
     StaffUniversityRequestsController,
+    ReceivedRequestsController,
     InternalUniversityRequestsController,
     MyApplicationsController,
     StaffApplicationsController,

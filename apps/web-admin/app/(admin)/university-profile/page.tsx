@@ -1,4 +1,5 @@
 'use client';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, PageHeader, PageLoader } from '@aci/web-shared/ui';
@@ -16,9 +17,9 @@ export default function UniversityProfilePage() {
   if (!u) return <PageLoader />;
   return (
     <div className="space-y-6">
-      <PageHeader title="University profile" subtitle={`How ${u.name} appears to athletes and parents on the public website.`} />
+      <PageHeader title="Public page" subtitle={`How ${u.name} appears to athletes and parents on the public website.`} />
       <PublishPanel kind="universities" item={u} onDone={() => void mutate()} />
-      <UniversityProfileEditor key={u.id} university={{ ...u, ...u.pendingChanges }} canEdit canFeature={false} onSaved={() => void mutate()} />
+      <UniversityProfileEditor key={u.id} university={{ ...u, ...u.pendingChanges }} canEdit={can(user, 'universities.profile')} canFeature={false} onSaved={() => void mutate()} />
     </div>
   );
 }

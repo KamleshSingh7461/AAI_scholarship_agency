@@ -23,12 +23,16 @@ export class PagesService {
 
   constructor(private readonly storage: StorageService) {}
 
-  async page(d: Document, page: number): Promise<{ pages: number; image: Buffer }> {
+  page(d: Document, page: number) {
+    return this.render(() => this.storage.getBuffer(d.storageKey), d.mimeType, page);
+  }
+
+  async render(load: () => Buffer | Promise<Buffer>, mimeType: string, page: number): Promise<{ pages: number; image: Buffer }> {
     if (this.waiting.length >= WAITING_MAX) throw new ServiceUnavailableException({ message: 'Many documents are being opened. Please try again in a moment.', code: 'BUSY' });
     if (this.running >= AT_ONCE) await new Promise<void>((go) => this.waiting.push(go));
     else this.running++;
     try {
-      const r = await this.draw(await this.storage.getBuffer(d.storageKey), d.mimeType, page);
+      const r = await this.draw(await load(), mimeType, page);
       if (!r.image) throw new NotFoundException({ message: 'This document has no such page', code: 'NOT_FOUND' });
       return { pages: r.pages, image: Buffer.from(r.image) };
     } finally {

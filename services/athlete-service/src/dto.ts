@@ -206,7 +206,8 @@ export class VerifyDocumentDto {
 }
 
 export class AthleteQuery extends PageQuery {
-  @IsOptional() @IsIn(['DRAFT', 'SUBMITTED', 'VERIFIED', 'CHANGES_REQUESTED', 'REJECTED']) status?: string;
+  /** Without a status: everybody who has sent the profile. ALL also finds those who have not. */
+  @IsOptional() @IsIn(['ALL', 'DRAFT', 'SUBMITTED', 'VERIFIED', 'CHANGES_REQUESTED', 'REJECTED']) status?: string;
   /** Submitted profiles only: where staff are with checking them (review-status.ts) */
   @IsOptional() @IsIn(['NOT_CHECKED', 'IN_PROGRESS', 'SEND_BACK', 'READY']) review?: string;
   @IsOptional() @IsString() @MaxLength(60) sport?: string;

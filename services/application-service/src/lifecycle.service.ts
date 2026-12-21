@@ -1,11 +1,14 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
-import { Events, type AwardStatusEvent, type AwardYearEvent } from '@aci/contracts';
+import { Events, Role, type AwardStatusEvent, type AwardYearEvent, type StaffPushRequestedEvent } from '@aci/contracts';
 import { addDays, APP_CONFIG, OutboxService, RedisService, startOfUtcDay } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
+import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
+import { WITH_OUR_TEAM } from './consent';
+import { MAX_ASKS } from './request-rules';
 import { ApplicationStateMachine } from './state-machine';
 import { Clients } from './clients';
 
@@ -19,6 +22,7 @@ export interface LifecycleReport {
   offersExpired: number;
   envelopesRetried: number;
   agreementReminders: number;
+  confirmReminders: number;
   paymentsExpired: number;
 }
 
@@ -38,6 +42,7 @@ export class LifecycleService implements OnModuleInit {
     @Inject(APP_CONFIG) private readonly config: ApplicationConfig,
     private readonly prisma: PrismaService,
     private readonly awards: AwardService,
+    private readonly applications: ApplicationService,
     private readonly sm: ApplicationStateMachine,
     private readonly clients: Clients,
     private readonly outbox: OutboxService,
@@ -74,6 +79,7 @@ export class LifecycleService implements OnModuleInit {
       offersExpired: 0,
       envelopesRetried: 0,
       agreementReminders: 0,
+      confirmReminders: 0,
       paymentsExpired: 0,
     };
     const liveAward = { status: { in: ['ACTIVE', 'RENEWAL_DUE', 'SUSPENDED'] } };
@@ -106,12 +112,15 @@ export class LifecycleService implements OnModuleInit {
       report.renewalsOpened++;
     }
 
-    // 3. DUE → OVERDUE once the anniversary passes
-    const overdue = await this.prisma.awardYear.updateMany({
-      where: { status: 'DUE', dueDate: { lt: today } },
-      data: { status: 'OVERDUE', overdueAt: new Date() },
+    // 3. DUE → OVERDUE once the anniversary passes; verifiers get one push a day, however many there are
+    report.overdue = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.awardYear.updateMany({
+        where: { status: 'DUE', dueDate: { lt: today } },
+        data: { status: 'OVERDUE', overdueAt: new Date() },
+      });
+      if (count) await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, { kind: 'RENEWAL_OVERDUE', userIds: [], may: 'awards.remind', role: Role.REVIEWER });
+      return count;
     });
-    report.overdue = overdue.count;
 
     // 4. OVERDUE past the grace period → year + award SUSPENDED
     const toSuspend = await this.prisma.awardYear.findMany({
@@ -177,6 +186,15 @@ export class LifecycleService implements OnModuleInit {
     for (const a of unsigned) {
       await this.awards.remind(a.id, null).catch(() => undefined);
       report.agreementReminders++;
+    }
+
+    // 8b. Athletes who still have to choose a course and accept the fee terms. After the last one our team calls.
+    const toConfirm = await this.prisma.application.findMany({
+      where: { status: { in: WITH_OUR_TEAM }, agencyConsentAt: null, confirmAskedAt: { lt: remindBefore }, confirmAskCount: { lt: MAX_ASKS } },
+    });
+    for (const app of toConfirm) {
+      await this.prisma.$transaction((tx) => this.applications.askToConfirm(tx, app));
+      report.confirmReminders++;
     }
 
     // 9. Abandoned unpaid applications

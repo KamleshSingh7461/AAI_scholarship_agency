@@ -23,6 +23,7 @@ export function publicUser(u: User) {
     emailConfirmed: !!u.email && !!u.emailVerifiedAt,
     status: u.status,
     universityId: u.universityId,
+    universityAccess: u.universityAccess,
     preferredOtpChannel: u.preferredOtpChannel,
     lastLoginAt: u.lastLoginAt,
     createdAt: u.createdAt,

@@ -18,7 +18,7 @@ import { can, Role, STAFF_ROLES } from '@aci/contracts';
 import { API, assertSecondPerson, AuditService, Can, CurrentUser, OutboxService, toPage, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { slugify } from './program.service';
-import { assertVersion, changesFrom, hold, NOTHING_WAITING, prepared, stale, tell } from './second-person';
+import { assertVersion, changesFrom, hold, NOTHING_WAITING, ownRemarks, prepared, stale, tell } from './second-person';
 import type { Prisma } from './generated/prisma';
 import {
   CreateAgreementDto,
@@ -39,6 +39,9 @@ export function assertUniversityScope(u: AuthUser, universityId: string) {
     throw new ForbiddenException({ message: 'You can only access your own university', code: 'FORBIDDEN' });
   }
 }
+
+/** Our own notes on an agreement stay with us. */
+const agreementFor = <T extends { notes: string | null }>(u: AuthUser, a: T): T => (u.role === Role.UNIVERSITY_REP ? { ...a, notes: null } : a);
 
 const date = (v?: string) => (v ? new Date(v) : undefined);
 
@@ -75,7 +78,7 @@ export class UniversityController {
       }),
       this.prisma.university.count({ where }),
     ]);
-    return toPage(items, total, q);
+    return toPage(items.map((x) => ownRemarks(x, u)), total, q);
   }
 
   /**
@@ -127,7 +130,7 @@ export class UniversityController {
       },
     });
     if (!uni) throw new NotFoundException({ message: 'University not found', code: 'NOT_FOUND' });
-    return mou ? uni : { ...uni, agreements: [] };
+    return { ...ownRemarks(uni, u), agreements: mou ? uni.agreements.map((a) => agreementFor(u, a)) : [] };
   }
 
   @Can('catalogue.edit')
@@ -170,22 +173,23 @@ export class UniversityController {
       if (count !== 1) throw stale();
       const uni = await tx.university.findUniqueOrThrow({ where: { id } });
       await this.audit.log(u, { action, entityType: 'University', entityId: id, before, after: uni }, tx);
-      if (uni.submittedAt && !before.submittedAt) await tell(this.outbox, tx, 'APPROVAL_WAITING', uni.preparedByIds, u);
+      if (uni.submittedAt && !before.submittedAt) await tell(this.outbox, tx, 'APPROVAL_WAITING', uni.preparedByIds, u, { universityId: uni.id, kind: 'PAGE', reference: uni.name });
       return uni;
     });
   }
 
   /** Tells the people who publish that a draft is ready. */
-  @Can('catalogue.edit')
+  @Can('catalogue.edit', 'universities.profile')
   @Post(':id/submit')
   @HttpCode(200)
   async submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    assertUniversityScope(u, id);
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.university.updateMany({ where: { id, status: { not: 'ACTIVE' } }, data: { submittedById: u.id, submittedAt: new Date(), returnNote: null } });
       if (count !== 1) throw new ConflictException({ message: 'This university is already public. Edits to it are sent for approval by themselves.', code: 'ALREADY_PUBLIC' });
       await this.audit.log(u, { action: 'university.submit', entityType: 'University', entityId: id }, tx);
       const uni = await tx.university.findUniqueOrThrow({ where: { id } });
-      await tell(this.outbox, tx, 'APPROVAL_WAITING', uni.preparedByIds, u);
+      await tell(this.outbox, tx, 'APPROVAL_WAITING', uni.preparedByIds, u, { universityId: uni.id, kind: 'PAGE', reference: uni.name });
       return uni;
     });
   }
@@ -207,7 +211,7 @@ export class UniversityController {
       if (count !== 1) throw stale();
       const uni = await tx.university.findUniqueOrThrow({ where: { id } });
       await this.audit.log(u, { action: 'university.publish', entityType: 'University', entityId: id, before, after: { ...uni, ...(alone ? { approvedAlone: alone } : {}) } }, tx);
-      await tell(this.outbox, tx, 'APPROVED', before.preparedByIds, u);
+      await tell(this.outbox, tx, 'APPROVED', before.preparedByIds, u, { universityId: uni.id, kind: 'PAGE', reference: uni.name });
       return uni;
     });
   }
@@ -222,7 +226,7 @@ export class UniversityController {
       if (count !== 1) throw new ConflictException({ message: 'Nothing is waiting for approval here. Reload the page.', code: 'NOTHING_WAITING' });
       await this.audit.log(u, { action: 'university.return', entityType: 'University', entityId: id, after: { note: dto.note } }, tx);
       const uni = await tx.university.findUniqueOrThrow({ where: { id } });
-      await tell(this.outbox, tx, 'RETURNED', uni.preparedByIds, u);
+      await tell(this.outbox, tx, 'RETURNED', uni.preparedByIds, u, { universityId: uni.id, kind: 'PAGE', reference: uni.name });
       return uni;
     });
   }
@@ -239,9 +243,9 @@ export class UniversityController {
 
   @Can('partnerships.read')
   @Get(':id/agreements')
-  agreements(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+  async agreements(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     assertUniversityScope(u, id);
-    return this.prisma.partnershipAgreement.findMany({ where: { universityId: id }, orderBy: { effectiveDate: 'desc' } });
+    return (await this.prisma.partnershipAgreement.findMany({ where: { universityId: id }, orderBy: { effectiveDate: 'desc' } })).map((a) => agreementFor(u, a));
   }
 
   @Can('partnerships.manage')

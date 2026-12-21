@@ -12,12 +12,15 @@ import {
   type PaymentEvent,
   type ProfileReviewedEvent,
   type ProfileSubmittedEvent,
+  type UniversityAlertEvent,
+  type UniversityAlertKind,
   type UniversityRequestChangedEvent,
   type UserRegisteredEvent,
 } from '@aci/contracts';
-import { APP_CONFIG, OnEvent, type EventContext } from '@aci/nest-common';
+import { APP_CONFIG, InternalHttpClient, OnEvent, type EventContext } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { NotificationService } from './notification.service';
+import { UNIVERSITY_PUSH } from './staff-push';
 import { StaffPushService } from './staff-push.service';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
@@ -31,6 +34,16 @@ const AGREEMENT_NAME: Record<string, string> = {
   AGENCY_RENEWAL: 'Representation Agreement Renewal',
 };
 
+const UNIVERSITY_ALERT: Record<UniversityAlertKind, string> = {
+  APPLICATION_NEW: 'university_new_application',
+  APPROVAL_RETURNED: 'university_approval_returned',
+  REQUEST_NEW: 'university_new_request',
+  SCHOLARSHIP_APPROVED: 'university_item_approved',
+  SCHOLARSHIP_RETURNED: 'university_item_returned',
+  PAGE_APPROVED: 'university_item_approved',
+  PAGE_RETURNED: 'university_item_returned',
+};
+
 /** Translates domain events into athlete-facing messages. */
 @Injectable()
 export class NotificationEvents {
@@ -38,7 +51,31 @@ export class NotificationEvents {
     private readonly notify: NotificationService,
     @Inject(APP_CONFIG) private readonly config: NotificationConfig,
     private readonly push: StaffPushService,
+    private readonly http: InternalHttpClient,
   ) {}
+
+  /** To everybody at the university who can sign in. When their names cannot be read this throws, and the event is tried again. */
+  @OnEvent(Events.UniversityAlert)
+  async onUniversityAlert(e: UniversityAlertEvent, { tx, event }: EventContext) {
+    const [people, university] = await Promise.all([
+      this.http.get<{ id: string; fullName: string | null; phone: string; email: string | null }[]>('auth', `/internal/users/university/${e.universityId}`),
+      this.http.get<{ name: string }>('university', `/internal/universities/${e.universityId}`),
+    ]);
+    for (const p of people.filter((x) => !e.onlyUserIds || e.onlyUserIds.includes(x.id))) {
+      await this.notify.enqueue(
+        {
+          templateKey: UNIVERSITY_ALERT[e.kind],
+          channels: ['WHATSAPP', 'EMAIL'],
+          to: { phone: p.phone, whatsapp: p.phone, email: p.email ?? undefined },
+          data: { name: p.fullName ?? 'there', universityName: university.name, reference: e.reference },
+          sourceEventId: event.id,
+        },
+        tx,
+      );
+    }
+    const { kind, may } = UNIVERSITY_PUSH[e.kind];
+    void this.push.toUniversity(kind, e.universityId, may, e.onlyUserIds);
+  }
 
   @OnEvent(Events.UserRegistered)
   async onUserRegistered(e: UserRegisteredEvent, { tx, event }: EventContext) {
@@ -84,6 +121,7 @@ export class NotificationEvents {
       tx,
     );
     if (e.status !== 'NEW') return;
+    void this.push.toStaff('REQUEST_NEW', 'requests.manage', { role: Role.REVIEWER });
     await this.notify.enqueue(
       {
         templateKey: 'university_request_staff',
@@ -94,6 +132,12 @@ export class NotificationEvents {
       },
       tx,
     );
+  }
+
+  /** Sent by the athlete, with the fee paid when there is one. Not for applications that staff enter themselves. */
+  @OnEvent(Events.ApplicationSubmitted)
+  onApplicationSubmitted() {
+    void this.push.toStaff('APPLICATION_NEW', 'applications.review', { role: Role.REVIEWER });
   }
 
   @OnEvent(Events.ApplicationStatusChanged)
@@ -142,6 +186,7 @@ export class NotificationEvents {
       { templateKey: 'award_activated', channels: ['WHATSAPP'], userId: e.athleteUserId, to: { whatsapp: e.whatsappNumber }, data: { name: e.athleteName, awardNo: e.awardNo, universityName: e.universityName }, sourceEventId: event.id },
       tx,
     );
+    void this.push.toUniversity('UNIVERSITY_AWARD', e.universityId, 'awards.registration');
   }
 
   @OnEvent(Events.AwardRenewalDue)

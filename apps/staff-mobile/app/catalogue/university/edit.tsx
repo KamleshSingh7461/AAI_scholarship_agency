@@ -1,7 +1,8 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { SPORTS } from '@aci/contracts';
+import { hasRole, SPORTS } from '@aci/contracts';
+import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
 import { changed, isLive, lines, withChanges, type University } from '@/lib/catalogue';
 import { useApi } from '@/lib/use-api';
@@ -13,6 +14,9 @@ import { Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
 
+const SOCIAL = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube'], ['linkedin', 'LinkedIn'], ['x', 'X (Twitter)']] as const;
+const webAddress = (s: string) => (/^https?:\/\//.test(s.trim()) ? s.trim() : `https://${s.trim()}`);
+
 /** What the server gets; empty means cleared. */
 const page = (f: ReturnType<typeof start>) => ({
   name: f.name.trim(),
@@ -20,7 +24,7 @@ const page = (f: ReturnType<typeof start>) => ({
   city: f.city.trim() || null,
   state: f.state.trim() || null,
   address: f.address.trim() || null,
-  website: f.website.trim() ? (/^https?:\/\//.test(f.website.trim()) ? f.website.trim() : `https://${f.website.trim()}`) : null,
+  website: f.website.trim() ? webAddress(f.website) : null,
   tagline: f.tagline.trim() || null,
   description: f.description.trim() || null,
   establishedYear: f.year.trim() ? Number(f.year) : null,
@@ -33,6 +37,7 @@ const page = (f: ReturnType<typeof start>) => ({
   logoUrl: f.logo[0] ?? null,
   coverImageUrl: f.cover[0] ?? null,
   galleryUrls: f.gallery,
+  socialLinks: Object.fromEntries(SOCIAL.filter(([k]) => f.social[k]?.trim()).map(([k]) => [k, webAddress(f.social[k]!)])),
 });
 
 const start = (u?: University) => ({
@@ -54,10 +59,12 @@ const start = (u?: University) => ({
   logo: u?.logoUrl ? [u.logoUrl] : ([] as string[]),
   cover: u?.coverImageUrl ? [u.coverImageUrl] : ([] as string[]),
   gallery: u?.galleryUrls ?? ([] as string[]),
+  social: { ...(u?.socialLinks ?? {}) } as Partial<Record<(typeof SOCIAL)[number][0], string>>,
 });
 
 export default function EditUniversity() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { user } = useAuth();
+  const id = useLocalSearchParams<{ id?: string }>().id ?? user?.universityId ?? undefined;
   const { data, error, reload } = useApi<University>(id ? `/universities/${id}` : null);
   if (id && !data) return error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />;
   return <Form university={data && withChanges(data)} />;
@@ -65,6 +72,9 @@ export default function EditUniversity() {
 
 function Form({ university: u }: { university?: University }) {
   const toast = useToast();
+  const { user } = useAuth();
+  // A university changes its page, but not its name: that is in the agreements
+  const rep = hasRole(user, 'UNIVERSITY_REP');
   const [first] = useState(() => start(u));
   const [f, setF] = useState(first);
   const [busy, setBusy] = useState(false);
@@ -77,7 +87,7 @@ function Form({ university: u }: { university?: University }) {
       if (u) {
         const body = changed(page(first), now);
         if (Object.keys(body).length) {
-          await api(`/universities/${u.id}`, { method: 'PATCH', body });
+          await api(`/universities/${u.id}${rep ? '/profile' : ''}`, { method: 'PATCH', body });
           toast(isLive(u) ? 'Sent for approval' : 'Saved');
         }
         router.back();
@@ -96,12 +106,12 @@ function Form({ university: u }: { university?: University }) {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: u ? 'Edit university' : 'New university' }} />
-      {u && isLive(u) ? <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.slate600 }}>This page is public. Your changes wait until a second person approves them.</Text> : null}
+      <Stack.Screen options={{ title: rep ? 'Edit your page' : u ? 'Edit university' : 'New university' }} />
+      {u && isLive(u) ? <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.slate600 }}>This page is public. Your changes wait until {rep ? 'Alumni Connect India' : 'a second person'} approves them.</Text> : null}
       <Card title="Basics">
         <View style={{ gap: space.lg }}>
-          <Field label="Name" maxLength={200} {...text('name')} />
-          <Field label="Short name" hint="For example LPU" maxLength={40} {...text('shortName')} />
+          {rep ? null : <Field label="Name" maxLength={200} {...text('name')} />}
+          {rep ? null : <Field label="Short name" hint="For example LPU" maxLength={40} {...text('shortName')} />}
           <Field label="City" maxLength={80} {...text('city')} />
           <Field label="State" maxLength={80} {...text('state')} />
           <Field label="Address" maxLength={300} {...text('address')} />
@@ -132,8 +142,15 @@ function Form({ university: u }: { university?: University }) {
           <Field label="Phone" maxLength={20} keyboardType="phone-pad" {...text('phone')} />
         </View>
       </Card>
+      <Card title="Social media">
+        <View style={{ gap: space.lg }}>
+          {SOCIAL.map(([k, label]) => (
+            <Field key={k} label={label} placeholder="https://" autoCapitalize="none" autoCorrect={false} keyboardType="url" value={f.social[k] ?? ''} onChangeText={(v) => setF((x) => ({ ...x, social: { ...x.social, [k]: v } }))} />
+          ))}
+        </View>
+      </Card>
       <Button title={u ? 'Save' : 'Save as draft'} loading={busy} disabled={f.name.trim().length < 2} onPress={() => void save()} />
-      <Text style={{ fontSize: 13.5, lineHeight: 19, color: colors.slate500 }}>Social media links, agreements and seat allocations are in the web portal.</Text>
+      <Text style={{ fontSize: 13.5, lineHeight: 19, color: colors.slate500 }}>{rep ? 'To change the name of the university, ask Alumni Connect India.' : 'Agreements and seat allocations are in the web portal.'}</Text>
     </Screen>
   );
 }

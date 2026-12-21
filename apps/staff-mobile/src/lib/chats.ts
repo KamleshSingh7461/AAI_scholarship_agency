@@ -1,3 +1,4 @@
+import { normalizePhone } from '@aci/contracts';
 import type { Tone } from './format';
 
 /** WhatsApp chats, as answered by /notifications/whatsapp/inbox. */
@@ -13,16 +14,26 @@ export interface Chat {
   assigneeName: string | null;
   /** Not read by me */
   unreadCount: number;
+  /** Their messages nobody has answered yet */
+  unanswered: number;
   lastMessageAt: string;
   lastMessagePreview: string | null;
   lastDirection: 'IN' | 'OUT' | null;
+  /** What they last wrote, when the chat waits for an answer but our auto-reply came after it */
+  waitingText?: string | null;
   lastInboundAt: string | null;
   windowOpen: boolean;
   botMode: 'BOT' | 'HUMAN';
+  tags: string[];
+  /** website: they came from our website */
+  source: string;
+  createdAt: string;
 }
 export interface ChatDetail extends Chat {
   windowClosesAt: string | null;
   optedOut: boolean;
+  /** The auto-reply is switched on for the company */
+  botEnabled: boolean;
 }
 export interface ChatList {
   unread: Chat[];
@@ -33,6 +44,14 @@ export interface ChatCounts {
   mine: number;
   unassigned: number;
   unanswered: number;
+  unread: number;
+  status: Record<ChatStatus, number>;
+  tags: { value: string; count: number }[];
+}
+export interface Colleague {
+  id: string;
+  fullName: string | null;
+  phone: string;
 }
 export interface Message {
   type: 'message';
@@ -44,6 +63,8 @@ export interface Message {
   body: string;
   mediaId: string | null;
   mediaMime: string | null;
+  fileName: string | null;
+  templateName: string | null;
   providerMessageId: string | null;
   replyToProviderId: string | null;
   status: string | null;
@@ -56,6 +77,11 @@ export interface SystemMessage {
   id: string;
   at: string;
   body: string;
+  status: string;
+  deliveryStatus: string | null;
+  deliveryError: string | null;
+  campaignId: string | null;
+  automationId: string | null;
 }
 export interface ChatEvent {
   type: 'event';
@@ -70,6 +96,7 @@ export type TimelineItem = Message | SystemMessage | ChatEvent;
 export interface QuickReply {
   id: string;
   title: string;
+  shortcut: string;
   body: string;
 }
 export interface Template {
@@ -85,12 +112,46 @@ export interface Template {
 export const CHAT_STATUS: Record<ChatStatus, { label: string; tone: Tone }> = {
   NEW: { label: 'New', tone: 'green' },
   OPEN: { label: 'Open', tone: 'blue' },
-  WAITING: { label: 'Answered', tone: 'gray' },
+  WAITING: { label: 'Waiting for them', tone: 'amber' },
   RESOLVED: { label: 'Closed', tone: 'gray' },
 };
 
+/** What the auto-reply puts on a chat it gave to the team, in plain words. */
+export const tagName = (t: string) => (t === 'needs-reply' ? 'needs a reply' : t);
+/** The person's own words as a tag: small letters, once. */
+export const addTag = (tags: string[], text: string) => {
+  const t = text.trim().toLowerCase();
+  return !t || tags.includes(t) ? tags : [...tags, t];
+};
+
+export interface ChatFilter {
+  status: ChatStatus | null;
+  unread: boolean;
+  tag: string | null;
+  person: string | null;
+}
+export const NO_FILTER: ChatFilter = { status: null, unread: false, tag: null, person: null };
+export const filterCount = (f: ChatFilter) => [f.status, f.unread, f.tag, f.person].filter(Boolean).length;
+export const filterQuery = (f: ChatFilter): Record<string, string> => ({
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.unread ? { unread: 'true' } : {}),
+  ...(f.tag ? { tag: f.tag } : {}),
+  ...(f.person ? { assignee: f.person } : {}),
+});
+
+/** How an attachment opens: a picture, pages, sound, or only its name (video, Word files). */
+export function mediaKind(m: Pick<Message, 'kind' | 'mediaId' | 'mediaMime'>): 'picture' | 'pages' | 'voice' | 'other' | null {
+  if (!m.mediaId) return null;
+  if (m.kind === 'image' || m.kind === 'sticker' || m.mediaMime?.startsWith('image/')) return 'picture';
+  if (m.mediaMime?.startsWith('application/pdf')) return 'pages';
+  if (m.kind === 'audio' || m.mediaMime?.startsWith('audio/')) return 'voice';
+  return 'other';
+}
+
 type Named = { profileName: string | null };
-export const prettyPhone = (p: string) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
+export const prettyPhone = (p: string | null | undefined) => (p ?? '').replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
+/** The mobile number in a search box, when somebody typed a whole one. */
+export const newNumber = (q: string) => (/^\+?[\d\s-]+$/.test(q) && q.replace(/\D/g, '').length >= 10 ? normalizePhone(q) : null);
 export const chatName = (c: Named & { phone: string }) => c.profileName?.trim() || prettyPhone(c.phone);
 export const firstName = (c: Named) => (c.profileName ?? '').trim().split(/\s+/)[0] ?? '';
 export const fillQuick = (body: string, c: Named) => body.replace(/\{\{\s*(first_)?name\s*\}\}/gi, () => firstName(c) || 'there');
@@ -106,6 +167,15 @@ export function closingSoon(closesAt: string | null, now: number): string | null
   const min = closesAt ? Math.floor((new Date(closesAt).getTime() - now) / 60_000) : -1;
   if (min < 0 || min >= 120) return null;
   return min >= 60 ? `1 hour ${min - 60} minutes` : `${min} minutes`;
+}
+
+/** For a chat that waits for an answer: how long a normal reply is still possible, or that only a template is left. */
+export function replyLimit(c: Pick<Chat, 'unanswered' | 'lastInboundAt' | 'status'>, now: number): string | null {
+  if (!c.unanswered || !c.lastInboundAt || c.status === 'RESOLVED') return null;
+  const closes = new Date(c.lastInboundAt).getTime() + 24 * 3_600_000;
+  if (closes <= now) return 'Only a template now';
+  const left = closingSoon(new Date(closes).toISOString(), now);
+  return left && `${left} left`;
 }
 
 export const clock = (d: string) => new Date(d).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });

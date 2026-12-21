@@ -1,10 +1,11 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { can, Role } from '@aci/contracts';
-import { API, Can, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, Can, CONTACT_DOCUMENT_TYPES, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { AthleteService, ageOn, FULL, isAadhaarVerified, requiredDocuments, type FullProfile } from './athlete.service';
 import { applyReadiness } from './apply-ready';
 import { athleteNeeds, needsText } from './athlete-needs';
+import { searchAthletes } from './athlete-search';
 import { IdentityService } from './identity.service';
 import { PrismaService } from './prisma.service';
 import { ReviewTrailService } from './review-trail.service';
@@ -26,6 +27,9 @@ import {
 import type { Prisma } from './generated/prisma';
 
 const LITE = { sports: true, identity: { select: { status: true } } } satisfies Prisma.AthleteProfileInclude;
+
+/** A sent profile should be decided within this many days. */
+const LATE_CHECK_DAYS = 2;
 
 /** What reviewState needs. */
 const CHECKS = {
@@ -73,6 +77,29 @@ export function summary(p: FullProfile | (Prisma.AthleteProfileGetPayload<{ incl
 export function basics(p: Prisma.AthleteProfileGetPayload<{ include: typeof LITE }>) {
   const { profileId, userId, athleteCode, status, currentClass, aadhaarVerified, fullName, firstName, lastName, phone, primarySport, submittedAt, isMinor } = summary(p);
   return { profileId, userId, athleteCode, status, currentClass, aadhaarVerified, fullName, firstName, lastName, phone, primarySport, submittedAt, isMinor };
+}
+
+/** Every field of a profile that lets somebody reach the athlete, or their family, without us. */
+const CONTACT_FIELDS = ['phone', 'whatsappNumber', 'email', 'addressLine', 'zipCode'] as const;
+const GUARDIAN_CONTACT = ['guardianPhone', 'guardianEmail'] as const;
+
+/** Before a scholarship is awarded the university reaches the athlete through us: no phone, email, address or guardian contact. */
+export function withoutContacts<T extends Record<string, any>>(row: T, open: boolean): T & { contactsShared: boolean } {
+  if (open) return { ...row, contactsShared: true };
+  const out: Record<string, any> = { ...row, contactsShared: false };
+  for (const k of CONTACT_FIELDS) if (k in out) out[k] = null;
+  if (out.guardian && typeof out.guardian === 'object') out.guardian = { name: out.guardian.name ?? null, relation: out.guardian.relation ?? null, phone: null, email: null };
+  return out as T & { contactsShared: boolean };
+}
+
+/** The full profile for a university: also the references' and guardian's contacts, and the files with an address on them. */
+export function profileForUniversity<T extends Record<string, any>>(p: T, open: boolean) {
+  if (open) return { ...p, contactsShared: true };
+  const out: Record<string, any> = withoutContacts(p, false);
+  for (const k of GUARDIAN_CONTACT) if (k in out) out[k] = null;
+  if (Array.isArray(out.references)) out.references = out.references.map((r: any) => ({ ...r, phone: null, email: null }));
+  if (Array.isArray(out.documents)) out.documents = out.documents.filter((d: any) => !CONTACT_DOCUMENT_TYPES.includes(d.type));
+  return out;
 }
 
 @ApiTags('athlete (self)')
@@ -173,28 +200,29 @@ export class AthleteAdminController {
 
   /** University reps only see athletes whose application reached their university; staff see everyone. */
   private async scope(u: AuthUser): Promise<Prisma.AthleteProfileWhereInput> {
-    if (!isUniversityRep(u)) return {};
+    return (await this.repScope(u)).where;
+  }
+
+  /** Also whose contact details the university may see: only athletes whose scholarship there is awarded. */
+  private async repScope(u: AuthUser): Promise<{ where: Prisma.AthleteProfileWhereInput; contacts: (userId: string) => boolean }> {
+    if (!isUniversityRep(u)) return { where: {}, contacts: () => true };
     const s = await fetchUniversityScope(this.http, u);
-    return { userId: { in: s.athleteUserIds } };
+    const open = new Set(s.contactUserIds ?? []);
+    return { where: { userId: { in: s.athleteUserIds } }, contacts: (id) => open.has(id) };
+  }
+
+  private missing(p: FullProfile) {
+    return athleteNeeds({ status: p.status, remaining: this.svc.completeness(p).progress.remaining, documents: p.documents });
   }
 
   @Get()
   async list(@Query() q: AthleteQuery, @CurrentUser() u: AuthUser) {
+    const rep = await this.repScope(u);
     const where: Prisma.AthleteProfileWhereInput = {
-      ...(await this.scope(u)),
-      ...(q.status ? { status: q.status } : { status: { not: 'DRAFT' } }),
+      ...rep.where,
+      ...(q.status === 'ALL' ? {} : { status: q.status ?? { not: 'DRAFT' } }),
       ...(q.sport ? { sports: { primarySport: { equals: q.sport, mode: 'insensitive' } } } : {}),
-      ...(q.q
-        ? {
-            OR: [
-              { firstName: { contains: q.q, mode: 'insensitive' } },
-              { lastName: { contains: q.q, mode: 'insensitive' } },
-              { athleteCode: { contains: q.q, mode: 'insensitive' } },
-              { phone: { contains: q.q } },
-              { email: { contains: q.q, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
+      ...searchAthletes(q.q),
     };
     // How far staff are with the documents is for the people who check them.
     const staff = can(u, 'athletes.verify');
@@ -203,12 +231,12 @@ export class AthleteAdminController {
       where.id = { in: rows.filter((r) => reviewState(r.documents, requiredDocuments(r)) === q.review).map((r) => r.id) };
     }
     const [items, total] = await Promise.all([
-      this.prisma.athleteProfile.findMany({ where, include: LIST, orderBy: { submittedAt: 'desc' }, skip: q.skip, take: q.pageSize }),
+      this.prisma.athleteProfile.findMany({ where, include: LIST, orderBy: [{ submittedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], skip: q.skip, take: q.pageSize }),
       this.prisma.athleteProfile.count({ where }),
     ]);
-    if (!can(u, 'athletes.profile')) return toPage(items.map(basics), total, q);
+    if (!can(u, 'athletes.profile')) return toPage(items.map((p) => withoutContacts(basics(p), rep.contacts(p.userId))), total, q);
     const reviews = staff ? await this.trail.forList(items) : null;
-    return toPage(items.map((p) => ({ ...summary(p), ...(reviews ? { review: reviews.get(p.id) } : {}) })), total, q);
+    return toPage(items.map((p) => ({ ...withoutContacts(summary(p), rep.contacts(p.userId)), ...(reviews ? { review: reviews.get(p.id) } : {}) })), total, q);
   }
 
   @Get('stats')
@@ -226,18 +254,41 @@ export class AthleteAdminController {
     };
   }
 
+  /** Profiles waiting too long for a check, and the decisions of the last 7 days. */
+  @Can('athletes.verify')
+  @Get('kpis')
+  async kpis(@CurrentUser() u: AuthUser) {
+    const DAY = 86_400_000;
+    const late = new Date(Date.now() - LATE_CHECK_DAYS * DAY);
+    const decided = { action: { in: ['profile.verified', 'profile.changes_requested', 'profile.rejected'] }, entityType: 'AthleteProfile', createdAt: { gte: new Date(Date.now() - 7 * DAY) } };
+    const [waiting, lateCount, oldest, week, mine] = await Promise.all([
+      this.prisma.athleteProfile.count({ where: { status: 'SUBMITTED' } }),
+      this.prisma.athleteProfile.count({ where: { status: 'SUBMITTED', submittedAt: { lt: late } } }),
+      this.prisma.athleteProfile.findFirst({ where: { status: 'SUBMITTED', submittedAt: { not: null } }, orderBy: { submittedAt: 'asc' }, select: { submittedAt: true } }),
+      this.prisma.auditLog.count({ where: decided }),
+      this.prisma.auditLog.count({ where: { ...decided, actorId: u.id } }),
+    ]);
+    return { waiting, late: { days: LATE_CHECK_DAYS, count: lateCount }, oldestAt: oldest?.submittedAt ?? null, decidedWeek: { team: week, mine } };
+  }
+
+  /**
+   * Also what the athlete still has to add, and which documents are checked, so whoever helps them can say it. Only the
+   * kind and the state of a document: the file itself needs documents.personal.
+   */
   @Get(':id/basics')
   async basic(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    const p = await this.prisma.athleteProfile.findFirst({ where: { id, ...(await this.scope(u)) }, include: LITE });
+    const rep = await this.repScope(u);
+    const p = await this.prisma.athleteProfile.findFirst({ where: { id, ...rep.where }, include: FULL });
     if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
-    return basics(p);
+    return { ...withoutContacts(basics(p), rep.contacts(p.userId)), missing: this.missing(p), documents: p.documents.map((d) => ({ type: d.type, status: d.verificationStatus })) };
   }
 
   @Can('athletes.profile')
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    const rep = await this.repScope(u);
     const p = await this.prisma.athleteProfile.findFirst({
-      where: { id, ...(await this.scope(u)) },
+      where: { id, ...rep.where },
       include: FULL,
     });
     if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
@@ -245,7 +296,7 @@ export class AthleteAdminController {
     // Universities see whether the athlete is verified, not the details of the check.
     if (isUniversityRep(u)) {
       const identity = isAadhaarVerified(p) ? { status: p.identity!.status, verifiedAt: p.identity!.verifiedAt } : null;
-      return { profile: { ...p, identity }, completeness };
+      return { profile: profileForUniversity({ ...p, identity }, rep.contacts(p.userId)), completeness };
     }
     await this.trail.opened(p.id, u);
     return { profile: p, completeness };

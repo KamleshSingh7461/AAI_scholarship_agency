@@ -55,7 +55,7 @@ function LoginInner() {
       <div className="relative hidden flex-col overflow-hidden bg-ink text-paper lg:flex">
         <div className="flex flex-1 flex-col justify-between p-12 xl:p-16">
           <a href={PUBLIC_SITE} className="inline-flex self-start" aria-label="Alumni Connect India home">
-            <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-11 w-auto invert" priority />
+            <Image src="/wordmark-white.png" alt="Alumni Connect India" width={1200} height={271} className="h-11 w-auto" priority />
           </a>
           <div>
             <p className="eyebrow text-brand-400">Athlete portal</p>
@@ -88,7 +88,7 @@ function LoginInner() {
 
       <div className="flex flex-col px-4 py-8 sm:px-8">
         <a href={PUBLIC_SITE} className="inline-flex self-start lg:hidden" aria-label="Alumni Connect India home">
-          <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-9 w-auto" priority />
+          <Image src="/wordmark.png" alt="Alumni Connect India" width={1200} height={271} className="h-9 w-auto" priority />
         </a>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-md">

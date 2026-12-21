@@ -34,7 +34,26 @@ export interface University extends Publishable {
   logoUrl: string | null;
   coverImageUrl: string | null;
   galleryUrls: string[];
+  socialLinks: Record<string, string> | null;
   programs?: Scholarship[];
+  /** Who we talk to there; not public */
+  contactName?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  /** Empty for those who may not see partnerships */
+  agreements?: { id: string; title: string; referenceNo: string | null; effectiveDate: string; expiresAt: string | null; status: string; documentId: string | null }[];
+}
+export interface Allocation {
+  id: string;
+  capacity: number;
+  assignedToPrograms: number;
+  awarded: number;
+  transferLetterDocumentId: string | null;
+  valuationLetterDocumentId: string | null;
+  academicYear: string;
+  totalSeats: number;
+  rolledOverSeats: number;
+  status: string;
 }
 
 export interface Scholarship extends Publishable {

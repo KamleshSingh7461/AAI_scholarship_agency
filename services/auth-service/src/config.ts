@@ -21,6 +21,7 @@ const cfg = loadConfig('auth', {
   AUTH_STAFF_SESSION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   /** Staff app versions below this must update before they can be used. */
   AUTH_STAFF_APP_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
+  AUTH_UNIVERSITY_APP_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
   AUTH_DEV_ECHO_OTP: zBool.default(false),
   AUTH_COOKIE_DOMAIN: z.string().optional(),
   /**

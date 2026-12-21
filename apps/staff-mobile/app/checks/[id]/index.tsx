@@ -2,14 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { can } from '@aci/contracts';
+import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
-import { activityLine, day, DOC_STATUS, docLabel, notReady, type Activity, type Dossier } from '@/lib/athletes';
+import { activityLine, day, DOC_STATUS, docLabel, notReady, PROFILE_STATUS, type Activity, type Dossier } from '@/lib/athletes';
+import { prettyPhone } from '@/lib/chats';
 import { confirm } from '@/lib/confirm';
 import { ago, statusLabel } from '@/lib/format';
 import { useApi } from '@/lib/use-api';
 import { usePoll } from '@/lib/use-poll';
 import { Badge, Button, Card, ErrorState, Loader, Notice, Row } from '@/ui/components';
 import { Field } from '@/ui/field';
+import { AthleteWork, ProfileCards } from '@/ui/profile-cards';
 import { Screen } from '@/ui/screen';
 import { Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
@@ -27,6 +31,7 @@ const ASK: Record<Ask['kind'], { title: string; note: string; button: string }> 
 export default function CheckProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const toast = useToast();
+  const { user } = useAuth();
   const { data, error, refreshing, reload, refresh } = useApi<Dossier>(`/athletes/${id}`);
   const activity = useApi<{ items: Activity[] }>(`/athletes/${id}/activity`);
   const again = () => Promise.all([reload(), activity.reload()]);
@@ -85,22 +90,35 @@ export default function CheckProfile() {
       </View>
     </Card>
   ) : null;
+  // The list is newest first, so this is the latest thing somebody did with the document
+  const lastOn = (type: string) => {
+    const x = activity.data?.items.find((i) => i.documentType === type);
+    return x && `${activityLine({ ...x, documentType: null })}, ${ago(x.at)}`;
+  };
   const rejectedText = p.documents.filter((d) => d.verificationStatus === 'REJECTED').map((d) => `${docLabel(d.type)}: ${d.remarks ?? 'please upload it again'}`).join('\n');
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void Promise.all([refresh(), activity.reload()])}>
       <Stack.Screen options={{ title: name || 'Profile' }} />
-      <Card title={p.athleteCode ?? 'Profile'} right={<Badge label={statusLabel(p.status)} tone={p.status === 'VERIFIED' ? 'green' : p.status === 'SUBMITTED' ? 'amber' : 'gray'} />}>
+      <Card title={p.athleteCode ?? 'Profile'} right={<Badge label={PROFILE_STATUS[p.status]?.label ?? statusLabel(p.status)} tone={PROFILE_STATUS[p.status]?.tone} />}>
         <Row label="Name" value={name || '—'} />
         <Row label="Date of birth" value={`${day(p.dateOfBirth)}${data.completeness.isMinor ? ' (under 18)' : ''}`} />
         <Row label="Gender" value={statusLabel(p.gender)} />
         <Row label="Nationality" value={p.nationality ?? '—'} />
-        <Row label="Mobile" value={p.phone} />
-        <Row label="Address" value={[p.addressLine, p.city, p.state, p.zipCode].filter(Boolean).join(', ') || '—'} />
-        {p.guardianName ? <Row label="Guardian" value={[p.guardianName, p.guardianRelation, p.guardianPhone].filter(Boolean).join(', ')} /> : null}
-        <Row label="Sport" value={[p.sports?.primarySport, p.sports?.currentClub].filter(Boolean).join(', ') || '—'} last={!p.sports?.bestPerformance} />
-        {p.sports?.bestPerformance ? <Row label="Best performance" value={p.sports.bestPerformance} last /> : null}
+        <Row label="Mobile" value={prettyPhone(p.phone)} />
+        {p.whatsappNumber && p.whatsappNumber !== p.phone ? <Row label="WhatsApp" value={prettyPhone(p.whatsappNumber)} /> : null}
+        <Row label="Email" value={p.email ?? '—'} />
+        <Row label="Address" value={[p.addressLine, p.city, p.state, p.zipCode, p.country].filter(Boolean).join(', ') || '—'} />
+        {p.guardianName ? <Row label="Guardian" value={[p.guardianName, p.guardianRelation, p.guardianPhone, p.guardianEmail].filter(Boolean).join(', ')} /> : null}
+        <Row label="Studies now" value={p.currentClass ? statusLabel(p.currentClass) : '—'} />
+        <Row label="Sent" value={p.submittedAt ? day(p.submittedAt) : 'Not yet'} last />
+        {p.profilePhotoDocumentId ? <Button title="Look at the photo" icon="person-outline" variant="secondary" style={{ marginTop: space.md }} onPress={() => router.push({ pathname: '/file', params: { doc: p.profilePhotoDocumentId!, title: 'Profile photo' } })} /> : null}
       </Card>
+      {p.reviewRemarks ? (
+        <Notice tone="gray" title={`Last remarks to the athlete${p.reviewedAt ? `, ${day(p.reviewedAt)}` : ''}`}>
+          {p.reviewRemarks}
+        </Notice>
+      ) : null}
       {data.completeness.missing.length ? <Notice title="Something is missing">{data.completeness.missing.join(' · ')}</Notice> : null}
 
       {aad ? (
@@ -108,7 +126,10 @@ export default function CheckProfile() {
           {aad.status === 'REVIEW' ? <Text style={st.text}>Aadhaar and the profile do not match. Look at the documents or call the athlete before you decide.</Text> : null}
           <Row label="Name" value={compare('name', aad.verifiedName, name || '—')} />
           <Row label="Date of birth" value={compare('dateOfBirth', aad.verifiedDateOfBirth ? day(aad.verifiedDateOfBirth) : `Year ${aad.verifiedYearOfBirth} only`, day(p.dateOfBirth))} />
-          <Row label="Gender" value={compare('gender', statusLabel(aad.verifiedGender), statusLabel(p.gender))} last />
+          <Row label="Gender" value={compare('gender', statusLabel(aad.verifiedGender), statusLabel(p.gender))} />
+          <Row label="Agreed by" value={`${aad.consentBy === 'GUARDIAN' ? `Guardian ${aad.consentGuardianName ?? ''}` : 'The athlete'}, ${day(aad.consentAt)}`} last={!aad.verifiedAt && !aad.remarks} />
+          {aad.verifiedAt ? <Row label="Checked" value={day(aad.verifiedAt)} last={!aad.remarks} /> : null}
+          {aad.remarks ? <Row label="Remarks" value={aad.remarks} last /> : null}
           <View style={{ gap: space.sm, marginTop: space.md }}>
             {aad.status === 'REVIEW' ? <Button title="Use the Aadhaar details" loading={busy} onPress={() => void useAadhaar()} /> : null}
             {aad.status !== 'REJECTED' ? <Button title="Reject the Aadhaar check" variant="secondary" onPress={() => setAsk({ kind: 'ID_REJECT', text: '' })} /> : null}
@@ -130,6 +151,7 @@ export default function CheckProfile() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 15.5, fontWeight: '700' }}>{docLabel(d.type)}</Text>
               {data.completeness.requiredDocuments.includes(d.type) ? null : <Text style={{ fontSize: 13, color: colors.slate500 }}>Not required</Text>}
+              {lastOn(d.type) ? <Text style={{ fontSize: 13, color: colors.slate500 }}>{lastOn(d.type)}</Text> : null}
               {d.remarks ? <Text style={{ fontSize: 13, color: colors.brand700 }}>{d.remarks}</Text> : null}
             </View>
             <Badge label={DOC_STATUS[d.verificationStatus].label} tone={DOC_STATUS[d.verificationStatus].tone} />
@@ -137,6 +159,8 @@ export default function CheckProfile() {
           </Pressable>
         ))}
       </Card>
+
+      <ProfileCards profile={p} />
 
       {['SUBMITTED', 'CHANGES_REQUESTED', 'VERIFIED'].includes(p.status) ? (
         <View style={{ gap: space.sm }}>
@@ -151,6 +175,8 @@ export default function CheckProfile() {
         </View>
       ) : null}
       {ask && !ask.kind.startsWith('ID_') ? askBox : null}
+
+      <AthleteWork userId={p.userId} applications={can(user, 'applications.read')} requests={can(user, 'requests.manage')} />
 
       {activity.data?.items.length ? (
         <Card title="Who did what">

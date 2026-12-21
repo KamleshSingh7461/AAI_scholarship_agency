@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
-import { date, money } from '@aci/web-shared';
+import { date, fromMinorUnits, money, statusLabel } from '@aci/web-shared';
 import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Select, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
+import { DownloadList } from '@/components/download-list';
 import { Money } from '@/components/money';
 import { AwardScholarshipModal } from '@/components/award-scholarship';
 import type { Award, Paged, University } from '@/lib/types';
@@ -24,6 +25,7 @@ export default function StudentsPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [awardOpen, setAwardOpen] = useState(false);
   const { data, mutate } = useApi<Paged<Award>>('/awards', { q, status, universityId, sport, durationYears, page, pageSize: 25 });
+  const rep = user?.role === 'UNIVERSITY_REP';
   const { data: unis } = useApi<Paged<University>>('/universities', { pageSize: 100 });
 
   return (
@@ -31,9 +33,31 @@ export default function StudentsPage() {
       <PageHeader
         title="Students"
         breadcrumb="Home / Students"
-        subtitle="Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed representation agreement."
+        subtitle={rep ? 'Athletes with a scholarship at your university: value, signatures and yearly renewals.' : 'Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed representation agreement.'}
         actions={
-          can(user, 'applications.create') && (
+          rep ? (
+            <DownloadList<Award>
+              path="/awards"
+              query={{ q, status, sport, durationYears }}
+              name="students"
+              columns={[
+                ['Award no.', (a) => a.awardNo],
+                ['Student', (a) => a.athleteName],
+                ['Student ID', (a) => a.athleteCode],
+                ['WhatsApp', (a) => a.whatsappNumber],
+                ['Sport', (a) => a.sport],
+                ['Scholarship', (a) => a.programName],
+                ['Academic year', (a) => a.academicYear],
+                ['Years', (a) => a.durationYears],
+                ['Current year', (a) => a.currentYear],
+                ['Currency', (a) => a.currency],
+                ['Value per year', (a) => fromMinorUnits(a.annualValue)],
+                ['Total value', (a) => fromMinorUnits(a.totalValue)],
+                ['Granted', (a) => a.grantDate?.slice(0, 10)],
+                ['Status', (a) => statusLabel(a.status)],
+              ]}
+            />
+          ) : can(user, 'applications.create') && (
             <Button onClick={() => setAwardOpen(true)}>
               Award scholarship
             </Button>
@@ -46,10 +70,10 @@ export default function StudentsPage() {
             <label className="relative">
               <Input placeholder="Name, student ID, award no, WhatsApp…" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
             </label>
-            <Select value={universityId} onChange={(e) => (setUniversityId(e.target.value), setPage(1))}>
+            {!rep && <Select value={universityId} onChange={(e) => (setUniversityId(e.target.value), setPage(1))}>
               <option value="">School: All</option>
               {unis?.items.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </Select>
+            </Select>}
             <Input placeholder="Sport: All" value={sport} onChange={(e) => (setSport(e.target.value), setPage(1))} />
             <Select value={durationYears} onChange={(e) => (setDuration(e.target.value), setPage(1))}>
               <option value="">Type: All</option>
@@ -83,8 +107,8 @@ export default function StudentsPage() {
                   <Th>Student</Th>
                   <Th>Student ID</Th>
                   <Th>WhatsApp #</Th>
-                  <Th>Date passed out</Th>
-                  <Th>School</Th>
+                  <Th>{rep ? 'Granted' : 'Date passed out'}</Th>
+                  <Th>{rep ? 'Scholarship' : 'School'}</Th>
                   <Th>Sport</Th>
                   <Th>Award</Th>
                   <Th className="text-right">Total value</Th>
@@ -107,7 +131,7 @@ export default function StudentsPage() {
                       <Td className="font-mono text-xs">{a.athleteCode}</Td>
                       <Td className="whitespace-nowrap">{a.whatsappNumber}</Td>
                       <Td className="whitespace-nowrap">{a.grantDate ? date(a.grantDate) : <span className="text-slate-400">Not yet signed</span>}</Td>
-                      <Td>{a.universityName}</Td>
+                      <Td>{rep ? a.programName : a.universityName}</Td>
                       <Td>{a.sport}</Td>
                       <Td className="whitespace-nowrap">{a.durationYears}-Year</Td>
                       <Td className="text-right font-semibold">

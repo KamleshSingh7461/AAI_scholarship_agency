@@ -286,6 +286,8 @@ model WaConversation {
   clearedAt          DateTime?
   /// When staff were told that the 24-hour reply time is nearly over
   windowWarnedAt     DateTime?
+  /// When staff were told that it waits longer than the reply target (chat-kpis.ts)
+  lateWarnedAt       DateTime?
   /// Auto-reply menu: BOT (the bot answers) | HUMAN (handed to the team, or staff took over: the bot stays quiet until the chat is resolved)
   botMode            String    @default("BOT")
   /// When the bot handed the chat to the team
@@ -355,6 +357,7 @@ model WaMessage {
 
   @@index([conversationId, createdAt])
   @@index([conversationId, receivedAt])
+  @@index([receivedAt])
   @@map("wa_messages")
 }
 
@@ -441,4 +444,24 @@ model WaQuickReply {
   updatedAt   DateTime @updatedAt
 
   @@map("wa_quick_replies")
+}
+
+/// A follow-up a staff member set for themselves
+model StaffReminder {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  note      String
+  dueAt     DateTime
+  /// CHAT | ATHLETE | REQUEST, with its id: what the app opens
+  about     String?
+  aboutId   String?   @db.Uuid
+  /// Shown with it, e.g. the athlete's name
+  label     String?
+  pushedAt  DateTime?
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, doneAt, dueAt])
+  @@index([doneAt, pushedAt, dueAt])
+  @@map("staff_reminders")
 }

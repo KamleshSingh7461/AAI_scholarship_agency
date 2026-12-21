@@ -14,6 +14,7 @@ import { TextField } from '@/native/src/ui/form';
 import { colors, space } from '@/native/src/ui/theme';
 import { useToast } from '@/native/src/ui/toast';
 import { PayButton } from '@/native/src/payments/pay-button';
+import { ConfirmCard } from '@/native/src/apply/confirm-card';
 
 const FLOW = ['SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'UNIVERSITY_APPROVED', 'AGREEMENTS_PENDING', 'AWARDED'];
 const FLOW_LABEL: Record<string, string> = {
@@ -94,6 +95,8 @@ export default function ApplicationScreen() {
             Our team will review it and keep you updated on WhatsApp. You can follow every step here.
           </Notice>
         ) : null}
+
+        {a.toConfirm ? <ConfirmCard a={a} onDone={() => void q.refresh()} /> : null}
 
         {a.status === 'PAYMENT_PENDING' ? (
           <Notice

@@ -9,6 +9,13 @@ export interface SmsProvider {
   send(to: string, body: string, opts?: { dltTemplateId?: string; variables?: Record<string, string> }): Promise<SendResult>;
 }
 
+export interface OutgoingMedia {
+  kind: 'image' | 'document';
+  mediaId: string;
+  caption?: string;
+  fileName?: string;
+}
+
 export interface WhatsAppProvider {
   readonly name: string;
   sendOtp(to: string, code: string, ttlMinutes: number): Promise<SendResult>;
@@ -26,6 +33,8 @@ export interface WhatsAppProvider {
    * service window"); outside it a template must be used.
    */
   sendText?(to: string, body: string, opts?: { replyTo?: string }): Promise<SendResult>;
+  /** A photo or file uploaded with uploadMedia, only within the 24-hour window. */
+  sendMedia?(to: string, media: OutgoingMedia, opts?: { replyTo?: string }): Promise<SendResult>;
   /** An interactive message (list or reply buttons), only within the 24-hour window. Used by the auto-reply menu. */
   sendInteractive?(to: string, interactive: unknown): Promise<SendResult>;
   /** Shows the person's message as read (blue ticks) once staff open the chat. */

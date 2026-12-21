@@ -103,6 +103,16 @@ export function consentTerms(
   };
 }
 
+/** With our team, not yet at the university */
+export const WITH_OUR_TEAM = ['SUBMITTED', 'UNDER_REVIEW'];
+/** Made by our team from an "Apply here" request, and the athlete has not yet chosen a course and accepted the fee. */
+export const waitsForAthlete = (a: { status: string; confirmAskedAt: Date | null; agencyConsentAt: Date | null }) =>
+  !!a.confirmAskedAt && !a.agencyConsentAt && WITH_OUR_TEAM.includes(a.status);
+
+/** One line for the history of the application */
+export const consentNote = (c: ConsentRecord) =>
+  `Admin fee consent (${formatPct(c.feeBps)} of total scholarship value) accepted by ${c.acceptedBy === 'GUARDIAN' ? `guardian ${c.acceptedByName}` : 'athlete'} · terms ${c.version}`;
+
 export function consentRecord(
   terms: ConsentTerms,
   athleteName: string,

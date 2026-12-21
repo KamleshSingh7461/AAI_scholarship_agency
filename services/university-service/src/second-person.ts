@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { Events, type StaffPushRequestedEvent } from '@aci/contracts';
+import { Events, Role, type StaffPushRequestedEvent, type UniversityAlertEvent } from '@aci/contracts';
 import type { AuthUser, OutboxService } from '@aci/nest-common';
 import { Prisma } from './generated/prisma';
 
@@ -40,14 +40,21 @@ export const prepared = (row: Pick<Prepared, 'preparedByIds'> | null, actor: Aut
 
 export const NOTHING_WAITING = { pendingChanges: Prisma.DbNull, preparedByIds: [], submittedById: null, submittedAt: null, returnNote: null };
 
+/** Our remarks on a draft are for those who prepared it. A university sees the ones on its own proposals only. */
+export const ownRemarks = <T extends { returnNote: string | null; preparedByIds: string[] }>(row: T, u: AuthUser): T =>
+  u.role !== Role.UNIVERSITY_REP || row.preparedByIds.includes(u.id) ? row : { ...row, returnNote: null };
+
 /** A message on the staff phones: to those who publish when something starts to wait, and to those who prepared it when it is decided. */
-export async function tell(outbox: OutboxService, tx: Prisma.TransactionClient, kind: 'APPROVAL_WAITING' | 'APPROVED' | 'RETURNED', preparedByIds: string[], actor: AuthUser) {
+export async function tell(outbox: OutboxService, tx: Prisma.TransactionClient, kind: 'APPROVAL_WAITING' | 'APPROVED' | 'RETURNED', preparedByIds: string[], actor: AuthUser, about: { universityId: string; kind: 'SCHOLARSHIP' | 'PAGE'; reference: string }) {
   const waiting = kind === 'APPROVAL_WAITING';
   await outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, {
     kind,
     userIds: waiting ? [] : preparedByIds.filter((id) => id !== actor.id),
     ...(waiting ? { may: 'catalogue.publish', except: [...preparedByIds, actor.id] } : {}),
   });
+  // The university's own people have no staff app: they get a message when what they prepared is decided.
+  if (kind === 'APPROVAL_WAITING' || !preparedByIds.length) return;
+  await outbox.add<UniversityAlertEvent>(tx, Events.UniversityAlert, { universityId: about.universityId, kind: `${about.kind}_${kind}`, reference: about.reference, onlyUserIds: preparedByIds });
 }
 
 /** `version` is the row's updatedAt as the approver saw it: nobody approves an edit they have not seen. */

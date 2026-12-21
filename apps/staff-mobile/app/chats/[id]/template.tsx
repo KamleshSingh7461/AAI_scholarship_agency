@@ -12,6 +12,8 @@ import { Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
 
+const MEDIA: Record<string, string> = { IMAGE: 'picture', VIDEO: 'video', DOCUMENT: 'document' };
+
 /** An approved template: the only message WhatsApp allows after 24 hours, or to write first. */
 export default function SendTemplate() {
   const p = useLocalSearchParams<{ id: string; seen: string; name: string; optedOut: string }>();
@@ -20,18 +22,19 @@ export default function SendTemplate() {
   const [t, setT] = useState<Template | null>(null);
   const [body, setBody] = useState<string[]>([]);
   const [header, setHeader] = useState('');
+  const [link, setLink] = useState('');
   const [buttons, setButtons] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const clientId = useRef('');
 
   if (!data) return error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />;
-  // Templates with a picture or file in the header need a link: those stay in the web portal
-  const items = data.items.filter((x) => !(p.optedOut && x.category === 'MARKETING') && (!x.header || x.header.format === 'TEXT'));
+  const items = data.items.filter((x) => !(p.optedOut && x.category === 'MARKETING'));
 
   const choose = (x: Template) => {
     setT(x);
     setBody(x.bodyParams.map((_, i) => (i === 0 ? firstName({ profileName: p.name }) : '')));
     setHeader('');
+    setLink('');
     setButtons({});
     clientId.current = randomUUID();
   };
@@ -43,6 +46,7 @@ export default function SendTemplate() {
           templateName: t!.name,
           body,
           header: header || undefined,
+          headerLink: link.trim() || undefined,
           buttons: t!.buttons.filter((b) => b.dynamic).map((b) => ({ index: b.index, value: buttons[b.index] ?? '' })),
           clientId: clientId.current,
           seenId: p.seen || undefined,
@@ -68,7 +72,7 @@ export default function SendTemplate() {
             <Card>
               <Text style={{ fontWeight: '800', fontSize: 16 }}>{x.name.replace(/_/g, ' ')}</Text>
               <Text style={{ color: colors.slate600, marginTop: 4, lineHeight: 20 }} numberOfLines={3}>
-                {x.body}
+                {fillTemplate(x.body.replace(/\s+/g, ' '), x.bodyParams, x.bodyParams.map((_, i) => (i === 0 && firstName({ profileName: p.name })) || '…'))}
               </Text>
             </Card>
           </Pressable>
@@ -78,11 +82,13 @@ export default function SendTemplate() {
   }
   const dynamic = t.buttons.filter((b) => b.dynamic);
   const headerParam = !!t.header?.params.length;
-  const complete = body.every((v) => v.trim()) && (!headerParam || !!header.trim()) && dynamic.every((b) => buttons[b.index]?.trim());
+  const media = t.header ? MEDIA[t.header.format] : undefined;
+  const complete = body.every((v) => v.trim()) && (!headerParam || !!header.trim()) && (!media || /^https:\/\/\S+$/.test(link.trim())) && dynamic.every((b) => buttons[b.index]?.trim());
   const preview = [t.header?.text ? fillTemplate(t.header.text, t.header.params, [header]) : null, fillTemplate(t.body, t.bodyParams, body), t.footer].filter(Boolean).join('\n\n');
   return (
     <Screen>
       {headerParam ? <Field label="Title" value={header} onChangeText={setHeader} maxLength={60} /> : null}
+      {media ? <Field label={`Link to the ${media}`} value={link} onChangeText={setLink} placeholder="https://…" autoCapitalize="none" autoCorrect={false} keyboardType="url" hint="A public address that starts with https://" /> : null}
       {t.bodyParams.map((k, i) => (
         <Field key={k} label={/^\d+$/.test(k) ? `Text ${k}` : k.replace(/_/g, ' ')} value={body[i]} onChangeText={(v) => setBody((b) => b.map((x, j) => (j === i ? v : x)))} />
       ))}

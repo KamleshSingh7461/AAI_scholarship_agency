@@ -97,7 +97,8 @@ const MAX_MESSAGES = 12;
 const MAX_BODY = 700;
 
 /** Plain text of a staff email about an enquiry (the HTML is built from it). */
-export function enquiryEmailText(e: EnquiryEmailInput): string {
+/** What an enquiry email says; the plain text and the designed email are both made from it. */
+export function enquiryParts(e: EnquiryEmailInput) {
   const ref = enquiryRef(e.refNo);
   const who = e.name?.trim() || 'Someone';
   const lines: string[] = [];
@@ -124,18 +125,38 @@ export function enquiryEmailText(e: EnquiryEmailInput): string {
   }
   if (e.athleteName) lines.push(`Matched athlete account: ${e.athleteName}.`);
 
-  const shown = e.messages.slice(-MAX_MESSAGES);
-  if (shown.length && e.kind !== 'moved') {
-    const head = e.kind === 'followup' ? 'New messages' : 'Latest messages';
-    const more = e.messages.length > shown.length ? ` (last ${shown.length} of ${e.messages.length})` : '';
-    const msgs = shown.map((m) => {
-      const from = m.direction === 'IN' ? who : m.auto ? 'Auto-reply' : (m.sentByName ?? 'Us');
-      const body = m.body.length > MAX_BODY ? `${m.body.slice(0, MAX_BODY)}…` : m.body;
-      return `${when(m.at)} · ${from}:\n${body}`;
-    });
-    lines.push(`${head}${more}:\n\n${msgs.join('\n\n')}`);
-  }
-  if (e.kind !== 'moved') lines.push(`Open the chat and reply: ${e.link}`);
-  lines.push(`Replies to this email are not sent to the person on WhatsApp. Answer in the inbox; it keeps everything in one place. Reference ${ref}.`);
-  return lines.join('\n\n');
+  const shown = e.kind === 'moved' ? [] : e.messages.slice(-MAX_MESSAGES);
+  const more = e.messages.length > shown.length ? ` (last ${shown.length} of ${e.messages.length})` : '';
+  const title = {
+    new: `${who} wants to talk to us`,
+    unassigned: `${who} is waiting, and nobody is assigned`,
+    followup: `${who} wrote again`,
+    reassigned: `The chat with ${who} is now with ${e.assigneeName ?? 'you'}`,
+    moved: `The chat with ${who} has moved`,
+  }[e.kind];
+  return {
+    title,
+    intro: lines,
+    heading: `${e.kind === 'followup' ? 'New messages' : 'Latest messages'}${more}`,
+    messages: shown.map((m) => ({
+      when: when(m.at),
+      incoming: m.direction === 'IN',
+      from: m.direction === 'IN' ? who : m.auto ? 'Auto-reply' : (m.sentByName ?? 'Us'),
+      body: m.body.length > MAX_BODY ? `${m.body.slice(0, MAX_BODY)}…` : m.body,
+    })),
+    link: e.kind === 'moved' ? null : e.link,
+    note: `Replies to this email are not sent to the person on WhatsApp. Answer in the inbox; it keeps everything in one place. Reference ${ref}.`,
+  };
+}
+
+export function enquiryEmailText(e: EnquiryEmailInput): string {
+  const { intro, heading, messages, link, note } = enquiryParts(e);
+  return [
+    ...intro,
+    messages.length ? `${heading}:\n\n${messages.map((m) => `${m.when} · ${m.from}:\n${m.body}`).join('\n\n')}` : '',
+    link ? `Open the chat and reply: ${link}` : '',
+    note,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }

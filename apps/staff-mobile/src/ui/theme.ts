@@ -1,7 +1,6 @@
 /**
- * Design tokens: the "race-day programme" look of the athlete portal and public site
- * (packages/web-shared/src/programme.css + theme.css). Warm paper and ink, the brand red as the running track,
- * a green accent, Archivo for text, a condensed uppercase display face, IBM Plex Mono for labels. Tight radii.
+ * Design tokens for a work tool: white cards on light grey, navy for the header and headings, the brand red only for
+ * the main action and for what is late. One typeface (Archivo).
  */
 export const colors = {
   // brand red
@@ -19,41 +18,43 @@ export const colors = {
   accent700: '#147333',
   amber: '#c77c02',
   gold: '#f4c65a',
-  // paper and ink
-  paper: '#f3efe6',
-  paper2: '#e9e2d3',
-  chalk: '#fffdf8',
-  ink: '#121110',
-  ink700: '#1e2540',
-  white: '#fffdf8',
-  line: 'rgba(18,17,16,0.10)',
-  lineStrong: 'rgba(18,17,16,0.28)',
-  // warm neutrals (named like the web kit's slate ramp so styles read the same)
-  slate50: '#f3efe6',
-  slate100: '#ebe5d9',
-  slate200: '#ddd6c7',
-  slate300: '#c8bfad',
-  slate400: '#9e9585',
-  slate500: '#6b6356',
-  slate600: '#574f45',
-  slate700: '#3f3a33',
+  // page, cards and navy
+  paper: '#f3f5f8',
+  paper2: '#e6eaf0',
+  chalk: '#ffffff',
+  ink: '#13213a',
+  ink700: '#24365a',
+  white: '#ffffff',
+  /** Bars in charts, and links */
+  data: '#2f5fa8',
+  line: 'rgba(19,33,58,0.11)',
+  lineStrong: 'rgba(19,33,58,0.26)',
+  // cool neutrals (named like the web kit's slate ramp so styles read the same)
+  slate50: '#f3f5f8',
+  slate100: '#e9edf3',
+  slate200: '#d9dfe8',
+  slate300: '#bcc5d2',
+  slate400: '#8a95a6',
+  slate500: '#5d6a7e',
+  slate600: '#4a576b',
+  slate700: '#334056',
   // text on ink panels
-  onInk: '#f3efe6',
-  onInkMuted: 'rgba(243,239,230,0.6)',
+  onInk: '#ffffff',
+  onInkMuted: 'rgba(255,255,255,0.72)',
 };
 
 /** Badge and notice tones: [background, text/border]. Notices use the web's tinted paper with a 4px left rule. */
 export const tones = {
-  gray: { bg: '#e9e2d3', fg: '#3f3a33', rule: '#121110' },
-  green: { bg: '#e3efdf', fg: '#14532d', rule: '#16913c' },
-  amber: { bg: '#f8ecd4', fg: '#7a4b00', rule: '#c77c02' },
-  red: { bg: '#f8e3df', fg: '#8f1a20', rule: '#d0262e' },
-  blue: { bg: '#e2e8f0', fg: '#1e2540', rule: '#1e2540' },
-  violet: { bg: '#ece6f5', fg: '#4c1d95', rule: '#5b21b6' },
+  gray: { bg: '#e9edf3', fg: '#334056', rule: '#8a95a6' },
+  green: { bg: '#e2f3e8', fg: '#14532d', rule: '#16913c' },
+  amber: { bg: '#fdf1dc', fg: '#7a4b00', rule: '#c77c02' },
+  red: { bg: '#fdeaea', fg: '#8f1a20', rule: '#d0262e' },
+  blue: { bg: '#e5edf9', fg: '#1d3f75', rule: '#2f5fa8' },
+  violet: { bg: '#eeeaf8', fg: '#4c1d95', rule: '#5b21b6' },
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-export const radius = { xs: 3, sm: 4, md: 6, lg: 8, xl: 10 };
+export const radius = { xs: 4, sm: 8, md: 10, lg: 12, xl: 14 };
 
 /** Font family names as registered in app/_layout.tsx. Use these, never fontWeight (Android ignores it for custom fonts). */
 export const fonts = {
@@ -63,16 +64,13 @@ export const fonts = {
   bold: 'Archivo_700Bold',
   extrabold: 'Archivo_800ExtraBold',
   black: 'Archivo_900Black',
-  display: 'ArchivoNarrow_700Bold',
-  mono: 'IBMPlexMono_500Medium',
-  monoBold: 'IBMPlexMono_600SemiBold',
 };
 
-/** Soft card shadow, like the web's chalk cards. */
+/** Barely there: cards are held by their border. */
 export const shadow = {
-  shadowColor: '#121110',
-  shadowOpacity: 0.08,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 6 },
-  elevation: 2,
+  shadowColor: '#13213a',
+  shadowOpacity: 0.05,
+  shadowRadius: 6,
+  shadowOffset: { width: 0, height: 2 },
+  elevation: 1,
 };

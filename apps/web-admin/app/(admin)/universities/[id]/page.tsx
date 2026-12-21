@@ -65,6 +65,7 @@ export default function UniversityPage() {
   const canEdit = can(user, 'catalogue.edit');
   const canPublish = can(user, 'catalogue.publish');
   const canManage = can(user, 'partnerships.manage');
+  const rep = user?.role === 'UNIVERSITY_REP';
   const seesAgreements = can(user, 'partnerships.read');
   const canAddLogins = can(user, 'staff.manage');
   const [tab, setTab] = useUrlState('tab', 'allocations', ['agreements', 'allocations', 'programs', 'details', 'profile', 'logins'] as const);
@@ -162,7 +163,7 @@ export default function UniversityPage() {
 
   return (
     <div className="space-y-6">
-      <BackLink to="/universities">← Universities</BackLink>
+      {!rep && <BackLink to="/universities">← Universities</BackLink>}
       <PageHeader title={u.name} subtitle={[u.city, u.state, u.website].filter(Boolean).join(' · ')} actions={
           <>
             <StatusBadge status={u.status} label={u.status === 'ACTIVE' ? 'On the website' : undefined} />
@@ -170,14 +171,14 @@ export default function UniversityPage() {
           </>
         }
       />
-      <PublishPanel kind="universities" item={u} onDone={() => void mutate()} />
+      {!rep && <PublishPanel kind="universities" item={u} onDone={() => void mutate()} />}
       <Tabs
         tabs={[
-          { value: 'allocations' as const, label: 'Annual allocations', count: allocations?.length },
+          { value: 'allocations' as const, label: rep ? 'Seats per year' : 'Annual allocations', count: allocations?.length },
           ...(seesAgreements ? [{ value: 'agreements' as const, label: 'MoUs & letters', count: u.agreements.length }] : []),
-          { value: 'programs' as const, label: 'Programs', count: u.programs.length },
+          { value: 'programs' as const, label: rep ? 'Scholarships' : 'Programs', count: u.programs.length },
           { value: 'details' as const, label: 'Details' },
-          { value: 'profile' as const, label: 'Public profile' },
+          ...(rep ? [] : [{ value: 'profile' as const, label: 'Public profile' }]),
           ...(canAddLogins ? [{ value: 'logins' as const, label: 'Portal logins' }] : []),
         ]}
         value={tab}
@@ -186,8 +187,8 @@ export default function UniversityPage() {
 
       {tab === 'allocations' && (
         <Card
-          title="Scholarship rights transferred each academic year"
-          subtitle="From the Scholarship Transfer Letter: how many seats the university gives us each year, and what happens to unused seats."
+          title={rep ? 'Seats you agreed for each academic year' : 'Scholarship rights transferred each academic year'}
+          subtitle={rep ? 'From your Scholarship Transfer Letter. Ask Alumni Connect India to add or change a year.' : 'From the Scholarship Transfer Letter: how many seats the university gives us each year, and what happens to unused seats.'}
           actions={canManage && <Button size="sm" onClick={() => setAlloc({ academicYear: '', totalSeats: 50, rolloverPolicy: 'FORFEIT', valuationCurrency: 'INR' })}>Add year</Button>}
           padded={false}
         >
@@ -264,7 +265,7 @@ export default function UniversityPage() {
       )}
 
       {tab === 'programs' && (
-        <Card title="Programs" actions={canEdit && <Link href={`/programs/new?universityId=${id}`}><Button size="sm">New program</Button></Link>} padded={false}>
+        <Card title={rep ? 'Scholarships' : 'Programs'} actions={canEdit && <Link href={`/programs/new?universityId=${id}`}><Button size="sm">New program</Button></Link>} padded={false}>
           <Table>
             <thead>
               <tr>
@@ -290,7 +291,7 @@ export default function UniversityPage() {
         </Card>
       )}
 
-      {tab === 'profile' && <UniversityProfileEditor key={u.id} university={{ ...u, ...u.pendingChanges }} canEdit={canEdit} canFeature={canPublish} onSaved={() => void mutate()} />}
+      {tab === 'profile' && !rep && <UniversityProfileEditor key={u.id} university={{ ...u, ...u.pendingChanges }} canEdit={canEdit} canFeature={canPublish} onSaved={() => void mutate()} />}
       {tab === 'logins' && canAddLogins && <UniversityLogins universityId={u.id} universityName={u.name} canManage />}
 
       {tab === 'details' && (

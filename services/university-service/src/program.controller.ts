@@ -8,6 +8,7 @@ import { SeatService } from './seat.service';
 import { FxClient } from './fx.client';
 import { CatalogQuery, CreateProgramDto, ProgramQuery, PublishDto, ReturnDto, SeatDto, UpdateProgramDto } from './dto';
 import { assertUniversityScope } from './university.controller';
+import { ownRemarks } from './second-person';
 import type { Prisma } from './generated/prisma';
 
 @ApiTags('programs (staff)')
@@ -19,6 +20,12 @@ export class ProgramController {
     private readonly programs: ProgramService,
     private readonly fx: FxClient,
   ) {}
+
+  private async assertOwn(id: string, u: AuthUser) {
+    const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, select: { universityId: true } });
+    if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
+    assertUniversityScope(u, p.universityId);
+  }
 
   @Get()
   async list(@Query() q: ProgramQuery, @CurrentUser() u: AuthUser) {
@@ -35,7 +42,7 @@ export class ProgramController {
       this.prisma.scholarshipProgram.count({ where }),
       this.fx.usdInrRate4(),
     ]);
-    return toPage(await Promise.all(items.map((p) => this.programs.present(p, rate))), total, q);
+    return toPage(await Promise.all(items.map((p) => this.programs.present(ownRemarks(p, u), rate))), total, q);
   }
 
   @Get(':id')
@@ -43,18 +50,21 @@ export class ProgramController {
     const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, include: { university: true, allocation: true } });
     if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
     assertUniversityScope(u, p.universityId);
-    return this.programs.present(p);
+    return this.programs.present(ownRemarks(p, u));
   }
 
-  @Can('catalogue.edit')
+  /** Our team for any university; a university's own people propose for theirs. Either way a second person of ours publishes it. */
+  @Can('catalogue.edit', 'catalogue.propose')
   @Post()
   create(@Body() dto: CreateProgramDto, @CurrentUser() u: AuthUser) {
+    assertUniversityScope(u, dto.universityId);
     return this.programs.create(dto, u);
   }
 
-  @Can('catalogue.edit')
+  @Can('catalogue.edit', 'catalogue.propose')
   @Patch(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProgramDto, @CurrentUser() u: AuthUser) {
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProgramDto, @CurrentUser() u: AuthUser) {
+    await this.assertOwn(id, u);
     return this.programs.update(id, dto, u);
   }
 
@@ -66,10 +76,11 @@ export class ProgramController {
   }
 
   /** Tells the people who publish that a draft is ready. */
-  @Can('catalogue.edit')
+  @Can('catalogue.edit', 'catalogue.propose')
   @Post(':id/submit')
   @HttpCode(200)
-  submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+  async submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    await this.assertOwn(id, u);
     return this.programs.submit(id, u);
   }
 
@@ -262,6 +273,16 @@ export class InternalUniversityController {
     const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, include: { university: true } });
     if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
     return this.programs.present(p);
+  }
+
+  /** The agreements and letters of one university (document-service: which files its own people may open) */
+  @Get('universities/:id/documents')
+  async documents(@Param('id', ParseUUIDPipe) universityId: string): Promise<string[]> {
+    const [agreements, allocations] = await Promise.all([
+      this.prisma.partnershipAgreement.findMany({ where: { universityId }, select: { documentId: true } }),
+      this.prisma.scholarshipAllocation.findMany({ where: { universityId }, select: { transferLetterDocumentId: true, valuationLetterDocumentId: true } }),
+    ]);
+    return [...agreements.map((a) => a.documentId), ...allocations.flatMap((a) => [a.transferLetterDocumentId, a.valuationLetterDocumentId])].filter((id): id is string => !!id);
   }
 
   @Get('universities/:id')

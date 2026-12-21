@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiPatch, apiPost } from '@aci/web-shared';
 import { can } from '@aci/contracts';
@@ -18,7 +19,8 @@ export default function ProgramPage() {
   const { user } = useAuth();
   const { data: p, mutate } = useApi<Program>(`/programs/${id}`);
   if (!p) return <PageLoader />;
-  const canEdit = can(user, 'catalogue.edit');
+  const rep = user?.role === 'UNIVERSITY_REP';
+  const canEdit = p.status !== 'ARCHIVED' && can(user, 'catalogue.edit', 'catalogue.propose');
   const canPublish = can(user, 'catalogue.publish');
   const frozen = p.seatsReserved + p.seatsAwarded > 0;
 
@@ -34,10 +36,10 @@ export default function ProgramPage() {
 
   return (
     <div className="space-y-6">
-      <BackLink to="/programs">← Programs</BackLink>
+      <BackLink to="/programs">{rep ? '← Scholarships' : '← Programs'}</BackLink>
       <PageHeader
         title={p.name}
-        subtitle={`${p.code} · ${p.university?.name}`}
+        subtitle={rep ? p.code : `${p.code} · ${p.university?.name}`}
         actions={
           <>
             <StatusBadge status={p.status} />
@@ -46,6 +48,7 @@ export default function ProgramPage() {
                 <Button size="sm" variant="secondary">Public page</Button>
               </a>
             )}
+            {can(user, 'catalogue.edit', 'catalogue.propose') && <Link href={`/programs/new?from=${p.id}`}><Button size="sm" variant="secondary">Copy</Button></Link>}
             {canPublish && p.status === 'PUBLISHED' && <Button size="sm" variant="secondary" onClick={() => setStatus('close')}>Close applications</Button>}
             {canPublish && p.status !== 'ARCHIVED' && <Button size="sm" variant="ghost" onClick={() => setStatus('archive')}>Archive</Button>}
           </>
@@ -67,7 +70,7 @@ export default function ProgramPage() {
             try {
               const { universityId: _u, ...rest } = payload;
               const saved = await apiPatch<Program>(`/programs/${id}`, rest);
-              toast.success(saved.pendingChanges ? 'Saved. The website changes once a second person approves it.' : 'Saved');
+              toast.success(saved.pendingChanges ? rep ? 'Saved. The website changes once Alumni Connect India approves it.' : 'Saved. The website changes once a second person approves it.' : 'Saved');
               void mutate();
             } catch (e) {
               toast.error((e as Error).message);
@@ -75,7 +78,7 @@ export default function ProgramPage() {
           }}
         />
       ) : (
-        <p className="text-sm text-slate-500">Read-only for your role.</p>
+        <p className="text-sm text-slate-500">You can look at this, but not change it.</p>
       )}
     </div>
   );

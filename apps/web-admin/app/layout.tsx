@@ -8,7 +8,7 @@ const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex-mono', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'Staff Portal · Alumni Connect India', template: '%s · ACI Admin' },
+  title: { default: 'Portal · Alumni Connect India', template: '%s · ACI Admin' },
   robots: { index: false, follow: false },
   icons: {
     icon: [{ url: '/icon.png', type: 'image/png' }],

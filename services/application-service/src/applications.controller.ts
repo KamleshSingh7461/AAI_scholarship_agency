@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { can, Role } from '@aci/contracts';
-import { API, Can, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
+import { API, AWARDED_STATUSES, Can, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
 import { ConfirmApprovalDto,
   ApplicationQuery,
+  ConfirmApplicationDto,
   ConsentQuery,
   CreateApplicationDto,
   NoteDto,
@@ -15,20 +16,20 @@ import { ConfirmApprovalDto,
   TransitionDto,
   UniversityDecisionDto,
 } from './dto';
+import { waitsForAthlete } from './consent';
+import { applicationFor, AWAITING_APPROVAL, UNIVERSITY_SEES } from './university-view';
 import type { Prisma } from './generated/prisma';
-
-/** Application statuses a university rep may see: once the application has been forwarded to their university. */
-export const UNIVERSITY_VISIBLE_STATUSES = ['FORWARDED_TO_UNIVERSITY', 'UNIVERSITY_APPROVED', 'UNIVERSITY_REJECTED', 'AGREEMENTS_PENDING', 'AWARDED'];
 
 /** Fields an athlete may see about their own application (no internal notes, no reviewer ids). */
 function athleteView(a: any) {
   const {
     reviewerId, universityDecisionById, createdByStaffId, notes, programSnapshot,
     // Not decided until a second person confirms it, so the athlete does not see it yet.
-    approvalRecordedById, approvalRecordedByRole, approvalRecordedAt, approvalNote, approvalDocumentId,
+    approvalRecordedById, approvalRecordedByRole, approvalRecordedAt, approvalNote, approvalDocumentId, approvalReturnedAt, approvalReturnReason,
     ...rest
   } = a;
-  return rest;
+  // Made by our team after "Apply here": the athlete still has to choose a course and accept the fee terms.
+  return { ...rest, toConfirm: waitsForAthlete(a) };
 }
 
 @ApiTags('applications (athlete)')
@@ -72,6 +73,18 @@ export class MyApplicationsController {
     return this.svc.create(u, dto, { ip, userAgent });
   }
 
+  /** An application our team made after "Apply here": the courses and the fee terms the athlete has to confirm. */
+  @Get(':id/confirm')
+  confirmTerms(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.svc.confirmTerms(id, u);
+  }
+
+  @Post(':id/confirm')
+  @HttpCode(200)
+  async confirm(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Body() dto: ConfirmApplicationDto, @ClientIp() ip: string, @Headers('user-agent') userAgent?: string) {
+    return athleteView(await this.svc.confirm(id, u, dto, { ip, userAgent }));
+  }
+
   @Post(':id/pay')
   @HttpCode(200)
   pay(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -92,7 +105,6 @@ export class MyApplicationsController {
   }
 }
 
-const AWAITING_APPROVAL = { status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: { not: null } } satisfies Prisma.ApplicationWhereInput;
 
 /** The parent or guardian's details are for people who may see the athlete's profile. */
 const forViewer = <T extends { guardian: unknown }>(a: T, u: AuthUser): T => (can(u, 'athletes.profile') ? a : { ...a, guardian: null });
@@ -110,10 +122,10 @@ export class StaffApplicationsController {
   async list(@Query() q: ApplicationQuery, @CurrentUser() u: AuthUser) {
     const where: Prisma.ApplicationWhereInput = {
       ...(u.role === Role.UNIVERSITY_REP
-        ? { universityId: u.universityId, status: { in: q.status ? UNIVERSITY_VISIBLE_STATUSES.filter((s) => s === q.status) : UNIVERSITY_VISIBLE_STATUSES } }
+        ? { universityId: u.universityId, AND: [UNIVERSITY_SEES, q.status ? { status: q.status } : {}] }
         : { ...(q.status ? { status: q.status } : {}), ...(q.universityId ? { universityId: q.universityId } : {}) }),
       ...(q.programId ? { programId: q.programId } : {}),
-      ...(q.approval ? AWAITING_APPROVAL : {}),
+      ...(q.approval === 'waiting' ? AWAITING_APPROVAL : q.approval === 'none' ? { approvalRecordedAt: null } : {}),
       ...(q.athleteUserId ? { athleteUserId: q.athleteUserId } : {}),
       ...(q.q
         ? {
@@ -139,11 +151,41 @@ export class StaffApplicationsController {
       this.prisma.application.groupBy({
         by: ['status'],
         _count: { _all: true },
-        where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {},
+        where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId, ...UNIVERSITY_SEES } : {},
       }),
       this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}) } }),
     ]);
-    return { ...toPage(items.map((a) => forViewer(a, u)), total, q), awaitingApproval, statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+    return { ...toPage(items.map((a) => applicationFor(u, forViewer(a, u))), total, q), awaitingApproval, statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+  }
+
+  /** What waits for our team, for how long, and what was decided in the last 7 days. For the staff app's home screen. */
+  @Can('applications.review')
+  @Get('kpis')
+  async kpis(@CurrentUser() u: AuthUser) {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const NEW_DAYS = 2;
+    const ANSWER_DAYS = 7;
+    const decided = { createdAt: { gte: ago(7) }, toStatus: { in: ['FORWARDED_TO_UNIVERSITY', 'REJECTED'] } };
+    const [counts, oldest, late, noAnswer, team, mine, renewals] = await Promise.all([
+      this.prisma.application.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.application.findFirst({ where: { status: 'SUBMITTED', submittedAt: { not: null } }, orderBy: { submittedAt: 'asc' }, select: { submittedAt: true } }),
+      this.prisma.application.count({ where: { status: 'SUBMITTED', submittedAt: { lt: ago(NEW_DAYS) } } }),
+      // With the university, and nothing has happened since it was sent
+      this.prisma.application.count({ where: { status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: null, history: { none: { createdAt: { gte: ago(ANSWER_DAYS) } } } } }),
+      this.prisma.applicationStatusHistory.count({ where: { ...decided, actorId: { not: null } } }),
+      this.prisma.applicationStatusHistory.count({ where: { ...decided, actorId: u.id } }),
+      this.prisma.awardYear.groupBy({ by: ['status'], where: { yearNumber: { gt: 1 }, status: { in: ['DUE', 'OVERDUE'] } }, _count: { _all: true } }),
+    ]);
+    const by = (s: string) => counts.find((c) => c.status === s)?._count._all ?? 0;
+    const years = (s: string) => renewals.find((r) => r.status === s)?._count._all ?? 0;
+    return {
+      status: Object.fromEntries(['SUBMITTED', 'UNDER_REVIEW', 'FORWARDED_TO_UNIVERSITY', 'AGREEMENTS_PENDING'].map((s) => [s, by(s)])),
+      oldestNewAt: oldest?.submittedAt ?? null,
+      late: { days: NEW_DAYS, count: late },
+      noAnswer: { days: ANSWER_DAYS, count: noAnswer },
+      decidedWeek: { team, mine },
+      renewals: { due: years('DUE'), overdue: years('OVERDUE') },
+    };
   }
 
   @Get(':id')
@@ -158,7 +200,7 @@ export class StaffApplicationsController {
     });
     if (!a) throw new NotFoundException({ message: 'Application not found', code: 'NOT_FOUND' });
     this.svc.assertCanView(a, u);
-    return forViewer(u.role === Role.UNIVERSITY_REP ? { ...a, notes: [] } : a, u);
+    return applicationFor(u, forViewer(a, u));
   }
 
   @Can('applications.create')
@@ -199,8 +241,8 @@ export class StaffApplicationsController {
   @Can('awards.record')
   @Post(':id/university-decision')
   @HttpCode(200)
-  decide(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UniversityDecisionDto, @CurrentUser() u: AuthUser) {
-    return this.svc.universityDecision(id, dto, u);
+  async decide(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UniversityDecisionDto, @CurrentUser() u: AuthUser) {
+    return applicationFor(u, await this.svc.universityDecision(id, dto, u));
   }
 
   /** Second person: confirms the recorded approval, which creates the award and sends the agreements. */
@@ -240,16 +282,25 @@ export class InternalUniversityScopeController {
   async scope(@Param('universityId', ParseUUIDPipe) universityId: string): Promise<UniversityScope> {
     const [apps, awards] = await Promise.all([
       this.prisma.application.findMany({
-        where: { universityId, status: { in: UNIVERSITY_VISIBLE_STATUSES } },
-        select: { athleteUserId: true },
-        distinct: ['athleteUserId'],
+        where: { universityId, ...UNIVERSITY_SEES },
+        select: { athleteUserId: true, universityApprovalDocumentId: true, approvalDocumentId: true },
       }),
-      this.prisma.award.findMany({ where: { universityId }, select: { id: true, athleteUserId: true, years: { select: { id: true } } } }),
+      this.prisma.award.findMany({
+        where: { universityId },
+        select: { id: true, athleteUserId: true, status: true, scholarshipSignedDocumentId: true, universityConfirmationDocumentId: true, years: { select: { id: true, registrationDocumentId: true } } },
+      }),
     ]);
+    const awarded = awards.filter((a) => AWARDED_STATUSES.includes(a.status));
     return {
       universityId,
       athleteUserIds: [...new Set([...apps.map((a) => a.athleteUserId), ...awards.map((a) => a.athleteUserId)])],
+      contactUserIds: [...new Set(awarded.map((a) => a.athleteUserId))],
       awardIds: awards.map((a) => a.id),
+      documentIds: [
+        ...apps.flatMap((a) => [a.universityApprovalDocumentId, a.approvalDocumentId]),
+        // The signed scholarship agreement names the athlete's address, phone and email: only once it is awarded.
+        ...awards.flatMap((a) => [AWARDED_STATUSES.includes(a.status) ? a.scholarshipSignedDocumentId : null, a.universityConfirmationDocumentId, ...a.years.map((y) => y.registrationDocumentId)]),
+      ].filter((id): id is string => !!id),
       awardYearIds: awards.flatMap((a) => a.years.map((y) => y.id)),
     };
   }

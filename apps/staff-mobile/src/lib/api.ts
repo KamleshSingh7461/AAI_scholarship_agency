@@ -28,7 +28,7 @@ let onLost: (() => void) | null = null;
 /** Called when the server ended this session: signed out from elsewhere, disabled, or expired. */
 export const onSessionLost = (fn: (() => void) | null) => void (onLost = fn);
 
-const readBlob = (b: Blob) =>
+export const readBlob = (b: Blob) =>
   new Promise<string>((done, fail) => {
     const r = new FileReader();
     r.onload = () => done(r.result as string);
@@ -43,9 +43,9 @@ export interface Picture {
 }
 
 /** `file`: the answer is a picture, and `json` becomes a Picture. */
-async function send(path: string, method: string, body?: unknown, token?: string | null, file = false): Promise<{ res: Response; json: any }> {
+async function send(path: string, method: string, body?: unknown, token?: string | null, file = false, timeoutMs = TIMEOUT_MS): Promise<{ res: Response; json: any }> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${API_URL}/api/v1${path}`, {
       method,
@@ -107,13 +107,13 @@ export function refreshSession(): Promise<Refresh> {
   return refreshing;
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; file?: boolean } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; file?: boolean; timeoutMs?: number } = {}): Promise<T> {
   const qs = Object.entries(opts.query ?? {})
     .filter(([, v]) => v !== undefined && v !== '')
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
     .join('&');
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET');
-  const go = () => send(qs ? `${path}?${qs}` : path, method, opts.body, accessToken, opts.file);
+  const go = () => send(qs ? `${path}?${qs}` : path, method, opts.body, accessToken, opts.file, opts.timeoutMs);
 
   let { res, json } = await go();
   if (res.status === 401 && !NO_REFRESH.some((p) => path.startsWith(p))) {

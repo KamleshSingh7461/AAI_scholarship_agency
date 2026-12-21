@@ -6,7 +6,9 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
-import { chatName, clock, closingSoon, dayLabel, fillQuick, INBOX, newestMessage, type ChatDetail, type Message, type QuickReply, type TimelineItem } from '@/lib/chats';
+import { chatName, clock, closingSoon, dayLabel, fillQuick, INBOX, mediaKind, newestMessage, type ChatDetail, type Message, type QuickReply, type TimelineItem } from '@/lib/chats';
+import { chooseAttachment, type Attachment } from '@/lib/files';
+import { remindAbout } from '@/lib/remind-about';
 import { useApi } from '@/lib/use-api';
 import { usePoll } from '@/lib/use-poll';
 import { Button, ErrorState, Loader } from '@/ui/components';
@@ -15,6 +17,7 @@ import { fieldStyle } from '@/ui/field';
 import { Text, TextInput } from '@/ui/text';
 import { colors, radius, space } from '@/ui/theme';
 import { useToast } from '@/ui/toast';
+import { VoicePlayer } from '@/ui/voice-player';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,6 +35,8 @@ export default function ChatScreen() {
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [showQuick, setShowQuick] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  const [file, setFile] = useState<Attachment | null>(null);
   const [busy, setBusy] = useState(false);
   // The same message sent again after a lost connection keeps its id, so the person gets it once
   const sendId = useRef({ body: '', id: '' });
@@ -61,17 +66,32 @@ export default function ChatScreen() {
   const send = () =>
     run(async () => {
       const body = text.trim();
-      if (!body) return;
+      if (!body && !(file && mode === 'reply')) return;
       if (mode === 'note') await api(`${base}/notes`, { body: { body } });
       else {
-        if (sendId.current.body !== body) sendId.current = { body, id: randomUUID() };
-        const m = await api<Message>(`${base}/reply`, { body: { body, replyTo: replyTo?.id, clientId: sendId.current.id, seenId: newest } });
+        const what = file ? `${file.name}:${file.base64.length}:${body}` : body;
+        if (sendId.current.body !== what) sendId.current = { body: what, id: randomUUID() };
+        const guard = { replyTo: replyTo?.id, clientId: sendId.current.id, seenId: newest };
+        const m = file
+          ? await api<Message>(`${base}/file`, { body: { contentBase64: file.base64, fileName: file.name, caption: body || undefined, ...guard }, timeoutMs: 90_000 })
+          : await api<Message>(`${base}/reply`, { body: { body, ...guard } });
         sendId.current = { body: '', id: '' };
+        setFile(null);
         if (m.status === 'failed') toast(`WhatsApp did not accept the message: ${m.error ?? 'unknown error'}`, 'error');
       }
       setText('');
       setReplyTo(null);
     });
+
+  const attach = async (from: 'camera' | 'library' | 'pdf') => {
+    setShowFiles(false);
+    try {
+      const f = await chooseAttachment(from);
+      if (f) setFile(f);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
 
   if (!c || !tl.data) {
     const error = chat.error ?? tl.error;
@@ -80,7 +100,10 @@ export default function ChatScreen() {
   const colleague = c.assigneeId && c.assigneeId !== user?.id ? (c.assigneeName ?? 'A colleague') : null;
   const closing = closingSoon(c.windowClosesAt, Date.now());
   const template = () => router.push({ pathname: '/chats/[id]/template', params: { id, seen: newest ?? '', name: c.profileName ?? '', optedOut: c.optedOut ? '1' : '' } });
-  const off = busy || !text.trim();
+  // “/doc” in the text box finds a quick reply, as in the web portal
+  const slash = mode === 'reply' && /^\/\S*$/.test(text) ? text.slice(1).toLowerCase() : null;
+  const suggestions = (quick.data ?? []).filter((r) => !slash || r.shortcut.startsWith(slash) || r.title.toLowerCase().includes(slash));
+  const off = busy || (!text.trim() && !(file && mode === 'reply'));
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.paper }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={insets.top + 44}>
@@ -88,9 +111,14 @@ export default function ChatScreen() {
         options={{
           title: chatName(c),
           headerRight: () => (
-            <Pressable onPress={() => router.push({ pathname: '/chats/[id]/details', params: { id } })} hitSlop={12} accessibilityRole="button" accessibilityLabel="Chat details" style={{ paddingHorizontal: 6 }}>
-              <Ionicons name="information-circle-outline" size={25} color={colors.ink} />
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 14, paddingHorizontal: 6 }}>
+              <Pressable onPress={() => remindAbout('CHAT', id, chatName(c))} hitSlop={{ top: 12, bottom: 12, left: 10, right: 6 }} accessibilityRole="button" accessibilityLabel="Remind me about this chat">
+                <Ionicons name="alarm-outline" size={25} color={colors.ink} />
+              </Pressable>
+              <Pressable onPress={() => router.push({ pathname: '/chats/[id]/details', params: { id } })} hitSlop={{ top: 12, bottom: 12, left: 6, right: 10 }} accessibilityRole="button" accessibilityLabel="Chat details">
+                <Ionicons name="information-circle-outline" size={25} color={colors.ink} />
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -147,10 +175,31 @@ export default function ChatScreen() {
                 </Pressable>
               </View>
             ) : null}
-            {showQuick && mode === 'reply' ? (
+            {file && mode === 'reply' ? (
+              <View style={st.quoting}>
+                <Ionicons name={/\.pdf$/i.test(file.name) ? 'document-text-outline' : 'image-outline'} size={22} color={colors.ink} />
+                <Text style={{ flex: 1, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
+                  {file.name}
+                </Text>
+                <Pressable onPress={() => setFile(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Do not send this file">
+                  <Ionicons name="close" size={20} color={colors.slate600} />
+                </Pressable>
+              </View>
+            ) : null}
+            {showFiles && mode === 'reply' ? (
+              <View style={{ gap: space.sm }}>
+                <Button title="Take a photo" icon="camera-outline" variant="secondary" onPress={() => void attach('camera')} />
+                <Button title="Choose a photo" icon="image-outline" variant="secondary" onPress={() => void attach('library')} />
+                <Button title="Choose a PDF" icon="document-text-outline" variant="secondary" onPress={() => void attach('pdf')} />
+              </View>
+            ) : null}
+            {(showQuick || (slash !== null && suggestions.length > 0)) && mode === 'reply' ? (
               <ScrollView style={{ maxHeight: 190, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
                 {quick.data?.length ? null : <Text style={st.info}>No quick replies yet. An admin can add them in the web portal.</Text>}
-                {quick.data?.map((r) => (
+                <Pressable style={st.quick} accessibilityRole="button" onPress={template}>
+                  <Text style={{ fontWeight: '700', fontSize: 14.5, color: colors.data }}>Send an approved template</Text>
+                </Pressable>
+                {suggestions.map((r) => (
                   <Pressable
                     key={r.id}
                     style={st.quick}
@@ -160,9 +209,11 @@ export default function ChatScreen() {
                       setShowQuick(false);
                     }}
                   >
-                    <Text style={{ fontWeight: '700', fontSize: 14.5 }}>{r.title}</Text>
+                    <Text style={{ fontWeight: '700', fontSize: 14.5 }}>
+                      {r.title} <Text style={{ fontSize: 13, color: colors.slate500 }}>/{r.shortcut}</Text>
+                    </Text>
                     <Text style={{ fontSize: 13.5, color: colors.slate500 }} numberOfLines={1}>
-                      {r.body}
+                      {fillQuick(r.body, c)}
                     </Text>
                   </Pressable>
                 ))}
@@ -170,7 +221,26 @@ export default function ChatScreen() {
             ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
               {mode === 'reply' ? (
-                <Pressable onPress={() => setShowQuick((v) => !v)} style={st.icon} accessibilityRole="button" accessibilityLabel="Quick replies" accessibilityState={{ expanded: showQuick }}>
+                <Pressable
+                  onPress={() => {
+                    setShowQuick(false);
+                    setShowFiles((v) => !v);
+                  }}
+                  style={st.icon}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send a photo or PDF"
+                  accessibilityState={{ expanded: showFiles }}
+                >
+                  <Ionicons name="attach" size={24} color={colors.ink} />
+                </Pressable>
+              ) : null}
+              {mode === 'reply' ? (
+                <Pressable
+                  onPress={() => {
+                    setShowFiles(false);
+                    setShowQuick((v) => !v);
+                  }}
+                  style={st.icon} accessibilityRole="button" accessibilityLabel="Quick replies" accessibilityState={{ expanded: showQuick }}>
                   <Ionicons name="flash-outline" size={22} color={colors.ink} />
                 </Pressable>
               ) : null}
@@ -178,8 +248,8 @@ export default function ChatScreen() {
                 value={text}
                 onChangeText={setText}
                 multiline
-                maxLength={4096}
-                placeholder={mode === 'note' ? 'Only the team sees this' : 'Write an answer'}
+                maxLength={mode === 'note' ? 2000 : file ? 1024 : 4096}
+                placeholder={mode === 'note' ? 'Only the team sees this' : file ? 'Add a text' : 'Write an answer'}
                 placeholderTextColor={colors.slate400}
                 accessibilityLabel={mode === 'note' ? 'Note for the team' : 'Answer'}
                 style={[fieldStyle.input, { flex: 1, maxHeight: 130, paddingTop: 13, paddingBottom: 13 }, mode === 'note' && { backgroundColor: '#fdf6e3' }]}
@@ -220,12 +290,17 @@ function Item({ item: i, quoted, chatId, onReply }: { item: TimelineItem; quoted
     return (
       <View style={[st.bubble, st.out, { opacity: 0.8 }]}>
         <Text style={{ fontSize: 14.5, lineHeight: 20 }}>{i.body}</Text>
-        <Text style={st.meta}>Automatic message · {clock(i.at)}</Text>
+        <Text style={st.meta}>
+          {i.campaignId ? 'Broadcast' : i.automationId ? 'Automation' : 'Automatic message'} · {clock(i.at)}
+          {i.status === 'FAILED' ? ` · ${TICKS.failed}` : i.deliveryStatus ? ` · ${TICKS[i.deliveryStatus] ?? i.deliveryStatus}` : ''}
+        </Text>
+        {i.deliveryError ? <Text style={{ fontSize: 13, color: colors.brand700 }}>{i.deliveryError}</Text> : null}
       </View>
     );
   }
   const out = i.direction === 'OUT';
-  const picture = !!i.mediaId && (i.kind === 'image' || i.kind === 'sticker' || !!i.mediaMime?.startsWith('image/'));
+  const media = mediaKind(i);
+  const name = i.fileName ?? 'Document';
   return (
     <Pressable onLongPress={() => !out && onReply(i)} accessibilityHint={out ? undefined : 'Hold to quote this message'} style={[st.bubble, out ? st.out : st.in]}>
       {quoted ? (
@@ -233,9 +308,12 @@ function Item({ item: i, quoted, chatId, onReply }: { item: TimelineItem; quoted
           {quoted.body}
         </Text>
       ) : null}
-      {picture ? <Button title="Open the picture" icon="image-outline" variant="secondary" onPress={() => router.push({ pathname: '/picture', params: { chat: chatId, message: i.id } })} /> : null}
-      {i.mediaId && !picture ? <Text style={{ fontSize: 13.5, color: colors.slate600 }}>File or voice message: open it in the web portal.</Text> : null}
-      {i.body ? <Text style={{ fontSize: 15.5, lineHeight: 21 }}>{i.body}</Text> : null}
+      {i.templateName ? <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.slate600 }}>Template: {i.templateName.replace(/_/g, ' ')}</Text> : null}
+      {media === 'picture' ? <Button title="Open the picture" icon="image-outline" variant="secondary" onPress={() => router.push({ pathname: '/picture', params: { chat: chatId, message: i.id } })} /> : null}
+      {media === 'pages' ? <Button title={name} icon="document-text-outline" variant="secondary" onPress={() => router.push({ pathname: '/file', params: { chat: chatId, message: i.id, title: name } })} /> : null}
+      {media === 'voice' ? <VoicePlayer id={i.id} path={`${INBOX}/${chatId}/media/${i.id}`} /> : null}
+      {media === 'other' ? <Text style={{ fontSize: 13.5, color: colors.slate600 }}>{name}: this kind of file opens in the web portal.</Text> : null}
+      {i.body && !(media === 'picture' && i.body === 'Photo') && !(media === 'pages' && i.body === i.fileName) ? <Text style={{ fontSize: 15.5, lineHeight: 21 }}>{i.body}</Text> : null}
       <Text style={[st.meta, i.status === 'failed' && { color: colors.brand700, fontWeight: '700' }]}>
         {out ? `${i.auto ? 'Auto-reply' : (i.sentByName ?? 'Staff')} · ` : ''}
         {clock(i.at)}
@@ -259,5 +337,5 @@ const st = StyleSheet.create({
   info: { fontSize: 14, lineHeight: 20, color: colors.slate600 },
   quoting: { flexDirection: 'row', gap: space.sm, alignItems: 'center', borderLeftWidth: 4, borderLeftColor: colors.accent600, backgroundColor: colors.chalk, padding: space.sm },
   quick: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 2 },
-  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  icon: { width: 42, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
 });

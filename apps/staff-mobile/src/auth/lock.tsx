@@ -4,7 +4,9 @@ import * as ScreenCapture from 'expo-screen-capture';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
+import { APP } from '@/lib/app-info';
 import { shouldLock } from '@/lib/rules';
+import { Wordmark } from '@/ui/brand';
 import { Button } from '@/ui/components';
 import { Display, Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
@@ -51,7 +53,7 @@ export function PhoneLock({ restored, children }: { restored: boolean; children:
       const none = (await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE;
       setNoScreenLock(none);
       if (none) return;
-      const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Open the staff app', cancelLabel: 'Cancel' });
+      const r = await LocalAuthentication.authenticateAsync({ promptMessage: APP.openPrompt, cancelLabel: 'Cancel' });
       if (r.success) setLocked(false);
     } catch {
       // stays locked; the button tries again
@@ -75,8 +77,11 @@ export function PhoneLock({ restored, children }: { restored: boolean; children:
   if (!locked) return children;
   return (
     <View style={st.wrap}>
-      <Ionicons name="lock-closed" size={40} color={colors.paper} />
-      <Display size={34} color={colors.paper}>
+      <View style={{ marginBottom: space.xl }}>
+        <Wordmark height={56} onInk />
+      </View>
+      <Ionicons name="lock-closed" size={32} color={colors.onInk} />
+      <Display size={28} color={colors.paper}>
         {noScreenLock ? 'Set a screen lock' : 'Locked'}
       </Display>
       <Text style={st.text}>

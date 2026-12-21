@@ -43,7 +43,7 @@ export class Phone {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    return { s: res.status, j: text ? JSON.parse(text) : {} };
+    return { s: res.status, j: text && /json/.test(res.headers.get('content-type') ?? '') ? JSON.parse(text) : {} };
   }
   async signIn(phone) {
     let c = await this.call('POST', '/auth/otp/request', { phone, channel: 'WHATSAPP', audience: 'staff' }, false);

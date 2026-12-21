@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBase64, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { API, Can, CurrentUser, PageQuery, type AuthUser } from '@aci/nest-common';
 import { InboxService } from './inbox.service';
 import { INBOX_STATUSES } from './inbox.util';
@@ -58,6 +59,22 @@ class ReplyDto extends GuardDto {
   @MaxLength(4096)
   body: string;
   /** Our message id of the message being answered (shown quoted on WhatsApp) */
+  @IsOptional()
+  @IsUUID()
+  replyTo?: string;
+}
+
+class FileDto extends GuardDto {
+  @IsBase64()
+  @MaxLength(14_000_000)
+  contentBase64: string;
+  @IsString()
+  @MaxLength(200)
+  fileName: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  caption?: string;
   @IsOptional()
   @IsUUID()
   replyTo?: string;
@@ -164,6 +181,11 @@ export class InboxController {
     return this.inbox.counts(u);
   }
 
+  @Get('kpis')
+  kpis(@CurrentUser() u: AuthUser) {
+    return this.inbox.kpis(u);
+  }
+
   @Get('staff')
   staff() {
     return this.inbox.staff();
@@ -235,6 +257,11 @@ export class InboxController {
     return this.inbox.reply(id, dto.body, dto.replyTo, u, dto);
   }
 
+  @Post(':id/file')
+  file(@Param('id', ParseUUIDPipe) id: string, @Body() dto: FileDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.replyFile(id, dto, u, dto);
+  }
+
   @Post(':id/template')
   template(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TemplateDto, @CurrentUser() u: AuthUser) {
     return this.inbox.replyTemplate(id, dto, u, dto);
@@ -268,10 +295,19 @@ export class InboxController {
     return this.inbox.note(id, dto.body, u);
   }
 
+  /** One page of an attached PDF or photo, as a picture. */
+  @Get(':id/media/:messageId/pages/:n')
+  async mediaPage(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @Param('n', ParseIntPipe) n: number, @CurrentUser() u: AuthUser, @Res() res: Response) {
+    if (n < 1) throw new BadRequestException({ message: 'Pages start at 1', code: 'INVALID_PAGE' });
+    const { pages, image } = await this.inbox.mediaPage(id, messageId, n, u);
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Pages': String(pages) }).send(image);
+  }
+
   /** An attachment the person sent (photo, document, voice note), streamed from Meta. */
   @Get(':id/media/:messageId')
-  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @CurrentUser() u: AuthUser) {
-    const f = await this.inbox.media(id, messageId, u);
+  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @Query('as') as: string | undefined, @CurrentUser() u: AuthUser) {
+    // as=caf: a voice message in a form that iPhones play
+    const f = await this.inbox.media(id, messageId, u, { caf: as === 'caf' });
     return new StreamableFile(f.bytes, {
       type: f.mimeType,
       disposition: `inline; filename="${f.fileName.replace(/[^\w.\- ]+/g, '_')}"`,

@@ -68,7 +68,7 @@ export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, p
           {/* Phones: the mark. Desktop: the wordmark. */}
           <Link href="/" aria-label="Alumni Connect India home" className="shrink-0">
             <Image src="/icon.png" alt="" width={40} height={40} className="size-10 rounded-[12px] lg:hidden" priority />
-            <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className={`hidden h-9 w-auto lg:block ${dark ? 'invert' : ''}`} priority />
+            <Image src={dark ? '/wordmark-white.png' : '/wordmark.png'} alt="Alumni Connect India" width={1200} height={271} className="hidden h-9 w-auto lg:block" priority />
           </Link>
 
           <Scoreboard messages={messages} dark={dark} className="min-w-0 flex-1 lg:hidden" />

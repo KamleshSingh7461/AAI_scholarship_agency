@@ -107,7 +107,8 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
   const [error, setError] = useState<string | null>(null);
   const pct = pctOf(terms.feeBps);
   const guardianOk = !terms.requiresGuardian || guardian.trim().length >= 2;
-  const ready = feeAgree && infoAgree && guardianOk;
+  const courseOk = !p.courses.length || !!course;
+  const ready = feeAgree && infoAgree && guardianOk && courseOk;
   const appFee = p.fee.totalInr;
 
   const submit = async () => {
@@ -147,7 +148,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
         <Card title="Your application">
           <View style={{ gap: space.md }}>
             {p.courses.length ? (
-              <SelectField label="Preferred course" value={course} options={p.courses.map((c) => ({ value: c, label: c }))} onChange={setCourse} />
+              <SelectField label="Course" value={course} options={p.courses.map((c) => ({ value: c, label: c }))} onChange={setCourse} />
             ) : (
               <TextField label="Preferred course" value={course} onChangeText={setCourse} maxLength={200} />
             )}

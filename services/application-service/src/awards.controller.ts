@@ -8,6 +8,7 @@ import { AwardService } from './award.service';
 import { LifecycleService } from './lifecycle.service';
 import { InvoiceService, type MembershipSale } from './invoice.service';
 import { AwardActionDto, AwardQuery, ConfirmationDto, DashboardQuery, RegistrationDto, RenewalQuery, SettleAgencyFeeDto } from './dto';
+import { AWAITING_APPROVAL, awardFor, noteForUniversity, UNIVERSITY_SEES, UNIVERSITY_VISIBLE_STATUSES } from './university-view';
 import type { Prisma } from './generated/prisma';
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
@@ -105,7 +106,7 @@ export class RenewalsController {
     const today = startOfUtcDay();
     return {
       ...toPage(
-        items.map((y) => ({ ...y, daysUntilDue: Math.round((y.dueDate.getTime() - today.getTime()) / 86400_000) })),
+        items.map(({ agencyEnvelopeId, ...y }) => ({ ...y, ...(u.role === Role.UNIVERSITY_REP ? { award: awardFor(u, y.award) } : { agencyEnvelopeId }), daysUntilDue: Math.round((y.dueDate.getTime() - today.getTime()) / 86400_000) })),
         total,
         q,
       ),
@@ -156,13 +157,14 @@ export class StaffAwardsController {
       this.prisma.award.count({ where }),
       this.prisma.award.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}, _count: { _all: true } }),
     ]);
-    return { ...toPage(items, total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+    return { ...toPage(items.map((a) => awardFor(u, a)), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
   /** Top-level admin dashboard numbers. */
   @Get('dashboard')
   async dashboard(@Query() q: DashboardQuery, @CurrentUser() u: AuthUser) {
-    const scope: Prisma.AwardWhereInput = u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {};
+    const rep = u.role === Role.UNIVERSITY_REP;
+    const scope: Prisma.AwardWhereInput = rep ? { universityId: u.universityId } : {};
     const since = periodStart(q.period);
     const all = await this.prisma.award.findMany({
       where: scope,
@@ -202,12 +204,13 @@ export class StaffAwardsController {
     });
     const renewalsDue = await this.prisma.awardYear.count({ where: { status: { in: ['DUE', 'OVERDUE'] }, award: scope } });
     const recent = await this.prisma.applicationStatusHistory.findMany({
-      where: u.role === Role.UNIVERSITY_REP ? { application: { universityId: u.universityId } } : {},
+      where: rep ? { toStatus: { in: [...UNIVERSITY_VISIBLE_STATUSES, 'EXPIRED'] }, application: { universityId: u.universityId, ...UNIVERSITY_SEES } } : {},
       orderBy: { createdAt: 'desc' },
       take: 12,
       include: { application: { select: { athleteName: true, universityName: true, applicationNo: true, sport: true } } },
     });
-    const pipeline = await this.prisma.application.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}, _count: { _all: true } });
+    const pipeline = await this.prisma.application.groupBy({ by: ['status'], where: rep ? { universityId: u.universityId, ...UNIVERSITY_SEES } : {}, _count: { _all: true } });
+    const awaitingApproval = await this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(rep ? { universityId: u.universityId } : {}) } });
     const newAwards = granted.filter((a) => inPeriod(a.grantDate));
 
     return {
@@ -236,22 +239,23 @@ export class StaffAwardsController {
       byUniversity: group('universityName'),
       bySport: group('sport'),
       pipeline: Object.fromEntries(pipeline.map((p) => [p.status, p._count._all])),
+      awaitingApproval,
       recentActivity: recent.map((r) => ({
         at: r.createdAt,
         applicationNo: r.application.applicationNo,
         athleteName: r.application.athleteName,
         universityName: r.application.universityName,
         sport: r.application.sport,
-        from: r.fromStatus,
+        from: rep && !UNIVERSITY_VISIBLE_STATUSES.includes(r.fromStatus ?? '') ? null : r.fromStatus,
         to: r.toStatus,
-        note: r.note,
+        note: rep ? noteForUniversity(r.toStatus, r.note) : r.note,
       })),
     };
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.awards.getForStaff(id, u);
+  async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return awardFor(u, await this.awards.getForStaff(id, u));
   }
 
   /** Settle the admin fee without an online payment: record an offline payment or waive it. */
@@ -286,8 +290,8 @@ export class StaffAwardsController {
   @Can('awards.registration')
   @Post(':id/university-confirmation')
   @HttpCode(200)
-  confirm(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmationDto, @CurrentUser() u: AuthUser) {
-    return this.awards.setUniversityConfirmation(id, dto, u);
+  async confirm(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmationDto, @CurrentUser() u: AuthUser) {
+    return awardFor(u, await this.awards.setUniversityConfirmation(id, dto, u));
   }
 
   @Can('awards.remind')

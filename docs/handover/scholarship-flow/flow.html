@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How a scholarship is awarded, step by step</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  :root { --navy: #13213a; --red: #d0262e; --ink: #1d2433; --muted: #5d6676; --line: #dfe3ea; --soft: #f5f6f9; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 24pt; color: var(--navy); margin: 0 0 4pt; line-height: 1.15; }
+  thead { display: table-header-group; }
+  h2 { font-size: 14pt; color: var(--navy); margin: 18pt 0 6pt; padding-bottom: 4pt; border-bottom: 2px solid var(--navy); break-after: avoid; }
+  h3 { font-size: 11pt; color: var(--navy); margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  .lead { font-size: 11pt; color: var(--muted); margin-bottom: 10pt; }
+  .cover { border-bottom: 4px solid var(--red); padding-bottom: 12pt; margin-bottom: 12pt; }
+  .cover img { height: 34pt; margin-bottom: 18pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; }
+  th { background: var(--navy); color: #fff; text-align: left; font-size: 8.5pt; font-weight: 600; padding: 5pt 6pt; letter-spacing: .02em; }
+  td { border-bottom: 1px solid var(--line); padding: 6pt; vertical-align: top; font-size: 9.2pt; }
+  tr { break-inside: avoid; }
+  td.n { width: 22pt; font-weight: 700; color: var(--navy); }
+  td.who { width: 74pt; }
+  td.stop { width: 128pt; color: var(--muted); font-size: 8.6pt; }
+  .tag { display: inline-block; font-size: 7.8pt; font-weight: 700; padding: 1.5pt 5pt; border-radius: 3pt; color: #fff; white-space: nowrap; }
+  .t-ath { background: var(--red); }
+  .t-aci { background: var(--navy); }
+  .t-uni { background: #1f7a4d; }
+  .t-sys { background: #6b7280; }
+  .where { display: block; font-size: 8pt; color: var(--muted); margin-top: 3pt; }
+  .new { display: inline-block; font-size: 7pt; font-weight: 700; color: var(--red); border: 1px solid var(--red); border-radius: 3pt; padding: 0 3pt; margin-left: 4pt; vertical-align: 1pt; }
+  .box { break-inside: avoid; background: var(--soft); border-left: 3px solid var(--navy); padding: 8pt 10pt; margin: 8pt 0; break-inside: avoid; }
+  .box.red { border-left-color: var(--red); }
+  .join { text-align: center; font-weight: 700; color: var(--navy); background: var(--soft); border: 1px dashed var(--navy); padding: 6pt; margin: 8pt 0; }
+  ul { margin: 2pt 0 6pt 14pt; padding: 0; }
+  li { margin-bottom: 2pt; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  .legend span { margin-right: 8pt; }
+  .page { break-before: page; }
+  .small { font-size: 8.5pt; color: var(--muted); }
+  .map { display: flex; align-items: stretch; gap: 4pt; margin: 8pt 0 4pt; }
+  .map div { flex: 1; border: 1px solid var(--line); border-top: 3px solid var(--navy); padding: 5pt; font-size: 8pt; text-align: center; }
+  .map div b { display: block; font-size: 8.6pt; color: var(--navy); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <img src="logo.svg" alt="Alumni Connect India">
+  <h1>How a scholarship is awarded, step by step</h1>
+  <p class="lead">From the athlete's sign-up to the signed scholarship and every year after it: who does each step, where it is done, and where it can stop.</p>
+  <p class="legend small">
+    <span><span class="tag t-ath">Athlete</span> the athlete (and a parent or guardian if under 18)</span>
+    <span><span class="tag t-aci">ACI</span> our team</span>
+    <span><span class="tag t-uni">University</span> the university's team</span>
+    <span><span class="tag t-sys">System</span> happens on its own</span>
+  </p>
+</div>
+
+<h3>The whole road in one line</h3>
+<div class="map">
+  <div><b>1. Set up</b>University and its scholarships</div>
+  <div><b>2. Sign up</b>Athlete joins and applies</div>
+  <div><b>3. Check</b>ACI verifies the profile</div>
+  <div><b>4. Decide</b>University approves</div>
+  <div><b>5. Confirm</b>Second person at ACI</div>
+  <div><b>6. Sign &amp; pay</b>Agreements and 6% fee</div>
+  <div><b>7. Awarded</b>University confirms</div>
+  <div><b>8. Every year</b>Renewal</div>
+</div>
+
+<p>There are <b>two ways in</b>. Both end in the same scholarship application from step 9:</p>
+<ul>
+  <li><b>Path A, "Apply here".</b> The university has no scholarship listed yet. The athlete sends a <i>request</i>. If the university is interested, our team turns it into an application.</li>
+  <li><b>Path B, a listed scholarship.</b> The university already has a published scholarship. The athlete applies to it directly.</li>
+</ul>
+
+<h2>Part 1. Before any athlete applies: setting up the university</h2>
+<table>
+  <thead><tr><th>#</th><th>Who</th><th>What happens</th><th>Can it stop here?</th></tr></thead>
+  <tr><td class="n">S1</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td>Creates the university's page and gives the head (registrar or director) a login.<span class="where">Staff web portal</span></td>
+    <td class="stop">—</td></tr>
+  <tr><td class="n">S2</td><td class="who"><span class="tag t-uni">University</span></td>
+    <td>The head adds their team and gives each person a duty:
+      <ul>
+        <li><b>Applications:</b> decides on athletes</li>
+        <li><b>Students:</b> confirms scholarships and follows renewals</li>
+        <li><b>Scholarships:</b> prepares scholarships</li>
+        <li><b>Page:</b> edits the university's page</li>
+      </ul>
+      The head can do everything.<span class="where">University app or web portal</span></td>
+    <td class="stop">—</td></tr>
+  <tr><td class="n">S3</td><td class="who"><span class="tag t-uni">University</span></td>
+    <td>Prepares a scholarship with:
+      <ul>
+        <li>name and intake year</li>
+        <li>number of years</li>
+        <li>tuition per year and the % covered</li>
+        <li>room and food, and who pays them</li>
+        <li>number of seats</li>
+        <li>sports and ages</li>
+        <li>the <b>list of courses</b></li>
+      </ul>
+      Then sends it for approval.<span class="where">University app or web portal: Scholarships</span></td>
+    <td class="stop">Stays a draft until it is sent.</td></tr>
+  <tr><td class="n">S4</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td>An admin checks it and <b>publishes</b> it, and it shows on the website. If something is wrong, the admin sends it back with the reason.<span class="where">Staff web portal</span></td>
+    <td class="stop">Sent back: the university corrects it and sends it again.</td></tr>
+  <tr><td class="n">S5</td><td class="who"><span class="tag t-uni">University</span></td>
+    <td>Edits the page (photos, description, sports, facilities). ACI approves it before it goes on the website.<span class="where">University app or web portal: Page</span></td>
+    <td class="stop">Sent back with the reason.</td></tr>
+</table>
+
+<div class="box"><b>Where the course options come from.</b> The athlete never makes up the list. They choose from the courses written on the scholarship in step S3, and only after ACI has published it.
+  <ul>
+    <li><b>List is empty:</b> the scholarship is for all courses, so the athlete types the course they want.</li>
+    <li><b>Courses with different fees:</b> each one needs its own scholarship, made with "Copy". One scholarship has one value, so the fee shown to the athlete is right.</li>
+    <li><b>The list cannot change under the athlete:</b> it is taken from the scholarship as it was when the application was made.</li>
+  </ul>
+</div>
+
+<h2>Part 2A. "Apply here": the university has no scholarship listed</h2>
+<table>
+  <thead><tr><th>#</th><th>Who</th><th>What happens</th><th>Can it stop here?</th></tr></thead>
+  <tr><td class="n">1</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td><b>Signs up</b> with a mobile number and a 6-digit code sent on WhatsApp or SMS. No password.<span class="where">Website or athlete app</span></td>
+    <td class="stop">—</td></tr>
+  <tr><td class="n">2</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td>Taps <b>Apply here</b> on the university's page. First time only, they fill in a short form: name, date of birth, sport, level, class, city and photo. They agree that we may share their details with the university; under 18, a parent or guardian agrees and gives their name.
+      <span class="where">The page says plainly: this does not confirm a scholarship or a seat.</span></td>
+    <td class="stop">
+      <ul>
+        <li>Free limit reached: 2 universities or 3 open applications, unless a member</li>
+        <li>Profile was rejected</li>
+      </ul></td></tr>
+  <tr><td class="n">3</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td>Adds documents and one reference, <b>after applying</b>: ID, date-of-birth proof, address proof and marksheet. Our team can ask for anything missing on WhatsApp.<span class="where">Website or athlete app: Profile</span></td>
+    <td class="stop">Nothing can go to a university until the documents are in.</td></tr>
+  <tr><td class="n">4</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td>A verifier checks each document and marks the profile <b>Verified</b>, or asks for changes.<span class="where">Staff app or staff web portal: ID checks</span></td>
+    <td class="stop">Changes asked: the athlete corrects them and sends again.</td></tr>
+  <tr><td class="n">5</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td><b>Sends the request</b> to the university and notes how: portal, email, WhatsApp, phone or in person. Before this, the university sees nothing.<span class="where">Staff app or staff web portal: Requests</span></td>
+    <td class="stop">Not possible before the profile is verified. Staff are reminded if a request waits more than 2 days.</td></tr>
+  <tr><td class="n">6</td><td class="who"><span class="tag t-uni">University</span></td>
+    <td>Reads the athlete's summary and answers <b>Interested</b> or <b>Not selected</b>. If the university replies by email or phone, ACI records the answer for them. The athlete is told on WhatsApp.<span class="where">University app or web portal: Requests</span></td>
+    <td class="stop">Not selected: ends here, but can be reopened. Staff are reminded after 7 days without an answer.</td></tr>
+  <tr><td class="n">7</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td><b>Creates the application</b> in one of that university's scholarships. For an offer made only for this athlete, an admin enters the terms; it is kept off the website and has one seat. No application fee.<span class="where">Staff web portal or staff app: Requests → Create the application</span></td>
+    <td class="stop">The university must have a scholarship with a value, or an admin enters the offered terms.</td></tr>
+  <tr><td class="n">8</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td><b>Confirms the application</b><span class="new">NEW</span>: gets a WhatsApp message with a link, <b>chooses the course</b> from the scholarship's list, and reads and <b>accepts the 6% admin fee terms</b>. Under 18, a parent or guardian accepts.<span class="where">Website or athlete app: the application page</span></td>
+    <td class="stop">It cannot go to the university until confirmed. 2 reminders, 3 days apart, then our team calls.</td></tr>
+</table>
+<div class="join">→ Continue at step 9 (Part 3)</div>
+
+<h2>Part 2B. A listed scholarship</h2>
+<table>
+  <thead><tr><th>#</th><th>Who</th><th>What happens</th><th>Can it stop here?</th></tr></thead>
+  <tr><td class="n">1</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td><b>Signs up</b> as in Path A.<span class="where">Website or athlete app</span></td><td class="stop">—</td></tr>
+  <tr><td class="n">2</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td>Opens the scholarship and taps <b>Apply</b>:
+      <ul>
+        <li>fills in the short form</li>
+        <li><b>chooses the course</b> from the list</li>
+        <li>may write why they deserve it</li>
+        <li><b>accepts the 6% admin fee terms</b> (a parent or guardian if under 18)</li>
+      </ul>
+      Applying is free.<span class="where">Website or athlete app</span></td>
+    <td class="stop">
+      <ul>
+        <li>Not eligible: wrong sport or age</li>
+        <li>Scholarship closed</li>
+        <li>Already applied</li>
+        <li>Free limit reached</li>
+      </ul></td></tr>
+  <tr><td class="n">3</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td>Adds documents, and ACI verifies the profile, as in Path A steps 3 and 4.</td>
+    <td class="stop">Cannot go to the university until verified.</td></tr>
+</table>
+<div class="join">→ Continue at step 9 (Part 3)</div>
+
+<h2>Part 3. Both paths together: from application to award</h2>
+<table>
+  <thead><tr><th>#</th><th>Who</th><th>What happens</th><th>Can it stop here?</th></tr></thead>
+  <tr><td class="n">9</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td>A verifier <b>starts the review</b> of the application.<span class="where">Staff app or staff web portal: Applications</span></td>
+    <td class="stop">Staff are reminded if it waits more than 2 days.</td></tr>
+  <tr><td class="n">10</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td>Checks the profile, documents and course, then <b>sends it to the university</b>. Or rejects it with a reason, which the athlete reads.<span class="where">Staff app or staff web portal</span></td>
+    <td class="stop">
+      <ul>
+        <li>Profile not verified</li>
+        <li>Athlete has not confirmed (Path A)</li>
+        <li>Rejected</li>
+      </ul></td></tr>
+  <tr><td class="n">11</td><td class="who"><span class="tag t-uni">University</span></td>
+    <td>Gets a phone alert and email, and now sees the application: the profile, documents and course wanted. It <b>approves</b> or <b>rejects</b>. If it approves by letter instead, ACI records the approval and attaches the letter.<span class="where">University app or web portal: Applications</span></td>
+    <td class="stop">Rejected: ends, and the athlete is told.</td></tr>
+  <tr><td class="n">12</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td><b>A second person</b> (an admin, not the one who recorded it) checks the approval and <b>confirms</b> it. Or sends it back with a reason, which the university reads. On confirm, <b>one seat is reserved</b> and the award is created.<span class="where">Staff web portal: Applications → Approval to confirm</span></td>
+    <td class="stop">
+      <ul>
+        <li>No seat left</li>
+        <li>Athlete already holds a scholarship (one at a time)</li>
+        <li>Sent back</li>
+      </ul></td></tr>
+  <tr><td class="n">13</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td><b>Signs two agreements</b> online: the <b>Scholarship Award Agreement</b> and the <b>Athlete Representation Agreement</b> with ACI. Under 18, a parent or guardian signs too.<span class="where">Website or athlete app: Agreements</span></td>
+    <td class="stop">Must be done within 14 days, with a reminder every 3 days. Otherwise the offer expires and the seat is freed.</td></tr>
+  <tr><td class="n">14</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td><b>Pays the 6% admin fee</b> on the total value, plus GST if set, online by UPI, card, net banking or wallet. A tax invoice is sent. ACI can instead record an offline payment or waive the fee.<span class="where">Website or athlete app: the application page</span></td>
+    <td class="stop">Same 14 days as the agreements.</td></tr>
+  <tr><td class="n">15</td><td class="who"><span class="tag t-sys">System</span></td>
+    <td>With both agreements signed and the fee settled, the scholarship is <b>Awarded</b> and active. Each year of it is set up.</td>
+    <td class="stop">—</td></tr>
+  <tr><td class="n">16</td><td class="who"><span class="tag t-uni">University</span></td>
+    <td>Gets an alert and <b>confirms the scholarship</b>: "All is correct" or "Something is wrong". A problem alerts ACI's admins at once.<span class="where">University app or web portal: Students</span></td>
+    <td class="stop">Problem reported: ACI sorts it out with the university.</td></tr>
+</table>
+
+<h2>Part 4. Every year after: renewal</h2>
+<table>
+  <thead><tr><th>#</th><th>Who</th><th>What happens</th><th>Can it stop here?</th></tr></thead>
+  <tr><td class="n">R1</td><td class="who"><span class="tag t-sys">System</span></td>
+    <td><b>30 days before</b> the year's due date, the athlete is reminded on WhatsApp.</td><td class="stop">—</td></tr>
+  <tr><td class="n">R2</td><td class="who"><span class="tag t-ath">Athlete</span></td>
+    <td>Uploads the new year's college registration and <b>signs the renewal papers</b>.<span class="where">Website or athlete app: Renewals</span></td>
+    <td class="stop">No signature, no scholarship that year.</td></tr>
+  <tr><td class="n">R3</td><td class="who"><span class="tag t-aci">ACI</span></td>
+    <td>Checks the renewal and follows up on late ones. The university follows its students in the Students list.<span class="where">Staff app or staff web portal: Yearly renewals</span></td>
+    <td class="stop">Not done within <b>14 days</b> after the due date: the scholarship is <b>suspended</b>.</td></tr>
+</table>
+
+<h2>At a glance</h2>
+<div class="two">
+<div>
+<h3>Time limits</h3>
+<table>
+  <thead><tr><th>What</th><th>Limit</th></tr></thead>
+  <tr><td>Sign agreements and pay the fee</td><td>14 days, reminder every 3 days</td></tr>
+  <tr><td>Athlete confirms course and fee (Path A)</td><td>2 reminders, 3 days apart</td></tr>
+  <tr><td>Staff reminded: new request or application</td><td>after 2 days</td></tr>
+  <tr><td>Staff reminded: no answer from university</td><td>after 7 days</td></tr>
+  <tr><td>Renewal reminder</td><td>30 days before</td></tr>
+  <tr><td>Renewal grace</td><td>14 days, then suspended</td></tr>
+  <tr><td>Application fee, if a scholarship has one</td><td>14 days, then expires</td></tr>
+</table>
+</div>
+<div>
+<h3>Money</h3>
+<p><b>The athlete pays only one fee:</b> the <b>6% admin fee</b> on the total value awarded, plus GST if set. It is due only after the university approves.</p>
+<p><b>No scholarship, no fee.</b> Applying is free.</p>
+<div class="box"><b>Example.</b> ₹37,500 a year × 3 years = ₹1,12,500 in total. The admin fee is 6% of that: <b>₹6,750</b>.</div>
+<p><b>Free accounts:</b> 2 universities and 3 open applications at a time.</p>
+<p><b>Members:</b> unlimited, and shown to universities first.</p>
+</div>
+</div>
+
+<h3>Where it can stop, and what happens then</h3>
+<table>
+  <thead><tr><th>Stops when</th><th>What happens</th></tr></thead>
+  <tr><td>The profile is not verified</td><td>Nothing goes to the university. The athlete is asked for what is missing.</td></tr>
+  <tr><td>The athlete has not confirmed course and fee (Path A)</td><td>It stays with ACI. The athlete gets reminders, then a call.</td></tr>
+  <tr><td>ACI rejects the application</td><td>The athlete reads the reason and can apply elsewhere.</td></tr>
+  <tr><td>The university says no</td><td>The athlete is told. Path A requests can be reopened later.</td></tr>
+  <tr><td>A second person at ACI sends the approval back</td><td>The university reads the reason and can approve again.</td></tr>
+  <tr><td>No seat left</td><td>The approval cannot be confirmed.</td></tr>
+  <tr><td>Not signed or paid in 14 days</td><td>The offer expires and the seat goes back.</td></tr>
+  <tr><td>The renewal is not done in time</td><td>The scholarship is suspended.</td></tr>
+  <tr><td>The athlete withdraws</td><td>Possible at any step before the award. A reserved seat is freed.</td></tr>
+</table>
+
+<h3>Who sees what</h3>
+<ul>
+  <li><b>The university</b> sees an athlete only after ACI sends them, never before. It does not see ACI's internal notes, the fee or the consent record.</li>
+  <li><b>Contact details</b><span class="new">NEW</span>: the university gets the athlete's phone, email, address, guardian and reference contacts, the ID and address files, and the signed agreement only once the scholarship is <b>awarded</b>, which means approved, signed and the 6% fee paid. Until then the summary and profile say "Through Alumni Connect India".</li>
+  <li><b>Phone alerts</b> never show a name or number, because they appear on locked screens.</li>
+  <li><b>Every approval</b> needs a second person at ACI before anything is awarded.</li>
+</ul>
+
+<div class="box red"><b>Status, 22 December 2026.</b> Steps marked <span class="new">NEW</span>, the university app and the university side of the web portal are built and tested on our test system. They are <b>not live yet</b>. The rest of the flow is live on the website and the athlete app.</div>
+
+<p class="small" style="margin-top:14pt">Alumni Connect India · How a scholarship is awarded · December 2026</p>
+</body>
+</html>

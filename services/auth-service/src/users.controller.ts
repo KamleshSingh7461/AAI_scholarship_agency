@@ -1,7 +1,7 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { can, COMBINABLE_ROLES, Events, normalizePhone, Role, ROLE_PERMISSIONS, type Permission, type StaffAccessEndedEvent } from '@aci/contracts';
+import { ArrayUnique, IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { can, COMBINABLE_ROLES, Events, normalizePhone, Role, ROLE_PERMISSIONS, UNIVERSITY_DUTIES, UNIVERSITY_STAFF_DUTIES, type Permission, type StaffAccessEndedEvent, type UniversityDuty } from '@aci/contracts';
 import { API, AuditService, Can, ClientIp, CurrentUser, Internal, InternalHttpClient, OutboxService, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
 import { CreateStaffDto, EnsureAthleteDto, UpdateUserDto } from './dto';
 import { PrismaService } from './prisma.service';
@@ -40,6 +40,11 @@ const ROLE_NAMES: Partial<Record<Role, string>> = {
   [Role.CATALOGUE_EDITOR]: 'Catalogue editor',
   [Role.UNIVERSITY_REP]: 'University representative',
 };
+
+/** Our team sets up the head of a university; duties are for that role only. */
+const accessFor = (role: Role, asked: UniversityDuty[] | undefined): string[] => (role === Role.UNIVERSITY_REP ? tidyDuties(asked ?? ['HEAD']) : []);
+/** The head may do everything, so other duties next to it say nothing. */
+const tidyDuties = (d: readonly string[]) => (d.includes('HEAD') ? ['HEAD'] : UNIVERSITY_DUTIES.filter((x) => d.includes(x)));
 
 const rolesOfUser = (u: Pick<User, 'role' | 'extraRoles'>) => [u.role, ...u.extraRoles] as Role[];
 export const isAdmin = (u: Pick<User, 'role'>) => u.role === Role.SUPER_ADMIN || u.role === Role.ADMIN;
@@ -139,6 +144,7 @@ export class UsersController {
           role,
           extraRoles,
           universityId: dto.universityId,
+          universityAccess: accessFor(role, dto.universityAccess),
           status: 'ACTIVE',
           ...(email && email !== existing.email ? { email, emailVerifiedAt: null } : {}),
         },
@@ -151,7 +157,7 @@ export class UsersController {
     if (existing) throw new ConflictException({ message: 'A user with this phone already exists', code: 'DUPLICATE' });
     await this.assertEmailFree(email);
     const user = await this.prisma.user.create({
-      data: { phone, fullName: dto.fullName, email, emailVerifiedAt: email ? new Date() : null, role, extraRoles, universityId: dto.universityId, createdById: actor.id },
+      data: { phone, fullName: dto.fullName, email, emailVerifiedAt: email ? new Date() : null, role, extraRoles, universityId: dto.universityId, universityAccess: accessFor(role, dto.universityAccess), createdById: actor.id },
     });
     await this.audit.log(actor, { action: 'user.create', entityType: 'User', entityId: user.id, after: publicUser(user), ip });
     await this.notifyAccess(user);
@@ -188,12 +194,13 @@ export class UsersController {
         status: dto.status,
         universityId: dto.universityId,
         ...(roleChanged ? { role, extraRoles: roles.slice(1) } : {}),
+        ...(roleChanged || dto.universityAccess ? { universityAccess: accessFor(role, dto.universityAccess) } : {}),
         // Not a login until the person, signed in with their phone, confirms it. Otherwise whoever sets it could log in as them.
         ...(emailChanged ? { email, emailVerifiedAt: null } : {}),
       },
     });
     const universityChanged = dto.universityId !== undefined && dto.universityId !== before.universityId;
-    if (dto.status === 'DISABLED' || roleChanged || universityChanged || (emailChanged && before.role !== Role.ATHLETE)) {
+    if (dto.status === 'DISABLED' || roleChanged || universityChanged || dto.universityAccess || (emailChanged && before.role !== Role.ATHLETE)) {
       await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
     }
     // Their open WhatsApp chats go back to the queue
@@ -222,6 +229,100 @@ export class UsersController {
   }
 }
 
+class AddColleagueDto {
+  @IsString() phone: string;
+  @IsString() @Length(2, 120) fullName: string;
+  @IsOptional() @IsEmail() email?: string;
+  /** Empty: may only look */
+  @IsArray() @ArrayUnique() @IsIn(UNIVERSITY_STAFF_DUTIES, { each: true }) universityAccess: UniversityDuty[];
+}
+
+class ColleagueAccessDto {
+  @IsArray() @ArrayUnique() @IsIn(UNIVERSITY_STAFF_DUTIES, { each: true }) universityAccess: UniversityDuty[];
+}
+
+/** Enough for one admissions office, few enough that a stolen login cannot open the door to many. */
+const MAX_TEAM = 10;
+const teamView = (u: User) => ({ id: u.id, phone: u.phone, fullName: u.fullName, email: u.email, status: u.status, universityAccess: u.universityAccess, lastLoginAt: u.lastLoginAt, createdAt: u.createdAt });
+
+/**
+ * A university's own logins, managed by its head: add a colleague, choose their duties, remove them. Giving access back is for our team,
+ * so a login that we closed cannot be opened again from outside.
+ */
+@ApiTags('users (university)')
+@Controller(`${API}/auth/university-team`)
+@Can('team.manage')
+export class UniversityTeamController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: TokenService,
+    private readonly audit: AuditService,
+    private readonly http: InternalHttpClient,
+  ) {}
+
+  private own(u: AuthUser) {
+    if (u.role !== Role.UNIVERSITY_REP || !u.universityId) throw new ForbiddenException({ message: 'This is for university logins', code: 'NO_UNIVERSITY' });
+    return { role: Role.UNIVERSITY_REP, universityId: u.universityId };
+  }
+
+  @Get()
+  async list(@CurrentUser() u: AuthUser) {
+    const rows = await this.prisma.user.findMany({ where: this.own(u), orderBy: { createdAt: 'asc' } });
+    return { items: rows.map((r) => ({ ...teamView(r), you: r.id === u.id })), max: MAX_TEAM };
+  }
+
+  @Post()
+  async add(@Body() dto: AddColleagueDto, @CurrentUser() u: AuthUser, @ClientIp() ip: string) {
+    const own = this.own(u);
+    const phone = normalizePhone(dto.phone);
+    if (!phone) throw new BadRequestException({ message: 'Invalid phone number', code: 'INVALID_PHONE' });
+    const email = dto.email?.trim().toLowerCase() || undefined;
+    if ((await this.prisma.user.count({ where: { ...own, status: 'ACTIVE' } })) >= MAX_TEAM) {
+      throw new ConflictException({ message: `You can have ${MAX_TEAM} logins. Remove one first, or ask Alumni Connect India.`, code: 'TEAM_FULL' });
+    }
+    // The same answer whoever it belongs to: a university must not learn who has an account with us.
+    const taken = await this.prisma.user.findFirst({ where: { OR: [{ phone }, ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : [])] }, select: { id: true } });
+    if (taken) throw new ConflictException({ message: 'This number or email cannot be added. Please ask Alumni Connect India.', code: 'NOT_AVAILABLE' });
+    // The email becomes a login only once the person confirms it, signed in with their phone.
+    const user = await this.prisma.user.create({ data: { phone, fullName: dto.fullName.trim(), email, emailVerifiedAt: null, ...own, universityAccess: tidyDuties(dto.universityAccess), createdById: u.id } });
+    await this.audit.log(u, { action: 'university_team.add', entityType: 'User', entityId: user.id, after: publicUser(user), ip });
+    await this.http
+      .post('notification', '/internal/notify', { templateKey: 'staff_invite', channels: ['WHATSAPP'], userId: user.id, to: { whatsapp: user.phone, phone: user.phone }, data: { name: user.fullName ?? 'there', role: ROLE_NAMES[Role.UNIVERSITY_REP] } })
+      .catch(() => undefined);
+    return teamView(user);
+  }
+
+  /** A colleague, never themselves or another head: those are set up by our team. */
+  private async colleague(id: string, u: AuthUser): Promise<User> {
+    const p = await this.prisma.user.findFirst({ where: { id, ...this.own(u) } });
+    if (!p) throw new NotFoundException({ message: 'Login not found', code: 'NOT_FOUND' });
+    if (id === u.id) throw new ForbiddenException({ message: 'You cannot change your own login', code: 'SELF_LOCKOUT' });
+    if (p.universityAccess.includes('HEAD')) throw new ForbiddenException({ message: 'Ask Alumni Connect India to change a head login', code: 'HEAD_LOGIN' });
+    return p;
+  }
+
+  /** New duties count from the next sign-in: the person is signed out. */
+  @Post(':id/access')
+  @HttpCode(200)
+  async access(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ColleagueAccessDto, @CurrentUser() u: AuthUser, @ClientIp() ip: string) {
+    const before = await this.colleague(id, u);
+    const user = await this.prisma.user.update({ where: { id }, data: { universityAccess: tidyDuties(dto.universityAccess) } });
+    await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
+    await this.audit.log(u, { action: 'university_team.access', entityType: 'User', entityId: id, before: publicUser(before), after: publicUser(user), ip });
+    return teamView(user);
+  }
+
+  @Post(':id/remove')
+  @HttpCode(200)
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @ClientIp() ip: string) {
+    const before = await this.colleague(id, u);
+    const user = await this.prisma.user.update({ where: { id }, data: { status: 'DISABLED' } });
+    await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
+    await this.audit.log(u, { action: 'university_team.remove', entityType: 'User', entityId: id, before: publicUser(before), after: publicUser(user), ip });
+    return teamView(user);
+  }
+}
+
 @Controller('internal/users')
 @Internal()
 export class InternalUsersController {
@@ -237,6 +338,13 @@ export class InternalUsersController {
       orderBy: { fullName: 'asc' },
     });
     return rows;
+  }
+
+  /** Who gets a university's messages: its active logins. An email counts only once its owner confirmed it. */
+  @Get('university/:universityId')
+  async university(@Param('universityId', ParseUUIDPipe) universityId: string) {
+    const rows = await this.prisma.user.findMany({ where: { role: Role.UNIVERSITY_REP, universityId, status: 'ACTIVE' } });
+    return rows.map((u) => ({ id: u.id, fullName: u.fullName, phone: u.phone, email: u.emailVerifiedAt ? u.email : null, universityAccess: u.universityAccess }));
   }
 
   @Get(':id')

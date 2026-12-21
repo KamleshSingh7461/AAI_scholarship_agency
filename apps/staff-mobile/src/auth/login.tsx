@@ -1,24 +1,24 @@
-import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { normalizePhone } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
 import { api, type ApiError } from '@/lib/api';
+import { APP } from '@/lib/app-info';
 import type { Channel, OtpChallenge } from '@/lib/types';
+import { Wordmark } from '@/ui/brand';
 import { Button, Notice } from '@/ui/components';
 import { Display, Text, TextInput } from '@/ui/text';
 import { colors, radius, space } from '@/ui/theme';
 import { haptic } from '@/ui/toast';
 
-const LOGO = require('../../assets/icon.png');
 const CHANNELS: [Channel, string][] = [
   ['WHATSAPP', 'WhatsApp'],
   ['SMS', 'SMS'],
   ['EMAIL', 'Email'],
 ];
 
-/** Staff sign-in: a 6-digit code by WhatsApp or SMS, or by email once that email was confirmed. */
+/** Sign-in: a 6-digit code by WhatsApp or SMS, or by email once that email was confirmed. */
 export function Login() {
   const { signIn, notice } = useAuth();
   const insets = useSafeAreaInsets();
@@ -85,12 +85,12 @@ export function Login() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[st.wrap, { paddingTop: insets.top + space.xxl }]} keyboardShouldPersistTaps="handled">
-        <Image source={LOGO} style={st.logo} contentFit="contain" />
+        <Wordmark height={52} />
         {!challenge ? (
           <>
             <View>
-              <Display size={38}>Staff sign-in</Display>
-              <Text style={st.sub}>For the Alumni Connect India team. We send you a 6-digit code.</Text>
+              <Display size={28}>{APP.signInTitle}</Display>
+              <Text style={st.sub}>{APP.signInText}</Text>
             </View>
             {notice ? <Notice tone="amber" title={notice} /> : null}
             <View style={{ gap: 6 }}>
@@ -118,8 +118,8 @@ export function Login() {
         ) : (
           <>
             <View>
-              <Display size={38}>Enter the code</Display>
-              <Text style={st.sub}>If {challenge.maskedPhone ?? challenge.maskedEmail} belongs to a staff account, a code is on its way.</Text>
+              <Display size={28}>Enter the code</Display>
+              <Text style={st.sub}>If {challenge.maskedPhone ?? challenge.maskedEmail} belongs to {APP.account}, a code is on its way.</Text>
             </View>
             <TextInput ref={codeRef} style={[st.input, st.code]} value={code} onChangeText={onCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} accessibilityLabel="6-digit code" />
             {__DEV__ && challenge.devCode ? <Text style={st.hint}>Local test code: {challenge.devCode}</Text> : null}
@@ -140,7 +140,6 @@ export function Login() {
 
 const st = StyleSheet.create({
   wrap: { padding: space.xl, gap: space.xl, width: '100%', maxWidth: 480, alignSelf: 'center' },
-  logo: { width: 56, height: 56, borderRadius: radius.md },
   sub: { fontSize: 15.5, color: colors.slate600, lineHeight: 22, marginTop: space.sm },
   label: { fontSize: 14, fontWeight: '600' },
   hint: { fontSize: 13, color: colors.slate500, lineHeight: 18 },

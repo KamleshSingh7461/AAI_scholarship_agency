@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { can, hasRole } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
+import { APP } from '@/lib/app-info';
 import { api } from '@/lib/api';
 import { fieldName, fieldValue, isLive, pictures, type Publishable } from '@/lib/catalogue';
 import { ago } from '@/lib/format';
@@ -82,7 +83,7 @@ export function PublishCard({ kind, item, onDone }: { kind: 'universities' | 'pr
         ) : null}
         <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.slate600 }}>
           {item.submittedAt ? `Sent for approval ${ago(item.submittedAt)}. ` : item.returnNote ? 'Correct it and send it again. ' : ''}
-          {changes.length ? 'The website shows the old version until somebody else approves these changes.' : 'Somebody other than the person who prepared it has to publish it.'}
+          {changes.length ? `The website shows the old version until ${APP.oneUniversity ? 'Alumni Connect India' : 'somebody else'} approves these changes.` : APP.oneUniversity ? 'Alumni Connect India checks it and publishes it.' : 'Somebody other than the person who prepared it has to publish it.'}
           {mayPublish && blocked ? ' You prepared this, so another admin has to approve it.' : ''}
         </Text>
         {changes.map(([k, v]) => (
@@ -111,7 +112,7 @@ export function PublishCard({ kind, item, onDone }: { kind: 'universities' | 'pr
           </>
         ) : (
           <>
-            {!item.submittedAt && !live && !changes.length && can(user, 'catalogue.edit') ? <Button title="Send for approval" loading={busy} onPress={() => void post('submit', {}, 'Sent for approval')} /> : null}
+            {!item.submittedAt && !live && !changes.length && can(user, 'catalogue.edit', kind === 'programs' ? 'catalogue.propose' : 'universities.profile') ? <Button title="Send for approval" loading={busy} onPress={() => void post('submit', {}, 'Sent for approval')} /> : null}
             {mayPublish && !blocked ? <Button title={live ? 'Approve the changes' : 'Publish'} variant={item.submittedAt ? 'primary' : 'secondary'} onPress={() => setStep('publish')} /> : null}
             {mayPublish && item.submittedAt ? <Button title="Send back" variant="secondary" onPress={() => setStep('return')} /> : null}
           </>

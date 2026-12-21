@@ -43,9 +43,10 @@ export class TokenService {
 
   private async signAccess(user: User, session: Pick<Session, 'id' | 'family' | 'client'>): Promise<string> {
     // Staff on a phone: ID checks only once an admin approved that phone. A phone that did not register is not approved.
+    // A university sees only athletes who were sent to it, and its head decides who has a login: no approval of ours.
     const phoneOk =
       session.client === 'APP' && user.role !== Role.ATHLETE
-        ? (await this.prisma.staffPhone.count({ where: { userId: user.id, sessionFamily: session.family, idChecks: 'APPROVED' } })) > 0
+        ? user.role === Role.UNIVERSITY_REP || (await this.prisma.staffPhone.count({ where: { userId: user.id, sessionFamily: session.family, idChecks: 'APPROVED' } })) > 0
         : undefined;
     return new SignJWT({
       role: user.role,
@@ -54,6 +55,7 @@ export class TokenService {
       sid: session.id,
       phoneOk,
       uni: user.universityId ?? undefined,
+      uniAccess: user.role === 'UNIVERSITY_REP' ? user.universityAccess : undefined,
       name: user.fullName ?? undefined,
       typ: 'access',
     })

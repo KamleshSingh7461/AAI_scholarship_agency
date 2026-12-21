@@ -2,7 +2,10 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { can } from '@aci/contracts';
 import { useAuth } from '@/auth/auth-context';
-import { stateOf, type University } from '@/lib/catalogue';
+import { day } from '@/lib/athletes';
+import { prettyPhone } from '@/lib/chats';
+import { stateOf, type Allocation, type University } from '@/lib/catalogue';
+import { statusLabel, statusTone } from '@/lib/format';
 import { useApi } from '@/lib/use-api';
 import { usePoll } from '@/lib/use-poll';
 import { Badge, Button, Card, ErrorState, Loader, NavRow, Row } from '@/ui/components';
@@ -17,6 +20,7 @@ export default function UniversityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const { data: u, error, refreshing, reload, refresh } = useApi<University>(`/universities/${id}`);
+  const seats = useApi<Allocation[]>(`/universities/${id}/allocations`);
   usePoll(reload, 60_000);
   if (!u) return error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />;
   const s = stateOf(u);
@@ -42,8 +46,30 @@ export default function UniversityScreen() {
         <Row label="Facilities" value={u.facilities.join(', ') || '—'} last />
         {u.description ? <Text style={{ fontSize: 14.5, lineHeight: 21, marginTop: space.md }}>{u.description}</Text> : null}
       </Card>
+      {u.contactName || u.contactEmail || u.contactPhone ? (
+        <Card title="Our contact there">
+          <Row label="Name" value={u.contactName ?? '—'} />
+          <Row label="Email" value={u.contactEmail ?? '—'} />
+          <Row label="Phone" value={u.contactPhone ? prettyPhone(u.contactPhone) : '—'} last />
+        </Card>
+      ) : null}
       <PublishCard kind="universities" item={u} onDone={reload} />
       {editor ? <Button title="Edit" variant="secondary" onPress={() => router.push({ pathname: '/catalogue/university/edit', params: { id } })} /> : null}
+      {seats.data?.length ? (
+        <Card title="Seats per year">
+          {seats.data.map((x, i) => (
+            <Row key={x.id} label={x.academicYear} value={`${x.totalSeats + x.rolledOverSeats} seats${x.status === 'CLOSED' ? ', closed' : ''}`} last={i === seats.data!.length - 1} />
+          ))}
+        </Card>
+      ) : null}
+      {u.agreements?.map((x) => (
+        <Card key={x.id} title={x.title} right={<Badge label={statusLabel(x.status)} tone={statusTone(x.status)} />}>
+          {x.referenceNo ? <Row label="Number" value={x.referenceNo} /> : null}
+          <Row label="From" value={day(x.effectiveDate)} />
+          <Row label="Until" value={x.expiresAt ? day(x.expiresAt) : 'No end date'} last />
+          {x.documentId ? <Button title="Open the document" icon="document-text-outline" variant="secondary" style={{ marginTop: space.md }} onPress={() => router.push({ pathname: '/file', params: { doc: x.documentId!, title: x.title } })} /> : null}
+        </Card>
+      ))}
       <Card style={{ padding: 0 }}>
         {(u.programs ?? [])
           .filter((p) => p.status !== 'ARCHIVED')

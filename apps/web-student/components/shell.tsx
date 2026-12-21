@@ -154,7 +154,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
       {/* ---------------------------------------------------------------- Desktop rail */}
       <aside className="sticky top-0 hidden h-screen flex-col overflow-y-auto bg-ink px-5 pb-5 pt-6 text-paper lg:flex print:!hidden">
         <Link href="/" className="block px-1" aria-label="Athlete portal home">
-          <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-9 w-auto invert" priority />
+          <Image src="/wordmark-white.png" alt="Alumni Connect India" width={1200} height={271} className="h-9 w-auto" priority />
         </Link>
         <p className="eyebrow mt-3 px-1 text-[0.62rem] text-paper/45">Athlete portal</p>
 
@@ -248,7 +248,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
       {/* ---------------------------------------------------------------- Mobile bar */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-ink/15 bg-paper/90 px-4 backdrop-blur-md lg:hidden print:hidden">
         <Link href="/" aria-label="Athlete portal home">
-          <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-8 w-auto" />
+          <Image src="/wordmark.png" alt="Alumni Connect India" width={1200} height={271} className="h-8 w-auto" />
         </Link>
         <span className="flex items-center gap-2.5">
         {pitch && (
@@ -274,7 +274,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
       {open && (
         <div id="portal-menu" className="fixed inset-0 z-50 overflow-y-auto bg-ink px-5 pb-10 pt-4 text-paper lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="flex h-12 items-center justify-between">
-            <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className="h-8 w-auto invert" />
+            <Image src="/wordmark-white.png" alt="Alumni Connect India" width={1200} height={271} className="h-8 w-auto" />
             <button onClick={() => setOpen(false)} className="eyebrow h-10 rounded-[4px] border border-paper/40 px-3.5 font-semibold">
               Close
             </button>

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Events, type Permission, type Role, type StaffPushKind, type StaffPushRequestedEvent } from '@aci/contracts';
+import { can, Events, Role, type Permission, type StaffPushKind, type StaffPushRequestedEvent } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient, OnEvent } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { goneTokens, STAFF_PUSH, type PushTicket } from './staff-push';
@@ -20,7 +20,7 @@ export class StaffPushService {
   /** A push is a hint, not a record: when it fails it is logged and dropped, never sent twice. */
   @OnEvent(Events.StaffPushRequested)
   onRequested(e: StaffPushRequestedEvent) {
-    return e.may ? this.toStaff(e.kind, e.may, { except: e.except }) : this.push(e.kind, e.userIds);
+    return e.may ? this.toStaff(e.kind, e.may, { role: e.role, except: e.except }) : this.push(e.kind, e.userIds);
   }
 
   /** To everyone who may do something, or only those among them with this role. Never throws. */
@@ -30,6 +30,16 @@ export class StaffPushService {
       await this.push(kind, staff.filter((s) => !except.includes(s.id) && (!role || s.role === role || s.extraRoles.includes(role))).map((s) => s.id));
     } catch (err) {
       this.logger.warn(`Staff push ${kind} not sent: ${(err as Error).message}`);
+    }
+  }
+
+  /** To the people of one university who may do something. Never throws. */
+  async toUniversity(kind: StaffPushKind, universityId: string, may: Permission, only?: string[]) {
+    try {
+      const people = await this.http.get<{ id: string; universityAccess: string[] }[]>('auth', `/internal/users/university/${universityId}`);
+      await this.push(kind, people.filter((p) => (!only || only.includes(p.id)) && can({ role: Role.UNIVERSITY_REP, universityAccess: p.universityAccess }, may)).map((p) => p.id));
+    } catch (err) {
+      this.logger.warn(`University push ${kind} not sent: ${(err as Error).message}`);
     }
   }
 

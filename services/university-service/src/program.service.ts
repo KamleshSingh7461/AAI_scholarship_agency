@@ -1,10 +1,12 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import {
   canonicalSport,
+  courseList,
   convert,
   Events,
   quoteFee,
+  Role,
   type Currency,
   type FeeConfig,
 } from '@aci/contracts';
@@ -15,6 +17,8 @@ import { FxClient } from './fx.client';
 import type { CreateProgramDto, PublishDto, UpdateProgramDto } from './dto';
 import { assertVersion, changesFrom, hold, NOTHING_WAITING, prepared, stale, tell } from './second-person';
 import type { Prisma, ScholarshipProgram, University } from './generated/prisma';
+
+const aboutProgram = (p: ScholarshipProgram) => ({ universityId: p.universityId, kind: 'SCHOLARSHIP' as const, reference: p.name });
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 
@@ -127,6 +131,9 @@ export class ProgramService {
   }
 
   async create(dto: CreateProgramDto, actor: AuthUser) {
+    this.assertMayPromise(actor, null, dto);
+    // The application fee no longer exists; nobody outside our team may set one.
+    if (actor.role === Role.UNIVERSITY_REP) for (const k of Object.keys(dto)) if (k.startsWith('fee') || k === 'taxBps') delete (dto as unknown as Record<string, unknown>)[k];
     const uni = await this.prisma.university.findUnique({ where: { id: dto.universityId } });
     if (!uni) throw new BadRequestException({ message: 'University not found', code: 'UNIVERSITY_NOT_FOUND' });
     if (dto.allocationId) {
@@ -163,6 +170,7 @@ export class ProgramService {
     if (dto.eligibleSports) dto.eligibleSports = [...new Set(dto.eligibleSports.map(canonicalSport).filter((s): s is string => !!s))];
     // Fields of the application fee, which no longer exists: older clients still send them.
     const asked = Object.fromEntries(Object.entries(dto).filter(([k]) => !k.startsWith('fee') && k !== 'taxBps')) as UpdateProgramDto;
+    this.assertMayPromise(actor, before, asked);
     const isPublic = before.status === 'PUBLISHED' || !!before.publishedAt;
     const waiting = isPublic ? { ...((before.pendingChanges as object | null) ?? {}), ...asked } : asked;
     await this.assertUpdate(before, changesFrom(before, waiting) as UpdateProgramDto);
@@ -173,10 +181,22 @@ export class ProgramService {
       if (count !== 1) throw stale();
       const after = await tx.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } });
       await this.audit.log(actor, { action: isPublic ? 'program.update_waiting' : 'program.update', entityType: 'ScholarshipProgram', entityId: id, before, after }, tx);
-      if (after.submittedAt && !before.submittedAt) await tell(this.outbox, tx, 'APPROVAL_WAITING', after.preparedByIds, actor);
+      if (after.submittedAt && !before.submittedAt) await tell(this.outbox, tx, 'APPROVAL_WAITING', after.preparedByIds, actor, aboutProgram(after));
       return after;
     });
     return this.present(p);
+  }
+
+  /** A university proposes what it gives itself. Money from us is only promised by our own team. */
+  private assertMayPromise(actor: AuthUser, before: ScholarshipProgram | null, dto: UpdateProgramDto) {
+    if (actor.role !== Role.UNIVERSITY_REP) return;
+    const was = { ...(before ?? {}), ...((before?.pendingChanges as object | null) ?? {}) } as Record<string, unknown>;
+    const next = { ...was, ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) } as Record<string, unknown>;
+    for (const [bearer, amount] of [['tuitionBorneBy', 'tuitionFullPerYear'], ['roomBorneBy', 'roomPerYear'], ['foodBorneBy', 'foodPerYear'], ['otherBorneBy', 'otherPerYear']]) {
+      const ours = (next[bearer] ?? (bearer === 'roomBorneBy' || bearer === 'foodBorneBy' ? 'COMPANY' : null)) === 'COMPANY' && Number(next[amount] ?? 0) > 0;
+      const same = was[bearer] === next[bearer] && Number(was[amount] ?? 0) === Number(next[amount] ?? 0);
+      if (ours && !same) throw new ForbiddenException({ message: 'Only Alumni Connect India can add costs that it pays itself. Choose University or Student, or ask us.', code: 'COMPANY_COST' });
+    }
   }
 
   private updateData(before: ScholarshipProgram, dto: UpdateProgramDto): Prisma.ScholarshipProgramUncheckedUpdateManyInput {
@@ -216,7 +236,7 @@ export class ProgramService {
       if (count !== 1) throw new ConflictException({ message: 'Only a draft can be sent for approval. Edits to a published scholarship are sent by themselves.', code: 'NOT_DRAFT' });
       await this.audit.log(actor, { action: 'program.submit', entityType: 'ScholarshipProgram', entityId: id }, tx);
       const after = await tx.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } });
-      await tell(this.outbox, tx, 'APPROVAL_WAITING', after.preparedByIds, actor);
+      await tell(this.outbox, tx, 'APPROVAL_WAITING', after.preparedByIds, actor, aboutProgram(after));
       return after;
     });
     return this.present(p);
@@ -229,7 +249,7 @@ export class ProgramService {
       if (count !== 1) throw new ConflictException({ message: 'Nothing is waiting for approval here. Reload the page.', code: 'NOTHING_WAITING' });
       await this.audit.log(actor, { action: 'program.return', entityType: 'ScholarshipProgram', entityId: id, after: { note } }, tx);
       const after = await tx.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } });
-      await tell(this.outbox, tx, 'RETURNED', after.preparedByIds, actor);
+      await tell(this.outbox, tx, 'RETURNED', after.preparedByIds, actor, aboutProgram(after));
       return after;
     });
     return this.present(p);
@@ -272,7 +292,7 @@ export class ProgramService {
         },
         tx,
       );
-      await tell(this.outbox, tx, 'APPROVED', p.preparedByIds, actor);
+      await tell(this.outbox, tx, 'APPROVED', p.preparedByIds, actor, aboutProgram(after));
       return after;
     });
     return this.present(updated);
@@ -294,7 +314,7 @@ export class ProgramService {
       minAge: d.minAge,
       maxAge: d.maxAge,
       genderEligibility: d.genderEligibility,
-      courses: d.courses,
+      courses: d.courses && courseList(d.courses),
       currency: d.currency,
       tuitionFullPerYear: big(d.tuitionFullPerYear),
       tuitionCoverageBps: d.tuitionCoverageBps,

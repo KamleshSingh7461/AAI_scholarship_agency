@@ -98,6 +98,7 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
   const changes = Object.entries(item.pendingChanges ?? {});
   if (item.status === 'ARCHIVED' || (live && !changes.length)) return null;
 
+  const rep = hasRole(user, 'UNIVERSITY_REP');
   const thing = kind === 'universities' ? 'university' : 'scholarship';
   const mayPublish = can(user, 'catalogue.publish');
   const allocation = 'allocationId' in (item.pendingChanges ?? {}) ? item.pendingChanges!.allocationId : item.allocationId;
@@ -132,10 +133,10 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
   return (
     <Card
       title={changes.length ? 'Changes waiting for approval' : item.submittedAt ? 'Waiting for approval' : `Not public yet`}
-      subtitle={changes.length ? 'The website shows the old version until somebody else approves these.' : 'Somebody other than the person who prepared it has to publish it.'}
+      subtitle={changes.length ? `The website shows the old version until ${rep ? 'Alumni Connect India' : 'somebody else'} approves these.` : rep ? 'Alumni Connect India checks it and publishes it.' : 'Somebody other than the person who prepared it has to publish it.'}
       actions={
         <>
-          {!item.submittedAt && !live && !changes.length && can(user, 'catalogue.edit') && (
+          {!item.submittedAt && !live && !changes.length && can(user, 'catalogue.edit', kind === 'programs' ? 'catalogue.propose' : 'universities.profile') && (
             <Button size="sm" variant="secondary" loading={busy} onClick={() => post('submit', {}, 'Sent for approval')}>Send for approval</Button>
           )}
           {mayPublish && item.submittedAt && <Button size="sm" variant="ghost" onClick={() => setDialog('return')}>Send back</Button>}
@@ -206,7 +207,7 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
           </>
         }
       >
-        <Field label="What has to change?">
+        <Field label="What has to change?" hint="If the university prepared this, it reads your remark.">
           <Textarea aria-label="What has to change" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
         </Field>
       </Modal>

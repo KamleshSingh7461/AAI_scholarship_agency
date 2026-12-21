@@ -19,15 +19,25 @@ import {
   type InboxStatus,
   type MetaInboundMessage,
 } from './inbox.util';
-import { NEEDS_REPLY_TAG } from './bot-menu';
+import { NEEDS_REPLY_TAG, SUPPORT } from './bot-menu';
+import { answers, figures, istDay, istMidnight, REPLY_TARGET_MIN, workingMinutes, type Answer, type ChatStep } from './chat-kpis';
 import type { Prisma, WaConversation, WaMessage } from './generated/prisma';
 import { RoutingService } from './routing.service';
+import { oggOpusToCaf } from './voice';
 
 /** What ingest stored, for the auto-reply menu. */
 export interface Ingested {
   conversationId: string;
   /** The chat did not exist before this message */
   created: boolean;
+}
+
+/** What a file really is, from its first bytes; its name and the sender's word do not count. */
+export function fileType(b: Buffer): { kind: 'image' | 'document'; mime: string; ext: string; maxMb: number } | null {
+  if (b.toString('hex', 0, 3) === 'ffd8ff') return { kind: 'image', mime: 'image/jpeg', ext: '.jpg', maxMb: 5 };
+  if (b.toString('hex', 0, 8) === '89504e470d0a1a0a') return { kind: 'image', mime: 'image/png', ext: '.png', maxMb: 5 };
+  if (b.toString('latin1', 0, 5) === '%PDF-') return { kind: 'document', mime: 'application/pdf', ext: '.pdf', maxMb: 10 };
+  return null;
 }
 
 export interface InboxQuery {
@@ -206,7 +216,13 @@ export class InboxService {
     if (!userId) return null;
     await this.prisma.waConversation.update({ where: { id: conversationId }, data: { userId } });
     await this.event(conversationId, 'linked', `Matched to ${athlete?.fullName ?? 'an athlete account'}`, null, { userId });
+    await this.nameChat(conversationId, athlete?.fullName);
     return athlete;
+  }
+
+  /** A chat with somebody who never wrote has no WhatsApp name: show the athlete's until they do. */
+  private async nameChat(id: string, fullName: string | null | undefined) {
+    if (fullName) await this.prisma.waConversation.updateMany({ where: { id, profileName: null }, data: { profileName: fullName.slice(0, 120) } });
   }
 
   // ------------------------------------------------------------------ reading
@@ -245,6 +261,20 @@ export class InboxService {
     return new Map(rows.map((r) => [r.id, Number(r.n)]));
   }
 
+  /** What the person last wrote, for waiting chats where something of ours (usually the auto-reply) came after it. */
+  private async waitingText(chats: WaConversation[]): Promise<Map<string, string>> {
+    const ids = chats.filter((c) => c.unreadCount > 0 && c.lastDirection === 'OUT').map((c) => c.id);
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.$queryRaw<{ id: string; body: string }[]>`
+      SELECT c.id, m."body" FROM unnest(${ids}::uuid[]) AS c(id)
+      CROSS JOIN LATERAL (
+        SELECT "body" FROM wa_messages
+        WHERE "conversationId" = c.id AND "direction" = 'IN' AND "kind" <> ALL(${[...SILENT_KINDS]})
+        ORDER BY "receivedAt" DESC LIMIT 1
+      ) m`;
+    return new Map(rows.map((r) => [r.id, preview(r.body)]));
+  }
+
   /** Chats with unread messages first (newest first), then the rest by last message. */
   async list(q: InboxQuery, u: AuthUser) {
     const mine = await this.unreadFor(u);
@@ -259,7 +289,8 @@ export class InboxService {
       this.prisma.waConversation.count({ where: isUnread }),
     ]);
     const now = new Date();
-    const row = (c: WaConversation) => ({ ...c, unreadCount: mine.get(c.id) ?? 0, unanswered: c.unreadCount, windowOpen: windowOpen(c.lastInboundAt, now) });
+    const waiting = await this.waitingText([...unread, ...items]);
+    const row = (c: WaConversation) => ({ ...c, unreadCount: mine.get(c.id) ?? 0, unanswered: c.unreadCount, waitingText: waiting.get(c.id) || null, windowOpen: windowOpen(c.lastInboundAt, now) });
     return { unread: unread.map(row), items: items.map(row), total, unreadTotal };
   }
 
@@ -276,6 +307,67 @@ export class InboxService {
     ]);
     const status = Object.fromEntries(INBOX_STATUSES.map((s) => [s, byStatus.find((b) => b.status === s)?._count._all ?? 0]));
     return { status, mine, unassigned, unread, unanswered, needsReply, tags: tags.map((t) => ({ value: t.tag, count: Number(t.n) })) };
+  }
+
+  /** What waits now, and how fast the team answered in the last 7 days. Per person only for those who manage the inbox. */
+  async kpis(u: AuthUser, now = new Date()) {
+    const DAY = 86_400_000;
+    const from = new Date(istMidnight(now).getTime() - 6 * DAY);
+    // Two days earlier, so that a question from before the first day still has its start
+    const since = new Date(from.getTime() - 2 * DAY);
+    const [waiting, open, messages, events] = await Promise.all([
+      this.prisma.$queryRaw<{ assigneeId: string | null; lastInboundAt: Date | null; since: Date }[]>`
+        SELECT c."assigneeId", c."lastInboundAt", min(m."receivedAt") AS since FROM wa_conversations c
+        JOIN wa_messages m ON m."conversationId" = c."id" AND m."direction" = 'IN' AND m."kind" <> ALL(${[...SILENT_KINDS]}) AND m."receivedAt" > COALESCE(c."clearedAt", 'epoch')
+        WHERE c."botMode" = 'HUMAN' AND c."status" <> 'RESOLVED' AND c."unreadCount" > 0
+        GROUP BY c."id"`,
+      this.prisma.waConversation.groupBy({ by: ['assigneeId'], where: { status: { not: 'RESOLVED' }, assigneeId: { not: null } }, _count: { _all: true } }),
+      this.prisma.waMessage.findMany({
+        where: { receivedAt: { gte: since }, kind: { notIn: [...SILENT_KINDS] }, OR: [{ direction: 'IN' }, { status: { not: 'failed' } }] },
+        select: { conversationId: true, direction: true, auto: true, sentById: true, sentByName: true, receivedAt: true },
+      }),
+      this.prisma.waConversationEvent.findMany({ where: { createdAt: { gte: since }, kind: { in: ['handover', 'status'] } }, select: { conversationId: true, kind: true, data: true, createdAt: true } }),
+    ]);
+
+    const chats = new Map<string, ChatStep[]>();
+    const add = (id: string, s: ChatStep) => (chats.has(id) ? chats.get(id)!.push(s) : chats.set(id, [s]));
+    const names = new Map<string, string>();
+    for (const m of messages) {
+      if (m.sentById && m.sentByName) names.set(m.sentById, m.sentByName);
+      add(m.conversationId, { at: m.receivedAt, kind: m.direction === 'IN' ? 'IN' : m.sentById && !m.auto ? 'STAFF' : 'BOT', by: m.sentById });
+    }
+    for (const e of events) {
+      if (e.kind === 'handover') add(e.conversationId, { at: e.createdAt, kind: 'HANDOVER' });
+      else if ((e.data as { to?: string } | null)?.to === 'RESOLVED') add(e.conversationId, { at: e.createdAt, kind: 'CLOSED' });
+    }
+    const all: Answer[] = [...chats.values()].flatMap((s) => answers(s.sort((a, b) => a.at.getTime() - b.at.getTime()), SUPPORT)).filter((a) => a.at >= from);
+    const today = istDay(now);
+    const of = (list: Answer[]) => ({ ...figures(list), answeredToday: list.filter((a) => istDay(a.at) === today).length });
+    const late = waiting.filter((c) => workingMinutes(c.since, now, SUPPORT) >= REPLY_TARGET_MIN);
+    const age = (c: { lastInboundAt: Date | null }) => (c.lastInboundAt ? now.getTime() - c.lastInboundAt.getTime() : 0);
+    const openOf = (id: string) => open.find((o) => o.assigneeId === id)?._count._all ?? 0;
+    const people = new Set([...all.flatMap((a) => (a.by ? [a.by] : [])), ...open.map((o) => o.assigneeId!)]);
+    if (can(u, 'inbox.manage') && [...people].some((id) => !names.has(id))) {
+      const staff = await this.staff().catch(() => []);
+      for (const s of staff) if (!names.has(s.id)) names.set(s.id, s.fullName || `Staff …${s.phone.slice(-4)}`);
+    }
+    return {
+      targetMinutes: REPLY_TARGET_MIN,
+      waiting: waiting.length,
+      late: late.length,
+      closing: waiting.filter((c) => age(c) >= 22 * 3_600_000 && age(c) < DAY).length,
+      oldestAt: waiting.reduce<Date | null>((m, c) => (!m || c.since < m ? c.since : m), null),
+      mine: { ...of(all.filter((a) => a.by === u.id)), open: openOf(u.id), waiting: waiting.filter((c) => c.assigneeId === u.id).length },
+      team: of(all),
+      days: Array.from({ length: 7 }, (_, i) => {
+        const day = istDay(new Date(from.getTime() + i * DAY));
+        const list = all.filter((a) => istDay(a.at) === day);
+        return { day, answered: list.length, mine: list.filter((a) => a.by === u.id).length };
+      }),
+      ...(can(u, 'inbox.manage')
+        ? { people: [...people].map((id) => ({ id, name: names.get(id) ?? 'Staff member', open: openOf(id), ...of(all.filter((a) => a.by === id)) })).sort((a, b) => b.answered - a.answered || b.open - a.open) }
+        : {}),
+    };
   }
 
   private async conversation(id: string) {
@@ -350,6 +442,7 @@ export class InboxService {
       await this.event(id, 'linked', `Matched to ${found.fullName ?? 'an athlete account'}`, null, { userId: found.userId });
     }
     if (!found) return null;
+    if (!c.profileName) await this.nameChat(id, found.fullName);
     const { profileId, userId, athleteCode, fullName, city, state, primarySport, status, stage, stepsCompleted, stepsTotal, submittedAt, updatedAt } = found;
     const card = { profileId, userId, athleteCode, fullName, city, state, primarySport, status, stage, stepsCompleted, stepsTotal, submittedAt, updatedAt };
     return can(u, 'athletes.profile') ? { ...card, age: found.age, gender: found.gender, email: found.email } : card;
@@ -458,6 +551,42 @@ export class InboxService {
     return sent;
   }
 
+  /** A photo or a PDF as an answer, under the same rules as text. The file stays with WhatsApp, not with us. */
+  async replyFile(id: string, f: { contentBase64: string; fileName: string; caption?: string; replyTo?: string }, u: AuthUser, guard: SendGuard = {}) {
+    const bytes = Buffer.from(f.contentBase64, 'base64');
+    const type = fileType(bytes);
+    if (!type) throw new BadRequestException('Only photos (JPG or PNG) and PDF files can be sent');
+    if (bytes.length > type.maxMb * 1024 * 1024) throw new BadRequestException(`This file is too big. At most ${type.maxMb} MB`);
+    const again = await this.sentBefore(id, guard, u);
+    if (again) return again;
+    const c = await this.conversation(id);
+    if (!windowOpen(c.lastInboundAt))
+      throw new BadRequestException('More than 24 hours have passed since their last message. WhatsApp only allows an approved template now.');
+    const wa = this.whatsapp;
+    if (!wa.sendMedia || !wa.uploadMedia) throw new BadRequestException(`The WhatsApp provider (${wa.name}) cannot send files`);
+    const name = await this.staffName(u);
+    await this.claim(c, guard, u, name);
+    const quoted = f.replyTo ? await this.prisma.waMessage.findFirst({ where: { id: f.replyTo, conversationId: id } }) : null;
+    const photo = type.kind === 'image';
+    const caption = (f.caption ?? '').trim();
+    const base = f.fileName.replace(/[^\p{L}\p{N}._ ()-]+/gu, ' ').replace(/\.[a-z0-9]{2,5}$/i, '').trim().slice(0, 100);
+    const fileName = (base || (photo ? 'photo' : 'document')) + type.ext;
+    const text = caption || (photo ? 'Photo' : fileName);
+    const msg = await this.store({
+      conversationId: id, direction: 'OUT', kind: type.kind, body: text, mediaMime: type.mime, fileName: photo ? null : fileName, status: 'queued',
+      sentById: u.id, sentByName: name, replyToProviderId: quoted?.providerMessageId ?? null, clientId: guard.clientId,
+    });
+    if (!msg) return this.sentBefore(id, guard, u);
+    const sent = await this.deliver(msg.id, async () => {
+      const mediaId = await wa.uploadMedia!(bytes, type.mime, fileName);
+      await this.prisma.waMessage.update({ where: { id: msg.id }, data: { mediaId } });
+      return wa.sendMedia!(c.phone, { kind: type.kind, mediaId, caption: caption || undefined, fileName }, { replyTo: quoted?.providerMessageId ?? undefined });
+    });
+    if (sent.status !== 'failed') await this.afterReply(c, text, guard, u, name);
+    await this.audit.log(u, { action: 'whatsapp.inbox.file', entityType: 'WaConversation', entityId: id, after: { to: maskPhone(c.phone), kind: type.kind, bytes: bytes.length, status: sent.status } });
+    return sent;
+  }
+
   /** An approved template: the only way to write first, or after the 24-hour window has closed. */
   async replyTemplate(id: string, input: TemplateReply, u: AuthUser, guard: SendGuard = {}) {
     const again = await this.sentBefore(id, guard, u);
@@ -506,12 +635,15 @@ export class InboxService {
     const phone = normalizePhone(rawPhone ?? '');
     if (!phone) throw new BadRequestException('Enter a valid mobile number');
     const existing = await this.prisma.waConversation.findUnique({ where: { phone } });
-    if (existing) return existing;
+    if (existing) {
+      if (!existing.profileName) await this.athlete(existing.id, u);
+      return this.conversation(existing.id);
+    }
     const contact = await this.prisma.waContact.findUnique({ where: { phone } });
     const c = await this.prisma.waConversation.create({ data: { phone, profileName: contact?.name ?? null, source: 'staff', status: 'OPEN', lastMessageAt: new Date() } });
     await this.event(c.id, 'created', 'Chat started by staff', u);
     await this.link(c.id, phone).catch(() => null);
-    return c;
+    return this.conversation(c.id);
   }
 
   // ------------------------------------------------------------------ workflow
@@ -602,13 +734,30 @@ export class InboxService {
   }
 
   /** An attachment the person sent, fetched from Meta on demand. */
-  async media(id: string, messageId: string, u: AuthUser) {
+  async media(id: string, messageId: string, u: AuthUser, opts: { caf?: boolean; quiet?: boolean } = {}) {
     const m = await this.prisma.waMessage.findFirst({ where: { id: messageId, conversationId: id } });
     if (!m?.mediaId) throw new NotFoundException('No attachment');
     if (!this.whatsapp.downloadMedia) throw new BadRequestException('Attachments can only be opened when the server is connected to Meta');
     const file = await this.whatsapp.downloadMedia(m.mediaId);
-    await this.audit.log(u, { action: 'whatsapp.inbox.attachment', entityType: 'WaMessage', entityId: messageId, after: { conversationId: id, kind: m.kind } });
-    return { ...file, fileName: m.fileName ?? `whatsapp-${m.kind}` };
+    if (!opts.quiet) await this.audit.log(u, { action: 'whatsapp.inbox.attachment', entityType: 'WaMessage', entityId: messageId, after: { conversationId: id, kind: m.kind } });
+    const fileName = m.fileName ?? `whatsapp-${m.kind}`;
+    if (opts.caf && file.bytes.toString('latin1', 0, 4) === 'OggS') {
+      try {
+        return { bytes: oggOpusToCaf(file.bytes), mimeType: 'audio/x-caf', fileName };
+      } catch (e) {
+        this.logger.warn(`voice message not rewrapped: ${(e as Error).message}`);
+      }
+    }
+    return { ...file, fileName };
+  }
+
+  /** One page of an attachment as a picture, so that the staff app never receives the file itself. */
+  async mediaPage(id: string, messageId: string, page: number, u: AuthUser) {
+    const f = await this.media(id, messageId, u, { quiet: page > 1 });
+    const mimeType = f.mimeType.split(';')[0].trim();
+    if (mimeType !== 'application/pdf' && !mimeType.startsWith('image/')) throw new BadRequestException({ message: 'This kind of file opens only in the web portal.', code: 'NOT_SHOWABLE' });
+    const r = await this.http.post<{ pages: number; imageBase64: string }>('document', '/internal/documents/page', { mimeType, contentBase64: f.bytes.toString('base64'), page }, { timeoutMs: 30_000 });
+    return { pages: r.pages, image: Buffer.from(r.imageBase64, 'base64') };
   }
 
   // ------------------------------------------------------------------ quick replies

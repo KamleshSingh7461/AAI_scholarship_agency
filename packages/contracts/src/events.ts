@@ -63,6 +63,7 @@ export const Events = {
 
   NotificationRequested: 'notification.requested',
   StaffPushRequested: 'notification.staff_push_requested',
+  UniversityAlert: 'notification.university_alert',
   StaffAccessEnded: 'auth.staff.access_ended',
 } as const;
 export type EventType = (typeof Events)[keyof typeof Events];
@@ -79,14 +80,53 @@ export type StaffPushKind =
   | 'CHAT_GIVEN'
   | 'CHAT_REPLY'
   | 'CHAT_CLOSING'
+  | 'CHAT_LATE'
+  | 'REMINDER'
   | 'CHECK_WAITING'
+  | 'APPLICATION_NEW'
+  | 'APPLICATION_CONFIRMED'
+  | 'REQUEST_NEW'
+  | 'REQUEST_INTERESTED'
+  | 'REQUEST_NOT_SELECTED'
+  | 'RENEWAL_OVERDUE'
   | 'APPROVAL_WAITING'
+  | 'UNIVERSITY_APPROVED'
+  | 'AWARD_DISPUTED'
   | 'APPROVED'
-  | 'RETURNED';
+  | 'RETURNED'
+  // To the phones of a university
+  | 'UNIVERSITY_APPLICATION'
+  | 'UNIVERSITY_APPROVAL_RETURNED'
+  | 'UNIVERSITY_REQUEST'
+  | 'UNIVERSITY_AWARD'
+  | 'UNIVERSITY_ITEM_APPROVED'
+  | 'UNIVERSITY_ITEM_RETURNED';
 
 /** Somebody was disabled or no longer answers WhatsApp chats. */
 export interface StaffAccessEndedEvent {
   userId: string;
+}
+
+export type UniversityAlertKind =
+  | 'APPLICATION_NEW'
+  | 'APPROVAL_RETURNED'
+  | 'REQUEST_NEW'
+  | 'SCHOLARSHIP_APPROVED'
+  | 'SCHOLARSHIP_RETURNED'
+  | 'PAGE_APPROVED'
+  | 'PAGE_RETURNED';
+
+/**
+ * A message to the people of one university who can sign in to its portal. It never names an athlete: only a number they
+ * can look up after signing in.
+ */
+export interface UniversityAlertEvent {
+  universityId: string;
+  kind: UniversityAlertKind;
+  /** Application no., athlete code or scholarship name */
+  reference: string;
+  /** Only the people among these. For something they prepared themselves: our own drafts are not their business. */
+  onlyUserIds?: string[];
 }
 
 export interface StaffPushRequestedEvent {
@@ -94,6 +134,8 @@ export interface StaffPushRequestedEvent {
   userIds: string[];
   /** Instead of `userIds`: everyone who may do this, without the people in `except` */
   may?: Permission;
+  /** With `may`: only those among them with this role */
+  role?: Role;
   except?: string[];
 }
 

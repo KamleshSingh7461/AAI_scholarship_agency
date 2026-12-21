@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
-import { OtpChannel, Role } from '@aci/contracts';
+import { OtpChannel, Role, UNIVERSITY_DUTIES, type UniversityDuty } from '@aci/contracts';
 
 /** Roles staff can be given. ATHLETE is left out: an athlete account never becomes a staff account, or the other way. */
 const STAFF_ASSIGNABLE = Object.values(Role).filter((r) => r !== Role.ATHLETE);
@@ -146,6 +146,14 @@ export class CreateStaffDto {
   @IsOptional()
   @IsUUID()
   universityId?: string;
+
+  /** University logins only. Left out when making one: HEAD. */
+  @ApiPropertyOptional({ enum: UNIVERSITY_DUTIES, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(UNIVERSITY_DUTIES, { each: true })
+  universityAccess?: UniversityDuty[];
 }
 
 export class UpdateUserDto {
@@ -183,6 +191,14 @@ export class UpdateUserDto {
   @IsOptional()
   @IsUUID()
   universityId?: string;
+
+  /** University logins only. Left out when making one: HEAD. */
+  @ApiPropertyOptional({ enum: UNIVERSITY_DUTIES, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(UNIVERSITY_DUTIES, { each: true })
+  universityAccess?: UniversityDuty[];
 }
 
 export class EnsureAthleteDto {

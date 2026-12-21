@@ -3,7 +3,8 @@
   "build": {
     "base": { "env": { "EXPO_PUBLIC_API_URL": "https://api.interested.alumniindia.com" } },
     "preview": { "extends": "base", "distribution": "internal", "android": { "buildType": "apk" } },
+    "testflight-local": { "extends": "production", "env": { "EXPO_PUBLIC_API_URL": "http://192.168.1.39:8080" } },
     "production": { "extends": "base", "autoIncrement": true, "android": { "buildType": "app-bundle" } }
   },
-  "submit": { "production": { "android": { "track": "internal", "releaseStatus": "draft" } } }
+  "submit": { "testflight-local": { "ios": { "ascAppId": "6850329269" } }, "production": { "android": { "track": "internal", "releaseStatus": "draft" }, "ios": { "ascAppId": "6850329269" } } }
 }

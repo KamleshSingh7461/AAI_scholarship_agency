@@ -14,6 +14,8 @@ export interface SessionUser {
   roles?: string[];
   status: string;
   universityId: string | null;
+  /** University logins: UNIVERSITY_DUTIES */
+  universityAccess?: string[];
   emailConfirmed?: boolean;
 }
 

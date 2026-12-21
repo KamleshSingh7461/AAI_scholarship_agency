@@ -20,12 +20,15 @@ export const PERMISSIONS = [
   // Universities and scholarships
   'catalogue.read',
   'catalogue.edit',
+  /** A university's own scholarships: it prepares them, our team publishes */
+  'catalogue.propose',
   'catalogue.publish',
   'universities.profile',
   'partnerships.read',
   'partnerships.manage',
   // Applications and awards
   'requests.manage',
+  'requests.answer',
   'applications.read',
   'applications.review',
   'applications.create',
@@ -49,13 +52,19 @@ export const PERMISSIONS = [
   'messages.logs',
   'messages.send',
   'staff.manage',
+  /** A university's own portal logins */
+  'team.manage',
   'audit.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
+/** A university's own work. Our team has its own screens for it, so not even an admin has these. */
+const UNIVERSITY_ONLY: readonly Permission[] = ['requests.answer', 'team.manage'];
+const OUR_PERMISSIONS = PERMISSIONS.filter((p) => !UNIVERSITY_ONLY.includes(p));
+
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  SUPER_ADMIN: PERMISSIONS,
-  ADMIN: PERMISSIONS,
+  SUPER_ADMIN: OUR_PERMISSIONS,
+  ADMIN: OUR_PERMISSIONS,
   REVIEWER: [
     'athletes.basics',
     'athletes.profile',
@@ -90,8 +99,12 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   SUPPORT: ['inbox.use', 'athletes.basics'],
   CATALOGUE_EDITOR: ['catalogue.read', 'catalogue.edit'],
-  // Every one of these is also limited to the rep's own university by the service.
+  // For the head of a university; colleagues have a part of it (UNIVERSITY_DUTIES). Every one of these is also limited
+  // to the person's own university by the service.
   UNIVERSITY_REP: [
+    'catalogue.propose',
+    'requests.answer',
+    'team.manage',
     'athletes.basics',
     'athletes.profile',
     'documents.personal',
@@ -108,6 +121,36 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ATHLETE: [],
 };
 
+/**
+ * What one person at a university may do. The head (registrar or director) is set up by our team and gives the others
+ * their duties; somebody without any duty can only look. Everything stays limited to their own university.
+ */
+export const UNIVERSITY_DUTIES = ['HEAD', 'APPLICATIONS', 'STUDENTS', 'SCHOLARSHIPS', 'PAGE'] as const;
+export type UniversityDuty = (typeof UNIVERSITY_DUTIES)[number];
+/** What the head can give to others */
+export const UNIVERSITY_STAFF_DUTIES = ['APPLICATIONS', 'STUDENTS', 'SCHOLARSHIPS', 'PAGE'] as const satisfies readonly UniversityDuty[];
+export const UNIVERSITY_DUTY_TEXT: Record<UniversityDuty, { label: string; hint: string }> = {
+  HEAD: { label: 'Head', hint: 'Everything, and the logins of colleagues' },
+  APPLICATIONS: { label: 'Applications', hint: "See athletes' documents, approve or reject, answer requests" },
+  STUDENTS: { label: 'Students', hint: 'Confirm awards, see signed papers and renewals' },
+  SCHOLARSHIPS: { label: 'Scholarships', hint: 'Propose scholarships, seats and courses' },
+  PAGE: { label: 'Public page', hint: 'Edit the page athletes and parents see' },
+};
+
+const VIEW_ONLY: readonly Permission[] = ['athletes.basics', 'catalogue.read', 'applications.read', 'awards.read'];
+const DUTY_PERMISSIONS: Record<UniversityDuty, readonly Permission[]> = {
+  HEAD: ROLE_PERMISSIONS.UNIVERSITY_REP,
+  APPLICATIONS: ['athletes.profile', 'documents.personal', 'awards.record', 'requests.answer'],
+  STUDENTS: ['athletes.profile', 'documents.personal', 'awards.registration', 'agreements.read'],
+  SCHOLARSHIPS: ['catalogue.propose'],
+  PAGE: ['universities.profile'],
+};
+/** Unknown duties count for nothing, so a login never gets more than was meant. */
+const universityPermissions = (duties: readonly string[] | null | undefined): readonly Permission[] => [
+  ...VIEW_ONLY,
+  ...(duties ?? []).flatMap((d) => DUTY_PERMISSIONS[d as UniversityDuty] ?? []),
+];
+
 /** In the staff app these also need a phone an admin approved for ID checks. */
 export const APPROVED_PHONE_PERMISSIONS: readonly Permission[] = ['athletes.profile', 'athletes.verify', 'documents.personal'];
 
@@ -118,7 +161,10 @@ export const rolesOf = (u: { role?: string | null; roles?: readonly string[] | n
 export const hasRole = (u: Parameters<typeof rolesOf>[0], ...roles: Role[]): boolean => rolesOf(u).some((r) => roles.includes(r));
 
 /** `phoneNotApproved`: signed in with the staff app on a phone that is not approved for ID checks. */
-export const can = (u: (NonNullable<Parameters<typeof rolesOf>[0]> & { phoneNotApproved?: boolean }) | null | undefined, ...any: Permission[]): boolean => {
+export const can = (u: (NonNullable<Parameters<typeof rolesOf>[0]> & { phoneNotApproved?: boolean; universityAccess?: readonly string[] | null }) | null | undefined, ...any: Permission[]): boolean => {
   const open = u?.phoneNotApproved ? any.filter((p) => !APPROVED_PHONE_PERMISSIONS.includes(p)) : any;
-  return rolesOf(u).some((r) => open.some((p) => ROLE_PERMISSIONS[r]?.includes(p)));
+  return rolesOf(u).some((r) => {
+    const has = r === Role.UNIVERSITY_REP ? universityPermissions(u?.universityAccess) : ROLE_PERMISSIONS[r];
+    return open.some((p) => has?.includes(p));
+  });
 };

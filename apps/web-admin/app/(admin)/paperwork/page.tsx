@@ -1,4 +1,6 @@
 'use client';
+import { can } from '@aci/contracts';
+import { useAuth } from '@aci/web-shared/auth';
 import { AGREEMENT_LABEL, apiPost, date, dateTime, openDocument } from '@aci/web-shared';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
@@ -18,12 +20,13 @@ interface Envelope {
   signedAt: string | null;
   declinedAt: string | null;
   expiresAt: string;
-  signedDocumentId: string | null;
-  remindersSent: number;
+  signedDocumentId?: string | null;
+  remindersSent?: number;
 }
 
 export default function PaperworkPage() {
   const toast = useToast();
+  const { user } = useAuth();
   const [status, setStatus] = useUrlState('status', '');
   const [type, setType] = useUrlState('type', '');
   const [q, setQ] = useUrlState('q', '');
@@ -115,14 +118,14 @@ export default function PaperworkPage() {
                     <Td><StatusBadge status={e.status} /></Td>
                     <Td className="text-xs text-slate-500" >
                       {lastActivity(e)}
-                      {e.remindersSent > 0 && ` · ${e.remindersSent} reminder(s)`}
+                      {(e.remindersSent ?? 0) > 0 && ` · ${e.remindersSent} reminder(s)`}
                     </Td>
                     <Td className="text-right">
                       {e.signedDocumentId ? (
                         <Button size="sm" variant="secondary" onClick={() => openDocument(e.signedDocumentId!)}>
                           View
                         </Button>
-                      ) : ['SENT', 'VIEWED'].includes(e.status) ? (
+                      ) : can(user, 'agreements.remind') && ['SENT', 'VIEWED'].includes(e.status) ? (
                         <Button size="sm" variant="secondary" onClick={() => remind(e.id)} title={`Expires ${dateTime(e.expiresAt)}`}>
                           Remind
                         </Button>

@@ -97,6 +97,8 @@ export interface Application {
   agencyConsent?: AgencyConsent | null;
   agencyConsentAt?: string | null;
   createdByStaffId?: string | null;
+  confirmAskedAt?: string | null;
+  confirmAskCount?: number;
   athleteUserId: string;
   athleteProfileId: string;
   athleteCode: string;
@@ -119,8 +121,9 @@ export interface Application {
   statement: string | null;
   preferredCourse: string | null;
   status: string;
-  feeTotalInr: number;
-  paymentStatus: string;
+  /** Not sent to a university */
+  feeTotalInr?: number;
+  paymentStatus?: string;
   paymentOrderId: string | null;
   submittedAt: string | null;
   rejectionReason: string | null;
@@ -131,6 +134,9 @@ export interface Application {
   approvalRecordedByRole?: string | null;
   approvalNote?: string | null;
   approvalDocumentId?: string | null;
+  /** Our team could not confirm the university's own approval, and why (the university reads it). */
+  approvalReturnedAt?: string | null;
+  approvalReturnReason?: string | null;
   createdAt: string;
   updatedAt: string;
   history?: { id: string; fromStatus: string | null; toStatus: string; note: string | null; actorRole: string | null; createdAt: string }[];

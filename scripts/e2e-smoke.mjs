@@ -106,9 +106,9 @@ const terms = await athlete.get(`/api/v1/applications/mine/consent?programId=${p
 const noConsent = await athlete.req('POST', '/api/v1/applications/mine', { programId: program.id }, { expect: [400] });
 assert(noConsent.statusCode === 400, 'apply without consent rejected');
 const consent = { version: terms.version, accepted: true };
-const app = await athlete.post('/api/v1/applications/mine', { programId: program.id, statement: 'State-level 400m runner.', consent });
+const app = await athlete.post('/api/v1/applications/mine', { programId: program.id, statement: 'State-level 400m runner.', preferredCourse: program.courses?.[0], consent });
 assert(app.status === 'SUBMITTED', `expected SUBMITTED, got ${app.status}`);
-const dup = await athlete.req('POST', '/api/v1/applications/mine', { programId: program.id, consent }, { expect: [409] });
+const dup = await athlete.req('POST', '/api/v1/applications/mine', { programId: program.id, preferredCourse: program.courses?.[0], consent }, { expect: [409] });
 assert(dup.code === 'DUPLICATE_APPLICATION', 'duplicate blocked');
 ok(`application ${app.applicationNo} submitted with consent ${terms.version} (duplicate correctly rejected)`);
 

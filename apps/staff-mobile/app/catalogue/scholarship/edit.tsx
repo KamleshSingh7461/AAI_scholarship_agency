@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { annualValue, applyBps, SPORTS } from '@aci/contracts';
+import { annualValue, applyBps, hasRole, SPORTS } from '@aci/contracts';
+import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
-import { changed, commas, fromDmy, isLive, money, toDmy, toMinorTyped, typed, withChanges, type Scholarship, type University } from '@/lib/catalogue';
+import { changed, fromDmy, isLive, lines, money, toDmy, toMinorTyped, typed, withChanges, type Scholarship, type University } from '@/lib/catalogue';
 import type { Page } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { Button, Card, ErrorState, Loader, NavRow, Notice, Row } from '@/ui/components';
@@ -19,12 +20,15 @@ const PAYERS = [
   { value: 'COMPANY', label: 'Alumni Connect India' },
   { value: 'STUDENT', label: 'Student' },
 ];
+/** A university promises what it gives itself. A cost we already agreed to pay stays as it is. */
+const payersFor = (rep: boolean, current: string) => PAYERS.filter((p) => !rep || p.value !== 'COMPANY' || current === 'COMPANY');
 type Form = ReturnType<typeof start>;
 
-function start(p?: Scholarship) {
+function start(p: Scholarship | undefined, copy: boolean, rep: boolean) {
+  const payer = rep ? 'UNIVERSITY' : 'COMPANY';
   return {
-    allocationId: p?.allocationId ?? null,
-    name: p?.name ?? '',
+    allocationId: (!copy && p?.allocationId) || null,
+    name: p ? (copy ? `${p.name} (copy)` : p.name) : '',
     description: p?.description ?? '',
     scholarshipType: p?.scholarshipType ?? 'ATHLETIC',
     coverageType: p?.coverageType ?? 'PARTIAL',
@@ -42,11 +46,11 @@ function start(p?: Scholarship) {
     other: p ? typed(p.otherPerYear) : '',
     otherNote: p?.otherCostsNote ?? '',
     tuitionBy: p?.tuitionBorneBy ?? 'UNIVERSITY',
-    roomBy: p?.roomBorneBy ?? 'COMPANY',
-    foodBy: p?.foodBorneBy ?? 'COMPANY',
+    roomBy: p?.roomBorneBy ?? payer,
+    foodBy: p?.foodBorneBy ?? payer,
     otherBy: p?.otherBorneBy ?? 'STUDENT',
     sports: p?.eligibleSports ?? ([] as string[]),
-    courses: p?.courses.join(', ') ?? '',
+    courses: p?.courses.join('\n') ?? '',
     gender: p?.genderEligibility ?? 'ANY',
     minAge: p?.minAge ? String(p.minAge) : '',
     maxAge: p?.maxAge ? String(p.maxAge) : '',
@@ -85,7 +89,7 @@ const body = (f: Form, locked: boolean) => ({
   applicationClosesAt: dateAt(f.closes, '23:59:59'),
   otherCostsNote: f.otherNote.trim() || null,
   eligibleSports: f.sports,
-  courses: commas(f.courses),
+  courses: lines(f.courses),
   genderEligibility: f.gender,
   minAge: f.minAge.trim() ? Number(f.minAge) : null,
   maxAge: f.maxAge.trim() ? Number(f.maxAge) : null,
@@ -108,12 +112,14 @@ const body = (f: Form, locked: boolean) => ({
 });
 
 export default function EditScholarship() {
-  const { id, universityId } = useLocalSearchParams<{ id?: string; universityId?: string }>();
-  const [chosen, setChosen] = useState(universityId);
-  const { data, error, reload } = useApi<Scholarship>(id ? `/programs/${id}` : null);
-  if (id && !data) return error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />;
-  if (!id && !chosen) return <ChooseUniversity onChoose={setChosen} />;
-  return <ScholarshipForm scholarship={data && withChanges(data)} universityId={data?.universityId ?? chosen!} />;
+  const { id, from, universityId } = useLocalSearchParams<{ id?: string; /** Start from another scholarship */ from?: string; universityId?: string }>();
+  const { user } = useAuth();
+  const [chosen, setChosen] = useState(universityId ?? user?.universityId ?? undefined);
+  const source = id ?? from;
+  const { data, error, reload } = useApi<Scholarship>(source ? `/programs/${source}` : null);
+  if (source && !data) return error ? <ErrorState message={error.message} onRetry={reload} /> : <Loader />;
+  if (!source && !chosen) return <ChooseUniversity onChoose={setChosen} />;
+  return <ScholarshipForm scholarship={id && data ? withChanges(data) : undefined} copyOf={id ? undefined : data} universityId={data?.universityId ?? chosen!} />;
 }
 
 function ChooseUniversity({ onChoose }: { onChoose: (id: string) => void }) {
@@ -143,9 +149,11 @@ function ChooseUniversity({ onChoose }: { onChoose: (id: string) => void }) {
   );
 }
 
-function ScholarshipForm({ scholarship: p, universityId }: { scholarship?: Scholarship; universityId: string }) {
+function ScholarshipForm({ scholarship: p, copyOf, universityId }: { scholarship?: Scholarship; copyOf?: Scholarship; universityId: string }) {
   const toast = useToast();
-  const [first] = useState(() => start(p));
+  const { user } = useAuth();
+  const rep = hasRole(user, 'UNIVERSITY_REP');
+  const [first] = useState(() => start(p ?? copyOf, !p && !!copyOf, rep));
   const [f, setF] = useState(first);
   const [busy, setBusy] = useState(false);
   const allocations = useApi<{ id: string; academicYear: string; capacity: number; assignedToPrograms: number; status: string }[]>(`/universities/${universityId}/allocations`);
@@ -185,13 +193,13 @@ function ScholarshipForm({ scholarship: p, universityId }: { scholarship?: Schol
   const cost = (label: string, amount: 'room' | 'food' | 'other', by: 'roomBy' | 'foodBy' | 'otherBy') => (
     <View style={{ gap: space.sm }}>
       <Field label={`${label} per year`} keyboardType="decimal-pad" placeholder="0" {...text(amount)} />
-      <Choice label="Paid by" options={PAYERS} {...pick(by)} />
+      <Choice label="Paid by" options={payersFor(rep, f[by])} {...pick(by)} />
     </View>
   );
   return (
     <Screen>
       <Stack.Screen options={{ title: p ? 'Edit scholarship' : 'New scholarship' }} />
-      {p && isLive(p) ? <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.slate600 }}>This scholarship is public. Your changes wait until a second person approves them.</Text> : null}
+      {p && isLive(p) ? <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.slate600 }}>This scholarship is public. Your changes wait until {rep ? 'Alumni Connect India' : 'a second person'} approves them.</Text> : null}
       <Card title="Basics">
         <View style={{ gap: space.lg }}>
           <Field label="Name" placeholder="Half-Fee Athletic Scholarship" maxLength={200} {...text('name')} />
@@ -215,14 +223,14 @@ function ScholarshipForm({ scholarship: p, universityId }: { scholarship?: Schol
         </View>
       </Card>
       {locked ? (
-        <Notice title="Value and length are locked">Seats are held or awarded, so these are in signed agreements. Create a new scholarship to change them.</Notice>
+        <Notice title="Value and length are locked">Seats are held or awarded, so these are in signed agreements. Use Copy to make a new scholarship with other values.</Notice>
       ) : (
         <Card title="Value">
           <View style={{ gap: space.lg }}>
             <Choice label="Currency" options={[{ value: 'INR', label: 'Rupees ₹' }, { value: 'USD', label: 'US dollars $' }]} {...pick('currency')} />
             <Field label="Full tuition per year" keyboardType="decimal-pad" {...text('tuition')} />
             <Field label="Part of the tuition covered, in percent" keyboardType="decimal-pad" maxLength={6} {...text('covered')} />
-            <Choice label="Tuition paid by" options={PAYERS} {...pick('tuitionBy')} />
+            <Choice label="Tuition paid by" options={payersFor(rep, f.tuitionBy)} {...pick('tuitionBy')} />
             {cost('Hostel', 'room', 'roomBy')}
             {cost('Food', 'food', 'foodBy')}
             {cost('Other costs', 'other', 'otherBy')}
@@ -245,7 +253,7 @@ function ScholarshipForm({ scholarship: p, universityId }: { scholarship?: Schol
               <Field label="Highest age" keyboardType="number-pad" maxLength={2} {...text('maxAge')} />
             </View>
           </View>
-          <Field label="Courses" hint="Separate with commas" {...text('courses')} />
+          <Field label="Courses" multiline hint="One per line. The athlete has to choose one of these; leave it empty for all courses. Courses with other tuition fees need their own scholarship: save this one, then use Copy." {...text('courses')} />
           <Field label="Other rules" multiline maxLength={4000} {...text('criteria')} />
           <Field label="Note on other costs" hint="Athletes see this" maxLength={500} {...text('otherNote')} />
         </View>

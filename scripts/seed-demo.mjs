@@ -16,7 +16,7 @@ const publish = async (kind, id) => {
 };
 
 const unis = await admin.get('/api/v1/universities?q=IES');
-let ies = unis.items.find((u) => u.name.startsWith('IES University'));
+let ies = unis.items.find((u) => u.name === 'IES University, Bhopal');
 if (!ies) {
   ies = await admin.post('/api/v1/universities', {
     name: 'IES University, Bhopal',

@@ -7,6 +7,8 @@ import {
   type AwardStatusEvent,
   type AwardYearEvent,
   type EnvelopeEvent,
+  hasRole,
+  type StaffPushRequestedEvent,
 } from '@aci/contracts';
 import {
   academicYearOf,
@@ -629,6 +631,10 @@ export class AwardService {
         documentId: u.universityConfirmationDocumentId,
       });
       await this.audit.log(actor, { action: 'award.university_confirmation', entityType: 'Award', entityId: id, before: { status: a.universityConfirmationStatus }, after: dto }, tx);
+      // Reported by the university itself: the team has not seen it yet
+      if (dto.status === 'DISPUTED' && a.universityConfirmationStatus !== 'DISPUTED' && hasRole(actor, Role.UNIVERSITY_REP)) {
+        await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, { kind: 'AWARD_DISPUTED', userIds: [], may: 'awards.manage' });
+      }
       return u;
     });
   }

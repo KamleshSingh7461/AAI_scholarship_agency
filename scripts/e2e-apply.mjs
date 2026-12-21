@@ -97,7 +97,25 @@ ok('converting twice at once makes one application, and the athlete sees the lin
 // --- the application then follows the normal path
 const st = await call('GET', `/applications/${appId}`, null, staff); assert.equal(st.j.status, 'SUBMITTED', JSON.stringify(st.j).slice(0, 200));
 r = await call('POST', `/applications/${appId}/review`, {}, staff); assert.equal(r.j.status, 'UNDER_REVIEW', JSON.stringify(r.j));
+// --- the short form had no course and no fee terms: the athlete gives both before it goes to the university
+assert.equal(mine[0].toConfirm, true, JSON.stringify(mine[0]).slice(0, 300));
+assert.equal((await call('POST', `/applications/${appId}/forward`, {}, staff)).j.code, 'ATHLETE_NOT_CONFIRMED'); ok('it cannot go to the university before the athlete confirms');
+const terms = (await call('GET', `/applications/mine/${appId}/confirm`, null, t)).j;
+assert.ok(terms.version && terms.estimatedFee > 0 && Array.isArray(terms.courses), JSON.stringify(terms).slice(0, 300));
+const stranger = (await login(rnd())).accessToken; assert.equal((await call("GET", `/applications/mine/${appId}/confirm`, null, stranger)).s, 404); ok("the athlete sees the fee terms; another athlete cannot");
+const confirm = (body, who = t) => call('POST', `/applications/mine/${appId}/confirm`, body, who);
+const course = terms.courses[0] ?? 'B.P.Ed.';
+assert.equal((await confirm({ preferredCourse: course, consent: { version: terms.version, accepted: false } })).s, 400);
+assert.equal((await confirm({ preferredCourse: course, consent: { version: 'old', accepted: true } })).j.code, 'CONSENT_OUTDATED');
+if (terms.courses.length) assert.equal((await confirm({ preferredCourse: 'Not a course here', consent: { version: terms.version, accepted: true } })).j.code, 'COURSE_NOT_OFFERED');
+ok('the fee terms must be accepted, in the version shown, with a course the scholarship has');
+const done = await Promise.all([confirm({ preferredCourse: course, consent: { version: terms.version, accepted: true } }), confirm({ preferredCourse: course, consent: { version: terms.version, accepted: true } })]);
+assert.ok(done.every((x) => x.s === 200), JSON.stringify(done.map((x) => x.j)).slice(0, 300)); assert.equal(done[0].j.toConfirm, false);
+const full = (await call('GET', `/applications/${appId}`, null, staff)).j;
+assert.equal(full.preferredCourse, course); assert.equal(full.agencyConsent.acceptedBy, 'ATHLETE'); assert.equal(full.agencyConsent.feeBps, terms.feeBps);
+assert.equal(full.history.filter((h) => h.note?.startsWith('Course:')).length, 1); ok('confirming twice at once records the course and the consent once');
 r = await call('POST', `/applications/${appId}/forward`, {}, staff); assert.equal(r.j.status, 'FORWARDED_TO_UNIVERSITY', JSON.stringify(r.j)); ok('the application is forwarded to the university');
+assert.equal((await confirm({ preferredCourse: course, consent: { version: terms.version, accepted: true } })).s, 200); ok('a late second tap is not an error');
 // --- scholarship directly with the short form only; minor; free limits
 const b = (await login(rnd())).accessToken;
 await call('PUT', '/athletes/me/quick', { firstName: 'Test', lastName: 'Young', dateOfBirth: '2010-02-03', primarySport: 'Hockey', rankingLevel: 'NONE', currentClass: 'CLASS_10', city: 'Pune' }, b);

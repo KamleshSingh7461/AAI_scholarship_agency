@@ -8,8 +8,22 @@ export interface CheckRow {
   fullName: string | null;
   primarySport: string | null;
   isMinor: boolean;
+  status: string;
   submittedAt: string | null;
   review?: { state: ReviewState; documents: { type: string; status: string }[]; last: { action: string; by: string | null; at: string } | null };
+}
+/** What everybody who helps athletes may see. */
+export interface AthleteBasics {
+  profileId: string;
+  userId: string;
+  athleteCode: string | null;
+  status: string;
+  fullName: string | null;
+  phone: string;
+  primarySport: string | null;
+  isMinor: boolean;
+  aadhaarVerified: boolean;
+  submittedAt: string | null;
 }
 export interface AthleteDoc {
   id: string;
@@ -18,8 +32,59 @@ export interface AthleteDoc {
   verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
   remarks: string | null;
 }
+export interface Reference {
+  id: string;
+  name: string;
+  designation: string;
+  organization: string;
+  relationship: string | null;
+  phone: string;
+  email: string | null;
+}
+type Num = string | number | null;
+export interface Sports {
+  primarySport: string | null;
+  currentClub: string | null;
+  coachName: string | null;
+  coachContact: string | null;
+  yearsOfTraining: number | null;
+  heightCm: Num;
+  weightKg: Num;
+  wingspanCm: Num;
+  chestCm: Num;
+  waistCm: Num;
+  bodyFatPct: Num;
+  fitnessLevel: string | null;
+  rankingLevel: string | null;
+  rankingValue: string | null;
+  ageGroup: string | null;
+  bestPerformance: string | null;
+  medalsGold: number;
+  medalsSilver: number;
+  medalsBronze: number;
+  internationalParticipation: boolean;
+  internationalDetails: string | null;
+  previousInjuries: boolean;
+  injuryDetails: string | null;
+  recoveryStatus: string | null;
+}
+export interface Academic {
+  id: string;
+  level: string;
+  institutionName: string;
+  boardOrUniversity: string | null;
+  stream: string | null;
+  degree: string | null;
+  major: string | null;
+  yearOfPassing: number | null;
+  isExpectedYear: boolean;
+  scoreType: string | null;
+  scoreValue: string | null;
+}
 export interface Dossier {
   profile: {
+    /** False for a university before the scholarship is awarded: no phone, email, address or contacts */
+    contactsShared?: boolean;
     id: string;
     userId: string;
     athleteCode: string | null;
@@ -31,6 +96,13 @@ export interface Dossier {
     gender: string | null;
     nationality: string | null;
     phone: string;
+    whatsappNumber: string | null;
+    profilePhotoDocumentId: string | null;
+    currentClass: string | null;
+    country: string;
+    guardianEmail: string | null;
+    submittedAt: string | null;
+    reviewedAt: string | null;
     email: string | null;
     addressLine: string | null;
     city: string | null;
@@ -40,7 +112,9 @@ export interface Dossier {
     guardianRelation: string | null;
     guardianPhone: string | null;
     reviewRemarks: string | null;
-    sports: { primarySport: string | null; currentClub: string | null; bestPerformance: string | null } | null;
+    sports: Sports | null;
+    academics: Academic[];
+    references: Reference[];
     documents: AthleteDoc[];
     identity: {
       status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
@@ -49,6 +123,10 @@ export interface Dossier {
       verifiedYearOfBirth: number;
       verifiedGender: string | null;
       mismatch: string[];
+      consentBy: string;
+      consentGuardianName: string | null;
+      consentAt: string;
+      verifiedAt: string | null;
       remarks: string | null;
     } | null;
   };
@@ -62,6 +140,13 @@ export interface Activity {
   remarks: string | null;
 }
 
+export const PROFILE_STATUS: Record<string, { label: string; tone: Tone }> = {
+  DRAFT: { label: 'Not finished', tone: 'gray' },
+  SUBMITTED: { label: 'Waits for a check', tone: 'amber' },
+  CHANGES_REQUESTED: { label: 'Sent back', tone: 'red' },
+  VERIFIED: { label: 'Verified', tone: 'green' },
+  REJECTED: { label: 'Rejected', tone: 'red' },
+};
 export const REVIEW: Record<ReviewState, { label: string; tone: Tone }> = {
   NOT_CHECKED: { label: 'Not checked', tone: 'amber' },
   IN_PROGRESS: { label: 'Started', tone: 'blue' },

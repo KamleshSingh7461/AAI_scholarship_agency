@@ -30,6 +30,8 @@ export interface AuthUser {
   /** Signed in with the staff app by somebody who checks IDs, approved phone or not */
   staffApp?: boolean;
   universityId?: string;
+  /** For a university login: UNIVERSITY_DUTIES. can() and @Can look at it. */
+  universityAccess?: string[];
   name?: string;
   /** When the access token was issued (seconds since epoch); used to refuse tokens issued before a sign-out everywhere. */
   issuedAt?: number;

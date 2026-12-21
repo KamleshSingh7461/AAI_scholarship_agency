@@ -5,12 +5,14 @@ import type { NotificationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { EMAIL_PROVIDER, type EmailProvider } from './providers/provider.types';
 import { LOGO_CID, renderEmailHtml } from './email-layout';
-import { COMPANY_LOGO_PNG_BASE64 } from './brand-logo';
+import { LOGO_PNG_BASE64 } from './brand-logo';
 import { parseInbound, SILENT_KINDS, type MetaInboundMessage } from './inbox.util';
-import { supportOpen } from './bot-menu';
+import { SUPPORT, supportOpen } from './bot-menu';
+import { REPLY_TARGET_MIN, workingMinutes } from './chat-kpis';
 import { StaffPushService } from './staff-push.service';
 import {
   enquiryEmailText,
+  type EnquiryEmailInput,
   enquiryRef,
   enquirySubject,
   keepAssignee,
@@ -23,7 +25,7 @@ import {
 } from './routing';
 import type { WaAgent, WaConversation } from './generated/prisma';
 
-const LOGO = Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64');
+const LOGO = Buffer.from(LOGO_PNG_BASE64, 'base64');
 const STAFF_CACHE_MS = 60_000;
 /** A follow-up email waits this long, so several quick messages arrive as one email */
 const FOLLOWUP_DELAY_MS = 90_000;
@@ -197,7 +199,7 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
   }
 
   /** Push to whoever has the chat, else to everyone who answers chats. Never throws. */
-  private async tell(conversationId: string, given: 'CHAT_GIVEN' | 'CHAT_CLOSING', waiting: 'CHAT_WAITING' | 'CHAT_CLOSING') {
+  private async tell(conversationId: string, given: 'CHAT_GIVEN' | 'CHAT_CLOSING' | 'CHAT_LATE', waiting: 'CHAT_WAITING' | 'CHAT_CLOSING' | 'CHAT_LATE') {
     try {
       const c = await this.prisma.waConversation.findUnique({ where: { id: conversationId }, select: { assigneeId: true } });
       if (c?.assigneeId) await this.push.push(given, [c.assigneeId]);
@@ -351,6 +353,7 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
       const due = await this.prisma.waConversation.findMany({ where: { emailPendingAt: { lte: new Date(Date.now() - FOLLOWUP_DELAY_MS) } }, take: 50 });
       for (const c of due) await this.followUp(c).catch((err) => this.logger.warn(`follow-up email failed: ${(err as Error).message}`));
       await this.warnClosing();
+      await this.warnLate();
     } catch (err) {
       this.logger.warn(`routing tick failed: ${(err as Error).message}`);
     } finally {
@@ -369,6 +372,21 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
       if (c.windowWarnedAt && c.windowWarnedAt > c.lastInboundAt!) continue;
       const { count } = await this.prisma.waConversation.updateMany({ where: { id: c.id, windowWarnedAt: c.windowWarnedAt }, data: { windowWarnedAt: new Date(now) } });
       if (count) await this.tell(c.id, 'CHAT_CLOSING', 'CHAT_CLOSING');
+    }
+  }
+
+  /** Waiting longer than the reply target. Told once per wait, in support hours; older than a day is left to the lists. */
+  private async warnLate(now = new Date()) {
+    if (!supportOpen(now)) return;
+    const waiting = await this.prisma.$queryRaw<{ id: string; since: Date; warned: Date | null }[]>`
+      SELECT c."id", min(m."receivedAt") AS since, c."lateWarnedAt" AS warned FROM wa_conversations c
+      JOIN wa_messages m ON m."conversationId" = c."id" AND m."direction" = 'IN' AND m."kind" <> ALL(${[...SILENT_KINDS]}) AND m."receivedAt" > COALESCE(c."clearedAt", 'epoch')
+      WHERE c."botMode" = 'HUMAN' AND c."status" <> 'RESOLVED' AND c."unreadCount" > 0 AND c."lastInboundAt" > ${new Date(now.getTime() - 24 * HOUR)}
+      GROUP BY c."id" LIMIT 500`;
+    for (const c of waiting) {
+      if ((c.warned && c.warned > c.since) || workingMinutes(c.since, now, SUPPORT) < REPLY_TARGET_MIN) continue;
+      const { count } = await this.prisma.waConversation.updateMany({ where: { id: c.id, lateWarnedAt: c.warned }, data: { lateWarnedAt: now } });
+      if (count) await this.tell(c.id, 'CHAT_LATE', 'CHAT_LATE');
     }
   }
 
@@ -402,7 +420,7 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
       take: 12,
     });
     const link = `${this.config.adminWebUrl.replace(/\/$/, '')}/inbox?c=${conv.id}`;
-    const text = enquiryEmailText({
+    const enquiry: EnquiryEmailInput = {
       kind,
       refNo: conv.refNo,
       name: conv.profileName,
@@ -413,7 +431,8 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
       outsideHours: o.outsideHours,
       messages: messages.reverse().map((m) => ({ at: m.createdAt, body: m.body, direction: m.direction, auto: m.auto, sentByName: m.sentByName })),
       link,
-    });
+    };
+    const text = enquiryEmailText(enquiry);
     const domain = mailDomain(this.config.env.EMAIL_FROM);
     const messageId = threadMessageId(conv.id, domain, o.now);
     const first = !conv.emailThreadId;
@@ -423,6 +442,7 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
       key: 'wa_enquiry',
       subject: enquirySubject(conv.refNo, conv.profileName, conv.phone),
       text,
+      enquiry,
       vars: {},
       company: this.company(),
       footerNote: 'You are receiving this email because you are in the WhatsApp enquiry rotation of the Alumni Connect India team.',
@@ -458,6 +478,8 @@ export class RoutingService implements OnApplicationBootstrap, OnApplicationShut
       gstin: e.COMPANY_GSTIN,
       supportEmail: e.COMPANY_EMAIL,
       studentPortalUrl: this.config.studentWebUrl.replace(/\/$/, ''),
+      adminPortalUrl: this.config.adminWebUrl.replace(/\/$/, ''),
+      publicSiteUrl: this.config.publicWebUrl.replace(/\/$/, ''),
     };
   }
 }

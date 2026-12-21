@@ -21,7 +21,7 @@ import { IsArray, IsBase64, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, M
 import { Type } from 'class-transformer';
 import { randomUUID, createHash } from 'node:crypto';
 import { can, hasRole, Role, STAFF_ROLES, type Permission } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, Can, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, AuditService, Can, CONTACT_DOCUMENT_TYPES, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
 import type { DocumentConfig } from './config';
 import { PagesService } from './pages.service';
 import { PrismaService } from './prisma.service';
@@ -70,6 +70,16 @@ class ListQuery extends PageQuery {
   category?: string;
 }
 
+class InternalPageDto {
+  @IsString()
+  mimeType: string;
+  @IsBase64()
+  contentBase64: string;
+  @IsInt()
+  @Min(1)
+  page: number;
+}
+
 class InternalStoreDto {
   @IsIn(CATEGORIES as unknown as string[])
   category: string;
@@ -114,8 +124,16 @@ export function view(d: Document) {
   };
 }
 
-/** Document categories a university rep may open, and only for athletes who reached their university. */
-const REP_READABLE = ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'RENEWAL_DOCUMENT'];
+/** What somebody at a university may open, and the duty it takes. Always only for athletes and papers of their university. */
+const REP_NEEDS: Record<string, Permission[]> = {
+  ATHLETE_DOCUMENT: ['documents.personal'],
+  RENEWAL_DOCUMENT: ['documents.personal'],
+  AGREEMENT_SIGNED: ['agreements.read'],
+  UNIVERSITY_LETTER: ['awards.record', 'awards.registration'],
+  MOU: ['partnerships.read'],
+};
+/** And what they may upload */
+const REP_UPLOAD: Record<string, Permission[]> = { UNIVERSITY_MEDIA: ['universities.profile'], UNIVERSITY_LETTER: ['awards.record', 'awards.registration'] };
 
 /**
  * What staff need to open each kind of document. An athlete's own files (ID, date of birth, medical, marksheets) are for
@@ -161,11 +179,28 @@ export class DocumentsController {
     if (d.ownerUserId && d.ownerUserId === u.id) return true;
     if (isStaffUser(u)) return staffMayRead(u, d.category);
     if (isUniversityRep(u)) {
-      if (!d.ownerUserId || !REP_READABLE.includes(d.category)) return false;
+      if (d.category === PUBLIC_MEDIA) return true;
+      const needs = REP_NEEDS[d.category];
+      if (!needs || !can(u, ...needs)) return false;
+      if (d.category === 'UNIVERSITY_LETTER' && d.uploadedById === u.id) return true;
+      if (d.category === 'MOU') return !!u.universityId && (await this.http.get<string[]>('university', `/internal/universities/${u.universityId}/documents`)).includes(d.id);
+      // The athlete's agreement with us: it holds their admin fee
+      if (d.category === 'AGREEMENT_SIGNED' && d.subType?.startsWith('AGENCY')) return false;
       const scope = await fetchUniversityScope(this.http, u);
-      return scope.athleteUserIds.includes(d.ownerUserId);
+      // An athlete can also have papers with another university, so everything but their own documents is matched by file.
+      // Files with the athlete's address (ID, address proof) and the signed agreements, which name their address, phone and
+      // email: only once the scholarship at this university is awarded. Until then the university reaches them through us.
+      const contacts = !!d.ownerUserId && (scope.contactUserIds ?? []).includes(d.ownerUserId);
+      if (d.category === 'ATHLETE_DOCUMENT') return !!d.ownerUserId && scope.athleteUserIds.includes(d.ownerUserId) && (contacts || !CONTACT_DOCUMENT_TYPES.includes(d.subType ?? ''));
+      if (d.category === 'AGREEMENT_SIGNED' && d.ownerUserId && !contacts) return false;
+      return scope.documentIds.includes(d.id) || (!!d.ownerUserId && d.category === 'AGREEMENT_SIGNED' && (await this.agreements(scope)).includes(d.id));
     }
     return false;
+  }
+
+  /** The signing service knows a signed agreement first; yearly ones only it knows. */
+  private agreements(scope: UniversityScope) {
+    return this.http.post<string[]>('esign', '/internal/envelopes/signed-documents', { awardIds: scope.awardIds, awardYearIds: scope.awardYearIds });
   }
 
   private async getReadable(id: string, u: AuthUser): Promise<Document> {
@@ -182,17 +217,18 @@ export class DocumentsController {
   @Post('uploads')
   async createUpload(@Body() dto: CreateUploadDto, @CurrentUser() u: AuthUser) {
     const isStaff = isStaffUser(u);
-    const repMedia = u.role === Role.UNIVERSITY_REP && dto.category === PUBLIC_MEDIA;
+    // Pictures for its own page, and the letters it decides with
+    const repUpload = isUniversityRep(u) && !!REP_UPLOAD[dto.category] && can(u, ...REP_UPLOAD[dto.category]);
     if (isStaff && !can(u, ...(STAFF_UPLOAD[dto.category] ?? []))) {
       throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
     }
-    if (!isStaff && !repMedia && !ATHLETE_UPLOADABLE.has(dto.category)) {
+    if (!isStaff && !repUpload && !ATHLETE_UPLOADABLE.has(dto.category)) {
       throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
     }
     if (dto.category === PUBLIC_MEDIA && !dto.mimeType.startsWith('image/')) {
       throw new BadRequestException({ message: 'Only JPG, PNG or WebP images can be used here', code: 'IMAGE_REQUIRED' });
     }
-    if (repMedia) dto.ownerUserId = undefined;
+    if (repUpload) dto.ownerUserId = undefined;
     if (dto.ownerUserId && !isStaff && dto.ownerUserId !== u.id) {
       throw new ForbiddenException({ message: 'You can only upload your own documents', code: 'FORBIDDEN' });
     }
@@ -200,7 +236,7 @@ export class DocumentsController {
     if (dto.sizeBytes > maxBytes) {
       throw new BadRequestException({ message: `Files must be under ${this.config.env.DOCUMENT_MAX_UPLOAD_MB} MB`, code: 'FILE_TOO_LARGE' });
     }
-    const owner = dto.ownerUserId ?? (isStaff || repMedia ? null : u.id);
+    const owner = dto.ownerUserId ?? (isStaff || repUpload ? null : u.id);
     const id = randomUUID();
     const ext = ALLOWED_TYPES[dto.mimeType].ext;
     const key = `${dto.category.toLowerCase()}/${owner ?? 'system'}/${new Date().getUTCFullYear()}/${id}.${ext}`;
@@ -333,7 +369,16 @@ export class InternalDocumentsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly pages: PagesService,
   ) {}
+
+  /** One page of a file that is kept somewhere else (a WhatsApp attachment), as a picture. */
+  @Post('page')
+  @HttpCode(200)
+  async page(@Body() dto: InternalPageDto) {
+    const { pages, image } = await this.pages.render(() => Buffer.from(dto.contentBase64, 'base64'), dto.mimeType, dto.page);
+    return { pages, imageBase64: image.toString('base64') };
+  }
 
   /** Services store generated files (signed agreements, receipts, reports). */
   @Post()
@@ -405,7 +450,7 @@ export class InternalDocumentsController {
     return dto.ids.map((id) => {
       const d = byId.get(id);
       const ok = !!d && d.status === 'AVAILABLE' && (!dto.ownerUserId || d.ownerUserId === dto.ownerUserId);
-      return { id, ok, document: d ? view(d) : null };
+      return { id, ok, document: d ? { ...view(d), uploadedById: d.uploadedById } : null };
     });
   }
 }

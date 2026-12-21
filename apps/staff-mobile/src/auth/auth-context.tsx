@@ -2,8 +2,9 @@ import * as Device from 'expo-device';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api, logout, onSessionLost, refreshSession, verifyOtp } from '@/lib/api';
+import { APP } from '@/lib/app-info';
 import { APP_VERSION } from '@/lib/config';
-import { clearShownPush, pushToken } from '@/lib/push';
+import { clearShownPush, forgetReminders, pushToken } from '@/lib/push';
 import { mayUseApp } from '@/lib/rules';
 import { installId } from '@/lib/session-store';
 import type { Registration, SessionUser } from '@/lib/types';
@@ -28,7 +29,6 @@ interface AuthState {
 }
 
 const Ctx = createContext<AuthState | null>(null);
-const NOT_STAFF = 'This app is for the Alumni Connect India team. University and referral accounts please use the web portal.';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
@@ -42,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setNotice(why);
     setStatus('signed-out');
     void clearShownPush();
+    void forgetReminders().catch(() => undefined);
   }, []);
 
   const checking = useRef<Promise<void> | null>(null);
@@ -71,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (u: SessionUser) => {
       if (!mayUseApp(u)) {
         await logout();
-        return end(NOT_STAFF);
+        return end(APP.wrongAccount);
       }
       setUser(u);
       setNotice(null);
@@ -89,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [enter]);
 
   useEffect(() => {
-    onSessionLost(() => end('You were signed out. Sign in again, or ask an admin.'));
+    onSessionLost(() => end(APP.signedOut));
     void start();
     return () => onSessionLost(null);
   }, [start, end]);

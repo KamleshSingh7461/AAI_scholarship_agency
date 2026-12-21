@@ -21,6 +21,12 @@ export class CreateApplicationDto {
   @ApiProperty({ type: AgencyConsentDto }) @ValidateNested() @Type(() => AgencyConsentDto) consent: AgencyConsentDto;
 }
 
+/** The athlete's own part of an application our team made for them */
+export class ConfirmApplicationDto {
+  @ApiProperty() @IsString() @Length(2, 200) preferredCourse: string;
+  @ApiProperty({ type: AgencyConsentDto }) @ValidateNested() @Type(() => AgencyConsentDto) consent: AgencyConsentDto;
+}
+
 export class ConsentQuery {
   @ApiProperty() @IsUUID() programId: string;
 }
@@ -61,8 +67,8 @@ export class ConfirmApprovalDto {
 }
 
 export class ApplicationQuery extends PageQuery {
-  /** Only approvals waiting for a second person */
-  @IsOptional() @IsIn(['waiting']) approval?: 'waiting';
+  /** waiting: only approvals waiting for a second person. none: only applications the university has not approved yet. */
+  @IsOptional() @IsIn(['waiting', 'none']) approval?: 'waiting' | 'none';
   @IsOptional() @IsIn(Object.values(ApplicationStatus)) status?: string;
   @IsOptional() @IsUUID() programId?: string;
   @IsOptional() @IsUUID() universityId?: string;

@@ -28,6 +28,8 @@ model User {
   status              String    @default("ACTIVE")
   /// Scopes UNIVERSITY_REP users to one university
   universityId        String?   @db.Uuid
+  /// For UNIVERSITY_REP: HEAD, or the duties the head gave (UNIVERSITY_DUTIES in @aci/contracts). Empty: may only look.
+  universityAccess    String[]  @default([])
   preferredOtpChannel String    @default("WHATSAPP")
   phoneVerifiedAt     DateTime?
   lastLoginAt         DateTime?

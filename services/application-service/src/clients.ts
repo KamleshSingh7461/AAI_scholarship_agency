@@ -74,6 +74,7 @@ export interface ProgramView {
   isOpen: boolean;
   seatsLeft: number;
   eligibleSports: string[];
+  courses: string[];
   minAge: number | null;
   maxAge: number | null;
   genderEligibility: string;
@@ -127,7 +128,7 @@ export class Clients {
   }
 
   async document(id: string) {
-    const [r] = await this.http.post<{ id: string; ok: boolean; document: { category: string } | null }[]>('document', '/internal/documents/validate', { ids: [id] });
+    const [r] = await this.http.post<{ id: string; ok: boolean; document: { category: string; uploadedById?: string | null } | null }[]>('document', '/internal/documents/validate', { ids: [id] });
     return r?.ok ? r.document : null;
   }
 

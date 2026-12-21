@@ -25,6 +25,8 @@ interface Dossier {
     zipCode: string | null;
     country: string;
     guardianName: string | null;
+    /** False for a university before the scholarship is awarded: no phone, email, address or contacts */
+    contactsShared?: boolean;
     guardianRelation: string | null;
     guardianPhone: string | null;
     reviewRemarks: string | null;
@@ -178,11 +180,21 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
             <KV k="Date of birth" v={`${date(p.dateOfBirth)}${data.completeness.isMinor ? ' (minor)' : ''}`} />
             <KV k="Gender" v={statusLabel(p.gender)} />
             <KV k="Nationality" v={p.nationality} />
-            <KV k="Phone" v={p.phone} />
-            <KV k="WhatsApp" v={p.whatsappNumber} />
-            <KV k="Email" v={p.email} />
-            <KV k="Address" v={[p.addressLine, p.city, p.state, p.zipCode, p.country].filter(Boolean).join(', ')} />
-            {p.guardianName && <KV k="Guardian" v={`${p.guardianName} (${p.guardianRelation ?? ''}) ${p.guardianPhone ?? ''}`} />}
+            {p.contactsShared === false ? (
+              <>
+                <KV k="City" v={[p.city, p.state].filter(Boolean).join(', ')} />
+                {p.guardianName && <KV k="Guardian" v={`${p.guardianName} (${p.guardianRelation ?? ''})`} />}
+                <KV k="Contact" v="Through Alumni Connect India until the scholarship is awarded" />
+              </>
+            ) : (
+              <>
+                <KV k="Phone" v={p.phone} />
+                <KV k="WhatsApp" v={p.whatsappNumber} />
+                <KV k="Email" v={p.email} />
+                <KV k="Address" v={[p.addressLine, p.city, p.state, p.zipCode, p.country].filter(Boolean).join(', ')} />
+                {p.guardianName && <KV k="Guardian" v={`${p.guardianName} (${p.guardianRelation ?? ''}) ${p.guardianPhone ?? ''}`} />}
+              </>
+            )}
           </dl>
           <dl className="grid grid-cols-2 gap-3">
             <KV k="Primary sport" v={s.primarySport} />
@@ -214,7 +226,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
                   {r.name} · {statusLabel(r.designation)}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {r.organization} · {r.phone} {r.email}
+                  {r.organization}{r.phone ? ` · ${r.phone}` : ''} {r.email}
                 </p>
               </div>
             ))}
@@ -262,7 +274,7 @@ export function AthleteDossier({ profileId, canReview }: { profileId: string; ca
         </Card>
       )}
 
-      <Card title={`Documents · ${p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length} of ${p.documents.length} verified`} subtitle="Open each document yourself, then verify it. All mandatory documents must be verified before the profile can be verified." padded={false}>
+      <Card title={`Documents · ${p.documents.filter((d) => d.verificationStatus === 'VERIFIED').length} of ${p.documents.length} verified`} subtitle={canReview ? 'Open each document yourself, then verify it. All mandatory documents must be verified before the profile can be verified.' : undefined} padded={false}>
         {canReview && p.status === 'SUBMITTED' && p.documents.some((d) => d.verificationStatus === 'REJECTED') && (
           <div className="px-5 pt-4">
             <Alert tone="warning" title="The athlete cannot upload again yet">

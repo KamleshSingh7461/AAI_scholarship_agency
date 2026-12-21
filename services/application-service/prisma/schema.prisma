@@ -48,6 +48,10 @@ model Application {
   /// Null for applications created by staff or before the consent step existed.
   agencyConsent   Json?
   agencyConsentAt DateTime?
+  /// Made by our team from an "Apply here" request: the athlete was last asked at this time to choose a course and accept
+  /// the admin fee terms. It cannot go to the university until agencyConsentAt is set. Null when nothing had to be asked.
+  confirmAskedAt  DateTime?
+  confirmAskCount Int       @default(0)
 
   status         String    @default("DRAFT")
   feeBaseInr     BigInt    @default(0)
@@ -74,6 +78,9 @@ model Application {
   approvalRecordedAt           DateTime?
   approvalNote                 String?
   approvalDocumentId           String?   @db.Uuid
+  /// Why our team sent the university's own approval back. The university reads it; cleared by its next decision.
+  approvalReturnedAt           DateTime?
+  approvalReturnReason         String?
   rejectionReason              String?
   createdByStaffId             String?   @db.Uuid
 
@@ -394,11 +401,14 @@ model UniversityRequest {
   consentName      String?
   consentVersion   String?
   applicationId    String?   @db.Uuid
-  /// When, by whom, to whom and how (EMAIL | WHATSAPP | PHONE | IN_PERSON) the athlete was sent to the university
+  /// When, by whom, to whom and how (EMAIL | WHATSAPP | PHONE | IN_PERSON | PORTAL) the athlete was sent to the university
   sentAt           DateTime?
   sentById         String?   @db.Uuid
   sentTo           String?
   sentVia          String?
+  /// The university's own answer from its portal
+  universityNote   String?
+  answeredAt       DateTime?
   /// When the athlete was last asked for missing documents, and how often (request-rules.ts)
   docsAskedAt      DateTime?
   docsAskCount     Int       @default(0)
