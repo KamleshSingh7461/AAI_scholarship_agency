@@ -107,11 +107,17 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ATHLETE: [],
 };
 
+/** In the staff app these also need a phone an admin approved for ID checks. */
+export const APPROVED_PHONE_PERMISSIONS: readonly Permission[] = ['athletes.profile', 'athletes.verify', 'documents.personal'];
+
 /** A signed-in person's roles. Tokens and accounts from before people could hold several have only `role`. */
 export const rolesOf = (u: { role?: string | null; roles?: readonly string[] | null } | null | undefined): Role[] =>
   !u ? [] : ((u.roles?.length ? [...u.roles] : u.role ? [u.role] : []) as Role[]);
 
 export const hasRole = (u: Parameters<typeof rolesOf>[0], ...roles: Role[]): boolean => rolesOf(u).some((r) => roles.includes(r));
 
-export const can = (u: Parameters<typeof rolesOf>[0], ...any: Permission[]): boolean =>
-  rolesOf(u).some((r) => any.some((p) => ROLE_PERMISSIONS[r]?.includes(p)));
+/** `phoneNotApproved`: signed in with the staff app on a phone that is not approved for ID checks. */
+export const can = (u: (NonNullable<Parameters<typeof rolesOf>[0]> & { phoneNotApproved?: boolean }) | null | undefined, ...any: Permission[]): boolean => {
+  const open = u?.phoneNotApproved ? any.filter((p) => !APPROVED_PHONE_PERMISSIONS.includes(p)) : any;
+  return rolesOf(u).some((r) => open.some((p) => ROLE_PERMISSIONS[r]?.includes(p)));
+};

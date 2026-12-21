@@ -35,6 +35,7 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   sessions            Session[]
+  phones              StaffPhone[]
 
   @@index([role])
   @@map("users")
@@ -78,6 +79,8 @@ model Session {
   /// Rotation family: reuse of an already-rotated token revokes the whole family
   family           String    @db.Uuid
   audience         String
+  /// WEB (browser cookie) | APP (token kept on a phone)
+  client           String    @default("WEB")
   userAgent        String?
   ip               String?
   expiresAt        DateTime
@@ -90,6 +93,33 @@ model Session {
   @@index([userId])
   @@index([family])
   @@map("sessions")
+}
+
+/// A phone with the staff app, per person. It counts as signed in while its session family is live.
+model StaffPhone {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of a random value only that installation knows
+  installHash   String
+  name          String
+  /// ANDROID | IOS | WEB (local preview)
+  platform      String
+  osVersion     String?
+  appVersion    String
+  pushToken     String?   @unique
+  /// Session family of the latest sign-in on this phone
+  sessionFamily String?   @db.Uuid
+  /// ID checks on this phone: NONE | ASKED | APPROVED
+  idChecks      String    @default("NONE")
+  idChecksById  String?   @db.Uuid
+  idChecksAt    DateTime?
+  lastSeenAt    DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@unique([userId, installHash])
+  @@index([sessionFamily])
+  @@map("staff_phones")
 }
 
 // ---------------------------------------------------------------------------

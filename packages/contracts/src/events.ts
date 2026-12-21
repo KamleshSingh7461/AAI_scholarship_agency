@@ -61,8 +61,37 @@ export const Events = {
   EnvelopeExpired: 'esign.envelope.expired',
 
   NotificationRequested: 'notification.requested',
+  StaffPushRequested: 'notification.staff_push_requested',
+  StaffAccessEnded: 'auth.staff.access_ended',
 } as const;
 export type EventType = (typeof Events)[keyof typeof Events];
+
+/**
+ * A push message to staff phones. Only the kind travels: the notification service owns the wording, so no name, number
+ * or ID detail can end up on a locked screen.
+ */
+export type StaffPushKind =
+  | 'TEST'
+  | 'PHONE_APPROVAL_ASKED'
+  | 'PHONE_APPROVED'
+  | 'CHAT_WAITING'
+  | 'CHAT_GIVEN'
+  | 'CHAT_REPLY'
+  | 'CHAT_CLOSING'
+  | 'CHECK_WAITING'
+  | 'APPROVAL_WAITING'
+  | 'APPROVED'
+  | 'RETURNED';
+
+/** Somebody was disabled or no longer answers WhatsApp chats. */
+export interface StaffAccessEndedEvent {
+  userId: string;
+}
+
+export interface StaffPushRequestedEvent {
+  kind: StaffPushKind;
+  userIds: string[];
+}
 
 export interface UserRegisteredEvent {
   userId: string;

@@ -25,6 +25,8 @@ export interface AuthUser {
   roles: Role[];
   phone: string;
   sessionId: string;
+  /** Signed in with the staff app on a phone not (yet) approved for ID checks. can() and @Can then refuse those actions. */
+  phoneNotApproved?: boolean;
   universityId?: string;
   name?: string;
   /** When the access token was issued (seconds since epoch); used to refuse tokens issued before a sign-out everywhere. */

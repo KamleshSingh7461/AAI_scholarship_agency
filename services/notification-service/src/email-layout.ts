@@ -16,7 +16,7 @@ export interface EmailCompany {
 }
 
 /** Emails that go to staff (employees, the support inbox), not athletes: their footer and greeting say so. */
-const STAFF_EMAILS = new Set(['referral_code', 'account_deletion_requested', 'university_request_staff']);
+const STAFF_EMAILS = new Set(['referral_code', 'account_deletion_requested', 'university_request_staff', 'wa_enquiry']);
 
 const C = {
   page: '#f3f4f6',

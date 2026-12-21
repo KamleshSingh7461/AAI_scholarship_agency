@@ -17,6 +17,8 @@ const cfg = loadConfig('auth', {
   SMS_INTL_PROVIDER: z.string().default('none'),
   AUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /** Staff app versions below this must update before they can be used. */
+  AUTH_STAFF_APP_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
   AUTH_DEV_ECHO_OTP: zBool.default(false),
   AUTH_COOKIE_DOMAIN: z.string().optional(),
   /**

@@ -70,8 +70,8 @@ const A = 'ADMIN', V = 'REVIEWER', F = 'FINANCE', S = 'SUPPORT', C = 'CATALOGUE_
 const SUPER = [];
 const ANYONE = 'anyone'; // no login needed, or open to every signed-in person and limited to their own records inside
 const TABLE = [
-  [ANYONE, 'GET /auth/.well-known/jwks.json', 'GET /auth/roles', 'GET /auth/me', 'PATCH /auth/me', 'POST /auth/me/*', 'POST /auth/otp/*', 'POST /auth/refresh', 'POST /auth/logout', 'GET /auth/card-photo'],
-  [[A], 'GET /auth/users', 'POST /auth/users', 'PATCH /auth/users/{id}', 'POST /auth/users/{id}/sessions/revoke'],
+  [ANYONE, 'GET /auth/.well-known/jwks.json', 'GET /auth/roles', 'GET /auth/me', 'PATCH /auth/me', '* /auth/me/*', 'POST /auth/otp/*', 'POST /auth/refresh', 'POST /auth/logout', 'GET /auth/card-photo'],
+  [[A], 'GET /auth/users', 'POST /auth/users', 'PATCH /auth/users/{id}', 'POST /auth/users/{id}/sessions/revoke', 'GET /auth/phones', 'POST /auth/phones/{id}/id-checks', 'POST /auth/phones/{id}/sign-out'],
   [[X], '* /athletes/me', '* /athletes/me/*', '* /applications/mine', '* /applications/mine/*', 'GET /awards/mine', '* /renewals/mine', 'POST /renewals/{yearId}/registration', '* /esign/envelopes/mine', '* /esign/envelopes/mine/*', '* /marketing/membership', '* /marketing/membership/*', 'GET /marketing/rewards/me', 'GET /marketing/rewards/me/*'],
   [[A, V, F, S, U], 'GET /athletes', 'GET /athletes/stats', 'GET /athletes/{id}/basics'],
   [[A, V, U], 'GET /athletes/{id}'],
@@ -106,6 +106,7 @@ const TABLE = [
   [[A, V], 'POST /notifications/send'],
   [[A], 'POST /notifications/whatsapp/inbox/quick-replies', 'PUT /notifications/whatsapp/inbox/quick-replies/{qid}', 'DELETE /notifications/whatsapp/inbox/quick-replies/{qid}'],
   [[A, S], '* /notifications/whatsapp/inbox', '* /notifications/whatsapp/inbox/*'],
+  [[A, S], '* /notifications/whatsapp/availability'],
   [SUPER, '* /notifications/whatsapp/*'],
   [ANYONE, 'GET /marketing/referral/{code}', 'POST /marketing/ingest', 'POST /marketing/identify', 'GET /marketing/r/{code}'],
   [[A, V, F, S, C, E], 'GET /marketing/my-referrals', 'GET /marketing/my-referrals/has'],

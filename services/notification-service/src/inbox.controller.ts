@@ -31,7 +31,24 @@ class InboxListQuery extends PageQuery {
   limit?: number;
 }
 
-class ReplyDto {
+class GuardDto {
+  /** One id per message, made by the phone or browser: sending it again does not send twice */
+  @IsOptional()
+  @IsUUID()
+  clientId?: string;
+  /** The newest message the sender had on screen */
+  @IsOptional()
+  @IsUUID()
+  seenId?: string;
+}
+
+class SeenDto {
+  @IsOptional()
+  @IsUUID()
+  messageId?: string;
+}
+
+class ReplyDto extends GuardDto {
   @IsString()
   @MaxLength(4096)
   body: string;
@@ -49,7 +66,7 @@ class ButtonValue {
   value: string;
 }
 
-class TemplateDto {
+class TemplateDto extends GuardDto {
   @IsString()
   @MaxLength(512)
   templateName: string;
@@ -183,8 +200,8 @@ export class InboxController {
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inbox.get(id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.inbox.get(id, u);
   }
 
   @Get(':id/timeline')
@@ -204,18 +221,18 @@ export class InboxController {
 
   @Post(':id/seen')
   @HttpCode(200)
-  seen(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inbox.seen(id);
+  seen(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SeenDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.seen(id, u, dto?.messageId);
   }
 
   @Post(':id/reply')
   reply(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReplyDto, @CurrentUser() u: AuthUser) {
-    return this.inbox.reply(id, dto.body, dto.replyTo, u);
+    return this.inbox.reply(id, dto.body, dto.replyTo, u, dto);
   }
 
   @Post(':id/template')
   template(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TemplateDto, @CurrentUser() u: AuthUser) {
-    return this.inbox.replyTemplate(id, dto, u);
+    return this.inbox.replyTemplate(id, dto, u, dto);
   }
 
   @Post(':id/status')
@@ -248,8 +265,8 @@ export class InboxController {
 
   /** An attachment the person sent (photo, document, voice note), streamed from Meta. */
   @Get(':id/media/:messageId')
-  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string) {
-    const f = await this.inbox.media(id, messageId);
+  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @CurrentUser() u: AuthUser) {
+    const f = await this.inbox.media(id, messageId, u);
     return new StreamableFile(f.bytes, {
       type: f.mimeType,
       disposition: `inline; filename="${f.fileName.replace(/[^\w.\- ]+/g, '_')}"`,

@@ -1,8 +1,8 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { COMBINABLE_ROLES, normalizePhone, Role, ROLE_PERMISSIONS } from '@aci/contracts';
-import { API, AuditService, Can, ClientIp, CurrentUser, Internal, InternalHttpClient, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
+import { can, COMBINABLE_ROLES, Events, normalizePhone, Role, ROLE_PERMISSIONS, type StaffAccessEndedEvent } from '@aci/contracts';
+import { API, AuditService, Can, ClientIp, CurrentUser, Internal, InternalHttpClient, OutboxService, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
 import { CreateStaffDto, EnsureAthleteDto, UpdateUserDto } from './dto';
 import { PrismaService } from './prisma.service';
 import { TokenService } from './token.service';
@@ -42,7 +42,7 @@ const ROLE_NAMES: Partial<Record<Role, string>> = {
 };
 
 const rolesOfUser = (u: Pick<User, 'role' | 'extraRoles'>) => [u.role, ...u.extraRoles] as Role[];
-const isAdmin = (u: Pick<User, 'role'>) => u.role === Role.SUPER_ADMIN || u.role === Role.ADMIN;
+export const isAdmin = (u: Pick<User, 'role'>) => u.role === Role.SUPER_ADMIN || u.role === Role.ADMIN;
 
 /** The roles asked for, main one first. Only COMBINABLE_ROLES may be held together. */
 function requestedRoles(dto: { role?: Role; roles?: Role[] }): Role[] | undefined {
@@ -51,6 +51,13 @@ function requestedRoles(dto: { role?: Role; roles?: Role[] }): Role[] | undefine
   const alone = roles.find((r) => !COMBINABLE_ROLES.includes(r));
   if (alone) throw new BadRequestException({ message: `The role ${ROLE_NAMES[alone] ?? 'Employee'} cannot be combined with another role`, code: 'ROLE_NOT_COMBINABLE' });
   return COMBINABLE_ROLES.filter((r) => roles.includes(r));
+}
+
+/** Admins manage the people below them. Admins and super admins are managed by a super admin only. */
+export function assertCanManage(actor: AuthUser, target: Pick<User, 'role'>) {
+  if (isAdmin(target) && actor.role !== Role.SUPER_ADMIN) {
+    throw new ForbiddenException({ message: 'Only a super admin can change an admin', code: 'FORBIDDEN' });
+  }
 }
 
 @ApiTags('users (staff)')
@@ -62,6 +69,7 @@ export class UsersController {
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
     private readonly http: InternalHttpClient,
+    private readonly outbox: OutboxService,
   ) {}
 
   /**
@@ -90,12 +98,6 @@ export class UsersController {
     if (refused) throw new ForbiddenException({ message: `You cannot assign the ${ROLE_NAMES[refused] ?? refused} role`, code: 'FORBIDDEN_ROLE' });
   }
 
-  /** Admins manage the people below them. Admins and super admins are managed by a super admin only. */
-  private assertCanManage(actor: AuthUser, target: User) {
-    if (isAdmin(target) && actor.role !== Role.SUPER_ADMIN) {
-      throw new ForbiddenException({ message: 'Only a super admin can change an admin', code: 'FORBIDDEN' });
-    }
-  }
 
   @Get()
   async list(@Query() q: UserQuery) {
@@ -159,7 +161,7 @@ export class UsersController {
   @Patch(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() actor: AuthUser, @ClientIp() ip: string) {
     const before = await this.prisma.user.findUniqueOrThrow({ where: { id } });
-    this.assertCanManage(actor, before);
+    assertCanManage(actor, before);
     const roles = requestedRoles(dto);
     const was = rolesOfUser(before);
     const roleChanged = !!roles && (roles.length !== was.length || roles.some((r) => !was.includes(r)));
@@ -194,6 +196,10 @@ export class UsersController {
     if (dto.status === 'DISABLED' || roleChanged || universityChanged || (emailChanged && before.role !== Role.ATHLETE)) {
       await this.tokens.revokeAllForUser(id, 'ADMIN_CHANGE');
     }
+    // Their open WhatsApp chats go back to the queue
+    if (can({ roles: was }, 'inbox.use') && (user.status === 'DISABLED' || !can({ roles: rolesOfUser(user) }, 'inbox.use'))) {
+      await this.prisma.$transaction((tx) => this.outbox.add<StaffAccessEndedEvent>(tx, Events.StaffAccessEnded, { userId: id }));
+    }
     await this.audit.log(actor, { action: 'user.update', entityType: 'User', entityId: id, before: publicUser(before), after: publicUser(user), ip });
     if (user.status === 'ACTIVE' && (roleChanged || before.status !== 'ACTIVE')) await this.notifyAccess(user);
     return publicUser(user);
@@ -209,7 +215,7 @@ export class UsersController {
   @Post(':id/sessions/revoke')
   @HttpCode(200)
   async revoke(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser, @ClientIp() ip: string) {
-    this.assertCanManage(actor, await this.prisma.user.findUniqueOrThrow({ where: { id } }));
+    assertCanManage(actor, await this.prisma.user.findUniqueOrThrow({ where: { id } }));
     const revoked = await this.tokens.revokeAllForUser(id, 'ADMIN_REVOKED');
     await this.audit.log(actor, { action: 'user.sessions.revoke', entityType: 'User', entityId: id, ip });
     return { revoked };
@@ -227,7 +233,7 @@ export class InternalUsersController {
     const inbox = Object.values(Role).filter((r) => ROLE_PERMISSIONS[r].includes('inbox.use'));
     const rows = await this.prisma.user.findMany({
       where: { OR: [{ role: { in: inbox } }, { extraRoles: { hasSome: inbox } }], status: 'ACTIVE' },
-      select: { id: true, fullName: true, phone: true, role: true },
+      select: { id: true, fullName: true, phone: true, role: true, email: true },
       orderBy: { fullName: 'asc' },
     });
     return rows;

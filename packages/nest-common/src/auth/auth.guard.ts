@@ -87,7 +87,12 @@ export class AuthGuard implements CanActivate {
       const any = this.reflector.get<Permission[]>(PERMISSION, target);
       if (!roles?.length && !any?.length) continue;
       if (roles?.length && !hasRole(req.user, Role.SUPER_ADMIN, ...roles)) this.refuse();
-      if (any?.length && !can(req.user, ...any)) this.refuse();
+      if (any?.length && !can(req.user, ...any)) {
+        if (can({ roles: req.user.roles }, ...any)) {
+          throw new ForbiddenException({ message: 'An admin has to approve this phone for ID checks first', code: 'PHONE_NOT_APPROVED' });
+        }
+        this.refuse();
+      }
       break;
     }
     return true;

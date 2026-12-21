@@ -95,7 +95,7 @@ export class AuthController {
   @HttpCode(200)
   async verifyOtp(@Body() dto: VerifyOtpDto, @ClientIp() ip: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { user, isNewUser, audience } = await this.otp.verify({ ...dto, ip });
-    const t = await this.tokens.createSession(user, audience, { ip, userAgent: req.headers['user-agent'] });
+    const t = await this.tokens.createSession(user, audience, { ip, userAgent: req.headers['user-agent'], client: this.isMobile(req) ? 'APP' : 'WEB' });
     const body = { accessToken: t.accessToken, expiresIn: t.accessTokenExpiresIn, isNewUser, user: publicUser(user) };
     if (this.isMobile(req)) return { ...body, refreshToken: t.refreshToken, refreshTokenExpiresAt: t.refreshTokenExpiresAt };
     this.setRefreshCookie(res, t.refreshToken, t.refreshTokenExpiresAt);

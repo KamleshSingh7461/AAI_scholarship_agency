@@ -61,6 +61,39 @@ export class ConfirmEmailDto {
   code: string;
 }
 
+export class RegisterPhoneDto {
+  /** Random value made once per installation and kept in the phone's secure storage. */
+  @ApiProperty()
+  @Matches(/^[A-Za-z0-9_-]{32,128}$/)
+  installId: string;
+
+  @ApiProperty({ example: 'Pixel 9' })
+  @IsString()
+  @Length(1, 80)
+  name: string;
+
+  @ApiProperty({ enum: ['ANDROID', 'IOS', 'WEB'] })
+  @IsIn(['ANDROID', 'IOS', 'WEB'])
+  platform: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Length(1, 40)
+  osVersion?: string;
+
+  @ApiProperty({ example: '1.0.0' })
+  @IsString()
+  @Length(1, 20)
+  appVersion: string;
+
+  /** Expo push address; missing when the person did not allow notifications. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{1,100}\]$/)
+  pushToken?: string;
+}
+
 export class UpdateMeDto {
   @ApiPropertyOptional()
   @IsOptional()

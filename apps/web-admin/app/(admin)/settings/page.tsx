@@ -5,6 +5,7 @@ import { COMBINABLE_ROLES, hasRole, rolesOf } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+import { StaffPhones } from '@/components/staff-phones';
 import type { Paged, University } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -25,7 +26,12 @@ export default function SettingsPage() {
         value={tab}
         onChange={setTab}
       />
-      {tab === 'users' && <UsersTab />}
+      {tab === 'users' && (
+        <>
+          <StaffPhones />
+          <UsersTab />
+        </>
+      )}
       {tab === 'notifications' && <NotificationsTab />}
       {tab === 'agreements' && <AgreementsTab />}
       {tab === 'system' && <SystemTab />}

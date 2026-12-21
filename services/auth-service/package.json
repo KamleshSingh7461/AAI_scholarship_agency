@@ -6,6 +6,7 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "dev": "nest start --watch --preserveWatchOutput",
+    "test": "node --test test/versions.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

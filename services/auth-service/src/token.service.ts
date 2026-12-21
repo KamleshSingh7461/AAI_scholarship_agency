@@ -1,10 +1,11 @@
 import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
+import { Role } from '@aci/contracts';
 import { exportJWK, importPKCS8, SignJWT, type JWK, type KeyLike } from 'jose';
 import { APP_CONFIG, RedisService, revokedSessionKey, revokedUserKey } from '@aci/nest-common';
 import type { AuthConfig } from './config';
 import { PrismaService } from './prisma.service';
-import type { User } from './generated/prisma';
+import type { Session, User } from './generated/prisma';
 import type { Audience } from './dto';
 
 export interface IssuedTokens {
@@ -37,12 +38,18 @@ export class TokenService {
     return { keys: [{ ...jwk, kid: this.kid, alg: 'RS256', use: 'sig' }] };
   }
 
-  private async signAccess(user: User, sessionId: string): Promise<string> {
+  private async signAccess(user: User, session: Pick<Session, 'id' | 'family' | 'client'>): Promise<string> {
+    // Staff on a phone: ID checks only once an admin approved that phone. A phone that did not register is not approved.
+    const phoneOk =
+      session.client === 'APP' && user.role !== Role.ATHLETE
+        ? (await this.prisma.staffPhone.count({ where: { userId: user.id, sessionFamily: session.family, idChecks: 'APPROVED' } })) > 0
+        : undefined;
     return new SignJWT({
       role: user.role,
       roles: [user.role, ...user.extraRoles],
       phone: user.phone,
-      sid: sessionId,
+      sid: session.id,
+      phoneOk,
       uni: user.universityId ?? undefined,
       name: user.fullName ?? undefined,
       typ: 'access',
@@ -57,7 +64,7 @@ export class TokenService {
       .sign(await this.keyPromise);
   }
 
-  async createSession(user: User, audience: Audience, meta: { ip?: string; userAgent?: string }): Promise<IssuedTokens> {
+  async createSession(user: User, audience: Audience, meta: { ip?: string; userAgent?: string; client: 'WEB' | 'APP' }): Promise<IssuedTokens> {
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.config.env.AUTH_REFRESH_TOKEN_TTL_DAYS * 86400_000);
     const session = await this.prisma.session.create({
@@ -66,13 +73,14 @@ export class TokenService {
         refreshTokenHash: sha256(refreshToken),
         family: randomUUID(),
         audience,
+        client: meta.client,
         ip: meta.ip,
         userAgent: meta.userAgent?.slice(0, 300),
         expiresAt,
       },
     });
     return {
-      accessToken: await this.signAccess(user, session.id),
+      accessToken: await this.signAccess(user, session),
       accessTokenExpiresIn: this.config.env.AUTH_ACCESS_TOKEN_TTL_SECONDS,
       refreshToken,
       refreshTokenExpiresAt: expiresAt,
@@ -123,6 +131,7 @@ export class TokenService {
           refreshTokenHash: sha256(newToken),
           family: session.family,
           audience: session.audience,
+          client: session.client,
           ip: meta.ip,
           userAgent: meta.userAgent?.slice(0, 300),
           expiresAt: session.expiresAt, // absolute lifetime does not extend on rotation
@@ -140,7 +149,7 @@ export class TokenService {
 
     return {
       user: session.user,
-      accessToken: await this.signAccess(session.user, next.id),
+      accessToken: await this.signAccess(session.user, next),
       accessTokenExpiresIn: this.config.env.AUTH_ACCESS_TOKEN_TTL_SECONDS,
       refreshToken: newToken,
       refreshTokenExpiresAt: next.expiresAt,
@@ -166,11 +175,25 @@ export class TokenService {
     });
   }
 
+  /** One phone: its refresh token and access tokens stop working now. */
+  async revokeFamily(family: string, reason: string): Promise<void> {
+    await this.refreshAccess(family);
+    await this.prisma.session.updateMany({ where: { family, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason } });
+  }
+
+  /** Access tokens stop working now but the session goes on: the app fetches a new one, with what it may do today. */
+  async refreshAccess(family: string): Promise<void> {
+    const live = await this.prisma.session.findMany({ where: { family, revokedAt: null }, select: { id: true } });
+    await this.endAccessTokens(live.map((s) => s.id));
+  }
+
   async revokeAllForUser(userId: string, reason: string): Promise<number> {
     const r = await this.prisma.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
+    // A phone that comes back after this has to be approved for ID checks again.
+    await this.prisma.staffPhone.updateMany({ where: { userId }, data: { idChecks: 'NONE', idChecksById: null, idChecksAt: null } });
     // Every access token issued up to now stops working at once (sign out everywhere, staff disabled, role changed).
     await this.redis.client
       .set(revokedUserKey(userId), String(Math.floor(Date.now() / 1000)), 'EX', this.config.env.AUTH_ACCESS_TOKEN_TTL_SECONDS + 60)

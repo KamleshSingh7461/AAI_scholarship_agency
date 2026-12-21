@@ -5,12 +5,14 @@ import { PrismaService } from './prisma.service';
 import { AccountDeletionController } from './account-deletion.controller';
 import { AuthController } from './auth.controller';
 import { InternalUsersController, UsersController } from './users.controller';
+import { InternalPhonesController, MyPhoneController, PhonesController } from './phones.controller';
+import { PhonesService } from './phones.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService })],
-  controllers: [AuthController, AccountDeletionController, UsersController, InternalUsersController],
-  providers: [OtpService, TokenService],
+  controllers: [AuthController, AccountDeletionController, UsersController, InternalUsersController, MyPhoneController, PhonesController, InternalPhonesController],
+  providers: [OtpService, TokenService, PhonesService],
 })
 export class AppModule {}

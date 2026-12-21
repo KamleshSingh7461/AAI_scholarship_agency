@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { can, maskPhone, normalizePhone } from '@aci/contracts';
 import { APP_CONFIG, AuditService, InternalHttpClient, type AuthUser } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
@@ -20,7 +20,8 @@ import {
   type MetaInboundMessage,
 } from './inbox.util';
 import { NEEDS_REPLY_TAG } from './bot-menu';
-import type { Prisma, WaConversation } from './generated/prisma';
+import type { Prisma, WaConversation, WaMessage } from './generated/prisma';
+import { RoutingService } from './routing.service';
 
 /** What ingest stored, for the auto-reply menu. */
 export interface Ingested {
@@ -72,6 +73,15 @@ export interface TemplateReply {
   buttons?: { index: number; value: string }[];
 }
 
+/** Sent with every answer, so that two people cannot answer the same question. */
+export interface SendGuard {
+  /** One per message, made by the phone or browser: a retry returns the first result */
+  clientId?: string;
+  /** The newest message the sender had on screen */
+  seenId?: string;
+}
+
+const fromPerson = { direction: 'IN', kind: { notIn: [...SILENT_KINDS] } } satisfies Prisma.WaMessageWhereInput;
 const MAX_TEXT = 4096;
 const TIMELINE = 300;
 
@@ -92,6 +102,7 @@ export class InboxService {
     private readonly http: InternalHttpClient,
     private readonly audit: AuditService,
     private readonly campaigns: CampaignsService,
+    private readonly routing: RoutingService,
   ) {}
 
   private get onMeta() {
@@ -216,21 +227,35 @@ export class InboxService {
     else if (q.assignee && /^[0-9a-f-]{36}$/i.test(q.assignee)) and.push({ assigneeId: q.assignee });
     const tag = normalizeTags([q.tag])[0];
     if (tag) and.push({ tags: { has: tag } });
-    if (q.unread) and.push({ unreadCount: { gt: 0 } });
     return and.length ? { AND: and } : {};
+  }
+
+  /** Chats with messages this person has neither read nor seen answered, and how many. */
+  private async unreadFor(u: AuthUser): Promise<Map<string, number>> {
+    const rows = await this.prisma.$queryRaw<{ id: string; n: bigint }[]>`
+      SELECT c."id", count(*) AS n FROM wa_conversations c
+      JOIN wa_messages m ON m."conversationId" = c."id" AND m."direction" = 'IN' AND m."kind" <> ALL(${[...SILENT_KINDS]})
+      LEFT JOIN wa_reads r ON r."conversationId" = c."id" AND r."userId" = ${u.id}::uuid
+      WHERE c."unreadCount" > 0 AND m."receivedAt" > GREATEST(COALESCE(c."clearedAt", 'epoch'), COALESCE(r."readAt", 'epoch'))
+      GROUP BY c."id"`;
+    return new Map(rows.map((r) => [r.id, Number(r.n)]));
   }
 
   /** Chats with unread messages first (newest first), then the rest by last message. */
   async list(q: InboxQuery, u: AuthUser) {
+    const mine = await this.unreadFor(u);
+    const ids = [...mine.keys()];
     const where = this.where(q, u);
+    const isUnread = { AND: [where, { id: { in: ids } }] };
+    const isRead = { AND: [where, { id: { notIn: ids } }] };
     const [unread, items, total, unreadTotal] = await Promise.all([
-      q.skip === 0 ? this.prisma.waConversation.findMany({ where: { AND: [where, { unreadCount: { gt: 0 } }] }, orderBy: { lastMessageAt: 'desc' }, take: 200 }) : [],
-      this.prisma.waConversation.findMany({ where: { AND: [where, { unreadCount: 0 }] }, orderBy: { lastMessageAt: 'desc' }, skip: q.skip, take: q.pageSize }),
-      this.prisma.waConversation.count({ where: { AND: [where, { unreadCount: 0 }] } }),
-      this.prisma.waConversation.count({ where: { AND: [where, { unreadCount: { gt: 0 } }] } }),
+      q.skip === 0 ? this.prisma.waConversation.findMany({ where: isUnread, orderBy: { lastMessageAt: 'desc' }, take: 200 }) : [],
+      q.unread ? [] : this.prisma.waConversation.findMany({ where: isRead, orderBy: { lastMessageAt: 'desc' }, skip: q.skip, take: q.pageSize }),
+      q.unread ? 0 : this.prisma.waConversation.count({ where: isRead }),
+      this.prisma.waConversation.count({ where: isUnread }),
     ]);
     const now = new Date();
-    const row = (c: WaConversation) => ({ ...c, windowOpen: windowOpen(c.lastInboundAt, now) });
+    const row = (c: WaConversation) => ({ ...c, unreadCount: mine.get(c.id) ?? 0, unanswered: c.unreadCount, windowOpen: windowOpen(c.lastInboundAt, now) });
     return { unread: unread.map(row), items: items.map(row), total, unreadTotal };
   }
 
@@ -240,7 +265,7 @@ export class InboxService {
       this.prisma.waConversation.groupBy({ by: ['status'], _count: { _all: true } }),
       this.prisma.waConversation.count({ where: { assigneeId: u.id, status: { not: 'RESOLVED' } } }),
       this.prisma.waConversation.count({ where: { assigneeId: null, status: { not: 'RESOLVED' } } }),
-      this.prisma.waConversation.count({ where: { unreadCount: { gt: 0 } } }),
+      this.unreadFor(u).then((m) => m.size),
       this.prisma.waConversation.count({ where: { tags: { has: NEEDS_REPLY_TAG }, status: { not: 'RESOLVED' } } }),
       this.prisma.$queryRawUnsafe<{ tag: string; n: bigint }[]>(`SELECT unnest(tags) AS tag, count(*) AS n FROM wa_conversations GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 100`),
     ]);
@@ -254,7 +279,7 @@ export class InboxService {
     return c;
   }
 
-  async get(id: string) {
+  async get(id: string, u: AuthUser) {
     const c = await this.conversation(id);
     const [contact, optOut, bot] = await Promise.all([
       this.prisma.waContact.findUnique({ where: { phone: c.phone } }),
@@ -262,7 +287,8 @@ export class InboxService {
       this.prisma.waBotSettings.findUnique({ where: { id: 'default' }, select: { enabled: true } }),
     ]);
     const closes = windowClosesAt(c.lastInboundAt);
-    return { ...c, windowOpen: !!closes, windowClosesAt: closes, contact, optedOut: !!optOut, provider: this.whatsapp.name, botEnabled: bot?.enabled ?? true };
+    const unreadCount = (await this.unreadFor(u)).get(id) ?? 0;
+    return { ...c, unreadCount, windowOpen: !!closes, windowClosesAt: closes, contact, optedOut: !!optOut, provider: this.whatsapp.name, botEnabled: bot?.enabled ?? true };
   }
 
   /**
@@ -289,14 +315,21 @@ export class InboxService {
     return { items, truncated: messages.length === TIMELINE };
   }
 
-  /** Staff opened the chat: clear the unread count and show the person blue ticks. */
-  async seen(id: string) {
-    const c = await this.conversation(id);
-    if (!c.unreadCount) return { ok: true };
-    await this.prisma.waConversation.update({ where: { id }, data: { unreadCount: 0 } });
-    const last = await this.prisma.waMessage.findFirst({ where: { conversationId: id, direction: 'IN', providerMessageId: { not: null } }, orderBy: { createdAt: 'desc' } });
-    if (last?.providerMessageId && this.whatsapp.markRead && !last.providerMessageId.startsWith('test.'))
-      await this.whatsapp.markRead(last.providerMessageId).catch((err) => this.logger.warn(`mark read failed: ${(err as Error).message}`));
+  /**
+   * This person has read the chat up to `messageId` (or everything). Colleagues still see it as unread, and it stays on
+   * the list of unanswered chats until somebody replies. The person gets blue ticks.
+   */
+  async seen(id: string, u: AuthUser, messageId?: string) {
+    await this.conversation(id);
+    const last = await this.prisma.waMessage.findFirst({ where: { conversationId: id, ...(messageId ? { id: messageId } : { direction: 'IN' }) }, orderBy: { receivedAt: 'desc' } });
+    if (!last) return { ok: true };
+    const key = { conversationId: id, userId: u.id };
+    const before = await this.prisma.waRead.findUnique({ where: { conversationId_userId: key } });
+    if (before && before.readAt >= last.receivedAt) return { ok: true };
+    await this.prisma.waRead.upsert({ where: { conversationId_userId: key }, create: { ...key, readAt: last.receivedAt }, update: { readAt: last.receivedAt } });
+    const read = await this.prisma.waMessage.findFirst({ where: { conversationId: id, direction: 'IN', providerMessageId: { not: null }, receivedAt: { lte: last.receivedAt } }, orderBy: { receivedAt: 'desc' } });
+    if (read?.providerMessageId && this.whatsapp.markRead && !read.providerMessageId.startsWith('test.'))
+      await this.whatsapp.markRead(read.providerMessageId).catch((err) => this.logger.warn(`mark read failed: ${(err as Error).message}`));
     return { ok: true };
   }
 
@@ -322,7 +355,7 @@ export class InboxService {
   }
 
   async staff() {
-    return this.http.get<{ id: string; fullName: string | null; phone: string; role: string }[]>('auth', '/internal/users/staff');
+    return this.http.get<{ id: string; fullName: string | null; phone: string; role: string; email: string | null }[]>('auth', '/internal/users/staff');
   }
 
   // ------------------------------------------------------------------ replying
@@ -337,11 +370,50 @@ export class InboxService {
     return name;
   }
 
+  /** The message this phone or browser already sent with the same id, if it is retrying. */
+  private async sentBefore(id: string, guard: SendGuard, u: AuthUser): Promise<WaMessage | null> {
+    if (!guard.clientId) return null;
+    const m = await this.prisma.waMessage.findUnique({ where: { clientId: guard.clientId } });
+    if (m && (m.conversationId !== id || m.sentById !== u.id)) throw new BadRequestException('Send it again');
+    return m;
+  }
+
   /**
-   * After staff answer: the chat waits on the athlete (a resolved chat reopens), an unassigned chat goes to whoever
-   * answered, and the auto-reply menu stays quiet in it until it is resolved.
+   * Makes the sender the one who has this chat, before anything is sent. Refused when a colleague has it, or answered
+   * after the last message the sender had on screen.
    */
-  private async afterReply(c: WaConversation, text: string, u: AuthUser, name: string) {
+  private async claim(c: WaConversation, guard: SendGuard, u: AuthUser, name: string) {
+    const { count } = await this.prisma.waConversation.updateMany({ where: { id: c.id, OR: [{ assigneeId: null }, { assigneeId: u.id }] }, data: { assigneeId: u.id, assigneeName: name } });
+    if (!count) {
+      const who = (await this.conversation(c.id)).assigneeName ?? 'A colleague';
+      throw new ConflictException({ message: `${who} is answering this chat. Take it over first if you want to answer.`, code: 'CHAT_TAKEN' });
+    }
+    if (c.assigneeId !== u.id) await this.event(c.id, 'assign', `Assigned to ${name}`, u, { from: c.assigneeId, to: u.id, auto: true }, name);
+    const seen = guard.seenId ? await this.prisma.waMessage.findFirst({ where: { id: guard.seenId, conversationId: c.id } }) : null;
+    if (!seen) return;
+    const newer = await this.prisma.waMessage.findFirst({ where: { conversationId: c.id, direction: 'OUT', auto: false, status: { not: 'failed' }, sentById: { not: u.id }, receivedAt: { gt: seen.receivedAt } } });
+    if (newer) throw new ConflictException({ message: `${newer.sentByName ?? 'A colleague'} has just answered. Read it before you send yours.`, code: 'CHAT_CHANGED' });
+  }
+
+  /** Stores the outgoing message; null when the same one was stored by a parallel retry. */
+  private async store(data: Prisma.WaMessageUncheckedCreateInput): Promise<WaMessage | null> {
+    try {
+      return await this.prisma.waMessage.create({ data });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002' && data.clientId) return null;
+      throw err;
+    }
+  }
+
+  /**
+   * After staff answer: what the sender had on screen counts as answered, messages that arrived while they typed do
+   * not. The auto-reply menu stays quiet in the chat until it is resolved.
+   */
+  private async afterReply(c: WaConversation, text: string, guard: SendGuard, u: AuthUser, name: string) {
+    const seen = guard.seenId ? await this.prisma.waMessage.findFirst({ where: { id: guard.seenId, conversationId: c.id } }) : null;
+    const clearedAt = new Date(Math.max(seen?.receivedAt.getTime() ?? Date.now(), c.clearedAt?.getTime() ?? 0));
+    const open = await this.prisma.waMessage.count({ where: { conversationId: c.id, ...fromPerson, receivedAt: { gt: clearedAt } } });
+    const status = open ? 'OPEN' : 'WAITING';
     await this.prisma.waConversation.update({
       where: { id: c.id },
       data: {
@@ -350,38 +422,41 @@ export class InboxService {
         lastMessageAt: new Date(),
         lastMessagePreview: preview(text),
         lastDirection: 'OUT',
-        unreadCount: 0,
-        status: 'WAITING',
+        unreadCount: open,
+        clearedAt,
+        status,
         resolvedAt: null,
-        ...(c.assigneeId ? {} : { assigneeId: u.id, assigneeName: name }),
       },
     });
-    if (c.status !== 'WAITING') await this.event(c.id, 'status', 'Waiting on the athlete', u, { from: c.status, to: 'WAITING', auto: true }, name);
-    if (!c.assigneeId) await this.event(c.id, 'assign', `Assigned to ${name}`, u, { assigneeId: u.id, auto: true }, name);
+    if (c.status !== status) await this.event(c.id, 'status', STATUS_TEXT[status], u, { from: c.status, to: status, auto: true }, name);
   }
 
   /** A free-form reply. Only allowed within 24 hours of the person's last message (WhatsApp's rule). */
-  async reply(id: string, body: string, replyTo: string | undefined, u: AuthUser) {
+  async reply(id: string, body: string, replyTo: string | undefined, u: AuthUser, guard: SendGuard = {}) {
     const text = String(body ?? '').trim();
     if (!text) throw new BadRequestException('Type a message');
     if (text.length > MAX_TEXT) throw new BadRequestException(`A WhatsApp message can be at most ${MAX_TEXT} characters`);
+    const again = await this.sentBefore(id, guard, u);
+    if (again) return again;
     const c = await this.conversation(id);
     if (!windowOpen(c.lastInboundAt))
       throw new BadRequestException('More than 24 hours have passed since their last message. WhatsApp only allows an approved template now.');
     if (!this.whatsapp.sendText) throw new BadRequestException(`The WhatsApp provider (${this.whatsapp.name}) cannot send replies`);
     const name = await this.staffName(u);
+    await this.claim(c, guard, u, name);
     const quoted = replyTo ? await this.prisma.waMessage.findFirst({ where: { id: replyTo, conversationId: id } }) : null;
-    const msg = await this.prisma.waMessage.create({
-      data: { conversationId: id, direction: 'OUT', kind: 'text', body: text, status: 'queued', sentById: u.id, sentByName: name, replyToProviderId: quoted?.providerMessageId ?? null },
-    });
+    const msg = await this.store({ conversationId: id, direction: 'OUT', kind: 'text', body: text, status: 'queued', sentById: u.id, sentByName: name, replyToProviderId: quoted?.providerMessageId ?? null, clientId: guard.clientId });
+    if (!msg) return this.sentBefore(id, guard, u);
     const sent = await this.deliver(msg.id, () => this.whatsapp.sendText!(c.phone, text, { replyTo: quoted?.providerMessageId ?? undefined }));
-    if (sent.status !== 'failed') await this.afterReply(c, text, u, name);
+    if (sent.status !== 'failed') await this.afterReply(c, text, guard, u, name);
     await this.audit.log(u, { action: 'whatsapp.inbox.reply', entityType: 'WaConversation', entityId: id, after: { to: maskPhone(c.phone), status: sent.status } });
     return sent;
   }
 
   /** An approved template: the only way to write first, or after the 24-hour window has closed. */
-  async replyTemplate(id: string, input: TemplateReply, u: AuthUser) {
+  async replyTemplate(id: string, input: TemplateReply, u: AuthUser, guard: SendGuard = {}) {
+    const again = await this.sentBefore(id, guard, u);
+    if (again) return again;
     const c = await this.conversation(id);
     const t = await this.campaigns.template(String(input?.templateName ?? ''));
     if (t.localSample && this.onMeta) throw new BadRequestException('Pick a template approved by Meta');
@@ -399,13 +474,13 @@ export class InboxService {
     const components = buildComponents(t, p, r, 'inbox');
     const text = renderText(t, p, r, 'inbox');
     const name = await this.staffName(u);
-    const msg = await this.prisma.waMessage.create({
-      data: { conversationId: id, direction: 'OUT', kind: 'template', body: text, templateName: t.name, status: 'queued', sentById: u.id, sentByName: name },
-    });
+    await this.claim(c, guard, u, name);
+    const msg = await this.store({ conversationId: id, direction: 'OUT', kind: 'template', body: text, templateName: t.name, status: 'queued', sentById: u.id, sentByName: name, clientId: guard.clientId });
+    if (!msg) return this.sentBefore(id, guard, u);
     const sent = await this.deliver(msg.id, () =>
       this.whatsapp.sendTemplate ? this.whatsapp.sendTemplate(c.phone, t.name, components) : this.whatsapp.send(c.phone, text, { template: t.name, params: input.body }),
     );
-    if (sent.status !== 'failed') await this.afterReply(c, text, u, name);
+    if (sent.status !== 'failed') await this.afterReply(c, text, guard, u, name);
     await this.audit.log(u, { action: 'whatsapp.inbox.template', entityType: 'WaConversation', entityId: id, after: { to: maskPhone(c.phone), template: t.name, status: sent.status } });
     return sent;
   }
@@ -445,13 +520,15 @@ export class InboxService {
   async setStatus(id: string, status: string, u: AuthUser) {
     if (!(INBOX_STATUSES as readonly string[]).includes(status)) throw new BadRequestException('Unknown status');
     const c = await this.conversation(id);
-    if (c.status === status) return this.get(id);
+    if (c.status === status) return this.get(id, u);
     // Resolving a chat gives it back to the auto-reply menu (it greets the person's next message afresh)
-    const resolved = status === 'RESOLVED' ? { unreadCount: 0, botMode: 'BOT', botMisses: 0, botLastAt: null, tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG) } : {};
+    const resolved = status === 'RESOLVED' ? { unreadCount: 0, clearedAt: new Date(), botMode: 'BOT', botMisses: 0, botLastAt: null, tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG) } : {};
     await this.prisma.waConversation.update({ where: { id }, data: { status, resolvedAt: status === 'RESOLVED' ? new Date() : null, ...resolved } });
     await this.event(id, 'status', STATUS_TEXT[status as InboxStatus], u, { from: c.status, to: status });
+    // The enquiry is closed: if the person writes again, that is a new enquiry with a new email thread
+    if (status === 'RESOLVED') await this.routing.onResolved(id);
     await this.audit.log(u, { action: 'whatsapp.inbox.status', entityType: 'WaConversation', entityId: id, before: { status: c.status }, after: { status } });
-    return this.get(id);
+    return this.get(id, u);
   }
 
   async assign(id: string, assigneeId: string | null, u: AuthUser) {
@@ -462,14 +539,17 @@ export class InboxService {
       if (!staff) throw new BadRequestException('Choose someone who can use the WhatsApp inbox');
       name = staff.fullName || `Staff …${staff.phone.slice(-4)}`;
     }
-    if (c.assigneeId === assigneeId) return this.get(id);
-    await this.prisma.waConversation.update({
-      where: { id },
+    if (c.assigneeId === assigneeId) return this.get(id, u);
+    const { count } = await this.prisma.waConversation.updateMany({
+      where: { id, assigneeId: c.assigneeId },
       data: { assigneeId, assigneeName: name, ...(c.status === 'NEW' && assigneeId ? { status: 'OPEN' } : {}), ...(assigneeId ? { botMode: 'HUMAN' } : {}) },
     });
+    if (!count) throw new ConflictException({ message: 'Somebody else changed this chat a moment ago. Look again.', code: 'CHAT_CHANGED' });
     await this.event(id, 'assign', assigneeId ? `Assigned to ${name}` : 'Unassigned', u, { from: c.assigneeId, to: assigneeId });
+    // With enquiry routing on, the new assignee gets the enquiry's email thread
+    await this.routing.onAssigned(c, assigneeId, name, u, await this.staffName(u));
     await this.audit.log(u, { action: 'whatsapp.inbox.assign', entityType: 'WaConversation', entityId: id, before: { assigneeId: c.assigneeId }, after: { assigneeId } });
-    return this.get(id);
+    return this.get(id, u);
   }
 
   /** Sets the chat's tags; they are copied onto the WhatsApp contact so campaigns and automations can use them. */
@@ -478,14 +558,14 @@ export class InboxService {
     const tags = normalizeTags(raw);
     const added = tags.filter((t) => !c.tags.includes(t));
     const removed = c.tags.filter((t) => !tags.includes(t));
-    if (!added.length && !removed.length) return this.get(id);
+    if (!added.length && !removed.length) return this.get(id, u);
     await this.prisma.waConversation.update({ where: { id }, data: { tags } });
     const contact = await this.prisma.waContact.findUnique({ where: { phone: c.phone } });
     if (contact) await this.prisma.waContact.update({ where: { phone: c.phone }, data: { tags: [...new Set([...contact.tags.filter((t) => !removed.includes(t)), ...added])] } });
     else if (added.length) await this.prisma.waContact.create({ data: { phone: c.phone, name: c.profileName, source: 'reply', tags: added, userId: c.userId, lastInboundAt: c.lastInboundAt } }).catch(() => null);
     const parts = [added.length ? `added ${added.join(', ')}` : '', removed.length ? `removed ${removed.join(', ')}` : ''].filter(Boolean).join('; ');
     await this.event(id, 'tags', `Tags ${parts}`, u, { added, removed });
-    return this.get(id);
+    return this.get(id, u);
   }
 
   /** An internal note: seen by staff only, never sent on WhatsApp. */
@@ -501,14 +581,14 @@ export class InboxService {
   /** Staff pause the auto-reply menu in this chat (they answer), or hand the chat back to it. */
   async setBot(id: string, on: boolean, u: AuthUser) {
     const c = await this.conversation(id);
-    if ((c.botMode === 'BOT') === on) return this.get(id);
+    if ((c.botMode === 'BOT') === on) return this.get(id, u);
     await this.prisma.waConversation.update({
       where: { id },
       data: on ? { botMode: 'BOT', botMisses: 0, botLastAt: null, tags: c.tags.filter((t) => t !== NEEDS_REPLY_TAG) } : { botMode: 'HUMAN' },
     });
     await this.event(id, 'bot', on ? 'Handed back to the auto-reply menu' : 'Auto-reply paused in this chat', u, { on });
     await this.audit.log(u, { action: 'whatsapp.inbox.bot', entityType: 'WaConversation', entityId: id, after: { on } });
-    return this.get(id);
+    return this.get(id, u);
   }
 
   async history(id: string) {
@@ -517,11 +597,12 @@ export class InboxService {
   }
 
   /** An attachment the person sent, fetched from Meta on demand. */
-  async media(id: string, messageId: string) {
+  async media(id: string, messageId: string, u: AuthUser) {
     const m = await this.prisma.waMessage.findFirst({ where: { id: messageId, conversationId: id } });
     if (!m?.mediaId) throw new NotFoundException('No attachment');
     if (!this.whatsapp.downloadMedia) throw new BadRequestException('Attachments can only be opened when the server is connected to Meta');
     const file = await this.whatsapp.downloadMedia(m.mediaId);
+    await this.audit.log(u, { action: 'whatsapp.inbox.attachment', entityType: 'WaMessage', entityId: messageId, after: { conversationId: id, kind: m.kind } });
     return { ...file, fileName: m.fileName ?? `whatsapp-${m.kind}` };
   }
 

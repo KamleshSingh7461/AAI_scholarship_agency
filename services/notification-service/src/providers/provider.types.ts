@@ -47,9 +47,19 @@ export interface EmailAttachment {
   cid?: string;
 }
 
+/** Threading and copies, for emails that belong to one conversation (e.g. a WhatsApp enquiry). */
+export interface EmailOptions {
+  /** Our own Message-ID, "<...@domain>" */
+  messageId?: string;
+  /** The Message-ID this email answers, and the thread's earlier ids: mail apps group the emails into one thread */
+  inReplyTo?: string;
+  references?: string[];
+  cc?: string[];
+}
+
 export interface EmailProvider {
   readonly name: string;
-  send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[]): Promise<SendResult>;
+  send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[], opts?: EmailOptions): Promise<SendResult>;
 }
 
 export const SMS_PROVIDER = Symbol('SMS_PROVIDER');
