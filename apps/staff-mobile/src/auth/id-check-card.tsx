@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
+import { usePoll } from '@/lib/use-poll';
 import { Button, Notice } from '@/ui/components';
 import { useToast } from '@/ui/toast';
 
@@ -9,6 +10,8 @@ export function IdCheckCard() {
   const { phone, checkPhone } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  // The person is waiting for this, so do not leave it to the next regular check
+  usePoll(() => (phone?.phone.idChecks === 'ASKED' ? checkPhone() : undefined), 10_000);
   if (!phone?.mayCheckIds || phone.phone.idChecks === 'APPROVED') return null;
   if (phone.phone.idChecks === 'ASKED') return <Notice tone="blue" title="Waiting for approval">An admin was told that you want to check IDs on this phone.</Notice>;
   const ask = async () => {

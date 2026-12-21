@@ -69,6 +69,15 @@ function Screens() {
       <Stack.Screen name="chats/[id]/index" options={{ title: 'Chat' }} />
       <Stack.Screen name="chats/[id]/details" options={{ title: 'Chat details' }} />
       <Stack.Screen name="chats/[id]/template" options={{ title: 'Send a template' }} />
+      <Stack.Screen name="checks/index" options={{ title: 'ID checks' }} />
+      <Stack.Screen name="checks/[id]/index" options={{ title: 'Profile' }} />
+      <Stack.Screen name="checks/[id]/document" options={{ title: 'Document' }} />
+      <Stack.Screen name="catalogue/index" options={{ title: 'Universities and scholarships' }} />
+      <Stack.Screen name="catalogue/university/[id]" options={{ title: 'University' }} />
+      <Stack.Screen name="catalogue/university/edit" options={{ title: 'University' }} />
+      <Stack.Screen name="catalogue/scholarship/[id]" options={{ title: 'Scholarship' }} />
+      <Stack.Screen name="catalogue/scholarship/edit" options={{ title: 'Scholarship' }} />
+      <Stack.Screen name="approvals" options={{ title: 'Approvals' }} />
       <Stack.Screen name="picture" options={{ title: 'Picture' }} />
       <Stack.Screen name="staff" options={{ title: 'Block a person' }} />
     </Stack>

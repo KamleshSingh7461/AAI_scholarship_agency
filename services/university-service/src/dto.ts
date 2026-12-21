@@ -165,7 +165,11 @@ export class CreateProgramDto {
 /** A scholarship never moves to another university. */
 export class UpdateProgramDto extends PartialType(OmitType(CreateProgramDto, ['universityId'] as const)) {}
 
-export class ProgramQuery extends PageQuery {
+export class UniversityQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: ['true'], description: 'Only what waits for a second person' }) @IsOptional() @IsIn(['true']) waiting?: string;
+}
+
+export class ProgramQuery extends UniversityQuery {
   @IsOptional() @IsUUID() universityId?: string;
   @IsOptional() @IsIn(['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED']) status?: string;
   @IsOptional() @Type(() => Number) @IsInt() durationYears?: number;

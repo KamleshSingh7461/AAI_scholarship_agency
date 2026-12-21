@@ -1,3 +1,4 @@
+import type { Permission } from './permissions';
 import type {
   AgreementType,
   ApplicationStatus,
@@ -91,6 +92,9 @@ export interface StaffAccessEndedEvent {
 export interface StaffPushRequestedEvent {
   kind: StaffPushKind;
   userIds: string[];
+  /** Instead of `userIds`: everyone who may do this, without the people in `except` */
+  may?: Permission;
+  except?: string[];
 }
 
 export interface UserRegisteredEvent {

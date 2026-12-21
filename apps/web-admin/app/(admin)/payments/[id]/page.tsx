@@ -9,6 +9,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, PageHeader, PageLoader, Stat, StatusBadge, Table, Td, Th } from '@aci/web-shared/ui';
 import { BackLink } from '@/components/back-link';
 import { RefundModal } from '@/components/refund-modal';
+import { WaitingRefunds } from '@/components/waiting-refunds';
 
 interface PaymentDetails {
   id: string;
@@ -43,6 +44,7 @@ interface PaymentDetails {
     providerRefundId: string | null;
     status: string;
     error: string | null;
+    decisionNote: string | null;
     source: 'PORTAL' | 'GATEWAY' | 'SYSTEM';
     processedAt: string | null;
     createdAt: string;
@@ -117,6 +119,8 @@ export default function PaymentDetailsPage() {
       />
 
       {p.refundDue && ['PAID', 'PARTIALLY_REFUNDED'].includes(p.status) && <Alert tone="warning" title="Refund due">{p.refundDue}</Alert>}
+
+      <WaitingRefunds orderId={p.id} onDone={() => void mutate()} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Stat label="Amount" value={money(p.amount, 'INR')} sub={`GST ${money(p.taxAmount, 'INR')} included`} />
@@ -221,7 +225,7 @@ export default function PaymentDetailsPage() {
                   {r.providerRefundId && <p className="font-mono text-[11px] text-slate-400">{r.providerRefundId}</p>}
                 </Td>
                 <Td className="text-xs">{SOURCE[r.source]}</Td>
-                <Td className="max-w-xs text-xs">{r.reason}</Td>
+                <Td className="max-w-xs text-xs">{r.reason}{r.decisionNote && <span className="block text-slate-500">{r.status === 'REFUSED' ? 'Refused' : 'Approved alone'}: {r.decisionNote}</span>}</Td>
                 <Td className="whitespace-nowrap text-xs">{dateTime(r.processedAt ?? r.createdAt)}</Td>
                 <Td className="text-right font-semibold">{money(r.amount, 'INR')}</Td>
                 <Td>

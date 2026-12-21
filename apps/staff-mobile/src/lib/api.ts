@@ -36,7 +36,13 @@ const readBlob = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
-/** `file`: the answer is a picture; `json` becomes a data: address that exists only in memory. */
+/** A picture held in memory only, as a data: address. `pages`: how many the document has. */
+export interface Picture {
+  uri: string;
+  pages: number;
+}
+
+/** `file`: the answer is a picture, and `json` becomes a Picture. */
 async function send(path: string, method: string, body?: unknown, token?: string | null, file = false): Promise<{ res: Response; json: any }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -54,7 +60,7 @@ async function send(path: string, method: string, body?: unknown, token?: string
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    if (file && res.ok) return { res, json: await readBlob(await res.blob()) };
+    if (file && res.ok) return { res, json: { uri: await readBlob(await res.blob()), pages: Number(res.headers.get('x-pages') ?? 1) } satisfies Picture };
     const text = await res.text();
     let json: any;
     try {

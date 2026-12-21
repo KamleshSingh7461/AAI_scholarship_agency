@@ -71,7 +71,7 @@ const SUPER = [];
 const ANYONE = 'anyone'; // no login needed, or open to every signed-in person and limited to their own records inside
 const TABLE = [
   [ANYONE, 'GET /auth/.well-known/jwks.json', 'GET /auth/roles', 'GET /auth/me', 'PATCH /auth/me', '* /auth/me/*', 'POST /auth/otp/*', 'POST /auth/refresh', 'POST /auth/logout', 'GET /auth/card-photo'],
-  [[A], 'GET /auth/users', 'POST /auth/users', 'PATCH /auth/users/{id}', 'POST /auth/users/{id}/sessions/revoke', 'GET /auth/phones', 'POST /auth/phones/{id}/id-checks', 'POST /auth/phones/{id}/sign-out'],
+  [[A], 'GET /auth/users', 'POST /auth/users', 'PATCH /auth/users/{id}', 'POST /auth/users/{id}/sessions/revoke', 'GET /auth/phones', 'POST /auth/phones/{id}/id-checks', 'POST /auth/phones/{id}/sign-out', 'GET /auth/audit'],
   [[X], '* /athletes/me', '* /athletes/me/*', '* /applications/mine', '* /applications/mine/*', 'GET /awards/mine', '* /renewals/mine', 'POST /renewals/{yearId}/registration', '* /esign/envelopes/mine', '* /esign/envelopes/mine/*', '* /marketing/membership', '* /marketing/membership/*', 'GET /marketing/rewards/me', 'GET /marketing/rewards/me/*'],
   [[A, V, F, S, U], 'GET /athletes', 'GET /athletes/stats', 'GET /athletes/{id}/basics'],
   [[A, V, U], 'GET /athletes/{id}'],
@@ -92,14 +92,14 @@ const TABLE = [
   [[A, F, U], 'POST /awards/{id}/university-confirmation'],
   [[A, F], 'POST /awards/{id}/agency-fee', 'GET /awards/tax-invoices', 'POST /awards/tax-invoices/issue/{awardId}'],
   [SUPER, 'POST /awards/lifecycle/run'],
-  [[A, F], 'GET /payments', 'GET /payments/summary', 'GET /payments/{id}/details', 'POST /payments/{id}/refund', '* /finance/*', '* /reports', '* /reports/*'],
+  [[A, F], 'GET /payments', 'GET /payments/summary', 'GET /payments/{id}/details', 'POST /payments/{id}/refund', 'GET /payments/refunds/waiting', 'POST /payments/refunds/{refundId}/approve', 'POST /payments/refunds/{refundId}/refuse', '* /finance/*', '* /reports', '* /reports/*'],
   [ANYONE, 'POST /payments/webhooks/{provider}', 'POST /payments/payu/callback', 'GET /payments/mine', 'GET /payments/{id}', 'GET /payments/{id}/receipt', 'POST /payments/{id}/verify', '* /payments/mock/*'],
   [ANYONE, 'POST /esign/webhooks/docusign'],
   [[A, V, F, U], 'GET /esign/envelopes', 'GET /esign/envelopes/{id}'],
   [[A, V], 'POST /esign/envelopes/{id}/remind', 'GET /documents/admin/stats'],
   [[A], 'POST /esign/envelopes/{id}/sync', 'GET /esign/templates', 'POST /esign/templates', 'POST /esign/templates/{id}/activate'],
   // Checked file by file in part 2.
-  [ANYONE, 'POST /documents/uploads', 'POST /documents/{id}/complete', 'GET /documents', 'GET /documents/{id}', 'DELETE /documents/{id}', 'GET /documents/{id}/url'],
+  [ANYONE, 'POST /documents/uploads', 'POST /documents/{id}/complete', 'GET /documents', 'GET /documents/{id}', 'DELETE /documents/{id}', 'GET /documents/{id}/url', 'GET /documents/{id}/pages/{n}'],
   [ANYONE, 'GET /notifications/mine'],
   [[A], 'GET /notifications/templates', 'PUT /notifications/templates/{id}'],
   [[A, V, F], 'GET /notifications/logs', 'GET /notifications/logs/summary'],

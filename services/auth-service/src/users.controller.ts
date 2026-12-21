@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { can, COMBINABLE_ROLES, Events, normalizePhone, Role, ROLE_PERMISSIONS, type StaffAccessEndedEvent } from '@aci/contracts';
+import { can, COMBINABLE_ROLES, Events, normalizePhone, Role, ROLE_PERMISSIONS, type Permission, type StaffAccessEndedEvent } from '@aci/contracts';
 import { API, AuditService, Can, ClientIp, CurrentUser, Internal, InternalHttpClient, OutboxService, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
 import { CreateStaffDto, EnsureAthleteDto, UpdateUserDto } from './dto';
 import { PrismaService } from './prisma.service';
@@ -227,13 +227,13 @@ export class UsersController {
 export class InternalUsersController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Active staff who can be assigned WhatsApp inbox chats. */
+  /** Active staff who may do something; without `can`, those who can be assigned WhatsApp inbox chats. */
   @Get('staff')
-  async staff() {
-    const inbox = Object.values(Role).filter((r) => ROLE_PERMISSIONS[r].includes('inbox.use'));
+  async staff(@Query('can') permission: Permission = 'inbox.use') {
+    const inbox = Object.values(Role).filter((r) => ROLE_PERMISSIONS[r].includes(permission));
     const rows = await this.prisma.user.findMany({
       where: { OR: [{ role: { in: inbox } }, { extraRoles: { hasSome: inbox } }], status: 'ACTIVE' },
-      select: { id: true, fullName: true, phone: true, role: true, email: true },
+      select: { id: true, fullName: true, phone: true, role: true, extraRoles: true, email: true },
       orderBy: { fullName: 'asc' },
     });
     return rows;

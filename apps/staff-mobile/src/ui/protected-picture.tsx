@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
-import { api } from '@/lib/api';
+import { api, type Picture } from '@/lib/api';
 import { ErrorState, Loader } from './components';
 import { Text } from './text';
 import { colors } from './theme';
@@ -10,7 +10,7 @@ import { colors } from './theme';
  * A picture from the server, kept in memory only: no file on the phone, no share or save. The viewer's name and the time
  * lie across it, so a photo taken of the screen shows who had it open. Gone when the screen closes.
  */
-export function ProtectedPicture({ path, zoom }: { path: string; zoom: number }) {
+export function ProtectedPicture({ path, zoom, onPages }: { path: string; zoom: number; onPages?: (n: number) => void }) {
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const [src, setSrc] = useState<{ uri: string; ratio: number } | null>(null);
@@ -22,11 +22,15 @@ export function ProtectedPicture({ path, zoom }: { path: string; zoom: number })
     let gone = false;
     setSrc(null);
     setError(null);
-    api<string>(path, { file: true })
-      .then((uri) =>
+    api<Picture>(path, { file: true })
+      .then(({ uri, pages }) =>
         Image.getSize(
           uri,
-          (w, h) => !gone && setSrc({ uri, ratio: w && h ? w / h : 1 }),
+          (w, h) => {
+            if (gone) return;
+            setSrc({ uri, ratio: w && h ? w / h : 1 });
+            onPages?.(pages);
+          },
           () => !gone && setError('This picture cannot be shown.'),
         ),
       )
@@ -34,6 +38,7 @@ export function ProtectedPicture({ path, zoom }: { path: string; zoom: number })
     return () => {
       gone = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, attempt]);
 
   if (error) return <ErrorState message={error} onRetry={() => setAttempt((x) => x + 1)} />;

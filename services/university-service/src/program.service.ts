@@ -13,7 +13,7 @@ import type { UniversityConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { FxClient } from './fx.client';
 import type { CreateProgramDto, PublishDto, UpdateProgramDto } from './dto';
-import { assertVersion, changesFrom, hold, NOTHING_WAITING, prepared, stale } from './second-person';
+import { assertVersion, changesFrom, hold, NOTHING_WAITING, prepared, stale, tell } from './second-person';
 import type { Prisma, ScholarshipProgram, University } from './generated/prisma';
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
@@ -173,6 +173,7 @@ export class ProgramService {
       if (count !== 1) throw stale();
       const after = await tx.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } });
       await this.audit.log(actor, { action: isPublic ? 'program.update_waiting' : 'program.update', entityType: 'ScholarshipProgram', entityId: id, before, after }, tx);
+      if (after.submittedAt && !before.submittedAt) await tell(this.outbox, tx, 'APPROVAL_WAITING', after.preparedByIds, actor);
       return after;
     });
     return this.present(p);
@@ -210,18 +211,28 @@ export class ProgramService {
 
   /** Tells the people who publish that a draft is ready. */
   async submit(id: string, actor: AuthUser) {
-    const { count } = await this.prisma.scholarshipProgram.updateMany({ where: { id, status: 'DRAFT' }, data: { submittedById: actor.id, submittedAt: new Date(), returnNote: null } });
-    if (count !== 1) throw new ConflictException({ message: 'Only a draft can be sent for approval. Edits to a published scholarship are sent by themselves.', code: 'NOT_DRAFT' });
-    await this.audit.log(actor, { action: 'program.submit', entityType: 'ScholarshipProgram', entityId: id });
-    return this.present(await this.prisma.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } }));
+    const p = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.scholarshipProgram.updateMany({ where: { id, status: 'DRAFT' }, data: { submittedById: actor.id, submittedAt: new Date(), returnNote: null } });
+      if (count !== 1) throw new ConflictException({ message: 'Only a draft can be sent for approval. Edits to a published scholarship are sent by themselves.', code: 'NOT_DRAFT' });
+      await this.audit.log(actor, { action: 'program.submit', entityType: 'ScholarshipProgram', entityId: id }, tx);
+      const after = await tx.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } });
+      await tell(this.outbox, tx, 'APPROVAL_WAITING', after.preparedByIds, actor);
+      return after;
+    });
+    return this.present(p);
   }
 
   /** Second person: sends it back. Waiting edits are kept, so the editor can correct and resend them. */
   async sendBack(id: string, note: string, actor: AuthUser) {
-    const { count } = await this.prisma.scholarshipProgram.updateMany({ where: { id, submittedAt: { not: null } }, data: { submittedAt: null, submittedById: null, returnNote: note } });
-    if (count !== 1) throw new ConflictException({ message: 'Nothing is waiting for approval here. Reload the page.', code: 'NOTHING_WAITING' });
-    await this.audit.log(actor, { action: 'program.return', entityType: 'ScholarshipProgram', entityId: id, after: { note } });
-    return this.present(await this.prisma.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } }));
+    const p = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.scholarshipProgram.updateMany({ where: { id, submittedAt: { not: null } }, data: { submittedAt: null, submittedById: null, returnNote: note } });
+      if (count !== 1) throw new ConflictException({ message: 'Nothing is waiting for approval here. Reload the page.', code: 'NOTHING_WAITING' });
+      await this.audit.log(actor, { action: 'program.return', entityType: 'ScholarshipProgram', entityId: id, after: { note } }, tx);
+      const after = await tx.scholarshipProgram.findUniqueOrThrow({ where: { id }, include: { university: true } });
+      await tell(this.outbox, tx, 'RETURNED', after.preparedByIds, actor);
+      return after;
+    });
+    return this.present(p);
   }
 
   /** Second person: publishes a draft, reopens a closed scholarship, or puts the waiting edits live. */
@@ -261,6 +272,7 @@ export class ProgramService {
         },
         tx,
       );
+      await tell(this.outbox, tx, 'APPROVED', p.preparedByIds, actor);
       return after;
     });
     return this.present(updated);

@@ -36,6 +36,8 @@ const MAP: Record<string, [string, Tone]> = {
   VOIDED: ['Voided', 'gray'],
   // payments
   PENDING: ['Pending', 'amber'],
+  WAITING: ['Waits for approval', 'amber'],
+  REFUSED: ['Refused', 'gray'],
   PAID: ['Paid', 'green'],
   FAILED: ['Failed', 'red'],
   REFUNDED: ['Refunded', 'violet'],

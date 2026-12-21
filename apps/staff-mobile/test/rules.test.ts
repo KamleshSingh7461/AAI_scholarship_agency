@@ -9,9 +9,9 @@ test('each role sees only its own areas', () => {
   assert.deepEqual(keys('SUPPORT'), ['chats']);
   assert.deepEqual(keys('REVIEWER'), ['ids']);
   assert.deepEqual(keys('CATALOGUE_EDITOR'), ['catalogue']);
-  assert.deepEqual(keys('FINANCE'), []);
+  assert.deepEqual(keys('FINANCE'), ['approvals']);
   assert.deepEqual(keys('SUPPORT', 'REVIEWER'), ['chats', 'ids']);
-  assert.deepEqual(keys('ADMIN'), ['chats', 'ids', 'catalogue', 'phones', 'staff']);
+  assert.deepEqual(keys('ADMIN'), ['chats', 'ids', 'catalogue', 'approvals', 'phones', 'staff']);
 });
 
 test('only our own team may use the app', () => {
@@ -28,6 +28,7 @@ test('the app locks after two minutes away', () => {
 
 test('a push message can only open known screens', () => {
   assert.equal(pushPath('/phones'), '/phones');
+  assert.equal(pushPath('/approvals'), '/approvals');
   assert.equal(pushPath('https://example.com'), '/');
   assert.equal(pushPath(undefined), '/');
 });

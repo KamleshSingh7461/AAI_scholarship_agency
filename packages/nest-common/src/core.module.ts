@@ -13,6 +13,7 @@ import { RabbitMqService } from './messaging/rabbitmq.service';
 import { OutboxService } from './messaging/outbox.service';
 import { EventConsumerService } from './messaging/event-consumer.service';
 import { RedisService } from './redis/redis.service';
+import { InternalAuditController } from './audit.controller';
 import { AuditService } from './audit.service';
 
 export interface CoreModuleOptions {
@@ -56,7 +57,7 @@ export class CoreModule {
           },
         }),
       ],
-      controllers: [HealthController],
+      controllers: [HealthController, InternalAuditController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         opts.prisma,

@@ -35,6 +35,7 @@ export const NAV: { section: string; href: string; label: string; needs: Permiss
   { section: 'Setup', href: '/universities', label: 'Universities', needs: 'catalogue.read' },
   { section: 'Setup', href: '/programs', label: 'Programs', needs: 'catalogue.read' },
   { section: 'Setup', href: '/settings', label: 'Settings', needs: 'staff.manage' },
+  { section: 'Setup', href: '/activity', label: 'Activity log', needs: 'audit.read' },
   { section: 'Setup', href: '/whatsapp', label: 'WhatsApp & messages', needs: ['SUPER_ADMIN'] },
 ];
 

@@ -36,7 +36,7 @@ export class JwtVerifier {
       });
       const c = payload as unknown as AccessTokenClaims;
       if (c.typ !== 'access' || !c.sub || !c.role) throw new Error('bad claims');
-      return { id: c.sub, role: c.role, roles: rolesOf(c), phone: c.phone, sessionId: c.sid, universityId: c.uni, name: c.name, phoneNotApproved: c.phoneOk === false, issuedAt: payload.iat };
+      return { id: c.sub, role: c.role, roles: rolesOf(c), phone: c.phone, sessionId: c.sid, universityId: c.uni, name: c.name, phoneNotApproved: c.phoneOk === false, staffApp: c.phoneOk !== undefined, issuedAt: payload.iat };
     } catch {
       throw new UnauthorizedException({ message: 'Invalid or expired access token', code: 'TOKEN_INVALID' });
     }

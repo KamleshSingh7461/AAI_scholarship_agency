@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Events, type PaymentEvent } from '@aci/contracts';
-import { APP_CONFIG, AuditService, OutboxService, refNo, type AuthUser } from '@aci/nest-common';
+import { Events, type PaymentEvent, type StaffPushRequestedEvent } from '@aci/contracts';
+import { APP_CONFIG, assertSecondPerson, AuditService, OutboxService, refNo, type AuthUser } from '@aci/nest-common';
 import type { PaymentConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { PAYMENT_GATEWAY, type GatewayRefund, type PaymentGateway, type WebhookResult } from './gateways/gateway';
-import type { PaymentOrder, Prisma } from './generated/prisma';
+import type { PaymentOrder, Prisma, Refund } from './generated/prisma';
 
 export interface CreateOrderInput {
   purpose: 'APPLICATION_FEE' | 'RENEWAL_FEE' | 'AGENCY_FEE' | 'MEMBERSHIP';
@@ -262,17 +262,49 @@ export class PaymentService {
     return { ok: true };
   }
 
-  /** Refund from the staff portal: asks the gateway, then records it through the same path as gateway-side refunds. */
-  async refund(orderId: string, reason: string, actor: AuthUser | null, amount?: number) {
-    const o = await this.prisma.paymentOrder.findUniqueOrThrow({ where: { id: orderId } });
-    if (!['PAID', 'PARTIALLY_REFUNDED'].includes(o.status)) throw new ConflictException({ message: 'Only paid orders can be refunded', code: 'NOT_PAID' });
-    const remaining = Number(o.amount) - Number(o.refundedAmount);
-    const amt = amount ?? remaining;
-    if (amt <= 0 || amt > remaining) throw new BadRequestException({ message: `Refundable amount is ${remaining / 100}`, code: 'INVALID_AMOUNT' });
-
-    const refund = await this.prisma.refund.create({
-      data: { orderId, refundNo: refNo('RF'), amount: BigInt(amt), reason, requestedById: actor?.id },
+  /**
+   * Refund from the staff portal. Small ones go to the gateway at once; when this payment's refunds would pass the limit,
+   * it waits for a second person. The limit counts all refunds on the payment, so splitting one does not get around it.
+   */
+  async refund(orderId: string, reason: string, actor: AuthUser | null, amount?: number, soloReason?: string): Promise<{ order: PaymentOrder; waiting: boolean }> {
+    const { row, order, waiting } = await this.prisma.$transaction(async (tx) => {
+      // One at a time per payment, so two people cannot start the same refund together.
+      await tx.$queryRaw`SELECT id FROM payment_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const o = await tx.paymentOrder.findUniqueOrThrow({ where: { id: orderId }, include: { refunds: true } });
+      if (!['PAID', 'PARTIALLY_REFUNDED'].includes(o.status)) throw new ConflictException({ message: 'Only paid orders can be refunded', code: 'NOT_PAID' });
+      const remaining = this.refundable(o, o.refunds);
+      const amt = amount ?? remaining;
+      if (amt <= 0 || amt > remaining) {
+        throw new BadRequestException({ message: remaining > 0 ? `Refundable amount is ${remaining / 100}` : 'The whole amount is refunded, or a refund for it is already waiting', code: 'INVALID_AMOUNT' });
+      }
+      const byStaff = o.refunds.filter((r) => r.requestedById && !['FAILED', 'REFUSED'].includes(r.status)).reduce((s, r) => s + Number(r.amount), 0);
+      const large = !!actor && (o.currency !== 'INR' || byStaff + amt > this.config.env.REFUND_APPROVAL_ABOVE_INR * 100);
+      // Only a super admin gets past this, and only with a reason
+      const alone = large && soloReason?.trim() ? assertSecondPerson(actor!, [actor!.id], soloReason) : null;
+      const waits = large && !alone;
+      const refund = await tx.refund.create({
+        data: { orderId, refundNo: refNo('RF'), amount: BigInt(amt), reason, requestedById: actor?.id, status: waits ? 'WAITING' : 'PENDING', ...(alone ? { decidedById: actor!.id, decidedAt: new Date(), decisionNote: alone } : {}) },
+      });
+      const after = { amount: amt, reason, refundNo: refund.refundNo };
+      if (waits) {
+        await this.audit.log(actor!, { action: 'payment.refund_asked', entityType: 'PaymentOrder', entityId: orderId, after }, tx);
+        await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, { kind: 'APPROVAL_WAITING', userIds: [], may: 'payments.refund', except: [actor!.id] });
+      } else if (alone) await this.audit.log(actor!, { action: 'payment.refund_approved', entityType: 'PaymentOrder', entityId: orderId, after: { ...after, approvedAlone: alone } }, tx);
+      return { row: refund, order: o, waiting: waits };
     });
+    return waiting ? { order, waiting } : { order: await this.sendRefund(order, row, actor), waiting };
+  }
+
+  /** What can still be refunded: without what is refunded, what waits for approval, and what was just sent to the gateway. */
+  private refundable(o: PaymentOrder, refunds: Refund[]) {
+    const justSent = new Date(Date.now() - 60 * 60_000);
+    const held = refunds.filter((r) => r.status === 'WAITING' || (r.status === 'PENDING' && !r.providerRefundId && r.createdAt > justSent)).reduce((s, r) => s + Number(r.amount), 0);
+    return Number(o.amount) - Number(o.refundedAmount) - held;
+  }
+
+  /** Asks the gateway, then records it through the same path as refunds made at the gateway. */
+  private async sendRefund(o: PaymentOrder, refund: Refund, actor: AuthUser | null): Promise<PaymentOrder> {
+    const amt = Number(refund.amount);
     let r: Awaited<ReturnType<PaymentGateway['refund']>>;
     try {
       r = await this.gateway.refund(o, amt, refund.refundNo);
@@ -280,7 +312,49 @@ export class PaymentService {
       await this.prisma.refund.update({ where: { id: refund.id }, data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) } });
       throw new ConflictException({ message: `Refund failed: ${(err as Error).message}`, code: 'REFUND_FAILED' });
     }
-    return this.syncRefund(orderId, { providerRefundId: r.providerRefundId, amount: amt, status: r.status ?? 'PROCESSED', receipt: refund.refundNo }, { localRefundId: refund.id, reason, actor, source: 'portal' });
+    return this.syncRefund(o.id, { providerRefundId: r.providerRefundId, amount: amt, status: r.status ?? 'PROCESSED', receipt: refund.refundNo }, { localRefundId: refund.id, reason: refund.reason, actor, source: 'portal' });
+  }
+
+  /** Second person: sends a waiting refund to the gateway. */
+  async approveRefund(refundId: string, actor: AuthUser, soloReason?: string): Promise<PaymentOrder> {
+    const row = await this.waitingRefund(refundId);
+    const alone = assertSecondPerson(actor, [row.requestedById], soloReason);
+    const { order } = row;
+    if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.status) || Number(row.amount) > Number(order.amount) - Number(order.refundedAmount)) {
+      throw new ConflictException({ message: 'Money was refunded since this was asked, so this refund is too much now. Refuse it and start a new one.', code: 'INVALID_AMOUNT' });
+    }
+    await this.decide(row, 'PENDING', actor, 'payment.refund_approved', alone);
+    return this.sendRefund(order, row, actor);
+  }
+
+  /** Refused by a second person, or taken back by the person who asked. */
+  async refuseRefund(refundId: string, actor: AuthUser, note: string): Promise<PaymentOrder> {
+    const row = await this.waitingRefund(refundId);
+    await this.decide(row, 'REFUSED', actor, 'payment.refund_refused', note);
+    return row.order;
+  }
+
+  private async waitingRefund(id: string) {
+    const row = await this.prisma.refund.findUnique({ where: { id }, include: { order: true } });
+    if (!row) throw new NotFoundException({ message: 'Refund not found', code: 'NOT_FOUND' });
+    if (row.status !== 'WAITING') throw new ConflictException({ message: 'Somebody has already decided this refund', code: 'NOTHING_WAITING' });
+    return row;
+  }
+
+  private async decide(row: Refund, status: 'PENDING' | 'REFUSED', actor: AuthUser, action: string, note: string | null) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.refund.updateMany({ where: { id: row.id, status: 'WAITING' }, data: { status, decidedById: actor.id, decidedAt: new Date(), decisionNote: note } });
+      if (count !== 1) throw new ConflictException({ message: 'Somebody has already decided this refund', code: 'NOTHING_WAITING' });
+      const approved = status === 'PENDING';
+      await this.audit.log(actor, { action, entityType: 'PaymentOrder', entityId: row.orderId, after: { amount: Number(row.amount), refundNo: row.refundNo, ...(note ? { [approved ? 'approvedAlone' : 'note']: note } : {}) } }, tx);
+      if (row.requestedById && row.requestedById !== actor.id) {
+        await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, { kind: approved ? 'APPROVED' : 'RETURNED', userIds: [row.requestedById] });
+      }
+    });
+  }
+
+  waitingRefunds() {
+    return this.prisma.refund.findMany({ where: { status: 'WAITING' }, include: { order: true }, orderBy: { createdAt: 'asc' }, take: 100 });
   }
 
   /**

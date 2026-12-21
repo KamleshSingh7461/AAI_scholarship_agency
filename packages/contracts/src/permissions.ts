@@ -49,6 +49,7 @@ export const PERMISSIONS = [
   'messages.logs',
   'messages.send',
   'staff.manage',
+  'audit.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

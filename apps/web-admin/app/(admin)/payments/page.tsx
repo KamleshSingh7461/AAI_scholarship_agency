@@ -8,6 +8,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { RefundModal } from '@/components/refund-modal';
+import { WaitingRefunds } from '@/components/waiting-refunds';
 import type { Paged } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -55,6 +56,7 @@ export default function PaymentsPage() {
           <Stat label="GST in net" value={money(summary.taxInr, 'INR')} />
         </div>
       )}
+      <WaitingRefunds onDone={() => void mutate()} />
       {!!due?.total && status !== 'REFUND_DUE' && (
         <button
           type="button"

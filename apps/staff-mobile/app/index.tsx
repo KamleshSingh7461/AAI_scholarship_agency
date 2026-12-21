@@ -10,21 +10,26 @@ import { PushCard } from '@/auth/push-card';
 import { statusLabel } from '@/lib/format';
 import { areasFor } from '@/lib/rules';
 import type { StaffPhone } from '@/lib/types';
+import { useApprovals } from '@/lib/approvals';
+import type { ReviewState } from '@/lib/athletes';
 import type { ChatCounts } from '@/lib/chats';
 import { useApi } from '@/lib/use-api';
 import { usePoll } from '@/lib/use-poll';
-import { Badge, Card, NavRow, Notice } from '@/ui/components';
+import { Card, NavRow, Notice } from '@/ui/components';
 import { Screen } from '@/ui/screen';
 import { Display, Eyebrow, Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
 
 /** "My work": what waits for this person, then the parts of the app their roles give them. */
 export default function Home() {
-  const { user, checkPhone } = useAuth();
+  const { user, phone, checkPhone } = useAuth();
   const insets = useSafeAreaInsets();
   const phones = useApi<StaffPhone[]>(can(user, 'staff.manage') ? '/auth/phones' : null);
   const chats = useApi<ChatCounts>(can(user, 'inbox.use') ? '/notifications/whatsapp/inbox/counts' : null);
+  const checks = useApi<{ review?: Record<ReviewState, number> }>(phone?.phone.idChecks === 'APPROVED' ? '/athletes/stats' : null);
+  const approvals = useApprovals();
   usePoll(chats.reload, 20_000);
+  usePoll(() => Promise.all([checks.reload(), approvals.reload()]), 60_000);
   const [pulling, setPulling] = useState(false);
   const { reload } = phones;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -32,15 +37,14 @@ export default function Home() {
 
   const waiting = phones.data?.filter((p) => p.idChecks === 'ASKED').length ?? 0;
   const areas = areasFor(user);
-  const ready = areas.filter((a) => a.path);
-  const later = areas.filter((a) => !a.path);
+  const toCheck = Object.values(checks.data?.review ?? {}).reduce((s, n) => s + n, 0);
 
   return (
     <Screen
       refreshing={pulling}
       onRefresh={async () => {
         setPulling(true);
-        await Promise.all([checkPhone(), reload(), chats.reload()]);
+        await Promise.all([checkPhone(), reload(), chats.reload(), checks.reload(), approvals.reload()]);
         setPulling(false);
       }}
     >
@@ -70,28 +74,31 @@ export default function Home() {
           </Notice>
         </Pressable>
       ) : null}
+      {approvals.count ? (
+        <Pressable onPress={() => router.push('/approvals')} accessibilityRole="button">
+          <Notice tone="amber" title={approvals.count === 1 ? '1 thing waits for your approval' : `${approvals.count} things wait for your approval`}>
+            Tap to look at it.
+          </Notice>
+        </Pressable>
+      ) : null}
+      {toCheck ? (
+        <Pressable onPress={() => router.push('/checks')} accessibilityRole="button">
+          <Notice tone="blue" title={toCheck === 1 ? '1 profile to check' : `${toCheck} profiles to check`}>
+            Tap to open the ID checks.
+          </Notice>
+        </Pressable>
+      ) : null}
       <IdCheckCard />
       <PushCard />
 
-      {ready.length ? (
+      {areas.length ? (
         <Card style={{ padding: 0 }}>
-          {ready.map((a, i) => (
-            <NavRow key={a.key} first={i === 0} title={a.title} sub={a.sub} icon={a.icon} onPress={() => router.push(a.path!)} />
+          {areas.map((a, i) => (
+            <NavRow key={a.key} first={i === 0} title={a.title} sub={a.sub} icon={a.icon} onPress={() => router.push(a.path)} />
           ))}
         </Card>
       ) : null}
 
-      {later.length ? (
-        <Card title="In the web portal for now">
-          {later.map((a) => (
-            <View key={a.key} style={st.later}>
-              <Ionicons name={a.icon} size={20} color={colors.slate500} />
-              <Text style={{ flex: 1, fontSize: 15, color: colors.slate600 }}>{a.title}</Text>
-              <Badge label="Coming" tone="gray" />
-            </View>
-          ))}
-        </Card>
-      ) : null}
       {!areas.length ? <Text style={{ color: colors.slate600, lineHeight: 21 }}>Your role has nothing in the app yet. Please use the web portal.</Text> : null}
     </Screen>
   );
@@ -100,5 +107,4 @@ export default function Home() {
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
   me: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
-  later: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10 },
 });

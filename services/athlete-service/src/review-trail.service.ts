@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InternalHttpClient } from '@aci/nest-common';
+import { AuditService, InternalHttpClient, type AuthUser } from '@aci/nest-common';
 import { requiredDocuments } from './athlete.service';
 import { reviewState, type ReviewState } from './review-status';
 import { PrismaService } from './prisma.service';
@@ -54,7 +54,14 @@ export class ReviewTrailService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly http: InternalHttpClient,
+    private readonly audit: AuditService,
   ) {}
+
+  /** Records that staff opened a profile, once per person in 10 minutes (the page reloads itself). */
+  async opened(profileId: string, u: AuthUser) {
+    const recent = { actorId: u.id, action: 'profile.view', entityType: 'AthleteProfile', entityId: profileId, createdAt: { gt: new Date(Date.now() - 10 * 60_000) } };
+    if (!(await this.prisma.auditLog.count({ where: recent }))) await this.audit.log(u, { action: 'profile.view', entityType: 'AthleteProfile', entityId: profileId });
+  }
 
   /** The list must still open when the service that knows this is down, so a failure only leaves the detail out. */
   private async views(ids: string[]): Promise<View[]> {
@@ -119,7 +126,7 @@ export class ReviewTrailService {
       this.prisma.auditLog.findMany({
         where: {
           OR: [
-            { entityType: 'AthleteProfile', entityId: p.id, action: { in: ['profile.verified', 'profile.changes_requested', 'profile.rejected'] } },
+            { entityType: 'AthleteProfile', entityId: p.id, action: { in: ['profile.view', 'profile.verified', 'profile.changes_requested', 'profile.rejected'] } },
             { entityType: 'AthleteDocument', entityId: { in: [...rowType.keys()] }, action: 'document.verify' },
           ],
         },
@@ -136,12 +143,13 @@ export class ReviewTrailService {
         return {
           at: l.createdAt,
           by: name(l.actorId),
-          action: isDoc ? `DOCUMENT_${after.verificationStatus ?? 'PENDING'}` : l.action.replace('profile.', 'PROFILE_').toUpperCase(),
+          action: isDoc ? `DOCUMENT_${after.verificationStatus ?? 'PENDING'}` : l.action === 'profile.view' ? 'PROFILE_OPENED' : l.action.replace('profile.', 'PROFILE_').toUpperCase(),
           documentType: isDoc ? rowType.get(l.entityId) ?? null : null,
           remarks: after.remarks || null,
         };
       }),
-      ...views.map((v) => {
+      // Openings are recorded since the staff app came; before that, a view of the photo tells of them
+      ...views.filter((v) => openedAs(fileType.get(v.documentId)) === 'OPENED' || !logs.some((l) => l.action === 'profile.view' && l.actorId === v.userId && +l.createdAt <= +new Date(v.at))).map((v) => {
         const type = fileType.get(v.documentId);
         const action = openedAs(type);
         return { at: v.at, by: name(v.userId), action, documentType: action === 'OPENED' ? type ?? null : null, remarks: null };

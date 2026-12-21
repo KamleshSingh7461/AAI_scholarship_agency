@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { COMPANY_LOGO_PNG_BASE64 } from '../brand-logo';
 import type { NotificationConfig } from '../config';
 import {
   digitsOnly,
@@ -53,6 +54,10 @@ export class ConsoleWhatsApp implements WhatsAppProvider {
     return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
   }
   async markRead(): Promise<void> {}
+  /** There is no real attachment locally: a sample picture */
+  async downloadMedia(): Promise<{ bytes: Buffer; mimeType: string }> {
+    return { bytes: Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64'), mimeType: 'image/png' };
+  }
 }
 
 export class ConsoleEmail implements EmailProvider {

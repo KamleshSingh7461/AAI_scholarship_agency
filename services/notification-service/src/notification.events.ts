@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   Events,
+  Role,
   toMajor,
   type ApplicationStatusChangedEvent,
   type AwardSnapshot,
@@ -17,6 +18,7 @@ import {
 import { APP_CONFIG, OnEvent, type EventContext } from '@aci/nest-common';
 import type { NotificationConfig } from './config';
 import { NotificationService } from './notification.service';
+import { StaffPushService } from './staff-push.service';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const money = (minor: number, currency: string) =>
@@ -35,6 +37,7 @@ export class NotificationEvents {
   constructor(
     private readonly notify: NotificationService,
     @Inject(APP_CONFIG) private readonly config: NotificationConfig,
+    private readonly push: StaffPushService,
   ) {}
 
   @OnEvent(Events.UserRegistered)
@@ -51,6 +54,8 @@ export class NotificationEvents {
       { templateKey: 'profile_submitted', channels: ['WHATSAPP', 'EMAIL'], userId: e.userId, data: { name: e.fullName, athleteCode: e.athleteCode }, sourceEventId: event.id },
       tx,
     );
+    // Verifiers only: admins may check profiles too, but it is not their daily work
+    void this.push.toStaff('CHECK_WAITING', 'athletes.verify', { role: Role.REVIEWER });
   }
 
   @OnEvent(Events.ProfileReviewed)

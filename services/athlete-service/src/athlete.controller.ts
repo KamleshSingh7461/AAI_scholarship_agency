@@ -247,6 +247,7 @@ export class AthleteAdminController {
       const identity = isAadhaarVerified(p) ? { status: p.identity!.status, verifiedAt: p.identity!.verifiedAt } : null;
       return { profile: { ...p, identity }, completeness };
     }
+    await this.trail.opened(p.id, u);
     return { profile: p, completeness };
   }
 

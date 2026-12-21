@@ -12,6 +12,7 @@ export * from './messaging/rabbitmq.service';
 export * from './messaging/outbox.service';
 export * from './messaging/event-consumer.service';
 export * from './redis/redis.service';
+export * from './audit.controller';
 export * from './audit.service';
 export * from './exception.filter';
 export * from './pagination';

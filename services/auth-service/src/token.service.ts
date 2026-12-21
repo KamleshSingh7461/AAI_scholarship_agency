@@ -16,6 +16,9 @@ export interface IssuedTokens {
   sessionId: string;
 }
 
+/** How long an old refresh token still works when the answer with the new one never reached the phone or browser */
+const GRACE_MS = 60_000;
+
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 @Injectable()
@@ -64,9 +67,14 @@ export class TokenService {
       .sign(await this.keyPromise);
   }
 
+  private lifetimeMs(user: Pick<User, 'role'>): number {
+    const { AUTH_REFRESH_TOKEN_TTL_DAYS, AUTH_STAFF_SESSION_DAYS } = this.config.env;
+    return (user.role === Role.ATHLETE ? AUTH_REFRESH_TOKEN_TTL_DAYS : Math.min(AUTH_STAFF_SESSION_DAYS, AUTH_REFRESH_TOKEN_TTL_DAYS)) * 86400_000;
+  }
+
   async createSession(user: User, audience: Audience, meta: { ip?: string; userAgent?: string; client: 'WEB' | 'APP' }): Promise<IssuedTokens> {
     const refreshToken = randomBytes(48).toString('base64url');
-    const expiresAt = new Date(Date.now() + this.config.env.AUTH_REFRESH_TOKEN_TTL_DAYS * 86400_000);
+    const expiresAt = new Date(Date.now() + this.lifetimeMs(user));
     const session = await this.prisma.session.create({
       data: {
         userId: user.id,
@@ -89,10 +97,6 @@ export class TokenService {
   }
 
   /**
-   * Refresh-token rotation. Each refresh token is single-use; presenting an already-rotated
-   * token means it was stolen, so the entire session family is revoked.
-   */
-  /**
    * The user a refresh token belongs to, read only: nothing is rotated or revoked, and an old (already rotated) token
    * is simply not accepted, so this never sets off reuse detection. Used for the photo on the public homepage card.
    */
@@ -102,9 +106,18 @@ export class TokenService {
     return session.userId;
   }
 
+  /**
+   * Refresh-token rotation. Each refresh token is single-use; presenting an already-rotated token means it was stolen, so
+   * the entire session family is revoked. One exception: within a minute, when the answer got lost on the way, the old
+   * token continues the session once more. The token it replaces ends, so if both were in use, the other one is found out.
+   */
   async rotate(refreshToken: string, meta: { ip?: string; userAgent?: string }): Promise<IssuedTokens & { user: User }> {
     const hash = sha256(refreshToken);
-    const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: hash }, include: { user: true } });
+    let session = await this.prisma.session.findUnique({ where: { refreshTokenHash: hash }, include: { user: true } });
+    if (session?.revokedReason === 'ROTATED' && session.replacedById && Date.now() - session.revokedAt!.getTime() < GRACE_MS) {
+      const next = await this.prisma.session.findUnique({ where: { id: session.replacedById }, include: { user: true } });
+      if (next && !next.revokedAt) session = next;
+    }
     if (!session) throw new UnauthorizedException({ message: 'Session expired, please log in again', code: 'SESSION_INVALID' });
 
     if (session.revokedAt) {
@@ -134,7 +147,8 @@ export class TokenService {
           client: session.client,
           ip: meta.ip,
           userAgent: meta.userAgent?.slice(0, 300),
-          expiresAt: session.expiresAt, // absolute lifetime does not extend on rotation
+          // The absolute lifetime does not extend on rotation; a session from before a shorter limit is cut to it
+          expiresAt: new Date(Math.min(session.expiresAt.getTime(), Date.now() + this.lifetimeMs(session.user))),
           lastUsedAt: new Date(),
         },
       });

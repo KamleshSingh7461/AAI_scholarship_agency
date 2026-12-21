@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
-import type { AuthUser } from '@aci/nest-common';
+import { Events, type StaffPushRequestedEvent } from '@aci/contracts';
+import type { AuthUser, OutboxService } from '@aci/nest-common';
 import { Prisma } from './generated/prisma';
 
 /** What universities and scholarships share about being prepared by one person and published by another. */
@@ -38,6 +39,16 @@ export function hold(row: Prepared, dto: object, actor: AuthUser) {
 export const prepared = (row: Pick<Prepared, 'preparedByIds'> | null, actor: AuthUser) => ({ preparedByIds: [...new Set([...(row?.preparedByIds ?? []), actor.id])] });
 
 export const NOTHING_WAITING = { pendingChanges: Prisma.DbNull, preparedByIds: [], submittedById: null, submittedAt: null, returnNote: null };
+
+/** A message on the staff phones: to those who publish when something starts to wait, and to those who prepared it when it is decided. */
+export async function tell(outbox: OutboxService, tx: Prisma.TransactionClient, kind: 'APPROVAL_WAITING' | 'APPROVED' | 'RETURNED', preparedByIds: string[], actor: AuthUser) {
+  const waiting = kind === 'APPROVAL_WAITING';
+  await outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, {
+    kind,
+    userIds: waiting ? [] : preparedByIds.filter((id) => id !== actor.id),
+    ...(waiting ? { may: 'catalogue.publish', except: [...preparedByIds, actor.id] } : {}),
+  });
+}
 
 /** `version` is the row's updatedAt as the approver saw it: nobody approves an edit they have not seen. */
 export function assertVersion(row: { updatedAt: Date }, version: string) {

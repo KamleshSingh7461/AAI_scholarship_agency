@@ -72,6 +72,14 @@
         {
           "color": "#d0262e"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take photos of universities for the website.",
+          "photosPermission": "Choose photos of universities for the website.",
+          "microphonePermission": false
+        }
       ]
     ],
     "extra": {

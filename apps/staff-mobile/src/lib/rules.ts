@@ -13,22 +13,23 @@ export interface Area {
   key: string;
   title: string;
   sub: string;
-  icon: 'chatbubbles-outline' | 'id-card-outline' | 'school-outline' | 'phone-portrait-outline' | 'people-outline';
-  needs: Permission;
-  /** Missing: not in the app yet */
-  path?: '/phones' | '/staff' | '/chats';
+  icon: 'checkmark-done-outline' | 'chatbubbles-outline' | 'id-card-outline' | 'school-outline' | 'phone-portrait-outline' | 'people-outline';
+  /** Any one of these */
+  needs: Permission[];
+  path: '/phones' | '/staff' | '/chats' | '/checks' | '/catalogue' | '/approvals';
 }
 
 const AREAS: Area[] = [
-  { key: 'chats', title: 'WhatsApp chats', sub: 'Read and answer messages', icon: 'chatbubbles-outline', needs: 'inbox.use', path: '/chats' },
-  { key: 'ids', title: 'ID checks', sub: 'Check documents and profiles', icon: 'id-card-outline', needs: 'athletes.verify' },
-  { key: 'catalogue', title: 'Universities and scholarships', sub: 'Prepare drafts and send them for approval', icon: 'school-outline', needs: 'catalogue.edit' },
-  { key: 'phones', title: 'Staff phones', sub: 'Approve phones for ID checks, sign a phone out', icon: 'phone-portrait-outline', needs: 'staff.manage', path: '/phones' },
-  { key: 'staff', title: 'Block a person', sub: 'For a lost phone or somebody who left', icon: 'people-outline', needs: 'staff.manage', path: '/staff' },
+  { key: 'chats', title: 'WhatsApp chats', sub: 'Read and answer messages', icon: 'chatbubbles-outline', needs: ['inbox.use'], path: '/chats' },
+  { key: 'ids', title: 'ID checks', sub: 'Check documents and profiles', icon: 'id-card-outline', needs: ['athletes.verify'], path: '/checks' },
+  { key: 'catalogue', title: 'Universities and scholarships', sub: 'Prepare drafts and send them for approval', icon: 'school-outline', needs: ['catalogue.edit'], path: '/catalogue' },
+  { key: 'approvals', title: 'Approvals', sub: 'Universities, scholarships and refunds that need a second person', icon: 'checkmark-done-outline', needs: ['catalogue.publish', 'payments.refund'], path: '/approvals' },
+  { key: 'phones', title: 'Staff phones', sub: 'Approve phones for ID checks, sign a phone out', icon: 'phone-portrait-outline', needs: ['staff.manage'], path: '/phones' },
+  { key: 'staff', title: 'Block a person', sub: 'For a lost phone or somebody who left', icon: 'people-outline', needs: ['staff.manage'], path: '/staff' },
 ];
 /** What this person's roles give them. The server checks every action again. */
-export const areasFor = (u: Person) => AREAS.filter((a) => can(u, a.needs));
+export const areasFor = (u: Person) => AREAS.filter((a) => can(u, ...a.needs));
 
 /** Screens a push message may open. */
-const PUSH_PATHS = ['/phones', '/chats'] as const;
+const PUSH_PATHS = ['/phones', '/chats', '/checks', '/approvals'] as const;
 export const pushPath = (p: unknown): '/' | (typeof PUSH_PATHS)[number] => PUSH_PATHS.find((x) => x === p) ?? '/';

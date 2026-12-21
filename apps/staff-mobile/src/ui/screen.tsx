@@ -11,6 +11,7 @@ export function Screen({ children, refreshing = false, onRefresh }: { children: 
       style={{ flex: 1, backgroundColor: colors.paper }}
       contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: insets.bottom + space.xxl, width: '100%', maxWidth: 640, alignSelf: 'center' }}
       keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand600} /> : undefined}
     >
       {children}

@@ -9,6 +9,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
@@ -22,6 +23,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { can, hasRole, Role, STAFF_ROLES, type Permission } from '@aci/contracts';
 import { API, APP_CONFIG, AuditService, Can, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, toPage, type AuthUser } from '@aci/nest-common';
 import type { DocumentConfig } from './config';
+import { PagesService } from './pages.service';
 import { PrismaService } from './prisma.service';
 import { ALLOWED_TYPES, StorageService, SYSTEM_TYPES } from './storage.service';
 import type { Document } from './generated/prisma';
@@ -152,6 +154,7 @@ export class DocumentsController {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly http: InternalHttpClient,
+    private readonly pages: PagesService,
   ) {}
 
   private async canRead(u: AuthUser, d: Document): Promise<boolean> {
@@ -168,6 +171,9 @@ export class DocumentsController {
   private async getReadable(id: string, u: AuthUser): Promise<Document> {
     const d = await this.prisma.document.findUnique({ where: { id } });
     if (!d || d.status === 'DELETED') throw new NotFoundException({ message: 'Document not found', code: 'NOT_FOUND' });
+    if (u.phoneNotApproved && STAFF_READ[d.category] === 'documents.personal' && can({ roles: u.roles }, 'documents.personal')) {
+      throw new ForbiddenException({ message: 'An admin has to approve this phone for ID checks first', code: 'PHONE_NOT_APPROVED' });
+    }
     if (!(await this.canRead(u, d))) throw new ForbiddenException({ message: 'You cannot access this document', code: 'FORBIDDEN' });
     return d;
   }
@@ -264,9 +270,23 @@ export class DocumentsController {
   async url(@Param('id', ParseUUIDPipe) id: string, @Query('inline') inline: string | undefined, @CurrentUser() u: AuthUser) {
     const d = await this.getReadable(id, u);
     if (d.status !== 'AVAILABLE') throw new BadRequestException({ message: 'Document is not available', code: 'NOT_AVAILABLE' });
+    // On a phone an ID is only shown page by page, never handed over as a file
+    if (u.staffApp && STAFF_READ[d.category] === 'documents.personal') throw new ForbiddenException({ message: 'This document can only be viewed in the app', code: 'VIEW_ONLY' });
     const expiresIn = 300;
     if (d.ownerUserId !== u.id) await this.audit.log(u, { action: 'document.view', entityType: 'Document', entityId: id });
     return { url: await this.storage.presignDownload(d.storageKey, d.fileName, inline === '1' || inline === 'true', expiresIn), expiresIn };
+  }
+
+  /** One page as a picture, for the staff app. Every opening is recorded; turning pages within 10 minutes is the same opening. */
+  @Get(':id/pages/:n')
+  async page(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @CurrentUser() u: AuthUser, @Res() res: Response) {
+    const d = await this.getReadable(id, u);
+    if (d.status !== 'AVAILABLE') throw new BadRequestException({ message: 'Document is not available', code: 'NOT_AVAILABLE' });
+    if (n < 1) throw new BadRequestException({ message: 'Pages start at 1', code: 'INVALID_PAGE' });
+    const { pages, image } = await this.pages.page(d, n);
+    const recent = { actorId: u.id, action: 'document.view', entityType: 'Document', entityId: id, createdAt: { gt: new Date(Date.now() - 10 * 60_000) } };
+    if (d.ownerUserId !== u.id && (n === 1 || !(await this.prisma.auditLog.count({ where: recent })))) await this.audit.log(u, { action: 'document.view', entityType: 'Document', entityId: id });
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Pages': String(pages) }).send(image);
   }
 
   @Delete(':id')

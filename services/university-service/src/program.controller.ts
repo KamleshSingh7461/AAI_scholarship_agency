@@ -25,6 +25,7 @@ export class ProgramController {
     const where: Prisma.ScholarshipProgramWhereInput = {
       ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : q.universityId ? { universityId: q.universityId } : {}),
       ...(q.status ? { status: q.status } : { status: { not: 'ARCHIVED' } }),
+      ...(q.waiting ? { submittedAt: { not: null } } : {}),
       ...(q.durationYears ? { durationYears: q.durationYears } : {}),
       ...(q.sport ? { eligibleSports: { has: q.sport } } : {}),
       ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { code: { contains: q.q, mode: 'insensitive' } }] } : {}),

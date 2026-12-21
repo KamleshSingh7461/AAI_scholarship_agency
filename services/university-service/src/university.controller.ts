@@ -15,10 +15,10 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { can, Role, STAFF_ROLES } from '@aci/contracts';
-import { API, assertSecondPerson, AuditService, Can, CurrentUser, PageQuery, toPage, type AuthUser } from '@aci/nest-common';
+import { API, assertSecondPerson, AuditService, Can, CurrentUser, OutboxService, toPage, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { slugify } from './program.service';
-import { assertVersion, changesFrom, hold, NOTHING_WAITING, prepared, stale } from './second-person';
+import { assertVersion, changesFrom, hold, NOTHING_WAITING, prepared, stale, tell } from './second-person';
 import type { Prisma } from './generated/prisma';
 import {
   CreateAgreementDto,
@@ -27,6 +27,7 @@ import {
   PublishDto,
   ReturnDto,
   UniversityProfileDto,
+  UniversityQuery,
   UpdateAgreementDto,
   UpdateAllocationDto,
   UpdateUniversityDto,
@@ -54,11 +55,13 @@ export class UniversityController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
   ) {}
 
   @Get()
-  async list(@Query() q: PageQuery, @CurrentUser() u: AuthUser) {
+  async list(@Query() q: UniversityQuery, @CurrentUser() u: AuthUser) {
     const where = {
+      ...(q.waiting ? { submittedAt: { not: null } } : {}),
       ...(u.role === Role.UNIVERSITY_REP ? { id: u.universityId } : {}),
       ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' as const } }, { city: { contains: q.q, mode: 'insensitive' as const } }] } : {}),
     };
@@ -167,6 +170,7 @@ export class UniversityController {
       if (count !== 1) throw stale();
       const uni = await tx.university.findUniqueOrThrow({ where: { id } });
       await this.audit.log(u, { action, entityType: 'University', entityId: id, before, after: uni }, tx);
+      if (uni.submittedAt && !before.submittedAt) await tell(this.outbox, tx, 'APPROVAL_WAITING', uni.preparedByIds, u);
       return uni;
     });
   }
@@ -176,10 +180,14 @@ export class UniversityController {
   @Post(':id/submit')
   @HttpCode(200)
   async submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    const { count } = await this.prisma.university.updateMany({ where: { id, status: { not: 'ACTIVE' } }, data: { submittedById: u.id, submittedAt: new Date(), returnNote: null } });
-    if (count !== 1) throw new ConflictException({ message: 'This university is already public. Edits to it are sent for approval by themselves.', code: 'ALREADY_PUBLIC' });
-    await this.audit.log(u, { action: 'university.submit', entityType: 'University', entityId: id });
-    return this.prisma.university.findUniqueOrThrow({ where: { id } });
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.university.updateMany({ where: { id, status: { not: 'ACTIVE' } }, data: { submittedById: u.id, submittedAt: new Date(), returnNote: null } });
+      if (count !== 1) throw new ConflictException({ message: 'This university is already public. Edits to it are sent for approval by themselves.', code: 'ALREADY_PUBLIC' });
+      await this.audit.log(u, { action: 'university.submit', entityType: 'University', entityId: id }, tx);
+      const uni = await tx.university.findUniqueOrThrow({ where: { id } });
+      await tell(this.outbox, tx, 'APPROVAL_WAITING', uni.preparedByIds, u);
+      return uni;
+    });
   }
 
   /** Second person: makes a draft public, or puts the waiting edits on the public page. */
@@ -199,6 +207,7 @@ export class UniversityController {
       if (count !== 1) throw stale();
       const uni = await tx.university.findUniqueOrThrow({ where: { id } });
       await this.audit.log(u, { action: 'university.publish', entityType: 'University', entityId: id, before, after: { ...uni, ...(alone ? { approvedAlone: alone } : {}) } }, tx);
+      await tell(this.outbox, tx, 'APPROVED', before.preparedByIds, u);
       return uni;
     });
   }
@@ -208,10 +217,14 @@ export class UniversityController {
   @Post(':id/return')
   @HttpCode(200)
   async sendBack(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReturnDto, @CurrentUser() u: AuthUser) {
-    const { count } = await this.prisma.university.updateMany({ where: { id, submittedAt: { not: null } }, data: { submittedAt: null, submittedById: null, returnNote: dto.note } });
-    if (count !== 1) throw new ConflictException({ message: 'Nothing is waiting for approval here. Reload the page.', code: 'NOTHING_WAITING' });
-    await this.audit.log(u, { action: 'university.return', entityType: 'University', entityId: id, after: { note: dto.note } });
-    return this.prisma.university.findUniqueOrThrow({ where: { id } });
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.university.updateMany({ where: { id, submittedAt: { not: null } }, data: { submittedAt: null, submittedById: null, returnNote: dto.note } });
+      if (count !== 1) throw new ConflictException({ message: 'Nothing is waiting for approval here. Reload the page.', code: 'NOTHING_WAITING' });
+      await this.audit.log(u, { action: 'university.return', entityType: 'University', entityId: id, after: { note: dto.note } }, tx);
+      const uni = await tx.university.findUniqueOrThrow({ where: { id } });
+      await tell(this.outbox, tx, 'RETURNED', uni.preparedByIds, u);
+      return uni;
+    });
   }
 
   /** Public profile (logo, cover, gallery, details). Edited by staff and by the university's own login; edits to a public page wait for a second person. */
