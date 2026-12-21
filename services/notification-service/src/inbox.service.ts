@@ -38,6 +38,7 @@ export interface InboxQuery {
   assignee?: string;
   tag?: string;
   unread?: boolean;
+  unanswered?: boolean;
   skip: number;
   pageSize: number;
 }
@@ -82,6 +83,8 @@ export interface SendGuard {
 }
 
 const fromPerson = { direction: 'IN', kind: { notIn: [...SILENT_KINDS] } } satisfies Prisma.WaMessageWhereInput;
+/** With the team (not the auto-reply), open, and the person wrote last. */
+const UNANSWERED = { status: { not: 'RESOLVED' }, botMode: 'HUMAN', unreadCount: { gt: 0 } } satisfies Prisma.WaConversationWhereInput;
 const MAX_TEXT = 4096;
 const TIMELINE = 300;
 
@@ -227,6 +230,7 @@ export class InboxService {
     else if (q.assignee && /^[0-9a-f-]{36}$/i.test(q.assignee)) and.push({ assigneeId: q.assignee });
     const tag = normalizeTags([q.tag])[0];
     if (tag) and.push({ tags: { has: tag } });
+    if (q.unanswered) and.push(UNANSWERED);
     return and.length ? { AND: and } : {};
   }
 
@@ -261,16 +265,17 @@ export class InboxService {
 
   /** Numbers for the filter chips. */
   async counts(u: AuthUser) {
-    const [byStatus, mine, unassigned, unread, needsReply, tags] = await Promise.all([
+    const [byStatus, mine, unassigned, unread, unanswered, needsReply, tags] = await Promise.all([
       this.prisma.waConversation.groupBy({ by: ['status'], _count: { _all: true } }),
       this.prisma.waConversation.count({ where: { assigneeId: u.id, status: { not: 'RESOLVED' } } }),
       this.prisma.waConversation.count({ where: { assigneeId: null, status: { not: 'RESOLVED' } } }),
       this.unreadFor(u).then((m) => m.size),
+      this.prisma.waConversation.count({ where: UNANSWERED }),
       this.prisma.waConversation.count({ where: { tags: { has: NEEDS_REPLY_TAG }, status: { not: 'RESOLVED' } } }),
       this.prisma.$queryRawUnsafe<{ tag: string; n: bigint }[]>(`SELECT unnest(tags) AS tag, count(*) AS n FROM wa_conversations GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 100`),
     ]);
     const status = Object.fromEntries(INBOX_STATUSES.map((s) => [s, byStatus.find((b) => b.status === s)?._count._all ?? 0]));
-    return { status, mine, unassigned, unread, needsReply, tags: tags.map((t) => ({ value: t.tag, count: Number(t.n) })) };
+    return { status, mine, unassigned, unread, unanswered, needsReply, tags: tags.map((t) => ({ value: t.tag, count: Number(t.n) })) };
   }
 
   private async conversation(id: string) {

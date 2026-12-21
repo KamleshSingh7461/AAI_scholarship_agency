@@ -29,6 +29,7 @@
     "e2e": "node scripts/e2e-smoke.mjs",
     "e2e:roles": "node scripts/e2e-roles.mjs",
     "e2e:phones": "node scripts/e2e-phones.mjs",
+    "e2e:chats": "node scripts/e2e-chats.mjs",
     "db:migrate:dev": "node scripts/for-each-service.mjs db:migrate",
     "seed:demo": "node scripts/seed-demo.mjs",
     "docker:up": "docker compose -f infra/docker/docker-compose.yml --env-file .env up --build -d",

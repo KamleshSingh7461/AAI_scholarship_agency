@@ -22,6 +22,11 @@ class InboxListQuery extends PageQuery {
   @Transform(({ value }) => value === true || value === 'true' || value === '1')
   @IsBoolean()
   unread?: boolean;
+  /** Chats that wait for an answer from the team, whoever has read them */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  unanswered?: boolean;
   /** Chats to return from the top (the list grows with "Load more"); overrides page/pageSize */
   @IsOptional()
   @Type(() => Number)
@@ -150,8 +155,8 @@ export class InboxController {
 
   @Get()
   list(@Query() q: InboxListQuery, @CurrentUser() u: AuthUser) {
-    const { q: text, status, assignee, tag, unread } = q;
-    return this.inbox.list({ q: text, status, assignee, tag, unread, skip: q.limit ? 0 : q.skip, pageSize: q.limit ?? q.pageSize }, u);
+    const { q: text, status, assignee, tag, unread, unanswered } = q;
+    return this.inbox.list({ q: text, status, assignee, tag, unread, unanswered, skip: q.limit ? 0 : q.skip, pageSize: q.limit ?? q.pageSize }, u);
   }
 
   @Get('counts')

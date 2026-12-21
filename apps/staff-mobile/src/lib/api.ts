@@ -28,7 +28,16 @@ let onLost: (() => void) | null = null;
 /** Called when the server ended this session: signed out from elsewhere, disabled, or expired. */
 export const onSessionLost = (fn: (() => void) | null) => void (onLost = fn);
 
-async function send(path: string, method: string, body?: unknown, token?: string | null): Promise<{ res: Response; json: any }> {
+const readBlob = (b: Blob) =>
+  new Promise<string>((done, fail) => {
+    const r = new FileReader();
+    r.onload = () => done(r.result as string);
+    r.onerror = () => fail(new Error('The file could not be opened'));
+    r.readAsDataURL(b);
+  });
+
+/** `file`: the answer is a picture; `json` becomes a data: address that exists only in memory. */
+async function send(path: string, method: string, body?: unknown, token?: string | null, file = false): Promise<{ res: Response; json: any }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
@@ -45,6 +54,7 @@ async function send(path: string, method: string, body?: unknown, token?: string
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+    if (file && res.ok) return { res, json: await readBlob(await res.blob()) };
     const text = await res.text();
     let json: any;
     try {
@@ -91,13 +101,13 @@ export function refreshSession(): Promise<Refresh> {
   return refreshing;
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; file?: boolean } = {}): Promise<T> {
   const qs = Object.entries(opts.query ?? {})
     .filter(([, v]) => v !== undefined && v !== '')
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
     .join('&');
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET');
-  const go = () => send(qs ? `${path}?${qs}` : path, method, opts.body, accessToken);
+  const go = () => send(qs ? `${path}?${qs}` : path, method, opts.body, accessToken, opts.file);
 
   let { res, json } = await go();
   if (res.status === 401 && !NO_REFRESH.some((p) => path.startsWith(p))) {

@@ -16,11 +16,11 @@ export interface Area {
   icon: 'chatbubbles-outline' | 'id-card-outline' | 'school-outline' | 'phone-portrait-outline' | 'people-outline';
   needs: Permission;
   /** Missing: not in the app yet */
-  path?: '/phones' | '/staff';
+  path?: '/phones' | '/staff' | '/chats';
 }
 
 const AREAS: Area[] = [
-  { key: 'chats', title: 'WhatsApp chats', sub: 'Read and answer messages', icon: 'chatbubbles-outline', needs: 'inbox.use' },
+  { key: 'chats', title: 'WhatsApp chats', sub: 'Read and answer messages', icon: 'chatbubbles-outline', needs: 'inbox.use', path: '/chats' },
   { key: 'ids', title: 'ID checks', sub: 'Check documents and profiles', icon: 'id-card-outline', needs: 'athletes.verify' },
   { key: 'catalogue', title: 'Universities and scholarships', sub: 'Prepare drafts and send them for approval', icon: 'school-outline', needs: 'catalogue.edit' },
   { key: 'phones', title: 'Staff phones', sub: 'Approve phones for ID checks, sign a phone out', icon: 'phone-portrait-outline', needs: 'staff.manage', path: '/phones' },
@@ -30,4 +30,5 @@ const AREAS: Area[] = [
 export const areasFor = (u: Person) => AREAS.filter((a) => can(u, a.needs));
 
 /** Screens a push message may open. */
-export const pushPath = (p: unknown): '/' | '/phones' => (p === '/phones' ? '/phones' : '/');
+const PUSH_PATHS = ['/phones', '/chats'] as const;
+export const pushPath = (p: unknown): '/' | (typeof PUSH_PATHS)[number] => PUSH_PATHS.find((x) => x === p) ?? '/';

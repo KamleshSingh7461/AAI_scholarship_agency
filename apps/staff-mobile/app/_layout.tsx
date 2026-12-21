@@ -65,6 +65,11 @@ function Screens() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="me" options={{ title: 'My account' }} />
       <Stack.Screen name="phones" options={{ title: 'Staff phones' }} />
+      <Stack.Screen name="chats/index" options={{ title: 'WhatsApp chats' }} />
+      <Stack.Screen name="chats/[id]/index" options={{ title: 'Chat' }} />
+      <Stack.Screen name="chats/[id]/details" options={{ title: 'Chat details' }} />
+      <Stack.Screen name="chats/[id]/template" options={{ title: 'Send a template' }} />
+      <Stack.Screen name="picture" options={{ title: 'Picture' }} />
       <Stack.Screen name="staff" options={{ title: 'Block a person' }} />
     </Stack>
   );

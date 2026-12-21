@@ -10,7 +10,9 @@ import { PushCard } from '@/auth/push-card';
 import { statusLabel } from '@/lib/format';
 import { areasFor } from '@/lib/rules';
 import type { StaffPhone } from '@/lib/types';
+import type { ChatCounts } from '@/lib/chats';
 import { useApi } from '@/lib/use-api';
+import { usePoll } from '@/lib/use-poll';
 import { Badge, Card, NavRow, Notice } from '@/ui/components';
 import { Screen } from '@/ui/screen';
 import { Display, Eyebrow, Text } from '@/ui/text';
@@ -21,6 +23,8 @@ export default function Home() {
   const { user, checkPhone } = useAuth();
   const insets = useSafeAreaInsets();
   const phones = useApi<StaffPhone[]>(can(user, 'staff.manage') ? '/auth/phones' : null);
+  const chats = useApi<ChatCounts>(can(user, 'inbox.use') ? '/notifications/whatsapp/inbox/counts' : null);
+  usePoll(chats.reload, 20_000);
   const [pulling, setPulling] = useState(false);
   const { reload } = phones;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -36,7 +40,7 @@ export default function Home() {
       refreshing={pulling}
       onRefresh={async () => {
         setPulling(true);
-        await Promise.all([checkPhone(), reload()]);
+        await Promise.all([checkPhone(), reload(), chats.reload()]);
         setPulling(false);
       }}
     >
@@ -56,6 +60,13 @@ export default function Home() {
         <Pressable onPress={() => router.push('/phones')} accessibilityRole="button">
           <Notice tone="amber" title={waiting === 1 ? '1 phone waits for your approval' : `${waiting} phones wait for your approval`}>
             Tap to check who is asking.
+          </Notice>
+        </Pressable>
+      ) : null}
+      {chats.data?.unanswered ? (
+        <Pressable onPress={() => router.push('/chats')} accessibilityRole="button">
+          <Notice tone="red" title={chats.data.unanswered === 1 ? '1 chat waits for an answer' : `${chats.data.unanswered} chats wait for an answer`}>
+            Tap to open the chats.
           </Notice>
         </Pressable>
       ) : null}
