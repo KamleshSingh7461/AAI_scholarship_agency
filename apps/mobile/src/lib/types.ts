@@ -186,6 +186,8 @@ export interface Application {
   paymentStatus: string;
   submittedAt: string | null;
   rejectionReason: string | null;
+  /** Made by our team after "Apply here": choose a course and accept the fee terms before it goes to the university */
+  toConfirm?: boolean;
   createdAt: string;
   updatedAt: string;
   feeBaseInr?: number;
