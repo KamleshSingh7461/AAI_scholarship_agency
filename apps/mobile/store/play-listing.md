@@ -30,18 +30,18 @@ KNOW IF YOU ARE ELIGIBLE
 
 APPLY FROM YOUR PHONE
 • Log in with your mobile number and a one-time code by WhatsApp or SMS. No passwords
-• Build your athlete profile: personal, academic and sports details, references
-• Upload documents straight from your camera, photos or files
+• Apply first to any open scholarship or partner university with one short form
+• Add your ID documents and a coach reference straight from your camera, photos or files when needed
 • Apply free. A parent or guardian gives consent for athletes under 18
 
 FROM APPROVAL TO CAMPUS
-• Track every application with a clear timeline
+• Track every application and university request with a clear timeline
 • Read and sign your agreements in the app with a one-time code
 • Pay securely and keep your receipts and GST tax invoices
 • Renew your scholarship each year: register, upload proof and re-sign in a few steps
 
 HOW IT WORKS
-1. Build your profile  2. Apply  3. Our team verifies you and recommends you to the university, which takes the final decision  4. Pay the admin fee and sign  5. Renew yearly
+1. Pick a scholarship or university  2. Apply with one short form  3. Add your ID documents when a university is interested; our team verifies you and recommends you  4. Pay the admin fee and sign  5. Renew yearly
 
 FEES, CLEARLY
 Applying is free. Our admin fee (6% of the total scholarship value plus 18% GST) is payable only after a university approves your scholarship, and is refunded in full if the scholarship does not start for reasons not caused by you. See our refund policy on our website.
@@ -65,7 +65,7 @@ Questions? support@alumniindia.com · +91 86558 51749 (Mon–Sat, 10 AM–6 PM I
 - Name: `Athlete login`
 - Username / phone: `+447700900123` (a UK number from Ofcom's range reserved for fiction, so no real person owns it; set on the server as `AUTH_REVIEW_PHONE`)
 - Password / code: the 6-digit review code you set with `/root/set-review-code.sh` on the server (`AUTH_REVIEW_CODE`); type it here yourself, never share it in chat
-- Other information: `Tap "Log in", type the number with its country code (+447700900123), choose SMS, tap Send code, then enter the code above. No SMS is sent for this number; the code is fixed for reviewers.`
+- Other information: `Tap "Log in", tap +91 to select United Kingdom (+44), enter 7700900123 (or type +447700900123), tap Send code, then enter the code above. No message is actually sent for this number; the code is fixed for reviewers.`
 
 **Ads**: No, the app does not contain ads.
 

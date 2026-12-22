@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Display, Text } from '@/ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,7 +30,15 @@ export default function ApplyScreen() {
   const program = useApi<CatalogProgram>(programId ? `/catalog/programs/${encodeURIComponent(programId)}` : null);
   const me = useApi<MeResponse>(authed ? '/athletes/me' : null);
   const mine = useApi<Page<Application>>(authed ? '/applications/mine' : null, { pageSize: 50 });
-  const profileReady = !!me.data && ['SUBMITTED', 'VERIFIED'].includes(me.data.profile.status);
+  useFocusEffect(
+    useCallback(() => {
+      if (!authed) return;
+      void me.refresh();
+      void mine.refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [authed]),
+  );
+  const profileReady = !!me.data?.completeness.apply.ready;
   const p = program.data;
   const terms = useApi<ConsentTerms>(profileReady && p?.isOpen ? '/applications/mine/consent' : null, { programId });
 
@@ -41,7 +49,7 @@ export default function ApplyScreen() {
 
   const existing = mine.data?.items.find((a) => a.programId === p.id && !CLOSED.includes(a.status));
   let blocker: { title: string; body: string; action?: { label: string; go: () => void } } | null = null;
-  if (!authed) blocker = { title: 'Log in to apply', body: 'Use your mobile number. It is free to apply.', action: { label: 'Log in with mobile number', go: () => router.push('/login') } };
+  if (!authed) blocker = { title: 'Log in to apply', body: 'Use your mobile number. It is free to apply.', action: { label: 'Log in with mobile number', go: () => router.push({ pathname: '/login', params: { next: `/apply/${p.id}` } }) } };
   else if (existing)
     blocker = {
       title: 'You have already applied',
@@ -51,12 +59,13 @@ export default function ApplyScreen() {
   else if (!p.isOpen) blocker = { title: 'Applications are closed', body: 'This scholarship is not taking applications right now.' };
   else if (!profileReady)
     blocker = {
-      title: 'Finish your athlete profile first',
-      body:
-        me.data?.profile.status === 'CHANGES_REQUESTED'
-          ? 'Our team asked for changes. Update your profile and submit it again, then you can apply.'
-          : 'Complete and submit the 4-step profile, then come back to apply.',
-      action: { label: 'Go to my profile', go: () => router.push('/profile') },
+      ...(me.data?.profile.status === 'REJECTED'
+        ? { title: 'Your profile was not approved', body: me.data.profile.reviewRemarks ?? 'Contact support for details.' }
+        : {
+            title: 'One short form first',
+            body: 'A few details about you, then you can apply. ID documents come later.',
+            action: { label: 'Continue', go: () => router.push({ pathname: '/basics', params: { next: `/apply/${p.id}` } }) },
+          }),
     };
 
   return (
@@ -105,7 +114,8 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
   const [error, setError] = useState<string | null>(null);
   const pct = pctOf(terms.feeBps);
   const guardianOk = !terms.requiresGuardian || guardian.trim().length >= 2;
-  const ready = feeAgree && infoAgree && guardianOk;
+  const courseOk = !p.courses.length || !!course;
+  const ready = feeAgree && infoAgree && guardianOk && courseOk;
   const appFee = p.fee.totalInr;
 
   const submit = async () => {
@@ -145,7 +155,7 @@ function ApplyForm({ p, terms, reloadTerms }: { p: CatalogProgram; terms: Consen
         <Card title="Your application">
           <View style={{ gap: space.md }}>
             {p.courses.length ? (
-              <SelectField label="Preferred course" value={course} options={p.courses.map((c) => ({ value: c, label: c }))} onChange={setCourse} />
+              <SelectField label="Course" value={course} options={p.courses.map((c) => ({ value: c, label: c }))} onChange={setCourse} />
             ) : (
               <TextField label="Preferred course" value={course} onChangeText={setCourse} maxLength={200} />
             )}

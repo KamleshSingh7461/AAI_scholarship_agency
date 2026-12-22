@@ -6,6 +6,8 @@ import { sportIcon, shortSport } from '@/home/sports';
 import { api } from '@/lib/api';
 import { useAthlete } from '@/lib/athlete-context';
 import type { MeResponse } from '@/lib/types';
+import { AadhaarCard } from '@/profile/aadhaar-card';
+import { ApplyProgress } from '@/profile/apply-progress';
 import { AccountSection } from '@/profile/account-section';
 import { useMe } from '@/profile/use-me';
 import { Avatar } from '@/ui/avatar';
@@ -41,14 +43,13 @@ export default function ProfileHub() {
     {
       n: '4a',
       title: 'Documents',
-      sub: c.missingDocuments.length ? `${c.missingDocuments.length} required document${c.missingDocuments.length > 1 ? 's' : ''} missing` : 'ID, date of birth and address proof, photo',
+      sub: c.aadhaarVerified && !c.missingDocuments.length ? (c.requiredDocuments.includes('DOB_PROOF') ? 'ID and address verified with Aadhaar' : 'ID, age and address verified with Aadhaar') : c.missingDocuments.length ? `${c.missingDocuments.length} required document${c.missingDocuments.length > 1 ? 's' : ''} missing` : 'ID, date of birth and address proof, photo',
       done: c.missingDocuments.length === 0,
       href: '/profile/documents',
       icon: 'document-text-outline',
     },
     { n: '4b', title: 'References', sub: 'A coach, trainer or teacher who knows you', done: hasRef1, href: '/profile/references', icon: 'people-outline' },
   ];
-  const doneCount = steps.filter((s) => s.done).length;
   const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Your athlete profile';
   const sport = p.sports?.primarySport;
 
@@ -105,18 +106,10 @@ export default function ProfileHub() {
             </View>
           ) : null}
           <Badge status={p.status} />
+          {c.aadhaarVerified ? <Badge label="Aadhaar verified" tone="green" /> : null}
         </View>
-        <View style={st.progressWrap}>
-          <View style={st.progressHead}>
-            <Text style={st.progressLabel}>{me.locked ? 'Profile steps' : 'Profile progress'}</Text>
-            <Text style={st.progressCount}>
-              {doneCount}/{steps.length}
-            </Text>
-          </View>
-          <View style={st.track}>
-            <View style={[st.fill, { width: `${Math.round((doneCount / steps.length) * 100)}%` }]} />
-          </View>
-          {!me.locked ? <Text style={st.progressHint}>Saved after each step</Text> : null}
+        <View style={{ alignSelf: 'stretch', marginTop: space.lg }}>
+          <ApplyProgress me={me.data} />
         </View>
       </View>
 
@@ -128,6 +121,15 @@ export default function ProfileHub() {
       {p.status === 'SUBMITTED' ? <Notice tone="blue" title="Submitted for review">Our team is checking your profile. It is locked until they finish.</Notice> : null}
       {p.status === 'VERIFIED' ? <Notice tone="green" title="Your profile is verified">You can view everything here. Contact support if something needs to change.</Notice> : null}
       {p.status === 'REJECTED' ? <Notice tone="red" title="Your profile was not approved">{p.reviewRemarks ?? 'Contact support for details.'}</Notice> : null}
+
+      <AadhaarCard key={p.identity?.status ?? 'none'} me={me.data} onChanged={me.refresh} />
+
+      {!me.locked ? (
+        <View style={{ gap: space.sm }}>
+          <Button title={c.canSubmit ? 'Review and submit' : 'Finish my profile'} variant={me.data.verification.canStart && !p.identity && !c.canSubmit ? 'secondary' : 'primary'} onPress={() => router.push('/profile/quick')} />
+          <Text style={st.progressHint}>One page with only what is missing. Our team checks it before a university gets your details. The steps below are the full profile.</Text>
+        </View>
+      ) : null}
 
       <View>
         <Eyebrow color={colors.brand600}>Your details</Eyebrow>
@@ -194,12 +196,6 @@ const st = StyleSheet.create({
   heroMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: space.sm, marginTop: space.sm },
   sportPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   sportPillText: { fontSize: 12, fontFamily: fonts.bold, color: colors.ink },
-  progressWrap: { alignSelf: 'stretch', marginTop: space.lg, backgroundColor: colors.paper, borderRadius: 12, padding: space.md },
-  progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressLabel: { fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
-  progressCount: { fontSize: 13, fontFamily: fonts.extrabold, color: colors.brand600 },
-  track: { height: 8, borderRadius: 4, backgroundColor: colors.slate100, marginTop: space.sm, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent600 },
   progressHint: { fontSize: 11.5, color: colors.slate500, marginTop: 6 },
   rule: { height: space.md },
   step: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, backgroundColor: colors.chalk, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },

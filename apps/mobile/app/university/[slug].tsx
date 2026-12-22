@@ -6,6 +6,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { UniversityApplySection } from '@/apply/university-apply';
 import { sportIcon, shortSport } from '@/home/sports';
 import { absoluteApiUrl } from '@/lib/config';
 import type { CatalogProgram, Page, UniversityDetail } from '@/lib/types';
@@ -124,7 +125,7 @@ export default function UniversityScreen() {
             {d.establishedYear ? <Fact icon="calendar-outline" value={String(d.establishedYear)} label="Founded" tint={['#fdf0cf', '#8a5a00']} /> : null}
           </View>
 
-          <Section eyebrow="Apply now" title={`Open scholarships${progs.length ? ` · ${progs.length}` : ''}`}>
+          <Section eyebrow="Apply now" title={programs.data && !progs.length ? 'Apply here' : `Open scholarships${progs.length ? ` · ${progs.length}` : ''}`}>
             {programs.loading && !programs.data ? (
               <Text style={st.muted}>Loading…</Text>
             ) : progs.length ? (
@@ -136,15 +137,7 @@ export default function UniversityScreen() {
                 ))}
               </View>
             ) : (
-              <View style={st.applyBox}>
-                <Text style={st.applyTitle}>No scholarship is listed here yet. You can still apply.</Text>
-                <Text style={st.muted}>Our team checks your profile and asks {d.name} about a place for you. Free, and no ID documents needed now.</Text>
-                <Button
-                  title="Apply here, free"
-                  icon="arrow-forward"
-                  onPress={() => router.push({ pathname: '/apply-university/[slug]', params: { slug: d.slug } })}
-                />
-              </View>
+              <UniversityApplySection only={d.id} />
             )}
           </Section>
 

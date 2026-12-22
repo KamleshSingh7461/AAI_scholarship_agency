@@ -18,6 +18,8 @@ export interface OtpChallenge {
   challengeId: string;
   channel: OtpChannel;
   maskedPhone: string;
+  /** false: SMS cannot reach this number (outside India), so only WhatsApp is offered */
+  smsAvailable?: boolean;
   expiresInSeconds: number;
   resendAfterSeconds: number;
   devCode?: string;
@@ -54,6 +56,7 @@ export interface AthleteProfile {
   email: string | null;
   phone: string;
   whatsappNumber: string | null;
+  currentClass?: string | null;
   addressLine: string | null;
   city: string | null;
   state: string | null;
@@ -68,6 +71,18 @@ export interface AthleteProfile {
   sports: SportsProfile | null;
   documents: ProfileDocument[];
   references: Reference[];
+  /** The Aadhaar check, if one was made. */
+  identity: {
+    status: 'VERIFIED' | 'REVIEW' | 'REJECTED';
+    verifiedName: string;
+    /** Null when the Aadhaar shows only a year of birth */
+    verifiedDateOfBirth: string | null;
+    verifiedYearOfBirth: number;
+    verifiedGender: string | null;
+    mismatch: string[];
+    verifiedAt: string | null;
+    remarks: string | null;
+  } | null;
 }
 
 export interface ProfileDocument {
@@ -138,6 +153,12 @@ export interface Completeness {
   steps: { personal: boolean; academic: boolean; sports: boolean; documents: boolean };
   missing: string[];
   missingDocuments: string[];
+  requiredDocuments: string[];
+  aadhaarVerified: boolean;
+  /** Whether the athlete can apply now, and what the short form before applying still has to ask. */
+  apply: { ready: boolean; remaining: { key: string; label: string }[] };
+  /** The complete profile, which our team checks before a university gets it. */
+  progress: { percent: number; remaining: { key: string; label: string }[] };
   isMinor: boolean;
   canSubmit: boolean;
 }
@@ -145,6 +166,8 @@ export interface Completeness {
 export interface MeResponse {
   profile: AthleteProfile;
   completeness: Completeness;
+  /** Aadhaar verification through DigiLocker: what the athlete can do now. */
+  verification: { available: boolean; canStart: boolean; canAcceptAadhaar: boolean };
 }
 
 export interface Application {
@@ -152,6 +175,7 @@ export interface Application {
   applicationNo: string;
   programId: string;
   programName: string;
+  universityId: string;
   universityName: string;
   academicYear: string;
   durationYears: number;
@@ -162,6 +186,8 @@ export interface Application {
   paymentStatus: string;
   submittedAt: string | null;
   rejectionReason: string | null;
+  /** Made by our team after "Apply here": choose a course and accept the fee terms before it goes to the university */
+  toConfirm?: boolean;
   createdAt: string;
   updatedAt: string;
   feeBaseInr?: number;
@@ -213,6 +239,10 @@ export interface Award {
   totalValue: number;
   status: AwardStatus;
   agreementsDeadline: string;
+  scholarshipSignedAt: string | null;
+  agencySignedAt: string | null;
+  /** NOT_REQUIRED | PENDING | PAID | WAIVED */
+  agencyFeeStatus: string;
   years: { id: string; yearNumber: number; academicYear: string; status: AwardYearStatus; dueDate: string }[];
   progress?: {
     yearsCompleted: number;

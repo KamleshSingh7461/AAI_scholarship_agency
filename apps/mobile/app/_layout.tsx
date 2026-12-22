@@ -84,7 +84,6 @@ export default function RootLayout() {
                   <Stack.Screen name="login" options={{ title: '', presentation: 'modal' }} />
                   <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
                   <Stack.Screen name="programme/[id]" options={{ title: 'Scholarship' }} />
-                  <Stack.Screen name="apply-university/[slug]" options={{ title: 'Apply' }} />
                   <Stack.Screen name="profile/index" options={{ title: 'Athlete profile' }} />
                 </Stack>
                 <BottomNav />

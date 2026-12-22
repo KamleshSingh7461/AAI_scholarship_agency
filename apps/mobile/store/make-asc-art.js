@@ -40,7 +40,7 @@ async function make(out, W, H, { title, sub, phoneH, phones, textX, iconSize, fs
   // Header: wide banner, text left, three phones right.
   await make('asc-header-3840x1646.jpg', 3840, 1646, {
     title: ['YOUR SPORT CAN', 'PAY FOR YOUR DEGREE'],
-    sub: 'Find and win sports scholarships, free.',
+    sub: 'Find and win sports scholarships at partner universities.',
     phoneH: 1300,
     textX: 260,
     iconSize: 220,
@@ -54,7 +54,7 @@ async function make(out, W, H, { title, sub, phoneH, phones, textX, iconSize, fs
   // Search results: 3:2, text left, two phones right.
   await make('asc-search-1920x1280.jpg', 1920, 1280, {
     title: ['SPORTS', 'SCHOLARSHIPS'],
-    sub: 'Apply free from your phone.',
+    sub: 'Apply to partner universities from your phone.',
     phoneH: 1000,
     textX: 110,
     iconSize: 150,

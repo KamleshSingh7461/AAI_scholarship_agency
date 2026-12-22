@@ -1,3 +1,4 @@
+import { OPEN_REQUEST_STATUSES } from '@aci/contracts';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
@@ -9,6 +10,24 @@ import { inr, limitText, type MembershipView } from './promo';
 
 const DEAD = ['REJECTED', 'UNIVERSITY_REJECTED', 'WITHDRAWN', 'EXPIRED'];
 const TERMINAL = ['AWARDED', ...DEAD];
+
+type Item = { universityId: string; status: string };
+
+/** Free allowance used, counted the way the application service counts it: scholarship applications and university requests share it. */
+export function freeUsage(applications: Item[], requests: Item[]) {
+  const open = applications.filter((a) => !TERMINAL.includes(a.status));
+  const asked = requests.filter((r) => OPEN_REQUEST_STATUSES.includes(r.status));
+  const covered = new Set(open.map((a) => a.universityId));
+  return {
+    unis: new Set([...applications.filter((a) => !DEAD.includes(a.status)), ...asked].map((x) => x.universityId)).size,
+    open: open.length + asked.filter((r) => !covered.has(r.universityId)).length,
+  };
+}
+
+export function usageFull(limits: MembershipView['limits'], u: { unis: number; open: number }): boolean {
+  const { nonMemberUniversities: maxU, nonMemberOpenApplications: maxO } = limits;
+  return (maxU !== null && u.unis >= maxU) || (maxO !== null && u.open >= maxO);
+}
 
 /** "1 of 2" with one segment per allowed item; red when full. */
 function Meter({ label, used, max }: { label: string; used: number; max: number }) {
@@ -40,14 +59,14 @@ export function LimitPitch() {
   const { status } = useAuth();
   const authed = status === 'authenticated';
   const ms = useApi<MembershipView>(authed ? '/marketing/membership' : null);
-  const apps = useApi<{ items: { universityName: string; status: string }[] }>(authed ? '/applications/mine' : null, { pageSize: 50 });
+  const apps = useApi<{ items: Item[] }>(authed ? '/applications/mine' : null, { pageSize: 50 });
+  const requests = useApi<{ items: Item[] }>(authed ? '/applications/mine/university-requests' : null);
   const m = ms.data;
-  if (!authed || !m || m.member || !m.canBuy || !apps.data) return null;
-  const items = apps.data.items;
-  const unis = new Set(items.filter((a) => !DEAD.includes(a.status)).map((a) => a.universityName)).size;
-  const open = items.filter((a) => !TERMINAL.includes(a.status)).length;
+  if (!authed || !m || m.member || !m.canBuy || !apps.data || (requests.loading && !requests.data)) return null;
+  const used = freeUsage(apps.data.items, requests.data?.items ?? []);
+  const { unis, open } = used;
   const { nonMemberUniversities: maxU, nonMemberOpenApplications: maxO } = m.limits;
-  const full = (maxU !== null && unis >= maxU) || (maxO !== null && open >= maxO);
+  const full = usageFull(m.limits, used);
   return (
     <View style={[st.box, full && st.boxFull]}>
       <Eyebrow color={full ? colors.brand600 : colors.slate500}>{full ? 'Free limit reached' : 'Free account'}</Eyebrow>

@@ -72,6 +72,6 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', gap: 6 },
   n: { width: 34 },
   letterhead: { alignItems: 'center', paddingBottom: space.lg, marginBottom: space.sm, borderBottomWidth: 3, borderBottomColor: colors.ink, gap: 2 },
-  logo: { width: 210, height: 60, marginBottom: space.sm },
+  logo: { width: 280, height: 39, maxWidth: '100%', marginBottom: space.sm },
   lh: { fontSize: 11.5, color: colors.slate500, textAlign: 'center' },
 });

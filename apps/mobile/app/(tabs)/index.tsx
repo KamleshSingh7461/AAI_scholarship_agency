@@ -439,7 +439,7 @@ export default function HomeScreen() {
                         </Pressable>
                         <Text style={st.applyCardTag}>{u.featured ? '★ Featured partner' : 'Partner university'}</Text>
                         <Pressable
-                          onPress={() => router.push({ pathname: '/apply-university/[slug]', params: { slug: u.slug } })}
+                          onPress={() => router.push(`/universities/${u.slug}/apply`)}
                           style={({ pressed }) => [st.applyCardBtn, pressed && { opacity: 0.85 }]}
                           accessibilityRole="button"
                           accessibilityLabel={`Apply here to ${u.name}`}

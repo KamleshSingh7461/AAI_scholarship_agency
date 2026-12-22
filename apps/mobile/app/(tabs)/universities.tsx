@@ -205,7 +205,7 @@ function UniversityItem({ u }: { u: CatalogUniversity }) {
           </Pressable>
         ) : (
           <Pressable
-            onPress={() => router.push({ pathname: '/apply-university/[slug]', params: { slug: u.slug } })}
+            onPress={() => router.push(`/universities/${u.slug}/apply`)}
             style={st.footBtn}
             accessibilityRole="button"
             accessibilityLabel={`Apply here to ${u.name}`}
