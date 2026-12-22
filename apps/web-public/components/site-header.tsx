@@ -65,7 +65,7 @@ export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, p
       <div className="sticky top-0 z-40 h-[68px] px-3 pt-2.5 sm:px-5 lg:h-[84px] lg:px-6 lg:pt-3">
         <div
           className={`foil-ring mx-auto flex h-14 max-w-7xl items-center gap-2 rounded-full pl-2 pr-1.5 backdrop-blur-xl transition-[background-color,box-shadow,color] duration-300 lg:h-[60px] lg:gap-6 lg:pl-5 lg:pr-2 ${
-            dark ? 'bg-ink/40 text-chalk' : 'bg-chalk/90 text-ink shadow-[0_10px_30px_-18px_rgb(18_17_16/0.45)]'
+            dark ? 'bg-ink/75 text-chalk' : 'bg-chalk/90 text-ink shadow-[0_10px_30px_-18px_rgb(18_17_16/0.45)]'
           }`}
         >
           {/* Phones: the mark. Desktop: the wordmark. */}
