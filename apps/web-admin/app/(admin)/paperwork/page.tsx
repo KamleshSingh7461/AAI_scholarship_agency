@@ -5,6 +5,7 @@ import { AGREEMENT_LABEL, apiPost, date, dateTime, openDocument } from '@aci/web
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { Paged } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 interface Envelope {
@@ -32,7 +33,8 @@ export default function PaperworkPage() {
   const [type, setType] = useUrlState('type', '');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
-  const { data, mutate } = useApi<Paged<Envelope>>('/esign/envelopes', { status, agreementType: type, q, page, pageSize: 25 });
+  const [university, setUniversity] = useUniversityFilter();
+  const { data, mutate } = useApi<Paged<Envelope>>('/esign/envelopes', { status, agreementType: type, q, universityId: university, page, pageSize: 25 });
   const c = data?.statusCounts ?? {};
 
   const remind = async (id: string) => {
@@ -67,6 +69,7 @@ export default function PaperworkPage() {
             <label className="relative w-full max-w-sm">
               <Input placeholder="Student name or email" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
             </label>
+            <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
             <Tabs
               tabs={[
                 { value: '', label: 'All documents' },

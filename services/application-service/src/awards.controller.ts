@@ -155,7 +155,7 @@ export class StaffAwardsController {
     const [items, total, counts] = await Promise.all([
       this.prisma.award.findMany({ where, orderBy: { offeredAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.award.count({ where }),
-      this.prisma.award.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}, _count: { _all: true } }),
+      this.prisma.award.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : q.universityId ? { universityId: q.universityId } : {}, _count: { _all: true } }),
     ]);
     return { ...toPage(items.map((a) => awardFor(u, a)), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
@@ -164,7 +164,8 @@ export class StaffAwardsController {
   @Get('dashboard')
   async dashboard(@Query() q: DashboardQuery, @CurrentUser() u: AuthUser) {
     const rep = u.role === Role.UNIVERSITY_REP;
-    const scope: Prisma.AwardWhereInput = rep ? { universityId: u.universityId } : {};
+    const picked = q.universityId ? { universityId: q.universityId } : {};
+    const scope: Prisma.AwardWhereInput = rep ? { universityId: u.universityId } : picked;
     const since = periodStart(q.period);
     const all = await this.prisma.award.findMany({
       where: scope,
@@ -204,13 +205,13 @@ export class StaffAwardsController {
     });
     const renewalsDue = await this.prisma.awardYear.count({ where: { status: { in: ['DUE', 'OVERDUE'] }, award: scope } });
     const recent = await this.prisma.applicationStatusHistory.findMany({
-      where: rep ? { toStatus: { in: [...UNIVERSITY_VISIBLE_STATUSES, 'EXPIRED'] }, application: { universityId: u.universityId, ...UNIVERSITY_SEES } } : {},
+      where: rep ? { toStatus: { in: [...UNIVERSITY_VISIBLE_STATUSES, 'EXPIRED'] }, application: { universityId: u.universityId, ...UNIVERSITY_SEES } } : { application: picked },
       orderBy: { createdAt: 'desc' },
       take: 12,
       include: { application: { select: { athleteName: true, universityName: true, applicationNo: true, sport: true } } },
     });
-    const pipeline = await this.prisma.application.groupBy({ by: ['status'], where: rep ? { universityId: u.universityId, ...UNIVERSITY_SEES } : {}, _count: { _all: true } });
-    const awaitingApproval = await this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(rep ? { universityId: u.universityId } : {}) } });
+    const pipeline = await this.prisma.application.groupBy({ by: ['status'], where: rep ? { universityId: u.universityId, ...UNIVERSITY_SEES } : picked, _count: { _all: true } });
+    const awaitingApproval = await this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(rep ? { universityId: u.universityId } : picked) } });
     const newAwards = granted.filter((a) => inPeriod(a.grantDate));
 
     return {
@@ -344,10 +345,10 @@ export class TaxInvoicesController {
 
   /** Invoice register (for GSTR-1), optionally between two dates (YYYY-MM-DD, inclusive). */
   @Get()
-  register(@Query('from') from?: string, @Query('to') to?: string) {
+  register(@Query('from') from?: string, @Query('to') to?: string, @Query('universityId', new ParseUUIDPipe({ optional: true })) universityId?: string) {
     const ok = (d?: string) => !d || /^\d{4}-\d{2}-\d{2}$/.test(d);
     if (!ok(from) || !ok(to)) throw new BadRequestException({ message: 'Dates must be YYYY-MM-DD', code: 'BAD_DATE' });
-    return this.invoices.register({ from, to });
+    return this.invoices.register({ from, to, universityId });
   }
 
   /** Issue (or finish issuing) the tax invoice for a paid admin fee now instead of waiting for the sweep. */

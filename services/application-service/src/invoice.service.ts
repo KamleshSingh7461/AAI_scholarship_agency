@@ -370,8 +370,10 @@ export class InvoiceService implements OnModuleInit {
   }
 
   /** Invoice register for GST returns (GSTR-1), newest first. */
-  async register(q: { from?: string; to?: string }) {
+  async register(q: { from?: string; to?: string; universityId?: string }) {
+    const awards = q.universityId ? await this.prisma.award.findMany({ where: { universityId: q.universityId }, select: { id: true } }) : null;
     const where = {
+      ...(awards ? { awardId: { in: awards.map((a) => a.id) } } : {}),
       ...(q.from || q.to ? { invoiceDate: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lt: new Date(new Date(q.to).getTime() + 86400_000) } : {}) } } : {}),
     };
     const items = await this.prisma.taxInvoice.findMany({ where, orderBy: [{ financialYear: 'desc' }, { seq: 'desc' }], take: 1000 });

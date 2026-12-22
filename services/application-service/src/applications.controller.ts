@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { can, Role } from '@aci/contracts';
-import { API, AWARDED_STATUSES, Can, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
+import { API, AWARDED_STATUSES, Can, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityLinks, type UniversityScope } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { ApplicationService } from './application.service';
 import { AwardService } from './award.service';
@@ -109,6 +109,9 @@ export class MyApplicationsController {
 /** The parent or guardian's details are for people who may see the athlete's profile. */
 const forViewer = <T extends { guardian: unknown }>(a: T, u: AuthUser): T => (can(u, 'athletes.profile') ? a : { ...a, guardian: null });
 
+/** Our staff looking at one university only */
+const ofUniversity = (universityId?: string) => (universityId ? { universityId } : {});
+
 @ApiTags('applications (staff)')
 @Controller(`${API}/applications`)
 @Can('applications.read')
@@ -123,7 +126,7 @@ export class StaffApplicationsController {
     const where: Prisma.ApplicationWhereInput = {
       ...(u.role === Role.UNIVERSITY_REP
         ? { universityId: u.universityId, AND: [UNIVERSITY_SEES, q.status ? { status: q.status } : {}] }
-        : { ...(q.status ? { status: q.status } : {}), ...(q.universityId ? { universityId: q.universityId } : {}) }),
+        : { ...(q.status ? { status: q.status } : {}), ...ofUniversity(q.universityId) }),
       ...(q.programId ? { programId: q.programId } : {}),
       ...(q.approval === 'waiting' ? AWAITING_APPROVAL : q.approval === 'none' ? { approvalRecordedAt: null } : {}),
       ...(q.athleteUserId ? { athleteUserId: q.athleteUserId } : {}),
@@ -151,9 +154,9 @@ export class StaffApplicationsController {
       this.prisma.application.groupBy({
         by: ['status'],
         _count: { _all: true },
-        where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId, ...UNIVERSITY_SEES } : {},
+        where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId, ...UNIVERSITY_SEES } : ofUniversity(q.universityId),
       }),
-      this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}) } }),
+      this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : ofUniversity(q.universityId)) } }),
     ]);
     return { ...toPage(items.map((a) => applicationFor(u, forViewer(a, u))), total, q), awaitingApproval, statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
@@ -277,6 +280,23 @@ export class StaffApplicationsController {
 @Internal()
 export class InternalUniversityScopeController {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** For our own staff's university filter in other services. Not for what a university login may see: that is the scope below. */
+  @Get(':universityId/links')
+  async links(@Param('universityId', ParseUUIDPipe) universityId: string): Promise<UniversityLinks> {
+    const where = { universityId };
+    const [apps, requests, awards] = await Promise.all([
+      this.prisma.application.findMany({ where, select: { id: true, athleteUserId: true } }),
+      this.prisma.universityRequest.findMany({ where, select: { athleteUserId: true } }),
+      this.prisma.award.findMany({ where, select: { id: true, athleteUserId: true, years: { select: { id: true } } } }),
+    ]);
+    return {
+      athleteUserIds: [...new Set([...apps, ...requests, ...awards].map((x) => x.athleteUserId))],
+      applicationIds: apps.map((a) => a.id),
+      awardIds: awards.map((a) => a.id),
+      awardYearIds: awards.flatMap((a) => a.years.map((y) => y.id)),
+    };
+  }
 
   @Get(':universityId/scope')
   async scope(@Param('universityId', ParseUUIDPipe) universityId: string): Promise<UniversityScope> {

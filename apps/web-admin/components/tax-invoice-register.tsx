@@ -58,10 +58,10 @@ function downloadCsv(rows: InvoiceRow[], from: string, to: string) {
 }
 
 /** GST tax invoices issued for the admin fee: the register for GSTR-1, with CSV export. */
-export function TaxInvoiceRegister() {
+export function TaxInvoiceRegister({ universityId }: { universityId?: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const { data, error } = useApi<InvoiceRow[]>('/awards/tax-invoices', { from: from || undefined, to: to || undefined });
+  const { data, error } = useApi<InvoiceRow[]>('/awards/tax-invoices', { from: from || undefined, to: to || undefined, universityId: universityId || undefined });
   if (error) return null; // not ADMIN / FINANCE
   const rows = data ?? [];
   const sum = (k: keyof InvoiceRow) => rows.reduce((s, r) => s + (r[k] as number), 0);

@@ -9,6 +9,7 @@ import { useRequestCounts } from '@/lib/new-requests';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, ErrorState, PageHeader, PageLoader, Stat, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { MoneyPair } from '@/components/money';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 
 interface Dashboard {
   totals: { students: number; universities: number; scholarshipValueInr: number; scholarshipValueUsd: number; byDuration: Record<string, number>; awarded: number };
@@ -25,7 +26,7 @@ interface Inventory {
   totals: Record<string, { total: number; awarded: number; reserved: number; left: number }>;
   totalLeft: number;
   totalAwarded: number;
-  universities: { universityId: string; universityName: string; totalLeft: number; byDuration: Record<string, { left: number; total: number; awarded: number }> }[];
+  universities: { universityId: string; universityName: string; totalLeft: number; byDuration: Record<string, { left: number; total: number; awarded: number; reserved: number }> }[];
 }
 
 const PERIODS = [
@@ -118,21 +119,36 @@ export default function DashboardPage() {
   return hasRole(user, 'UNIVERSITY_REP') ? <UniversityDashboard /> : <StaffDashboard />;
 }
 
+/** The seats of one university, in the same shape as those of all. */
+function inventoryOf(inv: Inventory, universityId: string): Inventory {
+  const universities = inv.universities.filter((u) => u.universityId === universityId);
+  const byDuration = universities[0]?.byDuration ?? {};
+  return {
+    universities,
+    totals: byDuration,
+    totalLeft: universities[0]?.totalLeft ?? 0,
+    totalAwarded: Object.values(byDuration).reduce((s, x) => s + x.awarded, 0),
+  };
+}
+
 function StaffDashboard() {
   const { user } = useAuth();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['value']>('year');
   const [breakdown, setBreakdown] = useState<'uni' | 'sport'>('uni');
-  const { data, error, mutate } = useApi<Dashboard>('/awards/dashboard', { period });
-  const { data: inv } = useApi<Inventory>('/universities/inventory');
-  const requests = useRequestCounts();
-  const { data: waiting } = useApi<{ awaitingApproval: number }>(can(user, 'awards.confirm') ? '/applications' : null, { approval: 'waiting', pageSize: 1 });
+  const [university, setUniversity] = useUniversityFilter();
+  const { data, error, mutate } = useApi<Dashboard>('/awards/dashboard', { period, universityId: university });
+  const { data: inventory } = useApi<Inventory>('/universities/inventory');
+  const inv = inventory && university ? inventoryOf(inventory, university) : inventory;
+  const requests = useRequestCounts(university);
+  const { data: waiting } = useApi<{ awaitingApproval: number }>(can(user, 'awards.confirm') ? '/applications' : null, { approval: 'waiting', universityId: university, pageSize: 1 });
 
   if (error) return <ErrorState error={error} retry={() => mutate()} />;
   if (!data) return <PageLoader />;
   const durations = Object.keys(inv?.totals ?? data.totals.byDuration).sort((a, b) => Number(b) - Number(a));
   const rows = breakdown === 'uni' ? data.byUniversity : data.bySport;
   const maxVal = Math.max(1, ...rows.map((r) => r.valueInr));
-  const queue = queueFor(user, waiting?.awaitingApproval ?? 0, data, requests);
+  // The lists open with the same university.
+  const queue = queueFor(user, waiting?.awaitingApproval ?? 0, data, requests).map((q) => (university ? { ...q, href: `${q.href}${q.href.includes('?') ? '&' : '?'}university=${university}` } : q));
   const firstName = (user?.fullName ?? '').split(' ')[0];
 
   return (
@@ -140,7 +156,12 @@ function StaffDashboard() {
       <PageHeader
         title="All Scholarships — Overview"
         breadcrumb={<span className="eyebrow">{firstName ? `Good to see you, ${firstName}` : 'Dashboard'}</span>}
-        actions={<Tabs tabs={PERIODS.map((p) => ({ value: p.value, label: p.label }))} value={period} onChange={setPeriod} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <UniversityFilter value={university} onChange={setUniversity} />
+            <Tabs tabs={PERIODS.map((p) => ({ value: p.value, label: p.label }))} value={period} onChange={setPeriod} />
+          </div>
+        }
       />
 
       <section aria-labelledby="queue-title">
@@ -183,7 +204,7 @@ function StaffDashboard() {
 
       <section aria-label="Totals" className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label="Total students" value={data.totals.students.toLocaleString('en-IN')} sub={`Across ${data.totals.universities} partner universities`} />
+          <Stat label="Total students" value={data.totals.students.toLocaleString('en-IN')} sub={university ? 'At this university' : `Across ${data.totals.universities} partner universities`} />
           <Stat label="Total scholarship value" value={<MoneyPair value={{ inr: data.totals.scholarshipValueInr, usd: data.totals.scholarshipValueUsd }} compact />} sub="Lifetime booked revenue" />
           {durations.slice(0, 2).map((d) => (
             <Stat key={d} label={`${d}-year scholarships`} value={(data.totals.byDuration[d] ?? 0).toLocaleString('en-IN')} sub={`of ${data.totals.awarded} awarded so far`} />

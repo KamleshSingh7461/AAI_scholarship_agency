@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { can, Role } from '@aci/contracts';
-import { API, Can, CONTACT_DOCUMENT_TYPES, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, Can, CONTACT_DOCUMENT_TYPES, CurrentUser, fetchUniversityLinks, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { AthleteService, ageOn, FULL, isAadhaarVerified, requiredDocuments, type FullProfile } from './athlete.service';
 import { applyReadiness } from './apply-ready';
 import { athleteNeeds, needsText } from './athlete-needs';
@@ -12,7 +12,7 @@ import { ReviewTrailService } from './review-trail.service';
 import { countStates, reviewState } from './review-status';
 import {
   AcademicInfoDto,
-  AthleteQuery,
+  AthleteQuery, AthleteStatsQuery,
   DocumentsDto,
   IdentityCompleteDto,
   IdentityDecisionDto,
@@ -199,13 +199,18 @@ export class AthleteAdminController {
   ) {}
 
   /** University reps only see athletes whose application reached their university; staff see everyone. */
-  private async scope(u: AuthUser): Promise<Prisma.AthleteProfileWhereInput> {
-    return (await this.repScope(u)).where;
+  private async scope(u: AuthUser, universityId?: string): Promise<Prisma.AthleteProfileWhereInput> {
+    return (await this.repScope(u, universityId)).where;
   }
 
   /** Also whose contact details the university may see: only athletes whose scholarship there is awarded. */
-  private async repScope(u: AuthUser): Promise<{ where: Prisma.AthleteProfileWhereInput; contacts: (userId: string) => boolean }> {
-    if (!isUniversityRep(u)) return { where: {}, contacts: () => true };
+  private async repScope(u: AuthUser, universityId?: string): Promise<{ where: Prisma.AthleteProfileWhereInput; contacts: (userId: string) => boolean }> {
+    if (!isUniversityRep(u)) {
+      if (!universityId) return { where: {}, contacts: () => true };
+      // Who applied where is for the people who may see applications.
+      if (!can(u, 'applications.read')) throw new ForbiddenException({ message: 'You cannot filter by university', code: 'FORBIDDEN' });
+      return { where: { userId: { in: (await fetchUniversityLinks(this.http, universityId)).athleteUserIds } }, contacts: () => true };
+    }
     const s = await fetchUniversityScope(this.http, u);
     const open = new Set(s.contactUserIds ?? []);
     return { where: { userId: { in: s.athleteUserIds } }, contacts: (id) => open.has(id) };
@@ -217,7 +222,7 @@ export class AthleteAdminController {
 
   @Get()
   async list(@Query() q: AthleteQuery, @CurrentUser() u: AuthUser) {
-    const rep = await this.repScope(u);
+    const rep = await this.repScope(u, q.universityId);
     const where: Prisma.AthleteProfileWhereInput = {
       ...rep.where,
       ...(q.status === 'ALL' ? {} : { status: q.status ?? { not: 'DRAFT' } }),
@@ -240,11 +245,11 @@ export class AthleteAdminController {
   }
 
   @Get('stats')
-  async stats(@CurrentUser() u: AuthUser) {
-    const scope = await this.scope(u);
+  async stats(@Query() q: AthleteStatsQuery, @CurrentUser() u: AuthUser) {
+    const scope = await this.scope(u, q.universityId);
     const [byStatus, submitted, bySport] = await Promise.all([
       this.prisma.athleteProfile.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
-      can(u, 'athletes.verify') ? this.prisma.athleteProfile.findMany({ where: { status: 'SUBMITTED' }, select: CHECKS }) : null,
+      can(u, 'athletes.verify') ? this.prisma.athleteProfile.findMany({ where: { ...scope, status: 'SUBMITTED' }, select: CHECKS }) : null,
       this.prisma.sportsProfile.groupBy({ by: ['primarySport'], where: { profile: scope }, _count: { _all: true }, orderBy: { _count: { primarySport: 'desc' } }, take: 20 }),
     ]);
     return {

@@ -14,6 +14,10 @@ class FyQuery {
   @IsOptional() @Matches(/^FY\d{2}$/) fy?: string;
 }
 
+class SummaryQuery extends FyQuery {
+  @IsOptional() @IsUUID() universityId?: string;
+}
+
 class FxDto {
   @Type(() => Number) @IsNumber() @Min(1) rate: number;
   @IsOptional() @IsDateString() effectiveDate?: string;
@@ -61,8 +65,8 @@ export class FinanceController {
 
   /** "Money & Value" page. */
   @Get('summary')
-  summary(@Query() q: FyQuery) {
-    return this.analytics.summary(q.fy);
+  summary(@Query() q: SummaryQuery) {
+    return this.analytics.summary(q.fy, q.universityId);
   }
 
   @Get('trial-balance')

@@ -6,6 +6,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { Money } from '@/components/money';
 import type { Paged, Program } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 export default function ProgramsPage() {
@@ -13,21 +14,23 @@ export default function ProgramsPage() {
   const [status, setStatus] = useUrlState('status', '');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
+  const [university, setUniversity] = useUniversityFilter();
   const rep = user?.role === 'UNIVERSITY_REP';
-  const { data } = useApi<Paged<Program>>('/programs', { status, q, page, pageSize: 25 });
+  const { data } = useApi<Paged<Program>>('/programs', { status, q, universityId: university, page, pageSize: 25 });
   return (
     <div>
       <PageHeader
         title="Scholarships"
         breadcrumb="Home / Scholarships"
         subtitle={rep ? 'What you offer athletes: value, courses and seats. Alumni Connect India checks each one before it is published.' : 'What each university offers athletes: value, courses and seats.'}
-        actions={can(user, 'catalogue.edit', 'catalogue.propose') && <Link href="/programs/new"><Button>New scholarship</Button></Link>}
+        actions={can(user, 'catalogue.edit', 'catalogue.propose') && <Link href={`/programs/new${university ? `?universityId=${university}` : ''}`}><Button>New scholarship</Button></Link>}
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
           <label className="relative w-full max-w-sm">
             <Input placeholder="Search name or code" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
           </label>
+          <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
           <Tabs tabs={['', 'DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED'].map((s) => ({ value: s, label: s ? s.charAt(0) + s.slice(1).toLowerCase() : 'All' }))} value={status} onChange={(v) => (setStatus(v), setPage(1))} />
         </div>
         {!data ? (

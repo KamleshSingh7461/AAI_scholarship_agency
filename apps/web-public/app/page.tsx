@@ -73,14 +73,21 @@ const initials = (name: string) =>
     .slice(0, 2)
     .join('');
 
+/** A featured university's own logo, everybody else's crest. The name stands next to it. */
+function UniversityMark({ u, className }: { u: CatalogUniversity; className: string }) {
+  if (!u.featured || !u.logoUrl) return <UniversityCrest u={u} className={className} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={u.logoUrl} alt="" className={`shrink-0 rounded-full bg-white object-contain ${className}`} />;
+}
+
 export default async function HomePage() {
   const [universities, signedIn] = await Promise.all([publicApi<CatalogUniversity[]>('/catalog/universities'), athleteSignedIn()]);
-  // Only universities the team has marked featured and given a logo; the row stays hidden until there are some.
-  const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
-  // Every listed university, featured first: shown as name badges while logos are not shown.
+  // Logos only of universities the team has marked featured. A wall of them needs two full rows; until then the list of names
+  // stays, with the logo in place of the crest where there is one.
+  const withLogo = (universities ?? []).filter((u) => u.featured && u.logoUrl);
+  const partners = withLogo.length >= 6 ? withLogo.slice(0, 6) : [];
+  // Every listed university, featured first.
   const allUnis = [...(universities ?? [])].sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
-  // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
-  const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
   // The office number takes calls only (its WhatsApp belongs to another company), so the button dials it.
   // When the company has its own WhatsApp number, switch back to whatsappLink() from @aci/web-shared.
   const call = `tel:${COMPANY.phone.replace(/[^\d+]/g, '')}`;
@@ -99,8 +106,9 @@ export default async function HomePage() {
       {/* ------------------------------------------------------------------ Hero: build your athlete card */}
       {/* Pulled up under the floating header, which turns to dark glass over it (data-dark-hero). */}
       <section id="build" data-dark-hero className="relative -mt-[68px] overflow-hidden bg-crimson pt-[68px] text-chalk lg:-mt-[84px] lg:pt-[84px]">
+        {/* Always the site's own photo: the text and card are laid out for it, and no single university fronts the site. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={heroPhoto} alt="" className="absolute inset-x-0 top-0 h-[680px] w-full object-cover object-[60%_center] lg:inset-0 lg:h-full" fetchPriority="high" />
+        <img src="/hero-campus.jpg" alt="" className="absolute inset-x-0 top-0 h-[680px] w-full object-cover object-[60%_center] lg:inset-0 lg:h-full" fetchPriority="high" />
         {/* Dark where the text sits (top on phones, left from lg up), the photo shows through on the card side. */}
         <div className="hero-fade absolute inset-0" aria-hidden />
         <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-crimson" aria-hidden />
@@ -117,7 +125,7 @@ export default async function HomePage() {
               <ul key={copy} className="flex gap-3" aria-hidden={copy === 1}>
                 {allUnis.map((u) => (
                   <li key={u.id} className="flex items-center gap-2.5 whitespace-nowrap rounded-full bg-paper py-1.5 pl-1.5 pr-4 text-sm font-bold">
-                    <UniversityCrest u={u} className="size-8 text-[0.8rem]" />
+                    <UniversityMark u={u} className="size-8 text-[0.8rem]" />
                     {u.name}
                   </li>
                 ))}
@@ -214,7 +222,7 @@ export default async function HomePage() {
                   {allUnis.slice(0, 10).map((u) => (
                     <li key={u.id}>
                       <Link href={`/universities/${u.slug}`} className="flex items-center gap-3 rounded-xl bg-paper px-3 py-2.5 transition-colors hover:bg-paper-2">
-                        <UniversityCrest u={u} className="size-10 text-[0.95rem]" />
+                        <UniversityMark u={u} className="size-10 text-[0.95rem]" />
                         <span className="line-clamp-2 min-w-0 text-sm font-bold leading-snug">{u.name}</span>
                       </Link>
                     </li>

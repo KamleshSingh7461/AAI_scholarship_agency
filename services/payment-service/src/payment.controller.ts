@@ -22,7 +22,7 @@ import type { Request, Response } from 'express';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { can, Role } from '@aci/contracts';
-import { API, APP_CONFIG, Can, CurrentUser, Internal, InternalHttpClient, PageQuery, Public, RedisService, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, Can, CurrentUser, Internal, fetchUniversityLinks, InternalHttpClient, PageQuery, Public, RedisService, toPage, type AuthUser } from '@aci/nest-common';
 import type { PaymentConfig } from './config';
 import { PaymentService, type CreateOrderInput } from './payment.service';
 import { PrismaService } from './prisma.service';
@@ -44,7 +44,13 @@ class RefuseRefundDto {
   @IsString() @Length(3, 500) note: string;
 }
 
+class SummaryQuery {
+  @IsOptional() @IsUUID() universityId?: string;
+}
+
 class PaymentQuery extends PageQuery {
+  /** Fees for applications to this university and for its scholarships. Memberships belong to no university. */
+  @IsOptional() @IsUUID() universityId?: string;
   @IsOptional() @IsIn(['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDED', 'PARTIALLY_REFUNDED']) status?: string;
   @IsOptional() @IsUUID() userId?: string;
   @IsOptional() @IsUUID() referenceId?: string;
@@ -76,14 +82,21 @@ export class PaymentController {
 
   @Can('payments.read')
   @Get('summary')
-  summary() {
-    return this.svc.summary();
+  async summary(@Query() q: SummaryQuery) {
+    return this.svc.summary(await this.ofUniversity(q.universityId));
+  }
+
+  private async ofUniversity(universityId?: string): Promise<Prisma.PaymentOrderWhereInput> {
+    if (!universityId) return {};
+    const l = await fetchUniversityLinks(this.http, universityId);
+    return { referenceId: { in: [...l.applicationIds, ...l.awardIds, ...l.awardYearIds] } };
   }
 
   @Can('payments.read')
   @Get()
   async list(@Query() q: PaymentQuery) {
     const where: Prisma.PaymentOrderWhereInput = {
+      AND: [await this.ofUniversity(q.universityId)],
       ...(q.refundDue ? { refundDue: { not: null }, status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } } : q.status ? { status: q.status } : { status: { not: 'CREATED' } }),
       ...(q.userId ? { userId: q.userId } : {}),
       ...(q.referenceId ? { referenceId: q.referenceId } : {}),

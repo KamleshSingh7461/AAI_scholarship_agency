@@ -4,8 +4,9 @@ import { apiPost, date, statusLabel } from '@aci/web-shared';
 import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
-import { Avatar, Button, Card, EmptyState, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
+import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { AwardYear, Paged } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 interface RenewalsResponse extends Paged<AwardYear> {
@@ -19,7 +20,9 @@ export default function RenewalsPage() {
   const rep = user?.role === 'UNIVERSITY_REP';
   const [status, setStatus] = useUrlState('status', 'DUE');
   const [page, setPage] = useUrlState('page', 1);
-  const { data, mutate } = useApi<RenewalsResponse>('/renewals', { status, page, pageSize: 25 });
+  const [q, setQ] = useUrlState('q', '');
+  const [university, setUniversity] = useUniversityFilter();
+  const { data, mutate } = useApi<RenewalsResponse>('/renewals', { status, q, universityId: university, page, pageSize: 25 });
 
   const remind = async (awardId: string) => {
     try {
@@ -61,7 +64,13 @@ export default function RenewalsPage() {
         ))}
       </div>
       <Card padded={false}>
-        <div className="border-b border-slate-100 p-4">
+        <div className="space-y-3 border-b border-slate-100 p-4">
+          <div className="flex flex-wrap gap-3">
+            <label className="relative block w-full max-w-md">
+              <Input aria-label="Search" placeholder="Student name or award no" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
+            </label>
+            <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
+          </div>
           <Tabs
             tabs={['DUE', 'OVERDUE', 'SUSPENDED', 'RENEWED', 'UPCOMING'].map((x) => ({ value: x, label: statusLabel(x), count: s[x] ?? 0 }))}
             value={status}

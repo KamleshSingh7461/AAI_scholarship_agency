@@ -205,7 +205,13 @@ export class VerifyDocumentDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) remarks?: string;
 }
 
+export class AthleteStatsQuery {
+  @IsOptional() @IsUUID() universityId?: string;
+}
+
 export class AthleteQuery extends PageQuery {
+  /** Our staff only: athletes who applied to this university, asked for it or have its scholarship */
+  @IsOptional() @IsUUID() universityId?: string;
   /** Without a status: everybody who has sent the profile. ALL also finds those who have not. */
   @IsOptional() @IsIn(['ALL', 'DRAFT', 'SUBMITTED', 'VERIFIED', 'CHANGES_REQUESTED', 'REJECTED']) status?: string;
   /** Submitted profiles only: where staff are with checking them (review-status.ts) */

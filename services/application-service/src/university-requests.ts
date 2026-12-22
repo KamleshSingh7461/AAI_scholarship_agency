@@ -44,6 +44,7 @@ class RequestUniversityDto {
 
 class RequestQuery extends PageQuery {
   @ApiPropertyOptional({ enum: STATUSES }) @IsOptional() @IsIn(STATUSES) status?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() universityId?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() athleteUserId?: string;
 }
 
@@ -302,7 +303,9 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
   }
 
   async list(q: RequestQuery) {
+    const picked = q.universityId ? { universityId: q.universityId } : {};
     const where: Prisma.UniversityRequestWhereInput = {
+      ...picked,
       ...(q.status ? { status: q.status } : {}),
       ...(q.athleteUserId ? { athleteUserId: q.athleteUserId } : {}),
       ...(q.q
@@ -320,7 +323,7 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
       // Members first (membership perk), then whoever has waited longest.
       this.prisma.universityRequest.findMany({ where, orderBy: [{ memberUntil: { sort: 'desc', nulls: 'last' } }, { requestedAt: 'asc' }], skip: q.skip, take: q.pageSize }),
       this.prisma.universityRequest.count({ where }),
-      this.prisma.universityRequest.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.universityRequest.groupBy({ by: ['status'], where: picked, _count: { _all: true } }),
     ]);
     const needs = await this.needsOf(items.map((r) => r.athleteUserId));
     return { ...toPage(items.map((r) => ({ ...r, profile: needs.get(r.athleteUserId) ?? null })), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };

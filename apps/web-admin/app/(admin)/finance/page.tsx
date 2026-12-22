@@ -4,13 +4,14 @@ import { useState } from 'react';
 import { useApi } from '@aci/web-shared/hooks';
 import { Card, PageHeader, PageLoader, Select, Stat, Table, Td, Th } from '@aci/web-shared/ui';
 import { MoneyPair, useDisplayCurrency } from '@/components/money';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { TaxInvoiceRegister } from '@/components/tax-invoice-register';
 
 type M = { inr: number; usd: number };
 interface Summary {
   fiscalYear: string;
   fx: { rate4: number; effectiveDate: string | null; source: string };
-  totals: { counted: M; paidOutFy: M; paidOutToDate: M; stillToPay: M; cashDisbursed: M; cashDisbursedFy: M; applicationFeesCollected: M; activeStudents: number; awards: number };
+  totals: { counted: M; paidOutFy: M; paidOutToDate: M; stillToPay: M; cashDisbursed: M; cashDisbursedFy: M; /** Null for one university: fees are booked without one */ applicationFeesCollected: M | null; activeStudents: number; awards: number };
   fySchedule: { fiscalYear: string; amount: M; recognized: M; studentsOnScholarship: number }[];
   byType: { durationYears: number; count: number; counted: M; paidOut: M; stillToPay: M }[];
   confirmation: { confirmed: M; awaiting: M; disputed: M; confirmedPct: number };
@@ -26,7 +27,8 @@ function fyOptions() {
 export default function FinancePage() {
   const [fy, setFy] = useState<string>('');
   const { display } = useDisplayCurrency();
-  const { data } = useApi<Summary>('/finance/summary', { fy: fy || undefined });
+  const [university, setUniversity] = useUniversityFilter();
+  const { data } = useApi<Summary>('/finance/summary', { fy: fy || undefined, universityId: university });
   const [selected, setSelected] = useState<string | null>(null);
   if (!data) return <PageLoader />;
   const pick = (m: M) => (display === 'INR' ? m.inr : m.usd);
@@ -40,9 +42,14 @@ export default function FinancePage() {
         breadcrumb="Home / Money & Value"
         subtitle="The moment a student signs, we count the FULL scholarship amount as money earned. We then pay it out (deliver it) to the university a bit at a time over the years of the scholarship."
         actions={
-          <Select value={fy || data.fiscalYear} onChange={(e) => setFy(e.target.value)} className="w-32">
-            {fyOptions().map((o) => <option key={o}>{o}</option>)}
-          </Select>
+          <div className="flex flex-wrap gap-3">
+            <UniversityFilter value={university} onChange={setUniversity} />
+            <div className="w-32">
+              <Select aria-label="Financial year" value={fy || data.fiscalYear} onChange={(e) => setFy(e.target.value)}>
+                {fyOptions().map((o) => <option key={o}>{o}</option>)}
+              </Select>
+            </div>
+          </div>
         }
       />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -155,14 +162,14 @@ export default function FinancePage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat label="Cash disbursed (all time)" value={<MoneyPair value={data.totals.cashDisbursed} compact />} sub="Company-funded benefits actually paid" />
-        <Stat label="Application fees collected" value={<MoneyPair value={data.totals.applicationFeesCollected} compact />} sub="Net of refunds, incl. GST" />
+        {data.totals.applicationFeesCollected && <Stat label="Application fees collected" value={<MoneyPair value={data.totals.applicationFeesCollected} compact />} sub="Net of refunds, incl. GST" />}
         <Stat label="FX rate in use" value={`₹${(data.fx.rate4 / 10000).toFixed(2)} / $`} sub={data.fx.source === 'DEFAULT' ? 'Default — set the rate in Settings' : `Set ${data.fx.effectiveDate?.slice(0, 10)}`} />
       </div>
       <p className="flex items-start gap-2 text-xs text-slate-500">
         Each scholarship keeps the USD/INR rate from the day it was granted, so historical totals never change when the rate is updated. The revenue-recognition policy (book in
         full at grant vs. year by year) is configurable and should be confirmed with the statutory auditor.
       </p>
-      <TaxInvoiceRegister />
+      <TaxInvoiceRegister universityId={university} />
     </div>
   );
 }

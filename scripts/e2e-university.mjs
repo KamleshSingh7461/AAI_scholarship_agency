@@ -245,6 +245,47 @@ const answered = await admin.get(staffPath);
 check(answered.status === 'INTERESTED' && answered.universityNote === 'We have one seat', 'our team gets the answer');
 await refused('answering twice', 'INVALID_TRANSITION', () => rival.post(`${R}/${req.id}/answer`, { interested: false }));
 
+console.log('6b. Our staff look at one university');
+const sum = (o) => Object.values(o ?? {}).reduce((a, b) => a + b, 0);
+const list = (who, p, u) => who.get(`${P}${p}${p.includes('?') ? '&' : '?'}pageSize=100${u ? `&universityId=${u.id}` : ''}`);
+const env1 = (await list(admin, '/esign/envelopes', uni)).items;
+for (const [p, ofUni, ofOther] of [
+  ['/applications', (x) => x.id === app.id, () => false],
+  ['/awards', (x) => x.id === awarded.award.id, () => false],
+  ['/applications/university-requests', () => false, (x) => x.id === req.id],
+  ['/esign/envelopes', (x) => x.referenceId === awarded.award.id, () => false],
+  ['/programs', (x) => x.id === prog.id, () => false],
+  ['/athletes?status=ALL', (x) => x.profileId === uma.profileId, (x) => x.profileId === asha.profileId],
+]) {
+  const [a, b] = await Promise.all([list(admin, p, uni), list(admin, p, other)]);
+  check(a.items.some(ofUni) === (p !== '/applications/university-requests'), `${p}: what belongs to the first university`);
+  check(b.items.some(ofOther) === ['/applications/university-requests', '/athletes?status=ALL'].includes(p), `${p}: what belongs to the second`);
+  const idOf = (x) => x.id ?? x.profileId;
+  check(!a.items.some((x) => b.items.some((y) => idOf(y) === idOf(x))), `${p}: nothing in both`);
+  for (const r of [a, b]) if (r.statusCounts && p !== '/programs') check(sum(r.statusCounts) === r.total, `${p}: the counts on the tabs follow: ${sum(r.statusCounts)} of ${r.total}`);
+}
+check(env1.length === 2, `both agreements of the scholarship: ${env1.length}`);
+const [d1, d2] = await Promise.all([uni, other].map((u) => admin.get(`${P}/awards/dashboard?period=all&universityId=${u.id}`)));
+check(d1.totals.students === 1 && sum(d1.pipeline) === (await list(admin, '/applications', uni)).total && d2.totals.students === 0 && sum(d2.pipeline) === 0, 'the dashboard counts one university');
+const [s1, s2] = await Promise.all([uni, other].map((u) => admin.get(`${P}/athletes/stats?universityId=${u.id}`)));
+check(sum(s1.byStatus) === 1 && sum(s2.byStatus) === 1, `athlete numbers: ${JSON.stringify([s1.byStatus, s2.byStatus])}`);
+const [f1, f2, fAll] = await Promise.all([admin.get(`${P}/finance/summary?universityId=${uni.id}`), admin.get(`${P}/finance/summary?universityId=${other.id}`), admin.get(`${P}/finance/summary`)]);
+check(f1.totals.applicationFeesCollected === null && f2.totals.applicationFeesCollected === null && fAll.totals.applicationFeesCollected, 'fees only for all universities together');
+check(JSON.stringify(f1.totals) !== JSON.stringify(f2.totals), 'the money of one university');
+check((await list(admin, '/payments', other)).total === 0 && (await admin.get(`${P}/payments/summary?universityId=${other.id}`)).collectedInr === 0, 'no payments for a university without any');
+check((await admin.get(`${P}/awards/tax-invoices?universityId=${other.id}`)).length === 0, 'nor invoices');
+check((await list(admin, '/renewals', other)).total === 0, 'nor renewals');
+// A university login must not reach another university this way.
+for (const p of ['/applications', '/awards', '/esign/envelopes', '/renewals', '/athletes', '/programs']) {
+  const [own, tried] = await Promise.all([list(rival, p), list(rival, p, uni)]);
+  const ids = new Set(own.items.map((x) => x.id ?? x.profileId));
+  check(tried.items.every((x) => ids.has(x.id ?? x.profileId)), `${p}: a university asking for another one sees nothing of it`);
+  if (tried.statusCounts) check(JSON.stringify(tried.statusCounts) === JSON.stringify(own.statusCounts), `${p}: nor in the counts`);
+}
+const rd = await rival.get(`${P}/awards/dashboard?period=all&universityId=${uni.id}`);
+check(rd.totals.students === 0 && sum(rd.pipeline) === 0, 'nor on its dashboard');
+await refused('support asking who applied where', 'FORBIDDEN', () => supporter.get(`${P}/athletes?universityId=${uni.id}`));
+
 console.log('7. The head and the staff of a university');
 const T = team;
 const add = (who, n, universityAccess) => who.post(T, { phone: `+9195${run}${n}`, fullName: `Colleague ${n}`, universityAccess });

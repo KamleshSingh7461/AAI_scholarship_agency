@@ -111,6 +111,7 @@ export class ConfirmationDto {
 
 export class DashboardQuery {
   @IsOptional() @IsIn(['month', 'quarter', 'year', 'all']) period?: 'month' | 'quarter' | 'year' | 'all';
+  @IsOptional() @IsUUID() universityId?: string;
 }
 
 export class SettleAgencyFeeDto {

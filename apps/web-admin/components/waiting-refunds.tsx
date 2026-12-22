@@ -23,13 +23,13 @@ interface Waiting {
 }
 
 /** Larger refunds that wait for a second person: all of them, or those of one payment. Shows nothing when there are none. */
-export function WaitingRefunds({ orderId, onDone }: { orderId?: string; onDone: () => void }) {
+export function WaitingRefunds({ orderId, filtered, onDone }: { orderId?: string; /** The page shows one university, this list still all of them */ filtered?: boolean; onDone: () => void }) {
   const { user } = useAuth();
   const { data, mutate } = useApi<Waiting[]>(can(user, 'payments.refund') ? '/payments/refunds/waiting' : null);
   const rows = (data ?? []).filter((r) => !orderId || r.orderId === orderId);
   if (!rows.length) return null;
   return (
-    <Card title="Refunds waiting for approval" subtitle="Somebody other than the person who asked has to approve them. No money has moved yet." padded={false} className="mb-6">
+    <Card title="Refunds waiting for approval" subtitle={`${filtered ? 'From all universities. ' : ''}Somebody other than the person who asked has to approve them. No money has moved yet.`} padded={false} className="mb-6">
       <ul className="divide-y divide-slate-100">
         {rows.map((r) => (
           <Item

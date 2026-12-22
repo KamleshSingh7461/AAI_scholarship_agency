@@ -9,7 +9,8 @@ import { Avatar, Button, Card, EmptyState, Input, PageHeader, PageLoader, Pagina
 import { DownloadList } from '@/components/download-list';
 import { Money } from '@/components/money';
 import { AwardScholarshipModal } from '@/components/award-scholarship';
-import type { Award, Paged, University } from '@/lib/types';
+import type { Award, Paged } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 const STATUS_TABS = ['', 'ACTIVE', 'PENDING_SIGNATURE', 'RENEWAL_DUE', 'SUSPENDED', 'COMPLETED', 'EXPIRED', 'REVOKED'];
@@ -18,7 +19,7 @@ export default function StudentsPage() {
   const { user } = useAuth();
   const [q, setQ] = useUrlState('q', '');
   const [status, setStatus] = useUrlState('status', '');
-  const [universityId, setUniversityId] = useUrlState('university', '');
+  const [universityId, setUniversityId] = useUniversityFilter();
   const [sport, setSport] = useUrlState('sport', '');
   const [durationYears, setDuration] = useUrlState('years', '');
   const [page, setPage] = useUrlState('page', 1);
@@ -26,7 +27,6 @@ export default function StudentsPage() {
   const [awardOpen, setAwardOpen] = useState(false);
   const { data, mutate } = useApi<Paged<Award>>('/awards', { q, status, universityId, sport, durationYears, page, pageSize: 25 });
   const rep = user?.role === 'UNIVERSITY_REP';
-  const { data: unis } = useApi<Paged<University>>('/universities', { pageSize: 100 });
 
   return (
     <div>
@@ -70,10 +70,7 @@ export default function StudentsPage() {
             <label className="relative">
               <Input placeholder="Name, student ID, award no, WhatsApp…" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
             </label>
-            {!rep && <Select value={universityId} onChange={(e) => (setUniversityId(e.target.value), setPage(1))}>
-              <option value="">School: All</option>
-              {unis?.items.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </Select>}
+            <UniversityFilter className="w-full" value={universityId} onChange={(v) => (setUniversityId(v), setPage(1))} />
             <Input placeholder="Sport: All" value={sport} onChange={(e) => (setSport(e.target.value), setPage(1))} />
             <Select value={durationYears} onChange={(e) => (setDuration(e.target.value), setPage(1))}>
               <option value="">Type: All</option>

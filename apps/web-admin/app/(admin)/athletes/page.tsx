@@ -7,6 +7,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Badge, Card, EmptyState, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { DocumentMarks, LastChecked, MarksLegend, REVIEW_LABEL, ReviewBadge, type ProfileReview, type ReviewState } from '@/components/document-review';
 import type { Paged } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 interface AthleteRow {
@@ -35,9 +36,10 @@ export default function AthletesPage() {
   const [status, setStatus] = useUrlState('status', user?.role === 'UNIVERSITY_REP' ? 'VERIFIED' : 'SUBMITTED');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
+  const [university, setUniversity] = useUniversityFilter();
   const [review, setReview] = useUrlState<string>('review', '', REVIEW_FILTERS);
-  const { data } = useApi<Paged<AthleteRow>>('/athletes', { status, q, page, pageSize: 25, review: status === 'SUBMITTED' ? review : '' });
-  const { data: stats } = useApi<{ byStatus: Record<string, number>; review?: Record<ReviewState, number>; bySport: { sport: string; count: number }[] }>('/athletes/stats');
+  const { data } = useApi<Paged<AthleteRow>>('/athletes', { status, q, universityId: university, page, pageSize: 25, review: status === 'SUBMITTED' ? review : '' });
+  const { data: stats } = useApi<{ byStatus: Record<string, number>; review?: Record<ReviewState, number>; bySport: { sport: string; count: number }[] }>('/athletes/stats', { universityId: university });
 
   return (
     <div>
@@ -49,9 +51,13 @@ export default function AthletesPage() {
       </div>
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
-          <label className="relative block max-w-md">
-            <Input placeholder="Name, athlete ID, phone, email" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
-          </label>
+          <div className="flex flex-wrap gap-3">
+            <label className="relative block w-full max-w-md">
+              <Input placeholder="Name, athlete ID, phone, email" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
+            </label>
+            <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
+          </div>
+          {university && <p className="text-xs text-slate-500">Athletes who applied to this university, asked for it or have its scholarship.</p>}
           <Tabs
             tabs={['SUBMITTED', 'VERIFIED', 'CHANGES_REQUESTED', 'REJECTED', 'DRAFT'].map((s) => ({ value: s, label: statusLabel(s), count: stats?.byStatus[s] ?? 0 }))}
             value={status}

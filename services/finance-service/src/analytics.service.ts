@@ -35,14 +35,16 @@ export class AnalyticsService {
   ) {}
 
   /** Everything on the "Money & Value" page, in both INR and USD. */
-  async summary(fyParam?: string) {
+  /** Everything, or one university. Fees are booked without a university, so for one university they are left out (null). */
+  async summary(fyParam?: string, universityId?: string) {
+    const of = universityId ? { universityId } : {};
     const fy = fyParam ?? fiscalYearOf(new Date());
     const { from, to } = fyRange(fy);
     const [awards, schedule, journals, disb] = await Promise.all([
-      this.prisma.awardLedger.findMany(),
-      this.prisma.expenseSchedule.findMany({ include: { award: { select: { usdInrRate4: true, durationYears: true, currency: true } } } }),
-      this.prisma.journalEntry.findMany({ where: { type: { in: ['SCHOLARSHIP_GRANT', 'RATABLE_REVENUE', 'REVENUE_REVERSAL', 'FEE_INCOME', 'FEE_REFUND'] } }, include: { lines: true } }),
-      this.prisma.disbursement.findMany(),
+      this.prisma.awardLedger.findMany({ where: of }),
+      this.prisma.expenseSchedule.findMany({ where: { award: of }, include: { award: { select: { usdInrRate4: true, durationYears: true, currency: true } } } }),
+      this.prisma.journalEntry.findMany({ where: { ...of, type: { in: ['SCHOLARSHIP_GRANT', 'RATABLE_REVENUE', 'REVENUE_REVERSAL', 'FEE_INCOME', 'FEE_REFUND'] } }, include: { lines: true } }),
+      this.prisma.disbursement.findMany({ where: of }),
     ]);
 
     const counted = zero();
@@ -137,7 +139,7 @@ export class AnalyticsService {
         stillToPay,
         cashDisbursed,
         cashDisbursedFy,
-        applicationFeesCollected: fees,
+        applicationFeesCollected: universityId ? null : fees,
         activeStudents: awards.filter((a) => ['ACTIVE', 'RENEWAL_DUE'].includes(a.status)).length,
         awards: awards.length,
       },

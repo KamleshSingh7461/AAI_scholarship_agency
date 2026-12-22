@@ -29,6 +29,20 @@ export const CONTACT_DOCUMENT_TYPES = ['GOVT_ID', 'ADDRESS_PROOF'];
 
 export const isUniversityRep = (u: AuthUser | undefined): boolean => u?.role === Role.UNIVERSITY_REP;
 
+/**
+ * Everything that hangs on one university, for our own staff filtering a list by it. Unlike UniversityScope it also has
+ * what has not reached the university yet, so it must never decide what a university login may see.
+ */
+export interface UniversityLinks {
+  /** Athletes who applied to it, asked for it, or have its scholarship */
+  athleteUserIds: string[];
+  applicationIds: string[];
+  awardIds: string[];
+  awardYearIds: string[];
+}
+
+export const fetchUniversityLinks = (http: InternalHttpClient, universityId: string) => http.get<UniversityLinks>('application', `/internal/universities/${universityId}/links`);
+
 export async function fetchUniversityScope(http: InternalHttpClient, u: AuthUser): Promise<UniversityScope> {
   if (!u.universityId) {
     throw new ForbiddenException({ message: 'Your account is not linked to a university', code: 'NO_UNIVERSITY' });

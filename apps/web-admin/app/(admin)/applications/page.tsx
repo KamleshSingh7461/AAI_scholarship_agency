@@ -10,6 +10,7 @@ import { DownloadList } from '@/components/download-list';
 import { Money } from '@/components/money';
 import type { Application, Paged } from '@/lib/types';
 import { useRequestCounts } from '@/lib/new-requests';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 /** Not a status: approvals one person recorded and a second has to confirm. */
@@ -35,8 +36,9 @@ function ApplicationsInner() {
   const [status, setStatus] = useUrlState('status', rep ? 'FORWARDED_TO_UNIVERSITY' : 'SUBMITTED', rep ? UNIVERSITY_PIPELINE : PIPELINE);
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
+  const [university, setUniversity] = useUniversityFilter();
   const query = status === TO_CONFIRM ? { approval: 'waiting' } : { status, ...(rep && status === 'FORWARDED_TO_UNIVERSITY' ? { approval: 'none' } : {}) };
-  const { data } = useApi<Paged<Application> & { awaitingApproval?: number }>('/applications', { ...query, q, page, pageSize: 25 });
+  const { data } = useApi<Paged<Application> & { awaitingApproval?: number }>('/applications', { ...query, q, universityId: university, page, pageSize: 25 });
   const counts = data?.statusCounts ?? {};
   const toConfirm = data?.awaitingApproval ?? 0;
   const countOf = (s: string) => {
@@ -44,7 +46,7 @@ function ApplicationsInner() {
     if (!s) return Object.values(counts).reduce((a, b) => a + b, 0);
     return (counts[s] ?? 0) - (rep && s === 'FORWARDED_TO_UNIVERSITY' ? toConfirm : 0);
   };
-  const { fresh, checking, interested } = useRequestCounts();
+  const { fresh, checking, interested } = useRequestCounts(university);
   const waiting = fresh + checking + interested;
   const pick = (v: string) => {
     setStatus(v);
@@ -84,14 +86,17 @@ function ApplicationsInner() {
       />
       {waiting > 0 && (
         <Alert tone="info" className="mb-4" title={`${waiting} athlete application${waiting === 1 ? '' : 's'} to universities without a listed scholarship`}>
-          They are under <Link href="/university-requests" className="font-semibold underline">University requests</Link>, and come here once the university says yes.
+          They are under <Link href={`/university-requests${university ? `?university=${university}` : ''}`} className="font-semibold underline">University requests</Link>, and come here once the university says yes.
         </Alert>
       )}
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
-          <label className="relative block max-w-md">
-            <Input placeholder="Search name, application no, athlete ID, phone" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
-          </label>
+          <div className="flex flex-wrap gap-3">
+            <label className="relative block w-full max-w-md">
+              <Input placeholder="Search name, application no, athlete ID, phone" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
+            </label>
+            <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
+          </div>
           <Tabs
             tabs={(rep ? UNIVERSITY_PIPELINE : PIPELINE).map((s) => ({ value: s, label: rep && s ? UNIVERSITY_STAGE[s] : s === TO_CONFIRM ? 'Approval to confirm' : s ? statusLabel(s) : 'All', count: countOf(s) }))}
             value={status}

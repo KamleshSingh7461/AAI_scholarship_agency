@@ -10,6 +10,7 @@ import { Button, Card, Input, PageHeader, PageLoader, Pagination, Stat, StatusBa
 import { RefundModal } from '@/components/refund-modal';
 import { WaitingRefunds } from '@/components/waiting-refunds';
 import type { Paged } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 interface Order {
@@ -35,11 +36,12 @@ export default function PaymentsPage() {
   const [status, setStatus] = useUrlState('status', 'PAID');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
+  const [university, setUniversity] = useUniversityFilter();
   const [refund, setRefund] = useState<Order | null>(null);
-  const { data, mutate } = useApi<Paged<Order>>('/payments', status === 'REFUND_DUE' ? { refundDue: '1', q, page, pageSize: 25 } : { status, q, page, pageSize: 25 });
-  const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', pageSize: 1 });
+  const { data, mutate } = useApi<Paged<Order>>('/payments', { ...(status === 'REFUND_DUE' ? { refundDue: '1' } : { status }), q, universityId: university, page, pageSize: 25 });
+  const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', universityId: university, pageSize: 1 });
   const canSummary = can(user, 'payments.read');
-  const { data: summary } = useApi<{ collectedInr: number; refundedInr: number; netInr: number; taxInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null);
+  const { data: summary } = useApi<{ collectedInr: number; refundedInr: number; netInr: number; taxInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null, { universityId: university });
 
   return (
     <div>
@@ -56,7 +58,7 @@ export default function PaymentsPage() {
           <Stat label="GST in net" value={money(summary.taxInr, 'INR')} />
         </div>
       )}
-      <WaitingRefunds onDone={() => void mutate()} />
+      <WaitingRefunds filtered={!!university} onDone={() => void mutate()} />
       {!!due?.total && status !== 'REFUND_DUE' && (
         <button
           type="button"
@@ -68,9 +70,13 @@ export default function PaymentsPage() {
       )}
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
-          <label className="relative block max-w-md">
-            <Input placeholder="Receipt no, transaction id, description" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
-          </label>
+          <div className="flex flex-wrap gap-3">
+            <label className="relative block w-full max-w-md">
+              <Input placeholder="Receipt no, transaction id, description" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
+            </label>
+            <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
+          </div>
+          {university && <p className="text-xs text-slate-500">Fees for this university’s applications and scholarships. Membership payments belong to no university, so they are left out.</p>}
           <Tabs tabs={['PAID', 'REFUND_DUE', 'PENDING', 'FAILED', 'REFUNDED', 'EXPIRED', ''].map((s) => ({ value: s, label: s === 'REFUND_DUE' ? `Refund due${due?.total ? ` (${due.total})` : ''}` : s || 'All' }))} value={status} onChange={(v) => (setStatus(v), setPage(1))} />
         </div>
         {!data ? (

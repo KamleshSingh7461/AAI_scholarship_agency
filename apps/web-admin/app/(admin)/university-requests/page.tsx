@@ -8,6 +8,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageH
 import { ConvertModal } from '@/components/convert-request';
 import { ReviewBadge, type ReviewState } from '@/components/document-review';
 import type { Paged, University } from '@/lib/types';
+import { UniversityFilter, useUniversityFilter } from '@/components/university-filter';
 import { useUrlState } from '@/lib/url-state';
 
 export interface UniversityRequest {
@@ -54,7 +55,8 @@ function Inner() {
   const [status, setStatus] = useUrlState('status', 'NEW', STATUSES);
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
-  const { data, error, mutate } = useApi<Paged<UniversityRequest>>('/applications/university-requests', { status, q, page, pageSize: 25 });
+  const [university, setUniversity] = useUniversityFilter();
+  const { data, error, mutate } = useApi<Paged<UniversityRequest>>('/applications/university-requests', { status, q, universityId: university, page, pageSize: 25 });
   const counts = data?.statusCounts ?? {};
 
   return (
@@ -66,10 +68,13 @@ function Inner() {
       />
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
-          <label className="relative block max-w-md">
-            <span className="sr-only">Search</span>
-            <Input placeholder="Search name, athlete ID, phone, university" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
-          </label>
+          <div className="flex flex-wrap gap-3">
+            <label className="relative block w-full max-w-md">
+              <span className="sr-only">Search</span>
+              <Input placeholder="Search name, athlete ID, phone" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
+            </label>
+            <UniversityFilter value={university} onChange={(v) => (setUniversity(v), setPage(1))} />
+          </div>
           <Tabs
             tabs={STATUSES.map((s) => ({ value: s, label: LABEL[s], count: s ? (counts[s] ?? 0) : Object.values(counts).reduce((a, b) => a + b, 0) }))}
             value={status}

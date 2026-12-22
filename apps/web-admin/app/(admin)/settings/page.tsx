@@ -6,6 +6,7 @@ import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { StaffPhones } from '@/components/staff-phones';
+import { UniversityFilter } from '@/components/university-filter';
 import type { Paged, University } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -68,7 +69,8 @@ function UsersTab() {
   const toast = useToast();
   const { user: me } = useAuth();
   const [role, setRole] = useState('');
-  const { data, mutate } = useApi<Paged<StaffUser>>('/auth/users', { role: role || undefined, kind: 'staff', pageSize: 100 });
+  const [university, setUniversity] = useState('');
+  const { data, mutate } = useApi<Paged<StaffUser>>('/auth/users', { role: role || undefined, universityId: university || undefined, kind: 'staff', pageSize: 100 });
   const { data: unis } = useApi<Paged<University>>('/universities', { pageSize: 100 });
   const [form, setForm] = useState<null | { id?: string; phone: string; fullName: string; email: string; roles: string[]; was?: StaffUser; universityId: string; status?: string }>(null);
   const superAdmin = hasRole(me, 'SUPER_ADMIN');
@@ -103,6 +105,7 @@ function UsersTab() {
       subtitle="Staff log in with an OTP to their registered mobile number. Disabling a user or changing their role signs them out everywhere."
       actions={
         <>
+          <UniversityFilter className="w-60" value={university} onChange={setUniversity} />
           <Select className="w-44" value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="">All roles</option>
             {Object.keys(ROLE_HELP).map((r) => <option key={r} value={r}>{statusLabel(r)}</option>)}

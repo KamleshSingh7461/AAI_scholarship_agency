@@ -4,7 +4,7 @@ import { Cron } from '@nestjs/schedule';
 import type { Request } from 'express';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 import { AgreementType, EnvelopeStatus, Role } from '@aci/contracts';
-import { API, AuditService, Can, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, Can, ClientIp, CurrentUser, fetchUniversityLinks, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { EsignService, type CreateEnvelopeInput } from './esign.service';
 import { PrismaService } from './prisma.service';
 import type { Prisma } from './generated/prisma';
@@ -30,6 +30,8 @@ class EnvelopeQuery extends PageQuery {
   @IsOptional() @IsIn(Object.values(AgreementType)) agreementType?: string;
   @IsOptional() @IsUUID() signerUserId?: string;
   @IsOptional() @IsUUID() referenceId?: string;
+  /** Our staff only: a university always sees its own */
+  @IsOptional() @IsUUID() universityId?: string;
 }
 
 class TemplateDto {
@@ -135,9 +137,9 @@ export class StaffEnvelopeController {
   ) {}
 
   /** University reps only see envelopes for their university's awards and award years; staff see everything. */
-  private async scope(u: AuthUser): Promise<Prisma.EnvelopeWhereInput> {
-    if (!isUniversityRep(u)) return {};
-    const s = await fetchUniversityScope(this.http, u);
+  private async scope(u: AuthUser, universityId?: string): Promise<Prisma.EnvelopeWhereInput> {
+    if (!isUniversityRep(u) && !universityId) return {};
+    const s = isUniversityRep(u) ? await fetchUniversityScope(this.http, u) : await fetchUniversityLinks(this.http, universityId!);
     return {
       OR: [
         { referenceType: 'AWARD', referenceId: { in: s.awardIds } },
@@ -148,7 +150,7 @@ export class StaffEnvelopeController {
 
   @Get('envelopes')
   async list(@Query() q: EnvelopeQuery, @CurrentUser() u: AuthUser) {
-    const scope = await this.scope(u);
+    const scope = await this.scope(u, q.universityId);
     const where: Prisma.EnvelopeWhereInput = {
       AND: [scope],
       ...(q.status ? { status: q.status } : {}),
