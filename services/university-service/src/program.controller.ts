@@ -1,18 +1,19 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@aci/contracts';
-import { API, CurrentUser, Internal, Public, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, Can, CurrentUser, Internal, Public, toPage, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { isOpen, programValue, ProgramService } from './program.service';
 import { SeatService } from './seat.service';
 import { FxClient } from './fx.client';
-import { CatalogQuery, CreateProgramDto, ProgramQuery, SeatDto, UpdateProgramDto } from './dto';
+import { CatalogQuery, CreateProgramDto, ProgramQuery, PublishDto, ReturnDto, SeatDto, UpdateProgramDto } from './dto';
 import { assertUniversityScope } from './university.controller';
+import { ownRemarks } from './second-person';
 import type { Prisma } from './generated/prisma';
 
 @ApiTags('programs (staff)')
 @Controller(`${API}/programs`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('catalogue.read')
 export class ProgramController {
   constructor(
     private readonly prisma: PrismaService,
@@ -20,11 +21,18 @@ export class ProgramController {
     private readonly fx: FxClient,
   ) {}
 
+  private async assertOwn(id: string, u: AuthUser) {
+    const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, select: { universityId: true } });
+    if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
+    assertUniversityScope(u, p.universityId);
+  }
+
   @Get()
   async list(@Query() q: ProgramQuery, @CurrentUser() u: AuthUser) {
     const where: Prisma.ScholarshipProgramWhereInput = {
       ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : q.universityId ? { universityId: q.universityId } : {}),
       ...(q.status ? { status: q.status } : { status: { not: 'ARCHIVED' } }),
+      ...(q.waiting ? { submittedAt: { not: null } } : {}),
       ...(q.durationYears ? { durationYears: q.durationYears } : {}),
       ...(q.sport ? { eligibleSports: { has: q.sport } } : {}),
       ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { code: { contains: q.q, mode: 'insensitive' } }] } : {}),
@@ -34,7 +42,7 @@ export class ProgramController {
       this.prisma.scholarshipProgram.count({ where }),
       this.fx.usdInrRate4(),
     ]);
-    return toPage(await Promise.all(items.map((p) => this.programs.present(p, rate))), total, q);
+    return toPage(await Promise.all(items.map((p) => this.programs.present(ownRemarks(p, u), rate))), total, q);
   }
 
   @Get(':id')
@@ -42,36 +50,56 @@ export class ProgramController {
     const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, include: { university: true, allocation: true } });
     if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
     assertUniversityScope(u, p.universityId);
-    return this.programs.present(p);
+    return this.programs.present(ownRemarks(p, u));
   }
 
-  @Roles(Role.ADMIN)
+  /** Our team for any university; a university's own people propose for theirs. Either way a second person of ours publishes it. */
+  @Can('catalogue.edit', 'catalogue.propose')
   @Post()
   create(@Body() dto: CreateProgramDto, @CurrentUser() u: AuthUser) {
+    assertUniversityScope(u, dto.universityId);
     return this.programs.create(dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.edit', 'catalogue.propose')
   @Patch(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProgramDto, @CurrentUser() u: AuthUser) {
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProgramDto, @CurrentUser() u: AuthUser) {
+    await this.assertOwn(id, u);
     return this.programs.update(id, dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.publish')
   @Post(':id/publish')
   @HttpCode(200)
-  publish(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.programs.setStatus(id, 'PUBLISHED', u);
+  publish(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PublishDto, @CurrentUser() u: AuthUser) {
+    return this.programs.publish(id, dto, u);
   }
 
-  @Roles(Role.ADMIN)
+  /** Tells the people who publish that a draft is ready. */
+  @Can('catalogue.edit', 'catalogue.propose')
+  @Post(':id/submit')
+  @HttpCode(200)
+  async submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    await this.assertOwn(id, u);
+    return this.programs.submit(id, u);
+  }
+
+  /** Second person: sends a draft or a waiting edit back with what has to change. */
+  @Can('catalogue.publish')
+  @Post(':id/return')
+  @HttpCode(200)
+  sendBack(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReturnDto, @CurrentUser() u: AuthUser) {
+    return this.programs.sendBack(id, dto.note, u);
+  }
+
+  @Can('catalogue.publish')
   @Post(':id/close')
   @HttpCode(200)
   close(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.programs.setStatus(id, 'CLOSED', u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('catalogue.publish')
   @Post(':id/archive')
   @HttpCode(200)
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -147,7 +175,8 @@ export class CatalogController {
   @Get('programs/:slug')
   async get(@Param('slug') slug: string) {
     const p = await this.prisma.scholarshipProgram.findFirst({
-      where: { OR: [{ slug }, ...(/^[0-9a-f-]{36}$/.test(slug) ? [{ id: slug }] : [])], status: { in: ['PUBLISHED', 'CLOSED'] } },
+      // A closed one that was never published was made for a single athlete: it has no public page of its own.
+      where: { OR: [{ slug, publishedAt: { not: null } }, ...(/^[0-9a-f-]{36}$/.test(slug) ? [{ id: slug }] : [])], status: { in: ['PUBLISHED', 'CLOSED'] } },
       include: { university: true },
     });
     if (!p) throw new NotFoundException({ message: 'Scholarship not found', code: 'NOT_FOUND' });
@@ -244,6 +273,16 @@ export class InternalUniversityController {
     const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, include: { university: true } });
     if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
     return this.programs.present(p);
+  }
+
+  /** The agreements and letters of one university (document-service: which files its own people may open) */
+  @Get('universities/:id/documents')
+  async documents(@Param('id', ParseUUIDPipe) universityId: string): Promise<string[]> {
+    const [agreements, allocations] = await Promise.all([
+      this.prisma.partnershipAgreement.findMany({ where: { universityId }, select: { documentId: true } }),
+      this.prisma.scholarshipAllocation.findMany({ where: { universityId }, select: { transferLetterDocumentId: true, valuationLetterDocumentId: true } }),
+    ]);
+    return [...agreements.map((a) => a.documentId), ...allocations.flatMap((a) => [a.transferLetterDocumentId, a.valuationLetterDocumentId])].filter((id): id is string => !!id);
   }
 
   @Get('universities/:id')

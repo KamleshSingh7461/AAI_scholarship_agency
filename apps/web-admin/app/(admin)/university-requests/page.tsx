@@ -27,6 +27,9 @@ export interface UniversityRequest {
   sentAt: string | null;
   sentTo: string | null;
   sentVia: string | null;
+  /** The university's own answer from its portal */
+  universityNote?: string | null;
+  answeredAt?: string | null;
   docsAskedAt: string | null;
   docsAskCount: number;
   /** Null when the profile could not be read just now */
@@ -35,7 +38,7 @@ export interface UniversityRequest {
 
 const STATUSES = ['NEW', 'IN_REVIEW', 'SENT', 'INTERESTED', 'CONVERTED', 'NOT_SELECTED', 'WITHDRAWN', ''];
 const LABEL: Record<string, string> = { '': 'All', NEW: 'New', IN_REVIEW: 'Being checked', SENT: 'Sent to university', INTERESTED: 'Interested', CONVERTED: 'Application created', NOT_SELECTED: 'Not selected', WITHDRAWN: 'Withdrawn' };
-const VIA: Record<string, string> = { EMAIL: 'Email', WHATSAPP: 'WhatsApp', PHONE: 'Phone call', IN_PERSON: 'In person' };
+const VIA: Record<string, string> = { PORTAL: 'University portal (they get a message to sign in)', EMAIL: 'Email', WHATSAPP: 'WhatsApp', PHONE: 'Phone call', IN_PERSON: 'In person' };
 const OPEN = ['NEW', 'IN_REVIEW', 'SENT', 'INTERESTED'];
 
 /** Athletes who applied to a university without an open scholarship. Members are listed first. */
@@ -160,7 +163,7 @@ function RequestRow({ r, onSaved }: { r: UniversityRequest; onSaved: () => void 
         <p className="text-xs text-slate-500">Applied {date(r.requestedAt)}</p>
         {r.sentAt && (
           <p className="text-xs text-slate-500">
-            Sent {date(r.sentAt)} to {r.sentTo}{r.sentVia ? ` (${VIA[r.sentVia] ?? r.sentVia})` : ''}
+            Sent {date(r.sentAt)} to {r.sentTo}{r.sentVia ? ` (${VIA[r.sentVia] ?? r.sentVia})` : ''}{r.answeredAt ? `. The university answered in its portal ${date(r.answeredAt)}${r.universityNote ? `: ${r.universityNote}` : ''}` : ''}
           </p>
         )}
       </Td>
@@ -318,13 +321,16 @@ function SentModal({ r, busy, onClose, onSave }: { r: UniversityRequest; busy: b
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={busy} disabled={!to.trim()} onClick={() => onSave(to, via)}>Save and tell the athlete</Button>
+          <Button loading={busy} disabled={!to.trim() && via !== 'PORTAL'} onClick={() => onSave(to, via)}>Save and tell the athlete</Button>
         </>
       }
     >
       <div className="space-y-4">
         <p className="text-sm text-slate-700">
-          Send the summary to the university yourself first. This page only records it, and {r.athleteName} gets a WhatsApp message that the application was sent.
+          {via === 'PORTAL'
+            ? 'The university sees the summary in its portal, answers there, and its people get an email.'
+            : 'Send the summary to the university yourself first. It also appears in the portal of the university.'}{' '}
+          {r.athleteName} gets a WhatsApp message that the application was sent.
         </p>
         <Field
           label="Who received it"

@@ -102,6 +102,15 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     samples: { name: 'Kamlesh Singh', universityName: 'IES University, Bhopal', nextStep: 'Upload your ID documents and add one reference.' },
   },
   {
+    key: 'application_confirm',
+    name: 'aci_application_confirm',
+    header: { text: 'Confirm your application' },
+    body: 'Dear {{1}},\n\nYour scholarship application to *{{2}}* is ready.\n\n*Programme:* {{3}}\n\nBefore we send it to the university, please choose your course and read and accept the admin fee terms.',
+    params: ['name', 'universityName', 'programName'],
+    button: { text: 'Confirm application', portal: 'student', path: 'applications/{{applicationId}}' },
+    samples: { name: 'Kamlesh Singh', universityName: 'IES University, Bhopal', programName: 'Sports scholarship (3-Year)', applicationId: '3f0c1f0e-6f0e-4d5b-9b0a-2f1f6f1d2c3b' },
+  },
+  {
     key: 'university_request_not_selected',
     name: 'aci_university_request_not_selected',
     header: { text: 'Application update' },
@@ -298,6 +307,15 @@ export const WA_TEMPLATES: WaTemplateDef[] = [
     params: ['role'],
     button: { text: 'Open staff portal', portal: 'admin', path: 'login' },
     samples: { role: 'Reviewer' },
+  },
+  {
+    key: 'university_new_application',
+    name: 'aci_university_new_application',
+    header: { text: 'Application to review' },
+    body: 'Dear {{1}},\n\nApplication *{{2}}* has been sent to *{{3}}* and is waiting for your decision.\n\nSign in to see the athlete and the documents.',
+    params: ['name', 'reference', 'universityName'],
+    button: { text: 'Review application', portal: 'admin', path: 'applications' },
+    samples: { name: 'Registrar', reference: 'APP-2026-J3G4V8', universityName: 'IES University, Bhopal' },
   },
   {
     key: 'referral_code',

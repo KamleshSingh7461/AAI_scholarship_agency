@@ -1,15 +1,19 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Events, Role, sportEligible } from '@aci/contracts';
-import { APP_CONFIG, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
+import { courseOffered, Events, hasRole, Role, sportEligible, type StaffPushRequestedEvent, type UniversityAlertEvent } from '@aci/contracts';
+import { APP_CONFIG, assertSecondPerson, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { Clients, type AthleteSummary, type ProgramView } from './clients';
 import { AwardService } from './award.service';
 import { ApplicationStateMachine } from './state-machine';
-import { CONSENT_VERSION, consentRecord, consentTerms, formatPct } from './consent';
+import { CONSENT_VERSION, consentNote, consentRecord, consentTerms, waitsForAthlete, WITH_OUR_TEAM, type ConsentRecord } from './consent';
 import { DEAD, REQUEST_ACTIVE, TERMINAL, freeLimitReached, limitMessage } from './free-limits';
-import type { CreateApplicationDto, StaffCreateApplicationDto, UniversityDecisionDto } from './dto';
+import { universitySees } from './university-view';
+import type { AgencyConsentDto, ConfirmApplicationDto, ConfirmApprovalDto, CreateApplicationDto, StaffCreateApplicationDto, UniversityDecisionDto } from './dto';
 import type { Application, Prisma } from './generated/prisma';
+
+const NOTHING_WAITING = { approvalRecordedById: null, approvalRecordedByRole: null, approvalRecordedAt: null, approvalNote: null, approvalDocumentId: null };
+const NOT_RETURNED = { approvalReturnedAt: null, approvalReturnReason: null };
 
 @Injectable()
 export class ApplicationService {
@@ -103,22 +107,95 @@ export class ApplicationService {
     return consentTerms(this.feeTerms(), athlete, program);
   }
 
+  /** Consent is rebuilt here from server-side data; the client only says which version it showed and that it was accepted. */
+  private acceptedConsent(athlete: AthleteSummary, program: ProgramView, given: AgencyConsentDto, meta: { ip?: string; userAgent?: string }): ConsentRecord {
+    if (!given?.accepted) throw new BadRequestException({ message: 'You must accept the admin fee terms to apply', code: 'CONSENT_REQUIRED' });
+    if (given.version !== CONSENT_VERSION) {
+      throw new ConflictException({ message: 'The admin fee terms have been updated. Please reload the page and review them again.', code: 'CONSENT_OUTDATED' });
+    }
+    if (athlete.isMinor && !given.guardianName?.trim()) {
+      throw new BadRequestException({ message: 'You are under 18: a parent or guardian must give this consent and enter their name', code: 'GUARDIAN_CONSENT_REQUIRED' });
+    }
+    return consentRecord(consentTerms(this.feeTerms(), athlete, program, given.guardianName), athlete.fullName ?? 'Athlete', meta);
+  }
+
+  // --- An application our team made from an "Apply here" request: the athlete chooses the course and accepts the fee ---
+
+  /** Asks (or reminds) the athlete. Until they answer, the application stays with our team. */
+  async askToConfirm(tx: Prisma.TransactionClient, app: Pick<Application, 'id' | 'athleteUserId' | 'whatsappNumber' | 'athleteName' | 'universityName' | 'programName'>) {
+    const { count } = await tx.application.updateMany({
+      where: { id: app.id, agencyConsentAt: null, status: { in: WITH_OUR_TEAM } },
+      data: { confirmAskedAt: new Date(), confirmAskCount: { increment: 1 } },
+    });
+    if (!count) return;
+    await this.outbox.add(tx, Events.NotificationRequested, {
+      templateKey: 'application_confirm',
+      userId: app.athleteUserId,
+      to: { whatsapp: app.whatsappNumber },
+      channels: ['WHATSAPP'],
+      data: { name: app.athleteName, universityName: app.universityName, programName: app.programName, applicationId: app.id },
+    });
+  }
+
+  private async mineToConfirm(id: string, user: AuthUser) {
+    const app = await this.get(id);
+    this.assertCanView(app, user);
+    return { app, program: app.programSnapshot as unknown as ProgramView };
+  }
+
+  /** The courses to choose from and the fee terms, for the scholarship as it stands in this application. */
+  async confirmTerms(id: string, user: AuthUser) {
+    const { app, program } = await this.mineToConfirm(id, user);
+    if (!waitsForAthlete(app)) throw this.nothingToConfirm();
+    const athlete = await this.clients.athleteByUser(user.id);
+    return { ...consentTerms(this.feeTerms(), athlete, program), courses: program.courses ?? [], preferredCourse: app.preferredCourse };
+  }
+
+  async confirm(id: string, user: AuthUser, dto: ConfirmApplicationDto, meta: { ip?: string; userAgent?: string } = {}) {
+    const { app, program } = await this.mineToConfirm(id, user);
+    // A second tap is not an error: the first one already did it.
+    if (app.confirmAskedAt && app.agencyConsentAt) return app;
+    if (!waitsForAthlete(app)) throw this.nothingToConfirm();
+    const courses = program.courses ?? [];
+    const course = courses.length ? courseOffered(courses, dto.preferredCourse) : dto.preferredCourse.trim();
+    if (!course || course.length < 2) {
+      throw new BadRequestException({ message: courses.length ? `Choose one of the courses this scholarship covers: ${courses.join(', ')}` : 'Enter the course you want', code: courses.length ? 'COURSE_NOT_OFFERED' : 'COURSE_REQUIRED' });
+    }
+    const consent = this.acceptedConsent(await this.clients.athleteByUser(user.id), program, dto.consent, meta);
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.application.updateMany({
+        where: { id, agencyConsentAt: null, status: { in: WITH_OUR_TEAM } },
+        data: { preferredCourse: course, agencyConsent: consent as unknown as Prisma.InputJsonValue, agencyConsentAt: new Date(consent.acceptedAt) },
+      });
+      const now = await tx.application.findUniqueOrThrow({ where: { id } });
+      if (!count) {
+        if (now.agencyConsentAt) return now;
+        throw this.nothingToConfirm();
+      }
+      await tx.applicationStatusHistory.create({
+        data: { applicationId: id, fromStatus: now.status, toStatus: now.status, actorId: user.id, actorRole: user.role, note: `Course: ${course}. ${consentNote(consent)}` },
+      });
+      // Whoever is checking it goes on; nobody yet: everyone who checks applications.
+      await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, {
+        kind: 'APPLICATION_CONFIRMED',
+        ...(now.reviewerId ? { userIds: [now.reviewerId] } : { userIds: [], may: 'applications.review', role: Role.REVIEWER }),
+      });
+      return now;
+    });
+  }
+
+  private nothingToConfirm = () => new ConflictException({ message: 'There is nothing to confirm on this application. Reload the page.', code: 'NOTHING_TO_CONFIRM' });
+
   /** Athlete applies. If the program charges a fee the application waits in PAYMENT_PENDING. */
   async create(user: AuthUser, dto: CreateApplicationDto, meta: { ip?: string; userAgent?: string } = {}) {
     const [athlete, program] = await Promise.all([this.clients.athleteByUser(user.id), this.clients.program(dto.programId)]);
     if (!program.isOpen) throw new ConflictException({ message: 'This scholarship is not accepting applications', code: 'PROGRAM_CLOSED' });
     this.checkEligibility(athlete, program);
+    if (program.courses.length && !courseOffered(program.courses, dto.preferredCourse)) {
+      throw new BadRequestException({ message: `Choose one of the courses this scholarship covers: ${program.courses.join(', ')}`, code: dto.preferredCourse ? 'COURSE_NOT_OFFERED' : 'COURSE_REQUIRED' });
+    }
 
-    // Consent is rebuilt here from server-side data; the client only says which version it showed and that it was accepted.
-    if (!dto.consent?.accepted) throw new BadRequestException({ message: 'You must accept the admin fee terms to apply', code: 'CONSENT_REQUIRED' });
-    if (dto.consent.version !== CONSENT_VERSION) {
-      throw new ConflictException({ message: 'The admin fee terms have been updated. Please reload the page and review them again.', code: 'CONSENT_OUTDATED' });
-    }
-    if (athlete.isMinor && !dto.consent.guardianName?.trim()) {
-      throw new BadRequestException({ message: 'You are under 18: a parent or guardian must give this consent and enter their name', code: 'GUARDIAN_CONSENT_REQUIRED' });
-    }
-    const terms = consentTerms(this.feeTerms(), athlete, program, dto.consent.guardianName);
-    const consent = consentRecord(terms, athlete.fullName ?? 'Athlete', meta);
+    const consent = this.acceptedConsent(athlete, program, dto.consent, meta);
 
     // One submission per athlete at a time, so two quick taps cannot both pass the limit checks below.
     const created = await this.redis.withLock(`apply:${user.id}`, 30_000, async () => {
@@ -132,7 +209,8 @@ export class ApplicationService {
             memberUntil,
             applicationNo: refNo('APP'),
             statement: dto.statement,
-            preferredCourse: dto.preferredCourse,
+            // As the university wrote it, whatever the capitals the athlete's app sent
+            preferredCourse: courseOffered(program.courses, dto.preferredCourse) ?? dto.preferredCourse,
             agencyConsent: consent as unknown as Prisma.InputJsonValue,
             agencyConsentAt: new Date(consent.acceptedAt),
             feeBaseInr: BigInt(program.fee.baseInr),
@@ -148,7 +226,7 @@ export class ApplicationService {
             toStatus: 'DRAFT',
             actorId: user.id,
             actorRole: user.role,
-            note: `Admin fee consent (${formatPct(consent.feeBps)} of total scholarship value) accepted by ${consent.acceptedBy === 'GUARDIAN' ? `guardian ${consent.acceptedByName}` : 'athlete'} · terms ${consent.version}`,
+            note: consentNote(consent),
           },
         });
         if (needsPayment) return this.sm.transition(tx, app, 'PAYMENT_PENDING', user, `Application fee ₹${(program.fee.totalInr / 100).toLocaleString('en-IN')}`);
@@ -167,6 +245,10 @@ export class ApplicationService {
     const [athlete, program] = await Promise.all([this.clients.athleteByUser(dto.athleteUserId), this.clients.program(dto.programId)]);
     if (program.status !== 'PUBLISHED' && !(unlisted && program.status === 'CLOSED')) throw new ConflictException({ message: 'Program is not published', code: 'PROGRAM_CLOSED' });
     if (program.value.annualValue <= 0) throw new ConflictException({ message: 'Set the scholarship value first', code: 'VALUE_REQUIRED' });
+    if (dto.universityApproved) {
+      if (athlete.status !== 'VERIFIED') throw this.notVerified();
+      await this.assertLetter(dto.universityApprovalDocumentId, actor);
+    }
     // Staff awarding on an athlete's behalf are not held to the non-member limits.
     const memberUntil = await this.assertCanApply(dto.athleteUserId, program, false);
     const waive = dto.waiveFee || program.fee.totalInr === 0;
@@ -185,13 +267,15 @@ export class ApplicationService {
           createdByStaffId: actor.id,
         },
       });
-      await tx.applicationStatusHistory.create({ data: { applicationId: created.id, toStatus: 'DRAFT', actorId: actor.id, actorRole: actor.role, note: dto.note ?? 'Created by staff' } });
+      // The athlete reads this history. An approval that a second person still has to confirm must not show in it.
+      const note = dto.universityApproved ? 'Created by staff' : dto.note ?? 'Created by staff';
+      await tx.applicationStatusHistory.create({ data: { applicationId: created.id, toStatus: 'DRAFT', actorId: actor.id, actorRole: actor.role, note } });
       await this.audit.log(actor, { action: 'application.staff_create', entityType: 'Application', entityId: created.id, after: dto }, tx);
       if (!waive) return this.sm.transition(tx, created, 'PAYMENT_PENDING', actor, 'Created by staff; awaiting fee');
-      let a = await this.sm.transition(tx, created, 'SUBMITTED', actor, dto.note ?? 'Created by staff', { submittedAt: new Date() });
+      let a = await this.sm.transition(tx, created, 'SUBMITTED', actor, note, { submittedAt: new Date() });
       if (dto.universityApproved) {
-        a = await this.sm.transition(tx, a, 'UNDER_REVIEW', actor, 'Pre-approved');
-        a = await this.sm.transition(tx, a, 'FORWARDED_TO_UNIVERSITY', actor, 'Pre-approved', { forwardedAt: new Date() });
+        a = await this.sm.transition(tx, a, 'UNDER_REVIEW', actor, note);
+        a = await this.sm.transition(tx, a, 'FORWARDED_TO_UNIVERSITY', actor, note, { forwardedAt: new Date() });
       }
       return a;
     });
@@ -209,7 +293,10 @@ export class ApplicationService {
 
   assertCanView(app: Application, u: AuthUser) {
     if (u.role === Role.ATHLETE && app.athleteUserId !== u.id) throw new NotFoundException({ message: 'Application not found', code: 'NOT_FOUND' });
-    if (u.role === Role.UNIVERSITY_REP && app.universityId !== u.universityId) throw new ForbiddenException({ message: 'Not your university', code: 'FORBIDDEN' });
+    if (u.role !== Role.UNIVERSITY_REP) return;
+    if (app.universityId !== u.universityId) throw new ForbiddenException({ message: 'Not your university', code: 'FORBIDDEN' });
+    // Until our team has sent it, the university does not know it exists.
+    if (!universitySees(app)) throw new NotFoundException({ message: 'Application not found', code: 'NOT_FOUND' });
   }
 
   /** Creates (or reuses) a payment order for the application fee and returns gateway checkout data. */
@@ -250,11 +337,18 @@ export class ApplicationService {
 
   async forward(id: string, actor: AuthUser, note?: string) {
     const app = await this.get(id);
+    if (waitsForAthlete(app)) {
+      throw new ConflictException({ message: 'The athlete still has to choose a course and accept the admin fee terms', code: 'ATHLETE_NOT_CONFIRMED' });
+    }
     const athlete = await this.clients.athleteByUser(app.athleteUserId);
     if (athlete.status !== 'VERIFIED') {
       throw new ConflictException({ message: "Verify the athlete's profile and documents before forwarding to the university", code: 'ATHLETE_NOT_VERIFIED' });
     }
-    return this.prisma.$transaction((tx) => this.sm.transition(tx, app, 'FORWARDED_TO_UNIVERSITY', actor, note, { forwardedAt: new Date() }));
+    return this.prisma.$transaction(async (tx) => {
+      const sent = await this.sm.transition(tx, app, 'FORWARDED_TO_UNIVERSITY', actor, note, { forwardedAt: new Date() });
+      await this.outbox.add<UniversityAlertEvent>(tx, Events.UniversityAlert, { universityId: app.universityId, kind: 'APPLICATION_NEW', reference: app.applicationNo });
+      return sent;
+    });
   }
 
   async reject(id: string, actor: AuthUser, reason: string) {
@@ -277,12 +371,15 @@ export class ApplicationService {
   }
 
   /**
-   * The university's final decision (MoU: the university keeps the absolute right to accept or reject).
-   * On approval: reserve a seat, create the award and send both agreements for e-signature.
+   * The university's final decision (MoU: the university keeps the absolute right to accept or reject). A rejection
+   * applies at once. An approval is only recorded here: a second person confirms it (confirmApproval) before anything
+   * is awarded.
    */
   async universityDecision(id: string, dto: UniversityDecisionDto, actor: AuthUser) {
     const app = await this.get(id);
     this.assertCanView(app, actor);
+    // The university's own login is the university speaking. Anyone else has to attach what the university wrote.
+    if (dto.documentId || (dto.decision === 'APPROVED' && !hasRole(actor, Role.UNIVERSITY_REP))) await this.assertLetter(dto.documentId, actor);
     if (dto.decision === 'REJECTED') {
       const updated = await this.prisma.$transaction((tx) =>
         this.sm.transition(tx, app, 'UNIVERSITY_REJECTED', actor, dto.note, {
@@ -291,12 +388,62 @@ export class ApplicationService {
           universityDecisionNote: dto.note,
           universityApprovalDocumentId: dto.documentId,
           rejectionReason: dto.note,
+          ...NOTHING_WAITING,
+          ...NOT_RETURNED,
         }),
       );
       await this.maybeRefund(updated, dto.note ?? 'Rejected by university');
       return updated;
     }
 
+    await this.assertCanAward(app);
+    if (app.approvalRecordedAt) throw new ConflictException({ message: 'An approval is already recorded and waiting for a second person', code: 'APPROVAL_WAITING' });
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.application.updateMany({
+        where: { id, status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: null },
+        data: { approvalRecordedById: actor.id, approvalRecordedByRole: actor.role, approvalRecordedAt: new Date(), approvalNote: dto.note ?? null, approvalDocumentId: dto.documentId ?? null, ...NOT_RETURNED },
+      });
+      if (count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
+      await this.audit.log(actor, { action: 'application.approval_recorded', entityType: 'Application', entityId: id, after: { note: dto.note, documentId: dto.documentId } }, tx);
+      await this.outbox.add<StaffPushRequestedEvent>(tx, Events.StaffPushRequested, { kind: 'UNIVERSITY_APPROVED', userIds: [], may: 'awards.confirm', except: [actor.id] });
+      return tx.application.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  /** The second person did not accept the recorded approval: it is cleared and the application waits for a decision again. */
+  async returnApproval(id: string, reason: string, actor: AuthUser) {
+    const app = await this.get(id);
+    if (app.status !== 'FORWARDED_TO_UNIVERSITY' || !app.approvalRecordedAt) throw this.nothingWaiting();
+    // The university reads the reason only for its own approval; a remark on a letter our team attached stays with us.
+    const theirs = app.approvalRecordedByRole === Role.UNIVERSITY_REP;
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.application.updateMany({
+        where: { id, status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: app.approvalRecordedAt },
+        data: { ...NOTHING_WAITING, ...(theirs ? { approvalReturnedAt: new Date(), approvalReturnReason: reason } : {}) },
+      });
+      if (count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
+      await tx.applicationNote.create({ data: { applicationId: id, authorId: actor.id, authorName: actor.name ?? actor.phone, body: `Approval sent back: ${reason}` } });
+      if (theirs) await this.outbox.add<UniversityAlertEvent>(tx, Events.UniversityAlert, { universityId: app.universityId, kind: 'APPROVAL_RETURNED', reference: app.applicationNo });
+      await this.audit.log(
+        actor,
+        { action: 'application.approval_returned', entityType: 'Application', entityId: id, before: { recordedById: app.approvalRecordedById, documentId: app.approvalDocumentId }, after: { reason } },
+        tx,
+      );
+      return tx.application.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  private nothingWaiting = () => new ConflictException({ message: 'No approval is waiting on this application. Reload the page.', code: 'NOTHING_WAITING' });
+  private notVerified = () => new ConflictException({ message: "Verify the athlete's profile and documents before recording the university's approval", code: 'ATHLETE_NOT_VERIFIED' });
+
+  private async assertLetter(documentId: string | undefined, actor: AuthUser) {
+    if (!documentId) throw new BadRequestException({ message: "Attach the university's approval letter", code: 'LETTER_REQUIRED' });
+    const doc = await this.clients.document(documentId);
+    const theirs = actor.role !== Role.UNIVERSITY_REP || doc?.uploadedById === actor.id;
+    if (doc?.category !== 'UNIVERSITY_LETTER' || !theirs) throw new BadRequestException({ message: "The attached file is not a university letter. Upload it again.", code: 'LETTER_REQUIRED' });
+  }
+
+  private async assertCanAward(app: Application) {
     if (app.status !== 'FORWARDED_TO_UNIVERSITY') {
       throw new ConflictException({ message: `Cannot approve an application in ${app.status}`, code: 'INVALID_TRANSITION' });
     }
@@ -308,21 +455,38 @@ export class ApplicationService {
     }
 
     const athlete = await this.clients.athleteByUser(app.athleteUserId);
-    if (athlete.status !== 'VERIFIED') {
-      throw new ConflictException({ message: "Verify the athlete's profile and documents before recording the university's approval", code: 'ATHLETE_NOT_VERIFIED' });
+    if (athlete.status !== 'VERIFIED') throw this.notVerified();
+  }
+
+  /** Confirms a recorded approval: reserves a seat, creates the award and sends both agreements for e-signature. */
+  async confirmApproval(id: string, dto: ConfirmApprovalDto, actor: AuthUser) {
+    const app = await this.get(id);
+    if (!app.approvalRecordedAt) throw this.nothingWaiting();
+    if (app.approvalRecordedAt.getTime() !== new Date(dto.recordedAt).getTime()) {
+      throw new ConflictException({ message: 'Another approval was recorded after you opened this. Reload the page and check it again.', code: 'STALE' });
     }
+    const alone = assertSecondPerson(actor, [app.approvalRecordedById], dto.soloReason);
+    await this.assertCanAward(app);
 
     // Seat first: if the program is full we stop here and nothing else changes.
     await this.clients.reserveSeat(app.programId, app.id);
     const program = await this.clients.program(app.programId);
     try {
       const award = await this.prisma.$transaction(async (tx) => {
-        let a = await this.sm.transition(tx, app, 'UNIVERSITY_APPROVED', actor, dto.note, {
-          universityDecisionAt: new Date(),
-          universityDecisionById: actor.id,
-          universityDecisionNote: dto.note,
-          universityApprovalDocumentId: dto.documentId,
+        // Still the approval that was looked at? The row stays locked until the award exists.
+        const { count } = await tx.application.updateMany({ where: { id, status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: app.approvalRecordedAt }, data: NOTHING_WAITING });
+        if (count !== 1) throw new ConflictException({ message: 'Application was changed by someone else, please reload', code: 'STALE' });
+        let a = await this.sm.transition(tx, app, 'UNIVERSITY_APPROVED', actor, app.approvalNote ?? undefined, {
+          universityDecisionAt: app.approvalRecordedAt,
+          universityDecisionById: app.approvalRecordedById,
+          universityDecisionNote: app.approvalNote,
+          universityApprovalDocumentId: app.approvalDocumentId,
         });
+        await this.audit.log(
+          actor,
+          { action: 'application.approval_confirmed', entityType: 'Application', entityId: id, before: { recordedById: app.approvalRecordedById }, after: { documentId: app.approvalDocumentId, ...(alone ? { approvedAlone: alone } : {}) } },
+          tx,
+        );
         const created = await this.awards.createOffer(tx, a, program);
         a = await this.sm.transition(tx, a, 'AGREEMENTS_PENDING', null, 'Scholarship Award Agreement and Representation Agreement sent for signature');
         return created;

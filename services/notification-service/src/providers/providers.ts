@@ -1,11 +1,14 @@
 import { Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { LOGO_PNG_BASE64 } from '../brand-logo';
 import type { NotificationConfig } from '../config';
 import {
+  type OutgoingMedia,
   digitsOnly,
   postJson,
   ProviderError,
   type EmailAttachment,
+  type EmailOptions,
   type EmailProvider,
   type SendResult,
   type SmsProvider,
@@ -51,14 +54,31 @@ export class ConsoleWhatsApp implements WhatsAppProvider {
     this.log.log(`💬 WhatsApp interactive to ${to}: ${JSON.stringify(interactive)}`);
     return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
   }
+  /** What was sent from this computer, the last 20, so that it can be opened again in the chat */
+  private readonly sent = new Map<string, { bytes: Buffer; mimeType: string }>();
+  async uploadMedia(bytes: Buffer, mimeType: string, fileName: string): Promise<string> {
+    this.log.log(`📎 WhatsApp upload ${fileName} (${mimeType}, ${bytes.length} bytes)`);
+    const id = `console-media.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
+    this.sent.set(id, { bytes, mimeType });
+    if (this.sent.size > 20) this.sent.delete(this.sent.keys().next().value!);
+    return id;
+  }
+  async sendMedia(to: string, m: OutgoingMedia): Promise<SendResult> {
+    this.log.log(`💬 WhatsApp ${m.kind} to ${to}: ${m.fileName ?? ''} ${m.caption ?? ''}`);
+    return { provider: this.name, messageId: `console.${Date.now()}.${Math.random().toString(36).slice(2, 8)}` };
+  }
   async markRead(): Promise<void> {}
+  /** There is no real attachment from others locally: a sample picture */
+  async downloadMedia(id?: string): Promise<{ bytes: Buffer; mimeType: string }> {
+    return this.sent.get(id ?? '') ?? { bytes: Buffer.from(LOGO_PNG_BASE64, 'base64'), mimeType: 'image/png' };
+  }
 }
 
 export class ConsoleEmail implements EmailProvider {
   readonly name = 'console-email';
   private readonly log = new Logger('Email');
-  async send(to: string, subject: string, text: string, _html?: string, attachments?: EmailAttachment[]): Promise<SendResult> {
-    this.log.log(`✉️  Email to ${to}: ${subject}\n${text}${attachments?.length ? `\n📎 ${attachments.map((a) => a.filename).join(', ')}` : ''}`);
+  async send(to: string, subject: string, text: string, _html?: string, attachments?: EmailAttachment[], opts?: EmailOptions): Promise<SendResult> {
+    this.log.log(`✉️  Email to ${to}${opts?.cc?.length ? ` (cc ${opts.cc.join(', ')})` : ''}${opts?.inReplyTo ? ' [thread reply]' : ''}: ${subject}\n${text}${attachments?.length ? `\n📎 ${attachments.map((a) => a.filename).join(', ')}` : ''}`);
     return { provider: this.name };
   }
 }
@@ -213,6 +233,23 @@ export class MetaWhatsApp implements WhatsAppProvider {
     );
     return { provider: this.name, messageId: r.messages?.[0]?.id };
   }
+  async sendMedia(to: string, m: OutgoingMedia, opts?: { replyTo?: string }): Promise<SendResult> {
+    const r = await postJson(
+      this.url(),
+      {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: digitsOnly(to),
+        type: m.kind,
+        ...(opts?.replyTo ? { context: { message_id: opts.replyTo } } : {}),
+        [m.kind]: { id: m.mediaId, ...(m.caption ? { caption: m.caption } : {}), ...(m.kind === 'document' && m.fileName ? { filename: m.fileName } : {}) },
+      },
+      this.headers(),
+      this.name,
+    );
+    return { provider: this.name, messageId: r.messages?.[0]?.id };
+  }
+
   async sendText(to: string, body: string, opts?: { replyTo?: string }): Promise<SendResult> {
     const r = await postJson(
       this.url(),
@@ -291,8 +328,20 @@ export class SmtpEmail implements EmailProvider {
       auth: cfg.SMTP_USER ? { user: cfg.SMTP_USER, pass: cfg.SMTP_PASSWORD } : undefined,
     });
   }
-  async send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[]): Promise<SendResult> {
-    const info = await this.transport.sendMail({ from: this.cfg.EMAIL_FROM, replyTo: this.cfg.COMPANY_EMAIL, to, subject, text, html, attachments });
+  async send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[], opts?: EmailOptions): Promise<SendResult> {
+    const info = await this.transport.sendMail({
+      from: this.cfg.EMAIL_FROM,
+      replyTo: this.cfg.COMPANY_EMAIL,
+      to,
+      subject,
+      text,
+      html,
+      attachments,
+      ...(opts?.cc?.length ? { cc: opts.cc } : {}),
+      ...(opts?.messageId ? { messageId: opts.messageId } : {}),
+      ...(opts?.inReplyTo ? { inReplyTo: opts.inReplyTo } : {}),
+      ...(opts?.references?.length ? { references: opts.references } : {}),
+    });
     return { provider: this.name, messageId: info.messageId };
   }
 }

@@ -62,6 +62,8 @@ export interface Message {
   type: 'message';
   id: string;
   at: string;
+  /** When we stored it (`at` is Meta's time for messages from the person) */
+  receivedAt: string;
   direction: 'IN' | 'OUT';
   kind: string;
   body: string;
@@ -99,6 +101,10 @@ export interface ChatEvent {
   actorName: string | null;
 }
 export type TimelineItem = Message | SystemMessage | ChatEvent;
+
+/** The newest message on screen, sent with every answer so that two people cannot answer the same question. */
+export const newestMessage = (items: TimelineItem[] | undefined) =>
+  (items ?? []).reduce<Message | undefined>((last, i) => (i.type === 'message' && (!last || i.receivedAt > last.receivedAt) ? i : last), undefined);
 
 export interface Staff {
   id: string;

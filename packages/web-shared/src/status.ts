@@ -36,6 +36,8 @@ const MAP: Record<string, [string, Tone]> = {
   VOIDED: ['Voided', 'gray'],
   // payments
   PENDING: ['Pending', 'amber'],
+  WAITING: ['Waits for approval', 'amber'],
+  REFUSED: ['Refused', 'gray'],
   PAID: ['Paid', 'green'],
   FAILED: ['Failed', 'red'],
   REFUNDED: ['Refunded', 'violet'],
@@ -64,6 +66,9 @@ const MAP: Record<string, [string, Tone]> = {
   AGENCY_FEE: ['Admin fee', 'gray'],
   MEMBERSHIP: ['Membership', 'gray'],
   EMPLOYEE: ['Employee', 'gray'],
+  REVIEWER: ['Verifier', 'blue'],
+  SUPPORT: ['Support agent', 'blue'],
+  CATALOGUE_EDITOR: ['Catalogue editor', 'blue'],
 };
 
 export function statusLabel(s: string | null | undefined): string {

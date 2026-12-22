@@ -1,9 +1,11 @@
 'use client';
 import { useState } from 'react';
 import { AGREEMENT_LABEL, apiPatch, apiPost, api, dateTime, relative, statusLabel } from '@aci/web-shared';
+import { COMBINABLE_ROLES, hasRole, rolesOf } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
+import { StaffPhones } from '@/components/staff-phones';
 import type { Paged, University } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -24,7 +26,12 @@ export default function SettingsPage() {
         value={tab}
         onChange={setTab}
       />
-      {tab === 'users' && <UsersTab />}
+      {tab === 'users' && (
+        <>
+          <StaffPhones />
+          <UsersTab />
+        </>
+      )}
       {tab === 'notifications' && <NotificationsTab />}
       {tab === 'agreements' && <AgreementsTab />}
       {tab === 'system' && <SystemTab />}
@@ -38,6 +45,8 @@ interface StaffUser {
   email: string | null;
   fullName: string | null;
   role: string;
+  roles: string[];
+  emailConfirmed: boolean;
   status: string;
   universityId: string | null;
   lastLoginAt: string | null;
@@ -45,24 +54,38 @@ interface StaffUser {
 
 const ROLE_HELP: Record<string, string> = {
   SUPER_ADMIN: 'Everything, including creating admins',
-  ADMIN: 'Operate the platform: universities, programs, applications, awards',
-  FINANCE: 'Money & Value, payments, refunds, disbursements, reports',
-  REVIEWER: 'Verify athletes and review applications',
+  ADMIN: 'Everything except messages to many people, marketing and creating admins',
+  REVIEWER: 'Check athletes and their documents, review applications',
+  SUPPORT: 'WhatsApp inbox, with the athlete’s name, sport and stage. No documents',
+  CATALOGUE_EDITOR: 'Prepare universities and scholarships. An admin publishes them',
+  FINANCE: 'Payments, refunds, Money & Value, reports. No personal documents',
   UNIVERSITY_REP: 'University staff: see their candidates and record approvals',
+  EMPLOYEE: 'Only their own referral code',
 };
+const combinable = (r: string) => (COMBINABLE_ROLES as readonly string[]).includes(r);
 
 function UsersTab() {
   const toast = useToast();
   const { user: me } = useAuth();
   const [role, setRole] = useState('');
-  const { data, mutate } = useApi<Paged<StaffUser>>('/auth/users', { role: role || undefined, pageSize: 100 });
+  const { data, mutate } = useApi<Paged<StaffUser>>('/auth/users', { role: role || undefined, kind: 'staff', pageSize: 100 });
   const { data: unis } = useApi<Paged<University>>('/universities', { pageSize: 100 });
-  const [form, setForm] = useState<null | { id?: string; phone: string; fullName: string; email: string; role: string; universityId: string; status?: string }>(null);
+  const [form, setForm] = useState<null | { id?: string; phone: string; fullName: string; email: string; roles: string[]; was?: StaffUser; universityId: string; status?: string }>(null);
+  const superAdmin = hasRole(me, 'SUPER_ADMIN');
+  // Only a super admin may change an admin.
+  const mayEdit = (u: StaffUser) => u.id !== me?.id && (superAdmin || !hasRole(u, 'SUPER_ADMIN', 'ADMIN'));
+  /** Verifier, support, catalogue editor and finance can be combined. Every other role stands alone. */
+  const toggle = (r: string) => {
+    if (!form) return;
+    if (!combinable(r)) return setForm({ ...form, roles: [r] });
+    const others = form.roles.filter((x) => x !== r && combinable(x));
+    setForm({ ...form, roles: form.roles.includes(r) ? others : [...others, r] });
+  };
 
   const save = async () => {
     if (!form) return;
     try {
-      const body = { fullName: form.fullName, email: form.email || undefined, role: form.role, universityId: form.universityId || undefined, status: form.status };
+      const body = { fullName: form.fullName, email: form.email || undefined, roles: form.roles.join() === form.was?.roles.join() ? undefined : form.roles, universityId: form.universityId || undefined, status: form.status };
       if (form.id) await apiPatch(`/auth/users/${form.id}`, body);
       else await apiPost('/auth/users', { ...body, phone: form.phone });
       toast.success('Saved');
@@ -73,7 +96,7 @@ function UsersTab() {
     }
   };
 
-  const staff = data?.items.filter((u) => u.role !== 'ATHLETE') ?? [];
+  const staff = data?.items ?? [];
   return (
     <Card
       title="Staff users"
@@ -84,7 +107,7 @@ function UsersTab() {
             <option value="">All roles</option>
             {Object.keys(ROLE_HELP).map((r) => <option key={r} value={r}>{statusLabel(r)}</option>)}
           </Select>
-          <Button size="sm" onClick={() => setForm({ phone: '', fullName: '', email: '', role: 'REVIEWER', universityId: '' })}>Add staff</Button>
+          <Button size="sm" onClick={() => setForm({ phone: '', fullName: '', email: '', roles: [], universityId: '' })}>Add staff</Button>
         </>
       }
       padded={false}
@@ -107,15 +130,15 @@ function UsersTab() {
           <tbody className="divide-y divide-slate-100">
             {staff.map((u) => (
               <tr key={u.id}>
-                <Td className="font-medium text-slate-900">{u.fullName}<span className="block text-xs text-slate-500">{u.email}</span></Td>
+                <Td className="font-medium text-slate-900">{u.fullName}<span className="block text-xs text-slate-500">{u.email}{u.email && !u.emailConfirmed && ' (not confirmed yet)'}</span></Td>
                 <Td>{u.phone}</Td>
-                <Td><Badge tone={u.role === 'SUPER_ADMIN' ? 'red' : u.role === 'ADMIN' ? 'violet' : 'blue'}>{statusLabel(u.role)}</Badge></Td>
+                <Td><span className="flex flex-wrap gap-1">{rolesOf(u).map((r) => <Badge key={r} tone={r === 'SUPER_ADMIN' ? 'red' : r === 'ADMIN' ? 'violet' : 'blue'}>{statusLabel(r)}</Badge>)}</span></Td>
                 <Td className="text-xs">{unis?.items.find((x) => x.id === u.universityId)?.name ?? '—'}</Td>
                 <Td className="text-xs">{relative(u.lastLoginAt)}</Td>
                 <Td><StatusBadge status={u.status} /></Td>
                 <Td>
-                  {u.id !== me?.id && (
-                    <Button size="sm" variant="ghost" onClick={() => setForm({ id: u.id, phone: u.phone, fullName: u.fullName ?? '', email: u.email ?? '', role: u.role, universityId: u.universityId ?? '', status: u.status })}>
+                  {mayEdit(u) && (
+                    <Button size="sm" variant="ghost" onClick={() => setForm({ id: u.id, phone: u.phone, fullName: u.fullName ?? '', email: u.email ?? '', roles: u.roles, was: u, universityId: u.universityId ?? '', status: u.status })}>
                       Edit
                     </Button>
                   )}
@@ -132,7 +155,7 @@ function UsersTab() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setForm(null)}>Cancel</Button>
-            <Button onClick={save}>Save</Button>
+            <Button onClick={save} disabled={!form?.roles.length || (hasRole(form, 'UNIVERSITY_REP') && !form.universityId)}>Save</Button>
           </>
         }
       >
@@ -140,13 +163,23 @@ function UsersTab() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Mobile number" required hint="They log in with an OTP to this number"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} disabled={!!form.id} /></Field>
             <Field label="Full name" required><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
-            <Field label="Email"><Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-            <Field label="Role" hint={ROLE_HELP[form.role]}>
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                {Object.keys(ROLE_HELP).map((r) => <option key={r} value={r}>{statusLabel(r)}</option>)}
-              </Select>
-            </Field>
-            {form.role === 'UNIVERSITY_REP' && (
+            <Field label="Email" hint="Changing it signs them out. They can sign in with it once they confirm it."><Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            <fieldset className="sm:col-span-2">
+              <legend className="text-sm font-medium text-slate-700">What they may do</legend>
+              <p className="mt-1 text-xs text-slate-500">Give only what the job needs. Verifier, support agent, catalogue editor and finance can be combined.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {Object.keys(ROLE_HELP)
+                  // Employees get their login together with a referral code, under Marketing.
+                  .filter((r) => (superAdmin || !hasRole({ role: r }, 'SUPER_ADMIN', 'ADMIN')) && (r !== 'EMPLOYEE' || form.roles.includes(r)))
+                  .map((r) => (
+                    <div key={r}>
+                      <Checkbox checked={form.roles.includes(r)} onChange={() => toggle(r)} label={statusLabel(r)} />
+                      <p className="ml-7 text-xs text-slate-500">{ROLE_HELP[r]}</p>
+                    </div>
+                  ))}
+              </div>
+            </fieldset>
+            {hasRole(form, 'UNIVERSITY_REP') && (
               <Field label="University" required className="sm:col-span-2">
                 <Select value={form.universityId} onChange={(e) => setForm({ ...form, universityId: e.target.value })}>
                   <option value="">Select</option>
@@ -360,7 +393,7 @@ function SystemTab() {
           <PageLoader />
         )}
       </Card>
-      {user?.role === 'SUPER_ADMIN' && (
+      {hasRole(user, 'SUPER_ADMIN') && (
         <Card title="Scholarship lifecycle job" subtitle="Runs daily at 09:00 IST: renewal reminders, renewal forms, overdue → suspended, expired offers, retries.">
           <Button variant="secondary" onClick={runLifecycle}>Run now</Button>
           {report && <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100">{JSON.stringify(report, null, 2)}</pre>}

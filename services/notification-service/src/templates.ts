@@ -33,6 +33,7 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   { key: 'university_request_interested', channel: 'WHATSAPP', body: 'Good news {{name}}! {{universityName}} is interested in your application. {{nextStep}} Open: {{studentPortalUrl}}/onboarding' },
   { key: 'university_request_not_selected', channel: 'WHATSAPP', body: 'Hi {{name}}, your application to {{universityName}} was not selected this time. You can apply to other universities: {{studentPortalUrl}}/programs' },
 
+  { key: 'application_confirm', channel: 'WHATSAPP', body: 'Hi {{name}}, your scholarship application to {{universityName}} ({{programName}}) is ready. Before we send it, please choose your course and accept the admin fee terms: {{studentPortalUrl}}/applications/{{applicationId}}' },
   { key: 'application_submitted', channel: 'WHATSAPP', body: 'Your scholarship application {{applicationNo}} has been received. We will update you as it is reviewed. Track it: {{studentPortalUrl}}/applications' },
   { key: 'application_forwarded', channel: 'WHATSAPP', body: 'Good news! Your application {{applicationNo}} has been shortlisted and forwarded to the university for final approval.' },
   { key: 'application_rejected', channel: 'WHATSAPP', body: 'Update on application {{applicationNo}}: it was not approved this time. {{note}} You can apply to other open programs: {{studentPortalUrl}}/programs' },
@@ -64,6 +65,14 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
   // Staff: an employee's referral code, sent from Marketing → Referral codes
   { key: 'referral_code', channel: 'WHATSAPP', body: 'Hi {{name}}, your {{brand}} referral code is {{code}}. Share it, or your sign-up link, with athletes: {{signupLink}}' },
   { key: 'referral_code', channel: 'EMAIL', subject: 'Your {{brand}} referral code: {{code}}', body: 'Dear {{name}},\n\nYour {{brand}} referral code is {{code}}.\n\nShare the code, or one of your links, with athletes. Every athlete who signs up with it is credited to you.\n\nSign-up link: {{signupLink}}\nWebsite link: {{websiteLink}}{{dashboardLine}}\n\n{{brand}}' },
+
+  // The people at a university who sign in to its portal. Never an athlete's name: only a number to look up after signing in.
+  { key: 'university_new_application', channel: 'WHATSAPP', body: 'Hello {{name}}, application {{reference}} is waiting for the decision of {{universityName}}. Sign in to review it: {{adminPortalUrl}}/applications' },
+  { key: 'university_new_application', channel: 'EMAIL', subject: 'An athlete is waiting for your decision ({{reference}})', body: 'Dear {{name}},\n\nWe have checked an athlete and sent the application to {{universityName}} for your decision.\n\nApplication: {{reference}}\n\nSign in to see the profile and documents, and to approve or reject: {{adminPortalUrl}}/applications\n\n— {{brand}}' },
+  { key: 'university_approval_returned', channel: 'EMAIL', subject: 'Please check your approval again ({{reference}})', body: 'Dear {{name}},\n\nWe could not confirm your approval of application {{reference}} yet. The reason is shown on the application.\n\nOpen it, correct it and approve it again: {{adminPortalUrl}}/applications\n\n— {{brand}}' },
+  { key: 'university_new_request', channel: 'EMAIL', subject: 'An athlete would like to join {{universityName}}', body: 'Dear {{name}},\n\nAn athlete ({{reference}}) has asked for {{universityName}}, and we have checked their profile.\n\nSee the summary and tell us if you are interested: {{adminPortalUrl}}/athlete-requests\n\n— {{brand}}' },
+  { key: 'university_item_approved', channel: 'EMAIL', subject: 'Approved: {{reference}}', body: 'Dear {{name}},\n\nYour changes to {{reference}} are approved and now on the public website.\n\nOpen the portal: {{adminPortalUrl}}\n\n— {{brand}}' },
+  { key: 'university_item_returned', channel: 'EMAIL', subject: 'Please change: {{reference}}', body: 'Dear {{name}},\n\nWe looked at your changes to {{reference}} and need something corrected first. What to change is shown in the portal.\n\nOpen the portal: {{adminPortalUrl}}\n\n— {{brand}}' },
 
   { key: 'staff_invite', channel: 'WHATSAPP', body: 'You have been added to the {{brand}} admin portal as {{role}}. Log in with this number: {{adminPortalUrl}}' },
 ];

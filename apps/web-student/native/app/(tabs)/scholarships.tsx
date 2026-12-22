@@ -121,7 +121,7 @@ export default function ScholarshipsScreen() {
           <Loader />
         ) : list.error ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
-        ) : !filtered && !q && !sport ? null : (
+        ) : !filtered && !q && !sport ? undefined : (
           <EmptyState
             title={onlySaved ? 'Nothing saved yet' : onlyEligible ? 'No match yet' : 'No matches'}
             body={
@@ -134,7 +134,7 @@ export default function ScholarshipsScreen() {
           />
         )
       }
-      ListFooterComponent={filtered ? null : <UniversityApplySection q={q} sport={sport} />}
+      ListFooterComponent={filtered ? undefined : <UniversityApplySection q={q} sport={sport} />}
       renderItem={({ item }) => <ProgrammeCard p={item} />}
     />
   );

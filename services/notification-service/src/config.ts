@@ -7,6 +7,11 @@ const cfg = loadConfig('notification', {
   SMS_INTL_PROVIDER: z.enum(['none', 'twilio']).default('none'),
   WHATSAPP_PROVIDER: z.enum(['console', 'meta', 'twilio']).default('console'),
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
+  /** Push messages to the staff app. expo = through Expo's push service; console = only written to the log. */
+  PUSH_PROVIDER: z.enum(['console', 'expo']).default('console'),
+  EXPO_PUSH_URL: z.string().url().default('https://exp.host/--/api/v2/push/send'),
+  /** Needed when "enhanced push security" is on for the Expo account (recommended). */
+  EXPO_ACCESS_TOKEN: z.string().optional(),
   /** Where our team is told about new applications to universities */
   STAFF_ALERT_EMAIL: z.string().email().default('support@alumniindia.com'),
 

@@ -28,6 +28,7 @@ const BY_KEYWORD: [RegExp, Icon][] = [
   [/kabaddi|kho/i, 'kabaddi'],
   [/table tennis/i, 'table-tennis'],
   [/tennis/i, 'tennis'],
+  [/squash|racquet/i, 'racquetball'],
   [/volleyball/i, 'volleyball'],
   [/weight|power/i, 'weight-lifter'],
   [/wrestl/i, 'account-group'],

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   canonicalSport,
   Events,
@@ -50,6 +50,11 @@ export type FullProfile = Prisma.AthleteProfileGetPayload<{ include: typeof FULL
 export const EDITABLE: string[] = [ProfileStatus.DRAFT, ProfileStatus.CHANGES_REQUESTED];
 
 export type Tx = Prisma.TransactionClient;
+
+/** Nobody decides on their own profile, documents or Aadhaar check. */
+export function assertNotOwnProfile(p: { userId: string }, actor: AuthUser) {
+  if (p.userId === actor.id) throw new ForbiddenException({ message: 'You cannot check your own profile. Someone else has to do it.', code: 'OWN_PROFILE' });
+}
 
 /** Holds the profile row until the transaction ends, so an edit, a submit and an Aadhaar check cannot cross each other. */
 export async function lockProfile(tx: Tx, id: string): Promise<FullProfile> {
@@ -130,6 +135,21 @@ export class AthleteService {
     }
   }
 
+  /**
+   * The ID and date of birth papers were checked against the name and birth date in the profile. When either changes,
+   * those checks no longer say anything, so the papers go back to waiting.
+   */
+  private async recheckIdentityPapers(tx: Tx, before: FullProfile, next: { firstName?: string | null; lastName?: string | null; dateOfBirth?: Date | null }) {
+    const full = (x: { firstName?: string | null; lastName?: string | null }) => [x.firstName, x.lastName].filter(Boolean).join(' ');
+    const renamed = !sameName(full(before), full(next));
+    const newDob = before.dateOfBirth?.getTime() !== next.dateOfBirth?.getTime();
+    if (!renamed && !newDob) return;
+    await tx.athleteDocument.updateMany({
+      where: { profileId: before.id, verificationStatus: 'VERIFIED', type: { in: ['GOVT_ID', 'DOB_PROOF', ...(renamed ? ['ADDRESS_PROOF'] : [])] } },
+      data: { verificationStatus: 'PENDING', verifiedAt: null, verifiedById: null },
+    });
+  }
+
   /** Some people have one name only. That is complete when Aadhaar says so. */
   private hasName(p: Pick<FullProfile, 'firstName' | 'lastName' | 'identity'>): boolean {
     return !!p.firstName && (!!p.lastName || (isAadhaarVerified(p) && !splitName(p.identity!.verifiedName).lastName));
@@ -192,6 +212,7 @@ export class AthleteService {
       if (!this.hasName({ firstName, lastName, identity: fresh.identity })) {
         throw new BadRequestException({ message: 'Please enter your first and last name', code: 'INVALID_NAME' });
       }
+      await this.recheckIdentityPapers(tx, fresh, { firstName, lastName, dateOfBirth: dob });
       return tx.athleteProfile.update({
         where: { id: p.id },
         data: {
@@ -253,12 +274,14 @@ export class AthleteService {
     return this.prisma.$transaction(async (tx) => {
       const fresh = await lockProfile(tx, p.id);
       this.assertEditable(fresh);
-      this.assertIdentityUnchanged(fresh, {
+      const next = {
         firstName: dto.firstName?.trim() || fresh.firstName,
         lastName: dto.lastName?.trim() || fresh.lastName,
         dateOfBirth: dob ?? fresh.dateOfBirth,
         gender: dto.gender ?? fresh.gender,
-      });
+      };
+      this.assertIdentityUnchanged(fresh, next);
+      await this.recheckIdentityPapers(tx, fresh, next);
       if (Object.keys(data).length) await tx.athleteProfile.update({ where: { id: p.id }, data });
       if (dto.primarySport?.trim()) {
         const primarySport = canonicalSport(dto.primarySport.trim());
@@ -420,18 +443,22 @@ export class AthleteService {
     });
   }
 
+  /** `dto.version` is the profile's updatedAt as the reviewer saw it, so a decision never lands on something newer. */
   async review(id: string, dto: ReviewDto, actor: AuthUser) {
-    const p = await this.prisma.athleteProfile.findUnique({ where: { id }, include: FULL });
-    if (!p) throw new NotFoundException({ message: 'Athlete not found', code: 'NOT_FOUND' });
-    if (p.status === ProfileStatus.DRAFT) throw new ConflictException({ message: 'Profile has not been submitted yet', code: 'NOT_SUBMITTED' });
-    if (dto.decision === 'VERIFIED' && p.identity?.status === IdentityStatus.REVIEW) {
-      throw new ConflictException({ message: 'Decide the Aadhaar check before verifying the profile', code: 'IDENTITY_IN_REVIEW' });
-    }
-    const needed = this.completeness(p).requiredDocuments;
-    if (dto.decision === 'VERIFIED' && needed.some((t) => p.documents.find((d) => d.type === t)?.verificationStatus !== 'VERIFIED')) {
-      throw new ConflictException({ message: 'Verify all mandatory documents before verifying the profile', code: 'DOCUMENTS_UNVERIFIED' });
-    }
     return this.prisma.$transaction(async (tx) => {
+      const p = await lockProfile(tx, id);
+      assertNotOwnProfile(p, actor);
+      if (p.updatedAt.getTime() !== new Date(dto.version).getTime()) {
+        throw new ConflictException({ message: 'This profile was changed or decided by someone else after you opened it. Reload it and check again.', code: 'STALE' });
+      }
+      if (p.status === ProfileStatus.DRAFT) throw new ConflictException({ message: 'Profile has not been submitted yet', code: 'NOT_SUBMITTED' });
+      if (dto.decision === 'VERIFIED' && p.identity?.status === IdentityStatus.REVIEW) {
+        throw new ConflictException({ message: 'Decide the Aadhaar check before verifying the profile', code: 'IDENTITY_IN_REVIEW' });
+      }
+      const needed = this.completeness(p).requiredDocuments;
+      if (dto.decision === 'VERIFIED' && needed.some((t) => p.documents.find((d) => d.type === t)?.verificationStatus !== 'VERIFIED')) {
+        throw new ConflictException({ message: 'Verify all mandatory documents before verifying the profile', code: 'DOCUMENTS_UNVERIFIED' });
+      }
       const updated = await tx.athleteProfile.update({
         where: { id },
         data: { status: dto.decision, reviewedAt: new Date(), reviewedById: actor.id, reviewRemarks: dto.remarks },
@@ -449,13 +476,27 @@ export class AthleteService {
   }
 
   async verifyDocument(profileId: string, docRowId: string, dto: VerifyDocumentDto, actor: AuthUser) {
-    const row = await this.prisma.athleteDocument.findFirst({ where: { id: docRowId, profileId } });
+    const changed = () =>
+      new ConflictException({ message: 'The athlete replaced this file, or someone else decided on it, after you opened the page. Reload it and look at the new file.', code: 'STALE' });
+    const row = await this.prisma.athleteDocument.findFirst({ where: { id: docRowId, profileId }, include: { profile: { select: { userId: true } } } });
     if (!row) throw new NotFoundException({ message: 'Document not found', code: 'NOT_FOUND' });
-    const updated = await this.prisma.athleteDocument.update({
-      where: { id: docRowId },
-      data: { verificationStatus: dto.verificationStatus, remarks: dto.remarks, verifiedById: actor.id, verifiedAt: new Date() },
+    assertNotOwnProfile(row.profile, actor);
+    // The row stays the same when the athlete uploads another file, so the decision names the file itself.
+    if (row.documentId !== dto.documentId) throw changed();
+    if (dto.verificationStatus !== 'PENDING') {
+      const views = await this.http.post<{ userId: string | null }[]>('document', '/internal/documents/views', { ids: [dto.documentId] });
+      if (!views.some((v) => v.userId === actor.id)) {
+        throw new ConflictException({ message: 'Open the document before you decide on it', code: 'DOCUMENT_NOT_OPENED' });
+      }
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.athleteDocument.updateMany({
+        where: { id: docRowId, documentId: dto.documentId, updatedAt: row.updatedAt },
+        data: { verificationStatus: dto.verificationStatus, remarks: dto.remarks ?? null, verifiedById: actor.id, verifiedAt: new Date() },
+      });
+      if (count !== 1) throw changed();
+      await this.audit.log(actor, { action: 'document.verify', entityType: 'AthleteDocument', entityId: docRowId, before: { status: row.verificationStatus }, after: dto }, tx);
+      return tx.athleteDocument.findUniqueOrThrow({ where: { id: docRowId } });
     });
-    await this.audit.log(actor, { action: 'document.verify', entityType: 'AthleteDocument', entityId: docRowId, before: { status: row.verificationStatus }, after: dto });
-    return updated;
   }
 }

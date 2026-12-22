@@ -1,13 +1,14 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { convert, Role, type Currency } from '@aci/contracts';
-import { API, APP_CONFIG, CurrentUser, Internal, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
+import { API, APP_CONFIG, Can, CurrentUser, Internal, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
 import { AwardService } from './award.service';
 import { LifecycleService } from './lifecycle.service';
 import { InvoiceService, type MembershipSale } from './invoice.service';
 import { AwardActionDto, AwardQuery, ConfirmationDto, DashboardQuery, RegistrationDto, RenewalQuery, SettleAgencyFeeDto } from './dto';
+import { AWAITING_APPROVAL, awardFor, noteForUniversity, UNIVERSITY_SEES, UNIVERSITY_VISIBLE_STATUSES } from './university-view';
 import type { Prisma } from './generated/prisma';
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
@@ -79,7 +80,7 @@ export class RenewalsController {
   }
 
   /** Staff view: "Yearly Renewals" page. */
-  @Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+  @Can('awards.read')
   @Get()
   async list(@Query() q: RenewalQuery, @CurrentUser() u: AuthUser) {
     const scope: Prisma.AwardYearWhereInput = u.role === Role.UNIVERSITY_REP ? { award: { universityId: u.universityId } } : q.universityId ? { award: { universityId: q.universityId } } : {};
@@ -105,7 +106,7 @@ export class RenewalsController {
     const today = startOfUtcDay();
     return {
       ...toPage(
-        items.map((y) => ({ ...y, daysUntilDue: Math.round((y.dueDate.getTime() - today.getTime()) / 86400_000) })),
+        items.map(({ agencyEnvelopeId, ...y }) => ({ ...y, ...(u.role === Role.UNIVERSITY_REP ? { award: awardFor(u, y.award) } : { agencyEnvelopeId }), daysUntilDue: Math.round((y.dueDate.getTime() - today.getTime()) / 86400_000) })),
         total,
         q,
       ),
@@ -121,7 +122,7 @@ export class RenewalsController {
 
 @ApiTags('awards (staff)')
 @Controller(`${API}/awards`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('awards.read')
 export class StaffAwardsController {
   constructor(
     private readonly prisma: PrismaService,
@@ -156,13 +157,14 @@ export class StaffAwardsController {
       this.prisma.award.count({ where }),
       this.prisma.award.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}, _count: { _all: true } }),
     ]);
-    return { ...toPage(items, total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+    return { ...toPage(items.map((a) => awardFor(u, a)), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
   /** Top-level admin dashboard numbers. */
   @Get('dashboard')
   async dashboard(@Query() q: DashboardQuery, @CurrentUser() u: AuthUser) {
-    const scope: Prisma.AwardWhereInput = u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {};
+    const rep = u.role === Role.UNIVERSITY_REP;
+    const scope: Prisma.AwardWhereInput = rep ? { universityId: u.universityId } : {};
     const since = periodStart(q.period);
     const all = await this.prisma.award.findMany({
       where: scope,
@@ -202,12 +204,13 @@ export class StaffAwardsController {
     });
     const renewalsDue = await this.prisma.awardYear.count({ where: { status: { in: ['DUE', 'OVERDUE'] }, award: scope } });
     const recent = await this.prisma.applicationStatusHistory.findMany({
-      where: u.role === Role.UNIVERSITY_REP ? { application: { universityId: u.universityId } } : {},
+      where: rep ? { toStatus: { in: [...UNIVERSITY_VISIBLE_STATUSES, 'EXPIRED'] }, application: { universityId: u.universityId, ...UNIVERSITY_SEES } } : {},
       orderBy: { createdAt: 'desc' },
       take: 12,
       include: { application: { select: { athleteName: true, universityName: true, applicationNo: true, sport: true } } },
     });
-    const pipeline = await this.prisma.application.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : {}, _count: { _all: true } });
+    const pipeline = await this.prisma.application.groupBy({ by: ['status'], where: rep ? { universityId: u.universityId, ...UNIVERSITY_SEES } : {}, _count: { _all: true } });
+    const awaitingApproval = await this.prisma.application.count({ where: { ...AWAITING_APPROVAL, ...(rep ? { universityId: u.universityId } : {}) } });
     const newAwards = granted.filter((a) => inPeriod(a.grantDate));
 
     return {
@@ -236,68 +239,69 @@ export class StaffAwardsController {
       byUniversity: group('universityName'),
       bySport: group('sport'),
       pipeline: Object.fromEntries(pipeline.map((p) => [p.status, p._count._all])),
+      awaitingApproval,
       recentActivity: recent.map((r) => ({
         at: r.createdAt,
         applicationNo: r.application.applicationNo,
         athleteName: r.application.athleteName,
         universityName: r.application.universityName,
         sport: r.application.sport,
-        from: r.fromStatus,
+        from: rep && !UNIVERSITY_VISIBLE_STATUSES.includes(r.fromStatus ?? '') ? null : r.fromStatus,
         to: r.toStatus,
-        note: r.note,
+        note: rep ? noteForUniversity(r.toStatus, r.note) : r.note,
       })),
     };
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.awards.getForStaff(id, u);
+  async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return awardFor(u, await this.awards.getForStaff(id, u));
   }
 
   /** Settle the admin fee without an online payment: record an offline payment or waive it. */
-  @Roles(Role.ADMIN, Role.FINANCE)
+  @Can('fees.settle')
   @Post(':id/agency-fee')
   @HttpCode(200)
   settleAgencyFee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleAgencyFeeDto, @CurrentUser() u: AuthUser) {
     return this.awards.settleAgencyFee(id, u, dto);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('awards.manage')
   @Post(':id/suspend')
   @HttpCode(200)
   suspend(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AwardActionDto, @CurrentUser() u: AuthUser) {
     return this.awards.suspend(id, dto.reason, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('awards.manage')
   @Post(':id/reinstate')
   @HttpCode(200)
   reinstate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AwardActionDto, @CurrentUser() u: AuthUser) {
     return this.awards.reinstate(id, dto.reason, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('awards.manage')
   @Post(':id/revoke')
   @HttpCode(200)
   revoke(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AwardActionDto, @CurrentUser() u: AuthUser) {
     return this.awards.revoke(id, dto.reason, !!dto.returnSeat, u);
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE, Role.UNIVERSITY_REP)
+  @Can('awards.registration')
   @Post(':id/university-confirmation')
   @HttpCode(200)
-  confirm(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmationDto, @CurrentUser() u: AuthUser) {
-    return this.awards.setUniversityConfirmation(id, dto, u);
+  async confirm(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmationDto, @CurrentUser() u: AuthUser) {
+    return awardFor(u, await this.awards.setUniversityConfirmation(id, dto, u));
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('awards.remind')
   @Post(':id/remind')
   @HttpCode(200)
   remind(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.awards.remind(id, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post(':id/resend-agreements')
   @HttpCode(200)
   resend(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -334,7 +338,7 @@ export class InternalAwardsController {
 
 @ApiTags('tax invoices (staff)')
 @Controller(`${API}/awards/tax-invoices`)
-@Roles(Role.ADMIN, Role.FINANCE)
+@Can('finance.read')
 export class TaxInvoicesController {
   constructor(private readonly invoices: InvoiceService) {}
 

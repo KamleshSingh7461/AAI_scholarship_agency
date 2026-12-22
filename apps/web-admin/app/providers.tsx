@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { CurrencyProvider } from '@/components/money';
 
 // EMPLOYEE: referral-code owners, who only see /my-referrals.
-const STAFF = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'UNIVERSITY_REP', 'EMPLOYEE'];
+const STAFF = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'REVIEWER', 'SUPPORT', 'CATALOGUE_EDITOR', 'UNIVERSITY_REP', 'EMPLOYEE'];
 
 export function Providers({ children }: { children: ReactNode }) {
   return (

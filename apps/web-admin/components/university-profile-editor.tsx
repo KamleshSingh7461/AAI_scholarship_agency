@@ -71,7 +71,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle?: stri
  * Public profile editor: logo, cover, gallery and details shown on the public university page.
  * Used by admins (any university) and by the university's own login (its own university only).
  */
-export function UniversityProfileEditor({ university, isAdmin, onSaved }: { university: University; isAdmin: boolean; onSaved: () => void }) {
+export function UniversityProfileEditor({ university, canEdit, canFeature, onSaved }: { university: University; canEdit: boolean; canFeature: boolean; onSaved: () => void }) {
   const toast = useToast();
   const galleryInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -120,7 +120,7 @@ export function UniversityProfileEditor({ university, isAdmin, onSaved }: { univ
       // An emptied field or removed image is sent as null so it is cleared on the public page (undefined would leave the old value).
       const opt = (v: string) => (v.trim() ? v.trim() : null);
       const social = Object.fromEntries(Object.entries(f.socialLinks).filter(([, v]) => v?.trim()).map(([k, v]) => [k, v.trim()]));
-      await apiPatch(`/universities/${university.id}/profile`, {
+      const saved = await apiPatch<University>(`/universities/${university.id}/profile`, {
         tagline: opt(f.tagline),
         description: opt(f.description),
         city: opt(f.city),
@@ -139,8 +139,8 @@ export function UniversityProfileEditor({ university, isAdmin, onSaved }: { univ
         galleryUrls: f.galleryUrls,
         socialLinks: social,
       });
-      if (isAdmin && f.featured !== (university.featured ?? false)) await apiPatch(`/universities/${university.id}`, { featured: f.featured });
-      toast.success('Profile saved. It is now live on the public university page.');
+      if (canFeature && f.featured !== (university.featured ?? false)) await apiPatch(`/universities/${university.id}`, { featured: f.featured });
+      toast.success(saved.pendingChanges ? 'Saved. The public page changes once a second person approves it.' : 'Profile saved.');
       onSaved();
     } catch (e) {
       toast.error((e as Error).message);
@@ -231,17 +231,19 @@ export function UniversityProfileEditor({ university, isAdmin, onSaved }: { univ
         ))}
       </Section>
 
-      {isAdmin && (
+      {canFeature && (
         <Card title="Homepage">
           <Checkbox checked={f.featured} onChange={(e) => setF({ ...f, featured: e.target.checked })} label="Feature this university on the public homepage" />
         </Card>
       )}
 
-      <div className="sticky bottom-4 flex justify-end">
-        <Button size="lg" loading={busy} onClick={save}>
-          Save profile
-        </Button>
-      </div>
+      {canEdit && (
+        <div className="sticky bottom-4 flex justify-end">
+          <Button size="lg" loading={busy} onClick={save}>
+            Save profile
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

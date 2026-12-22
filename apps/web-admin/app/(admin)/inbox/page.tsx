@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Bot, Globe, MessageCirclePlus, Pencil, Search, Trash2, Zap } from 'lucide-react';
 import { apiDelete, apiPost, apiPut } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, PageLoader, Select, Spinner, Textarea, useToast } from '@aci/web-shared/ui';
@@ -43,7 +44,7 @@ function Inbox() {
   }, [q]);
   useEffect(() => setPages(1), [search, status, assignee, tag, unread]);
 
-  const allowed = user && ['SUPER_ADMIN', 'ADMIN'].includes(user.role);
+  const allowed = can(user, 'inbox.use');
   const query = { q: search, status, assignee, tag, unread: unread || undefined, limit: PAGE * pages };
   const { data: list, mutate: reloadList, error } = useApi<ListResponse>(allowed ? '/notifications/whatsapp/inbox' : null, query, { refreshInterval: 5000, keepPreviousData: true });
   const { data: counts, mutate: reloadCounts } = useApi<Counts>(allowed ? '/notifications/whatsapp/inbox/counts' : null, undefined, { refreshInterval: 10000 });
@@ -58,7 +59,7 @@ function Inbox() {
 
   const open = (id: string | null) => router.replace(id ? `/inbox?c=${id}` : '/inbox', { scroll: false });
 
-  if (user && !allowed) return <EmptyState title="Only admins can open the WhatsApp inbox" />;
+  if (user && !allowed) return <EmptyState title="Your role does not include the WhatsApp inbox" />;
 
   const rows = [...(list?.unread ?? []), ...(list?.items ?? [])];
   const statusTabs: { value: StatusFilter; label: string; count?: number }[] = [
@@ -80,9 +81,12 @@ function Inbox() {
               WhatsApp inbox
               {!!counts?.unread && <span className="ml-2 rounded-full bg-emerald-600 px-2 py-0.5 align-middle text-xs font-semibold text-white">{counts.unread}</span>}
             </h1>
-            <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setQuickOpen(true)} title="Quick replies" aria-label="Manage quick replies">
-              <Zap className="size-5" />
-            </button>
+            <Availability enabled={!!allowed} />
+            {can(user, 'inbox.manage') && (
+              <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setQuickOpen(true)} title="Quick replies" aria-label="Manage quick replies">
+                <Zap className="size-5" />
+              </button>
+            )}
             <button className="rounded-full p-2 text-slate-600 hover:bg-slate-200" onClick={() => setStartOpen(true)} title="New chat" aria-label="Start a new chat">
               <MessageCirclePlus className="size-5" />
             </button>
@@ -362,5 +366,46 @@ function QuickReplies({ open, onClose }: { open: boolean; onClose: () => void })
         </div>
       )}
     </Modal>
+  );
+}
+
+interface MyAvailability {
+  routingEnabled: boolean;
+  inRotation: boolean;
+  available: boolean;
+}
+
+/** The enquiry rotation's Available / Away switch, for people in the rotation. */
+function Availability({ enabled }: { enabled: boolean }) {
+  const toast = useToast();
+  const { data, mutate } = useApi<MyAvailability>(enabled ? '/notifications/whatsapp/availability' : null);
+  const [busy, setBusy] = useState(false);
+  if (!data?.routingEnabled || !data.inRotation) return null;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await mutate(await apiPut<MyAvailability>('/notifications/whatsapp/availability', { available: !data.available }), { revalidate: false });
+      toast.success(data.available ? 'You are away: new enquiries go to the others' : 'You are available for new enquiries');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={busy}
+      aria-pressed={data.available}
+      title={data.available ? 'You get new WhatsApp enquiries in turn. Click to mark yourself away.' : 'You are skipped for new enquiries. Click when you are back.'}
+      className={clsx(
+        'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold',
+        data.available ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-amber-100 text-amber-800 hover:bg-amber-200',
+      )}
+    >
+      <span className={clsx('size-2 rounded-full', data.available ? 'bg-emerald-500' : 'bg-amber-500')} />
+      {data.available ? 'Available' : 'Away'}
+    </button>
   );
 }

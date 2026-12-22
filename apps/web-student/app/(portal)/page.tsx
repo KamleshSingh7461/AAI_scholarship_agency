@@ -26,6 +26,7 @@ export default function DashboardPage() {
   if (!me || !awards || !apps) return <PageLoader />;
   const p = me.profile;
   const award = awards.find((a) => ['ACTIVE', 'RENEWAL_DUE', 'SUSPENDED', 'PENDING_SIGNATURE'].includes(a.status)) ?? awards[0];
+  const toConfirm = apps.items.find((a) => a.toConfirm);
   const pendingEnvelopes = envelopes?.filter((e) => ['SENT', 'VIEWED'].includes(e.status)) ?? [];
   const next = award?.progress?.nextRenewal;
   /** Both agreements are signed; only the admin fee is left before the scholarship starts. */
@@ -51,8 +52,16 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      {(p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED' || pendingEnvelopes.length > 0 || (next && ['DUE', 'OVERDUE', 'SUSPENDED'].includes(next.status))) && (
+      {(toConfirm || p.status === 'DRAFT' || p.status === 'CHANGES_REQUESTED' || pendingEnvelopes.length > 0 || (next && ['DUE', 'OVERDUE', 'SUSPENDED'].includes(next.status))) && (
         <div className="space-y-3">
+          {toConfirm && (
+            <Alert tone="error" title={`Confirm your application to ${toConfirm.universityName}`}>
+              Choose your course and accept the admin fee terms, so we can send it to the university.{' '}
+              <Link href={`/applications/${toConfirm.id}`} className="font-semibold underline">
+                Confirm now →
+              </Link>
+            </Alert>
+          )}
           {p.status === 'DRAFT' && (
             <ApplyProgress me={me}>
               <Link href={me.completeness.apply.ready ? '/onboarding' : '/programs'} className="mt-5 inline-flex h-11 items-center gap-3 rounded-[4px] bg-paper px-5 font-bold text-ink transition-colors hover:bg-brand-600 hover:text-paper">

@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { apiPost, date, statusLabel } from '@aci/web-shared';
+import { can } from '@aci/contracts';
+import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, Button, Card, EmptyState, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th, useToast } from '@aci/web-shared/ui';
 import type { AwardYear, Paged } from '@/lib/types';
@@ -13,6 +15,7 @@ interface RenewalsResponse extends Paged<AwardYear> {
 
 export default function RenewalsPage() {
   const toast = useToast();
+  const { user } = useAuth();
   const [status, setStatus] = useUrlState('status', 'DUE');
   const [page, setPage] = useUrlState('page', 1);
   const { data, mutate } = useApi<RenewalsResponse>('/renewals', { status, page, pageSize: 25 });
@@ -105,7 +108,7 @@ export default function RenewalsPage() {
                     </Td>
                     <Td><StatusBadge status={y.status} /></Td>
                     <Td>
-                      {['DUE', 'OVERDUE', 'SUSPENDED'].includes(y.status) && (
+                      {can(user, 'awards.remind') && ['DUE', 'OVERDUE', 'SUSPENDED'].includes(y.status) && (
                         <Button size="sm" variant="secondary" onClick={() => remind(y.award!.id)}>
                           Send reminder
                         </Button>

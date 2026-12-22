@@ -16,13 +16,20 @@ model User {
   /// E.164, e.g. +919876543210. The login identifier.
   phone               String    @unique
   email               String?   @unique
+  /// Staff can log in with an email code only once this is set: when the account was made with the email, or when the
+  /// person, signed in, typed a code sent to it.
+  emailVerifiedAt     DateTime?
   fullName            String?
-  /// SUPER_ADMIN | ADMIN | FINANCE | REVIEWER | UNIVERSITY_REP | ATHLETE
+  /// Main role: SUPER_ADMIN | ADMIN | FINANCE | REVIEWER | CATALOGUE_EDITOR | SUPPORT | UNIVERSITY_REP | EMPLOYEE | ATHLETE
   role                String    @default("ATHLETE")
+  /// Further roles held at the same time (COMBINABLE_ROLES in @aci/contracts)
+  extraRoles          String[]  @default([])
   /// ACTIVE | DISABLED
   status              String    @default("ACTIVE")
   /// Scopes UNIVERSITY_REP users to one university
   universityId        String?   @db.Uuid
+  /// For UNIVERSITY_REP: HEAD, or the duties the head gave (UNIVERSITY_DUTIES in @aci/contracts). Empty: may only look.
+  universityAccess    String[]  @default([])
   preferredOtpChannel String    @default("WHATSAPP")
   phoneVerifiedAt     DateTime?
   lastLoginAt         DateTime?
@@ -30,6 +37,7 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   sessions            Session[]
+  phones              StaffPhone[]
 
   @@index([role])
   @@map("users")
@@ -43,7 +51,7 @@ model OtpChallenge {
   email            String?
   /// SMS | WHATSAPP | EMAIL (channel actually used, may differ after fallback)
   channel          String
-  /// STUDENT_LOGIN | STAFF_LOGIN
+  /// STUDENT_LOGIN | STAFF_LOGIN | EMAIL_CONFIRM
   purpose          String
   /// HMAC-SHA256(pepper, id:code) — the code itself is never stored
   codeHash         String
@@ -73,6 +81,8 @@ model Session {
   /// Rotation family: reuse of an already-rotated token revokes the whole family
   family           String    @db.Uuid
   audience         String
+  /// WEB (browser cookie) | APP (token kept on a phone)
+  client           String    @default("WEB")
   userAgent        String?
   ip               String?
   expiresAt        DateTime
@@ -85,6 +95,33 @@ model Session {
   @@index([userId])
   @@index([family])
   @@map("sessions")
+}
+
+/// A phone with the staff app, per person. It counts as signed in while its session family is live.
+model StaffPhone {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of a random value only that installation knows
+  installHash   String
+  name          String
+  /// ANDROID | IOS | WEB (local preview)
+  platform      String
+  osVersion     String?
+  appVersion    String
+  pushToken     String?   @unique
+  /// Session family of the latest sign-in on this phone
+  sessionFamily String?   @db.Uuid
+  /// ID checks on this phone: NONE | ASKED | APPROVED
+  idChecks      String    @default("NONE")
+  idChecksById  String?   @db.Uuid
+  idChecksAt    DateTime?
+  lastSeenAt    DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@unique([userId, installHash])
+  @@index([sessionFamily])
+  @@map("staff_phones")
 }
 
 // ---------------------------------------------------------------------------

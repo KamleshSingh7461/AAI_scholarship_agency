@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } fr
 import clsx from 'clsx';
 import { ArrowLeft, Bot, Globe, Lock, MessageSquareText, NotebookPen, Reply, Send, X, Zap } from 'lucide-react';
 import { apiPost, dateTime } from '@aci/web-shared';
+import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Field, Input, Modal, Select, Spinner, Textarea, useToast } from '@aci/web-shared/ui';
 import type { CTemplate } from '../whatsapp/wa-shared';
@@ -11,6 +12,7 @@ import {
   dayLabel,
   displayName,
   MediaPreview,
+  newestMessage,
   prettyPhone,
   STATUS,
   Ticks,
@@ -25,6 +27,7 @@ const fillQuick = (body: string, c: ConversationDetail) => body.replace(/\{\{\s*
 
 export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail; onBack: () => void; onChanged: () => void }) {
   const toast = useToast();
+  const { user } = useAuth();
   const { data: tl, mutate } = useApi<{ items: TimelineItem[]; truncated: boolean }>(`/notifications/whatsapp/inbox/${conv.id}/timeline`, undefined, { refreshInterval: 4000 });
   const { data: quick } = useApi<QuickReply[]>('/notifications/whatsapp/inbox/quick-replies');
   const [mode, setMode] = useState<'reply' | 'note'>('reply');
@@ -52,10 +55,28 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
     lastCount.current = n;
   }, [tl?.items.length]);
 
-  // Mark as seen while the chat is open and has unread messages
+  const newest = newestMessage(tl?.items)?.id;
+  // This person has read what is on screen
   useEffect(() => {
-    if (conv.unreadCount > 0) void apiPost(`/notifications/whatsapp/inbox/${conv.id}/seen`).then(onChanged).catch(() => null);
-  }, [conv.id, conv.unreadCount, onChanged]);
+    if (conv.unreadCount > 0 && newest) void apiPost(`/notifications/whatsapp/inbox/${conv.id}/seen`, { messageId: newest }).then(onChanged).catch(() => null);
+  }, [conv.id, conv.unreadCount, newest, onChanged]);
+
+  // The same message sent again after a lost connection keeps its id, so the person gets it once
+  const sendId = useRef({ body: '', id: '' });
+  const colleague = conv.assigneeId && conv.assigneeId !== user?.id ? (conv.assigneeName ?? 'A colleague') : null;
+  const [taking, setTaking] = useState(false);
+  const takeOver = async () => {
+    setTaking(true);
+    try {
+      await apiPost(`/notifications/whatsapp/inbox/${conv.id}/assign`, { assigneeId: user!.id });
+      await mutate();
+      onChanged();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setTaking(false);
+    }
+  };
 
   const byWamid = useMemo(() => {
     const m = new Map<string, Message>();
@@ -90,7 +111,10 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
       if (mode === 'note') {
         await apiPost(`/notifications/whatsapp/inbox/${conv.id}/notes`, { body });
       } else {
-        const r = await apiPost<Message>(`/notifications/whatsapp/inbox/${conv.id}/reply`, { body, replyTo: replyTo?.id });
+        const key = `${conv.id}:${body}`;
+        if (sendId.current.body !== key) sendId.current = { body: key, id: crypto.randomUUID() };
+        const r = await apiPost<Message>(`/notifications/whatsapp/inbox/${conv.id}/reply`, { body, replyTo: replyTo?.id, clientId: sendId.current.id, seenId: newest });
+        sendId.current = { body: '', id: '' };
         if (r.status === 'failed') toast.error(`WhatsApp did not accept the message: ${r.error ?? 'unknown error'}`);
       }
       setText('');
@@ -99,6 +123,8 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
       onChanged();
     } catch (e) {
       toast.error((e as Error).message);
+      await mutate();
+      onChanged();
     } finally {
       setSending(false);
       box.current?.focus();
@@ -206,7 +232,15 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
           )}
         </div>
 
-        {mode === 'reply' && !canReply ? (
+        {mode === 'reply' && colleague ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white px-3 py-3 text-sm text-slate-700 ring-1 ring-slate-200">
+            <Lock className="size-4 text-slate-500" />
+            <span className="flex-1">{colleague} is answering this chat.</span>
+            <Button size="sm" loading={taking} onClick={() => void takeOver()}>
+              Take over
+            </Button>
+          </div>
+        ) : mode === 'reply' && !canReply ? (
           <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white px-3 py-3 text-sm text-slate-700 ring-1 ring-slate-200">
             <Lock className="size-4 text-slate-500" />
             <span className="flex-1">
@@ -262,7 +296,7 @@ export function ChatPane({ conv, onBack, onChanged }: { conv: ConversationDetail
         )}
       </footer>
 
-      <TemplateModal open={templateOpen} onClose={() => setTemplateOpen(false)} conv={conv} onSent={() => void mutate().then(onChanged)} />
+      <TemplateModal seenId={newest} open={templateOpen} onClose={() => setTemplateOpen(false)} conv={conv} onSent={() => void mutate().then(onChanged)} />
       <Modal open={quickOpen} onClose={() => setQuickOpen(false)} title="Quick replies" size="lg">
         {!quick?.length ? (
           <p className="text-sm text-slate-500">No quick replies yet. Add them from “Quick replies” above the chat list.</p>
@@ -384,7 +418,11 @@ function TimelineRow({ item, convId, quoted, onReply }: { item: TimelineItem; co
 
 // ------------------------------------------------------------------ templates
 
-function TemplateModal({ open, onClose, conv, onSent }: { open: boolean; onClose: () => void; conv: ConversationDetail; onSent: () => void }) {
+function TemplateModal({ open, onClose, conv, seenId, onSent }: { open: boolean; onClose: () => void; conv: ConversationDetail; seenId?: string; onSent: () => void }) {
+  const sendId = useRef('');
+  useEffect(() => {
+    if (open) sendId.current = crypto.randomUUID();
+  }, [open]);
   const toast = useToast();
   const { data, error } = useApi<{ items: CTemplate[]; error: string | null; connected: boolean }>(open ? '/notifications/whatsapp/inbox/templates' : null);
   const [name, setName] = useState('');
@@ -414,6 +452,8 @@ function TemplateModal({ open, onClose, conv, onSent }: { open: boolean; onClose
     try {
       const r = await apiPost<Message>(`/notifications/whatsapp/inbox/${conv.id}/template`, {
         templateName: t.name,
+        clientId: sendId.current,
+        seenId,
         body,
         header: header || undefined,
         headerLink: headerLink || undefined,

@@ -9,6 +9,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
@@ -19,9 +20,10 @@ import type { Response } from 'express';
 import { IsArray, IsBase64, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { randomUUID, createHash } from 'node:crypto';
-import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, AuditService, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { can, hasRole, Role, STAFF_ROLES, type Permission } from '@aci/contracts';
+import { API, APP_CONFIG, AuditService, Can, CONTACT_DOCUMENT_TYPES, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, toPage, type AuthUser, type UniversityScope } from '@aci/nest-common';
 import type { DocumentConfig } from './config';
+import { PagesService } from './pages.service';
 import { PrismaService } from './prisma.service';
 import { ALLOWED_TYPES, StorageService, SYSTEM_TYPES } from './storage.service';
 import type { Document } from './generated/prisma';
@@ -68,6 +70,16 @@ class ListQuery extends PageQuery {
   category?: string;
 }
 
+class InternalPageDto {
+  @IsString()
+  mimeType: string;
+  @IsBase64()
+  contentBase64: string;
+  @IsInt()
+  @Min(1)
+  page: number;
+}
+
 class InternalStoreDto {
   @IsIn(CATEGORIES as unknown as string[])
   category: string;
@@ -112,11 +124,44 @@ export function view(d: Document) {
   };
 }
 
-/** Document categories a university rep may open, and only for athletes who reached their university. */
-const REP_READABLE = ['ATHLETE_DOCUMENT', 'AGREEMENT_SIGNED', 'RENEWAL_DOCUMENT'];
+/** What somebody at a university may open, and the duty it takes. Always only for athletes and papers of their university. */
+const REP_NEEDS: Record<string, Permission[]> = {
+  ATHLETE_DOCUMENT: ['documents.personal'],
+  RENEWAL_DOCUMENT: ['documents.personal'],
+  AGREEMENT_SIGNED: ['agreements.read'],
+  UNIVERSITY_LETTER: ['awards.record', 'awards.registration'],
+  MOU: ['partnerships.read'],
+};
+/** And what they may upload */
+const REP_UPLOAD: Record<string, Permission[]> = { UNIVERSITY_MEDIA: ['universities.profile'], UNIVERSITY_LETTER: ['awards.record', 'awards.registration'] };
 
-/** Only the owner or an admin may delete; reviewers, finance and reps may not remove an athlete's evidence. */
-const CAN_DELETE_OTHERS: Role[] = [Role.SUPER_ADMIN, Role.ADMIN];
+/**
+ * What staff need to open each kind of document. An athlete's own files (ID, date of birth, medical, marksheets) are for
+ * the people who check them and nobody else. A category missing here is closed to staff.
+ */
+const STAFF_READ: Record<string, Permission> = {
+  ATHLETE_DOCUMENT: 'documents.personal',
+  RENEWAL_DOCUMENT: 'documents.personal',
+  OTHER: 'documents.personal',
+  AGREEMENT_SIGNED: 'agreements.read',
+  UNIVERSITY_LETTER: 'applications.read',
+  MOU: 'partnerships.read',
+  RECEIPT: 'payments.read',
+  REPORT: 'reports.read',
+};
+
+/** What staff need to upload each kind. The rest is only created by the system. */
+const STAFF_UPLOAD: Record<string, Permission[]> = {
+  ATHLETE_DOCUMENT: ['documents.personal'],
+  RENEWAL_DOCUMENT: ['documents.personal'],
+  OTHER: ['documents.personal'],
+  UNIVERSITY_LETTER: ['awards.record', 'awards.registration', 'partnerships.manage'],
+  MOU: ['partnerships.manage'],
+  [PUBLIC_MEDIA]: ['catalogue.edit'],
+};
+
+const isStaffUser = (u: AuthUser) => hasRole(u, ...STAFF_ROLES);
+const staffMayRead = (u: AuthUser, category: string) => category === PUBLIC_MEDIA || (!!STAFF_READ[category] && can(u, STAFF_READ[category]));
 
 @ApiTags('documents')
 @Controller(`${API}/documents`)
@@ -127,22 +172,43 @@ export class DocumentsController {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly http: InternalHttpClient,
+    private readonly pages: PagesService,
   ) {}
 
   private async canRead(u: AuthUser, d: Document): Promise<boolean> {
     if (d.ownerUserId && d.ownerUserId === u.id) return true;
-    if (STAFF_ROLES.includes(u.role)) return true;
+    if (isStaffUser(u)) return staffMayRead(u, d.category);
     if (isUniversityRep(u)) {
-      if (!d.ownerUserId || !REP_READABLE.includes(d.category)) return false;
+      if (d.category === PUBLIC_MEDIA) return true;
+      const needs = REP_NEEDS[d.category];
+      if (!needs || !can(u, ...needs)) return false;
+      if (d.category === 'UNIVERSITY_LETTER' && d.uploadedById === u.id) return true;
+      if (d.category === 'MOU') return !!u.universityId && (await this.http.get<string[]>('university', `/internal/universities/${u.universityId}/documents`)).includes(d.id);
+      // The athlete's agreement with us: it holds their admin fee
+      if (d.category === 'AGREEMENT_SIGNED' && d.subType?.startsWith('AGENCY')) return false;
       const scope = await fetchUniversityScope(this.http, u);
-      return scope.athleteUserIds.includes(d.ownerUserId);
+      // An athlete can also have papers with another university, so everything but their own documents is matched by file.
+      // Files with the athlete's address (ID, address proof) and the signed agreements, which name their address, phone and
+      // email: only once the scholarship at this university is awarded. Until then the university reaches them through us.
+      const contacts = !!d.ownerUserId && (scope.contactUserIds ?? []).includes(d.ownerUserId);
+      if (d.category === 'ATHLETE_DOCUMENT') return !!d.ownerUserId && scope.athleteUserIds.includes(d.ownerUserId) && (contacts || !CONTACT_DOCUMENT_TYPES.includes(d.subType ?? ''));
+      if (d.category === 'AGREEMENT_SIGNED' && d.ownerUserId && !contacts) return false;
+      return scope.documentIds.includes(d.id) || (!!d.ownerUserId && d.category === 'AGREEMENT_SIGNED' && (await this.agreements(scope)).includes(d.id));
     }
     return false;
+  }
+
+  /** The signing service knows a signed agreement first; yearly ones only it knows. */
+  private agreements(scope: UniversityScope) {
+    return this.http.post<string[]>('esign', '/internal/envelopes/signed-documents', { awardIds: scope.awardIds, awardYearIds: scope.awardYearIds });
   }
 
   private async getReadable(id: string, u: AuthUser): Promise<Document> {
     const d = await this.prisma.document.findUnique({ where: { id } });
     if (!d || d.status === 'DELETED') throw new NotFoundException({ message: 'Document not found', code: 'NOT_FOUND' });
+    if (u.phoneNotApproved && STAFF_READ[d.category] === 'documents.personal' && can({ roles: u.roles }, 'documents.personal')) {
+      throw new ForbiddenException({ message: 'An admin has to approve this phone for ID checks first', code: 'PHONE_NOT_APPROVED' });
+    }
     if (!(await this.canRead(u, d))) throw new ForbiddenException({ message: 'You cannot access this document', code: 'FORBIDDEN' });
     return d;
   }
@@ -150,15 +216,19 @@ export class DocumentsController {
   /** Step 1 of an upload: returns a presigned POST the browser sends the file to directly. */
   @Post('uploads')
   async createUpload(@Body() dto: CreateUploadDto, @CurrentUser() u: AuthUser) {
-    const isStaff = STAFF_ROLES.includes(u.role);
-    const repMedia = u.role === Role.UNIVERSITY_REP && dto.category === PUBLIC_MEDIA;
-    if (!isStaff && !repMedia && !ATHLETE_UPLOADABLE.has(dto.category)) {
+    const isStaff = isStaffUser(u);
+    // Pictures for its own page, and the letters it decides with
+    const repUpload = isUniversityRep(u) && !!REP_UPLOAD[dto.category] && can(u, ...REP_UPLOAD[dto.category]);
+    if (isStaff && !can(u, ...(STAFF_UPLOAD[dto.category] ?? []))) {
+      throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
+    }
+    if (!isStaff && !repUpload && !ATHLETE_UPLOADABLE.has(dto.category)) {
       throw new ForbiddenException({ message: 'You cannot upload this kind of document', code: 'FORBIDDEN' });
     }
     if (dto.category === PUBLIC_MEDIA && !dto.mimeType.startsWith('image/')) {
       throw new BadRequestException({ message: 'Only JPG, PNG or WebP images can be used here', code: 'IMAGE_REQUIRED' });
     }
-    if (repMedia) dto.ownerUserId = undefined;
+    if (repUpload) dto.ownerUserId = undefined;
     if (dto.ownerUserId && !isStaff && dto.ownerUserId !== u.id) {
       throw new ForbiddenException({ message: 'You can only upload your own documents', code: 'FORBIDDEN' });
     }
@@ -166,7 +236,7 @@ export class DocumentsController {
     if (dto.sizeBytes > maxBytes) {
       throw new BadRequestException({ message: `Files must be under ${this.config.env.DOCUMENT_MAX_UPLOAD_MB} MB`, code: 'FILE_TOO_LARGE' });
     }
-    const owner = dto.ownerUserId ?? (isStaff || repMedia ? null : u.id);
+    const owner = dto.ownerUserId ?? (isStaff || repUpload ? null : u.id);
     const id = randomUUID();
     const ext = ALLOWED_TYPES[dto.mimeType].ext;
     const key = `${dto.category.toLowerCase()}/${owner ?? 'system'}/${new Date().getUTCFullYear()}/${id}.${ext}`;
@@ -212,9 +282,14 @@ export class DocumentsController {
 
   @Get()
   async list(@Query() q: ListQuery, @CurrentUser() u: AuthUser) {
-    const isStaff = STAFF_ROLES.includes(u.role);
+    const isStaff = isStaffUser(u);
     const owner = isStaff ? q.ownerUserId : u.id;
-    const where = { status: 'AVAILABLE', ...(owner ? { ownerUserId: owner } : {}), ...(q.category ? { category: q.category } : {}) };
+    const readable = isStaff ? CATEGORIES.filter((c) => staffMayRead(u, c)) : [...CATEGORIES];
+    const where = {
+      status: 'AVAILABLE',
+      ...(owner ? { ownerUserId: owner } : {}),
+      category: { in: q.category ? readable.filter((c) => c === q.category) : readable },
+    };
     const [items, total] = await Promise.all([
       this.prisma.document.findMany({ where, orderBy: { createdAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.document.count({ where }),
@@ -231,16 +306,30 @@ export class DocumentsController {
   async url(@Param('id', ParseUUIDPipe) id: string, @Query('inline') inline: string | undefined, @CurrentUser() u: AuthUser) {
     const d = await this.getReadable(id, u);
     if (d.status !== 'AVAILABLE') throw new BadRequestException({ message: 'Document is not available', code: 'NOT_AVAILABLE' });
+    // On a phone an ID is only shown page by page, never handed over as a file
+    if (u.staffApp && STAFF_READ[d.category] === 'documents.personal') throw new ForbiddenException({ message: 'This document can only be viewed in the app', code: 'VIEW_ONLY' });
     const expiresIn = 300;
     if (d.ownerUserId !== u.id) await this.audit.log(u, { action: 'document.view', entityType: 'Document', entityId: id });
     return { url: await this.storage.presignDownload(d.storageKey, d.fileName, inline === '1' || inline === 'true', expiresIn), expiresIn };
+  }
+
+  /** One page as a picture, for the staff app. Every opening is recorded; turning pages within 10 minutes is the same opening. */
+  @Get(':id/pages/:n')
+  async page(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @CurrentUser() u: AuthUser, @Res() res: Response) {
+    const d = await this.getReadable(id, u);
+    if (d.status !== 'AVAILABLE') throw new BadRequestException({ message: 'Document is not available', code: 'NOT_AVAILABLE' });
+    if (n < 1) throw new BadRequestException({ message: 'Pages start at 1', code: 'INVALID_PAGE' });
+    const { pages, image } = await this.pages.page(d, n);
+    const recent = { actorId: u.id, action: 'document.view', entityType: 'Document', entityId: id, createdAt: { gt: new Date(Date.now() - 10 * 60_000) } };
+    if (d.ownerUserId !== u.id && (n === 1 || !(await this.prisma.auditLog.count({ where: recent })))) await this.audit.log(u, { action: 'document.view', entityType: 'Document', entityId: id });
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Pages': String(pages) }).send(image);
   }
 
   @Delete(':id')
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const d = await this.getReadable(id, u);
-    if (d.ownerUserId !== u.id && !CAN_DELETE_OTHERS.includes(u.role)) {
+    if (d.ownerUserId !== u.id && !can(u, 'documents.delete')) {
       throw new ForbiddenException({ message: 'You cannot delete this document', code: 'FORBIDDEN' });
     }
     // Signed agreements and MoUs are legal records: never deletable through the API.
@@ -280,7 +369,16 @@ export class InternalDocumentsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly pages: PagesService,
   ) {}
+
+  /** One page of a file that is kept somewhere else (a WhatsApp attachment), as a picture. */
+  @Post('page')
+  @HttpCode(200)
+  async page(@Body() dto: InternalPageDto) {
+    const { pages, image } = await this.pages.render(() => Buffer.from(dto.contentBase64, 'base64'), dto.mimeType, dto.page);
+    return { pages, imageBase64: image.toString('base64') };
+  }
 
   /** Services store generated files (signed agreements, receipts, reports). */
   @Post()
@@ -328,14 +426,14 @@ export class InternalDocumentsController {
     return { ...view(d), contentBase64: buf.toString('base64') };
   }
 
-  /** When each staff member last opened each of these documents, newest first (document.view in the audit log). */
+  /** When each staff member, whatever their role, last opened each of these documents, newest first (document.view in the audit log). */
   @Post('views')
   @HttpCode(200)
   async views(@Body() body: { ids: string[] }) {
     const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
     if (!ids.length) return [];
     const rows = await this.prisma.auditLog.findMany({
-      where: { entityType: 'Document', entityId: { in: ids }, action: 'document.view', actorRole: { in: ['SUPER_ADMIN', 'ADMIN', 'REVIEWER'] } },
+      where: { entityType: 'Document', entityId: { in: ids }, action: 'document.view', actorRole: { in: STAFF_ROLES } },
       distinct: ['entityId', 'actorId'],
       orderBy: { createdAt: 'desc' },
       select: { entityId: true, actorId: true, createdAt: true },
@@ -352,14 +450,14 @@ export class InternalDocumentsController {
     return dto.ids.map((id) => {
       const d = byId.get(id);
       const ok = !!d && d.status === 'AVAILABLE' && (!dto.ownerUserId || d.ownerUserId === dto.ownerUserId);
-      return { id, ok, document: d ? view(d) : null };
+      return { id, ok, document: d ? { ...view(d), uploadedById: d.uploadedById } : null };
     });
   }
 }
 
 @ApiTags('documents')
 @Controller(`${API}/documents/admin`)
-@Roles(Role.ADMIN, Role.REVIEWER)
+@Can('athletes.verify')
 export class DocumentsAdminController {
   constructor(private readonly prisma: PrismaService) {}
 

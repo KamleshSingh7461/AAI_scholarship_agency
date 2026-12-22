@@ -273,7 +273,7 @@ model WaConversation {
   tags               String[]  @default([])
   /// Where the first message came from: website | whatsapp | staff
   source             String    @default("whatsapp")
-  /// Messages from the person not yet seen by staff
+  /// Messages from the person nobody has answered yet (each person's own unread count comes from WaRead)
   unreadCount        Int       @default(0)
   lastMessageAt      DateTime  @default(now())
   lastMessagePreview String?
@@ -282,6 +282,12 @@ model WaConversation {
   /// Last message from the person: free-form replies are allowed for 24 hours after it
   lastInboundAt      DateTime?
   resolvedAt         DateTime?
+  /// Messages received up to here were answered (by staff or the auto-reply) or closed
+  clearedAt          DateTime?
+  /// When staff were told that the 24-hour reply time is nearly over
+  windowWarnedAt     DateTime?
+  /// When staff were told that it waits longer than the reply target (chat-kpis.ts)
+  lateWarnedAt       DateTime?
   /// Auto-reply menu: BOT (the bot answers) | HUMAN (handed to the team, or staff took over: the bot stays quiet until the chat is resolved)
   botMode            String    @default("BOT")
   /// When the bot handed the chat to the team
@@ -290,16 +296,28 @@ model WaConversation {
   botLastAt          DateTime?
   /// Messages in a row the bot did not understand
   botMisses          Int       @default(0)
+  /// Short reference shown in staff emails, e.g. WA-1042
+  refNo              Int       @unique @default(autoincrement())
+  /// Message-ID of the first staff email about the current enquiry (later emails reply to it, so mail apps thread them); cleared when the chat is resolved
+  emailThreadId      String?
+  /// Where the current thread is going (the assignee's email, or the support inbox when nobody was free)
+  emailThreadTo      String?
+  /// When the last thread email was sent
+  emailLastAt        DateTime?
+  /// The person wrote while staff had the chat: a follow-up email goes out shortly (several messages are sent together)
+  emailPendingAt     DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   messages           WaMessage[]
   events             WaConversationEvent[]
+  reads              WaRead[]
 
   @@index([status, lastMessageAt])
   @@index([assigneeId, lastMessageAt])
   @@index([lastMessageAt])
   @@index([userId])
   @@index([tags], type: Gin)
+  @@index([emailPendingAt])
   @@map("wa_conversations")
 }
 
@@ -332,9 +350,26 @@ model WaMessage {
   deliveredAt       DateTime?
   readAt            DateTime?
   createdAt         DateTime       @default(now())
+  /// When we stored it (createdAt is Meta's time for messages from the person)
+  receivedAt        DateTime       @default(now())
+  /// Made by the sender's phone or browser, so a retry on a weak connection is not sent twice
+  clientId          String?        @unique @db.Uuid
 
   @@index([conversationId, createdAt])
+  @@index([conversationId, receivedAt])
+  @@index([receivedAt])
   @@map("wa_messages")
+}
+
+/// How far each staff member has read a chat.
+model WaRead {
+  conversationId String         @db.Uuid
+  conversation   WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String         @db.Uuid
+  readAt         DateTime
+
+  @@id([conversationId, userId])
+  @@map("wa_reads")
 }
 
 /// History of a chat: internal notes, status changes, assignments, tags. Notes are never sent to the person.
@@ -368,6 +403,35 @@ model WaBotSettings {
   @@map("wa_bot_settings")
 }
 
+/// Who receives WhatsApp enquiries: one row ("default"). Off until a super admin switches it on.
+model WaRoutingSettings {
+  id            String   @id @default("default")
+  enabled       Boolean  @default(false)
+  /// Also copied on every new-enquiry email (managers, a shared mailbox); they are not assigned chats
+  ccEmails      String[] @default([])
+  updatedById   String?  @db.Uuid
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
+
+  @@map("wa_routing_settings")
+}
+
+/// A staff member in the WhatsApp enquiry rotation. New enquiries go to the available member who was given one least recently.
+model WaAgent {
+  /// The staff user's id (auth service)
+  userId         String    @id @db.Uuid
+  name           String
+  /// In the rotation (chosen by a super admin)
+  inRotation     Boolean   @default(true)
+  /// Set by the person (or a super admin): Away members are skipped
+  available      Boolean   @default(true)
+  lastAssignedAt DateTime?
+  assignedCount  Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@map("wa_agents")
+}
+
 /// Saved answers staff can drop into the reply box ("/fees" etc.).
 model WaQuickReply {
   id          String   @id @default(uuid()) @db.Uuid
@@ -380,4 +444,24 @@ model WaQuickReply {
   updatedAt   DateTime @updatedAt
 
   @@map("wa_quick_replies")
+}
+
+/// A follow-up a staff member set for themselves
+model StaffReminder {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  note      String
+  dueAt     DateTime
+  /// CHAT | ATHLETE | REQUEST, with its id: what the app opens
+  about     String?
+  aboutId   String?   @db.Uuid
+  /// Shown with it, e.g. the athlete's name
+  label     String?
+  pushedAt  DateTime?
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, doneAt, dueAt])
+  @@index([doneAt, pushedAt, dueAt])
+  @@map("staff_reminders")
 }

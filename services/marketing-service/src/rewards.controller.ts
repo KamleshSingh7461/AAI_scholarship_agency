@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundE
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, NotEquals } from 'class-validator';
-import { normalizePhone, Role } from '@aci/contracts';
+import { normalizePhone, Role, STAFF_ROLES } from '@aci/contracts';
 import { API, APP_CONFIG, AuditService, ClientIp, CurrentUser, Internal, InternalHttpClient, Roles, type AuthUser } from '@aci/nest-common';
 import type { MarketingConfig } from './config';
 import { MembershipService } from './membership.service';
@@ -302,7 +302,7 @@ async function employeeReport(prisma: PrismaService, http: InternalHttpClient, c
 
 @ApiTags('membership & rewards')
 @Controller(`${API}/marketing/my-referrals`)
-@Roles(Role.EMPLOYEE, Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+@Roles(Role.EMPLOYEE, ...STAFF_ROLES)
 export class EmployeeReferralsController {
   constructor(
     @Inject(APP_CONFIG) private readonly config: MarketingConfig,

@@ -2,14 +2,21 @@
 // Creates demo data through the real API (stack must be running): IES University Bhopal with its
 // MoU, 2025-26 transfer letter + valuation letter, and published programs (no application fee; agency fee only once awarded).
 // Usage: npm run seed:demo
-import { env, Session } from './api-client.mjs';
+import { env, Session, staff } from './api-client.mjs';
 
 const admin = new Session('admin');
 await admin.login(env.SEED_SUPER_ADMIN_PHONE, 'staff');
 console.log(`✔ logged in as super admin ${env.SEED_SUPER_ADMIN_PHONE}`);
 
+// The super admin prepares the demo data; a second person publishes it.
+const second = await staff(admin, 1, ['ADMIN']);
+const publish = async (kind, id) => {
+  const { updatedAt } = await second.get(`/api/v1/${kind}/${id}`);
+  return second.post(`/api/v1/${kind}/${id}/publish`, { version: updatedAt, ...(kind === 'programs' ? { noAllocationReason: 'Demo data without an agreement' } : {}) });
+};
+
 const unis = await admin.get('/api/v1/universities?q=IES');
-let ies = unis.items.find((u) => u.name.startsWith('IES University'));
+let ies = unis.items.find((u) => u.name === 'IES University, Bhopal');
 if (!ies) {
   ies = await admin.post('/api/v1/universities', {
     name: 'IES University, Bhopal',
@@ -21,6 +28,7 @@ if (!ies) {
     description: 'Established vide Act No. 11 of 2019 (S.No. 36) of M.P. Govt. and recognised under section 2(f) of UGC Act 1956.',
     contactName: 'Registrar',
   });
+  await publish('universities', ies.id);
   console.log('✔ university created: IES University, Bhopal');
 
   await admin.post(`/api/v1/universities/${ies.id}/agreements`, {
@@ -103,13 +111,14 @@ if (!detail.programs.length) {
     seatsTotal: 20,
     feeType: 'NONE',
   });
-  await admin.post(`/api/v1/programs/${p4.id}/publish`);
-  await admin.post(`/api/v1/programs/${p3.id}/publish`);
+  await publish('programs', p4.id);
+  await publish('programs', p3.id);
   console.log(`✔ programs published: ${p4.code} and ${p3.code}`);
 }
 
 const demoUni = (await admin.get('/api/v1/universities?q=Demo')).items[0] ??
   (await admin.post('/api/v1/universities', { name: 'Demo International University', shortName: 'DIU', city: 'Pune', state: 'Maharashtra', description: 'Fictional university used for demos (USD-valued programme).' }));
+if (demoUni.status !== 'ACTIVE') await publish('universities', demoUni.id);
 const demoPrograms = await admin.get(`/api/v1/programs?universityId=${demoUni.id}`);
 if (!demoPrograms.items.length) {
   const p = await admin.post('/api/v1/programs', {
@@ -132,7 +141,7 @@ if (!demoPrograms.items.length) {
     seatsTotal: 10,
     feeType: 'NONE',
   });
-  await admin.post(`/api/v1/programs/${p.id}/publish`);
+  await publish('programs', p.id);
   console.log(`✔ USD demo program published: ${p.code}`);
 }
 console.log('\nDemo data ready. Public catalog: GET /api/v1/catalog/programs');

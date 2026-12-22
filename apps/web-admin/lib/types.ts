@@ -97,6 +97,8 @@ export interface Application {
   agencyConsent?: AgencyConsent | null;
   agencyConsentAt?: string | null;
   createdByStaffId?: string | null;
+  confirmAskedAt?: string | null;
+  confirmAskCount?: number;
   athleteUserId: string;
   athleteProfileId: string;
   athleteCode: string;
@@ -119,12 +121,22 @@ export interface Application {
   statement: string | null;
   preferredCourse: string | null;
   status: string;
-  feeTotalInr: number;
-  paymentStatus: string;
+  /** Not sent to a university */
+  feeTotalInr?: number;
+  paymentStatus?: string;
   paymentOrderId: string | null;
   submittedAt: string | null;
   rejectionReason: string | null;
   universityDecisionNote: string | null;
+  /** The university's approval as recorded by one person, until a second person confirms it. */
+  approvalRecordedAt?: string | null;
+  approvalRecordedById?: string | null;
+  approvalRecordedByRole?: string | null;
+  approvalNote?: string | null;
+  approvalDocumentId?: string | null;
+  /** Our team could not confirm the university's own approval, and why (the university reads it). */
+  approvalReturnedAt?: string | null;
+  approvalReturnReason?: string | null;
   createdAt: string;
   updatedAt: string;
   history?: { id: string; fromStatus: string | null; toStatus: string; note: string | null; actorRole: string | null; createdAt: string }[];
@@ -141,7 +153,16 @@ export interface Paged<T> {
   statusCounts?: Record<string, number>;
 }
 
-export interface University {
+/** Prepared by one person, published by another. `pendingChanges` are edits the public site does not show yet. */
+export interface Prepared {
+  updatedAt: string;
+  pendingChanges?: Record<string, unknown> | null;
+  preparedByIds?: string[];
+  submittedAt?: string | null;
+  returnNote?: string | null;
+}
+
+export interface University extends Prepared {
   id: string;
   name: string;
   shortName: string | null;
@@ -172,7 +193,7 @@ export interface University {
   _count?: { programs: number; agreements: number };
 }
 
-export interface Program {
+export interface Program extends Prepared {
   /** Admin fee athletes pay if awarded (bps of total value) — from the server's AGENCY_FEE_BPS. */
   agencyFee?: { bps: number; taxBps?: number; estimateInr: number };
   id: string;
@@ -221,6 +242,7 @@ export interface Program {
   seatsAwarded: number;
   seatsLeft: number;
   status: string;
+  publishedAt: string | null;
   isOpen: boolean;
   value: {
     currency: string;

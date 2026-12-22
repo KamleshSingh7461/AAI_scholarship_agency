@@ -41,3 +41,16 @@ export const UNIVERSITY_REQUEST_LABEL: Record<UniversityRequestStatus, string> =
   CONVERTED: 'Moved to scholarship application',
   WITHDRAWN: 'Withdrawn',
 };
+
+/** The course as the scholarship lists it, or undefined when it is not one of them. Capitals and extra spaces do not matter. */
+export function courseOffered(courses: readonly string[], choice: string | null | undefined): string | undefined {
+  const plain = (x: string) => x.trim().replace(/\s+/g, ' ').toLowerCase();
+  return choice ? courses.find((c) => plain(c) === plain(choice)) : undefined;
+}
+
+/** A clean list: trimmed, and each course once. */
+export function courseList(courses: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const c of courses.map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean)) if (!courseOffered(out, c)) out.push(c);
+  return out;
+}

@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { dateTime, money } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, Input, PageHeader, PageLoader, Pagination, Stat, StatusBadge, Table, Tabs, Td, Th } from '@aci/web-shared/ui';
 import { RefundModal } from '@/components/refund-modal';
+import { WaitingRefunds } from '@/components/waiting-refunds';
 import type { Paged } from '@/lib/types';
 import { useUrlState } from '@/lib/url-state';
 
@@ -36,7 +38,7 @@ export default function PaymentsPage() {
   const [refund, setRefund] = useState<Order | null>(null);
   const { data, mutate } = useApi<Paged<Order>>('/payments', status === 'REFUND_DUE' ? { refundDue: '1', q, page, pageSize: 25 } : { status, q, page, pageSize: 25 });
   const { data: due } = useApi<Paged<Order>>('/payments', { refundDue: '1', pageSize: 1 });
-  const canSummary = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(user?.role ?? '');
+  const canSummary = can(user, 'payments.read');
   const { data: summary } = useApi<{ collectedInr: number; refundedInr: number; netInr: number; taxInr: number; activeProvider: string }>(canSummary ? '/payments/summary' : null);
 
   return (
@@ -54,6 +56,7 @@ export default function PaymentsPage() {
           <Stat label="GST in net" value={money(summary.taxInr, 'INR')} />
         </div>
       )}
+      <WaitingRefunds onDone={() => void mutate()} />
       {!!due?.total && status !== 'REFUND_DUE' && (
         <button
           type="button"

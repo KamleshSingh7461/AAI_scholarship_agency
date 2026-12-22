@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { currentClassLabel, LEVEL_OPTIONS } from '@aci/contracts';
-import { COMPANY_LOGO_PNG_BASE64 } from './invoice/brand-logo';
+import { LOGO_PNG_BASE64 } from './brand-logo';
 import type { AthleteBrief } from './clients';
 
 const A4 = { w: 595.28, h: 841.89 };
@@ -62,7 +62,7 @@ export async function renderAthleteSummary(
   const page = doc.addPage([A4.w, A4.h]);
   const draw = (s: string, x: number, y: number, font = regular, size = 10, color = INK) => page.drawText(latin(s), { x, y, size, font, color });
 
-  const logo = await doc.embedPng(Buffer.from(COMPANY_LOGO_PNG_BASE64, 'base64'));
+  const logo = await doc.embedPng(Buffer.from(LOGO_PNG_BASE64, 'base64'));
   const lw = 150;
   const lh = (logo.height / logo.width) * lw;
   let y = A4.h - M;
@@ -132,10 +132,8 @@ export async function renderAthleteSummary(
     ['Class', currentClassLabel(a.currentClass)],
     ['City', [a.city, a.state].filter(Boolean).join(', ')],
   ]);
-  section('Contact', [
-    ['Phone', a.phone],
-    ['Email', a.email],
-  ]);
+  // No phone or email: the university reaches the athlete through us until a scholarship is awarded.
+  section('Contact', [['How to reach the athlete', `Through ${company}`]]);
   wrap(`Shared by ${company} with consent, only for this application. Our team has checked the athlete's documents.`, regular, 8.5, A4.w - 2 * M).forEach((l, i) => draw(l, M, M - i * 11, regular, 8.5, GREY));
   return doc.save();
 }

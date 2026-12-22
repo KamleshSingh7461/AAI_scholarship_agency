@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { Role } from '@aci/contracts';
-import { API, CurrentUser, PageQuery, Roles, type AuthUser } from '@aci/nest-common';
+import { IsArray, IsBase64, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { API, Can, CurrentUser, PageQuery, type AuthUser } from '@aci/nest-common';
 import { InboxService } from './inbox.service';
 import { INBOX_STATUSES } from './inbox.util';
 
@@ -23,6 +23,11 @@ class InboxListQuery extends PageQuery {
   @Transform(({ value }) => value === true || value === 'true' || value === '1')
   @IsBoolean()
   unread?: boolean;
+  /** Chats that wait for an answer from the team, whoever has read them */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  unanswered?: boolean;
   /** Chats to return from the top (the list grows with "Load more"); overrides page/pageSize */
   @IsOptional()
   @Type(() => Number)
@@ -32,11 +37,44 @@ class InboxListQuery extends PageQuery {
   limit?: number;
 }
 
-class ReplyDto {
+class GuardDto {
+  /** One id per message, made by the phone or browser: sending it again does not send twice */
+  @IsOptional()
+  @IsUUID()
+  clientId?: string;
+  /** The newest message the sender had on screen */
+  @IsOptional()
+  @IsUUID()
+  seenId?: string;
+}
+
+class SeenDto {
+  @IsOptional()
+  @IsUUID()
+  messageId?: string;
+}
+
+class ReplyDto extends GuardDto {
   @IsString()
   @MaxLength(4096)
   body: string;
   /** Our message id of the message being answered (shown quoted on WhatsApp) */
+  @IsOptional()
+  @IsUUID()
+  replyTo?: string;
+}
+
+class FileDto extends GuardDto {
+  @IsBase64()
+  @MaxLength(14_000_000)
+  contentBase64: string;
+  @IsString()
+  @MaxLength(200)
+  fileName: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  caption?: string;
   @IsOptional()
   @IsUUID()
   replyTo?: string;
@@ -50,7 +88,7 @@ class ButtonValue {
   value: string;
 }
 
-class TemplateDto {
+class TemplateDto extends GuardDto {
   @IsString()
   @MaxLength(512)
   templateName: string;
@@ -123,24 +161,29 @@ class QuickReplyDto {
 }
 
 /**
- * Staff WhatsApp inbox (super admins and admins): chats with people who write to our WhatsApp number.
+ * Staff WhatsApp inbox (admins and support agents): chats with people who write to our WhatsApp number.
  * Routes under /notifications/whatsapp/inbox.
  */
 @ApiTags('notifications')
-@Roles(Role.ADMIN)
+@Can('inbox.use')
 @Controller(`${API}/notifications/whatsapp/inbox`)
 export class InboxController {
   constructor(private readonly inbox: InboxService) {}
 
   @Get()
   list(@Query() q: InboxListQuery, @CurrentUser() u: AuthUser) {
-    const { q: text, status, assignee, tag, unread } = q;
-    return this.inbox.list({ q: text, status, assignee, tag, unread, skip: q.limit ? 0 : q.skip, pageSize: q.limit ?? q.pageSize }, u);
+    const { q: text, status, assignee, tag, unread, unanswered } = q;
+    return this.inbox.list({ q: text, status, assignee, tag, unread, unanswered, skip: q.limit ? 0 : q.skip, pageSize: q.limit ?? q.pageSize }, u);
   }
 
   @Get('counts')
   counts(@CurrentUser() u: AuthUser) {
     return this.inbox.counts(u);
+  }
+
+  @Get('kpis')
+  kpis(@CurrentUser() u: AuthUser) {
+    return this.inbox.kpis(u);
   }
 
   @Get('staff')
@@ -159,16 +202,19 @@ export class InboxController {
     return this.inbox.quickReplies();
   }
 
+  @Can('inbox.manage')
   @Post('quick-replies')
   createQuickReply(@Body() dto: QuickReplyDto, @CurrentUser() u: AuthUser) {
     return this.inbox.saveQuickReply(null, dto, u);
   }
 
+  @Can('inbox.manage')
   @Put('quick-replies/:qid')
   updateQuickReply(@Param('qid', ParseUUIDPipe) qid: string, @Body() dto: QuickReplyDto, @CurrentUser() u: AuthUser) {
     return this.inbox.saveQuickReply(qid, dto, u);
   }
 
+  @Can('inbox.manage')
   @Delete('quick-replies/:qid')
   deleteQuickReply(@Param('qid', ParseUUIDPipe) qid: string, @CurrentUser() u: AuthUser) {
     return this.inbox.deleteQuickReply(qid, u);
@@ -181,8 +227,8 @@ export class InboxController {
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inbox.get(id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.inbox.get(id, u);
   }
 
   @Get(':id/timeline')
@@ -191,8 +237,8 @@ export class InboxController {
   }
 
   @Get(':id/athlete')
-  athlete(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inbox.athlete(id).then((a) => a ?? { none: true });
+  athlete(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.inbox.athlete(id, u).then((a) => a ?? { none: true });
   }
 
   @Get(':id/history')
@@ -202,18 +248,23 @@ export class InboxController {
 
   @Post(':id/seen')
   @HttpCode(200)
-  seen(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inbox.seen(id);
+  seen(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SeenDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.seen(id, u, dto?.messageId);
   }
 
   @Post(':id/reply')
   reply(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReplyDto, @CurrentUser() u: AuthUser) {
-    return this.inbox.reply(id, dto.body, dto.replyTo, u);
+    return this.inbox.reply(id, dto.body, dto.replyTo, u, dto);
+  }
+
+  @Post(':id/file')
+  file(@Param('id', ParseUUIDPipe) id: string, @Body() dto: FileDto, @CurrentUser() u: AuthUser) {
+    return this.inbox.replyFile(id, dto, u, dto);
   }
 
   @Post(':id/template')
   template(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TemplateDto, @CurrentUser() u: AuthUser) {
-    return this.inbox.replyTemplate(id, dto, u);
+    return this.inbox.replyTemplate(id, dto, u, dto);
   }
 
   @Post(':id/status')
@@ -244,10 +295,19 @@ export class InboxController {
     return this.inbox.note(id, dto.body, u);
   }
 
+  /** One page of an attached PDF or photo, as a picture. */
+  @Get(':id/media/:messageId/pages/:n')
+  async mediaPage(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @Param('n', ParseIntPipe) n: number, @CurrentUser() u: AuthUser, @Res() res: Response) {
+    if (n < 1) throw new BadRequestException({ message: 'Pages start at 1', code: 'INVALID_PAGE' });
+    const { pages, image } = await this.inbox.mediaPage(id, messageId, n, u);
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Pages': String(pages) }).send(image);
+  }
+
   /** An attachment the person sent (photo, document, voice note), streamed from Meta. */
   @Get(':id/media/:messageId')
-  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string) {
-    const f = await this.inbox.media(id, messageId);
+  async media(@Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @Query('as') as: string | undefined, @CurrentUser() u: AuthUser) {
+    // as=caf: a voice message in a form that iPhones play
+    const f = await this.inbox.media(id, messageId, u, { caf: as === 'caf' });
     return new StreamableFile(f.bytes, {
       type: f.mimeType,
       disposition: `inline; filename="${f.fileName.replace(/[^\w.\- ]+/g, '_')}"`,

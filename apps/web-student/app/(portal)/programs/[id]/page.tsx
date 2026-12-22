@@ -38,6 +38,7 @@ export default function ProgramDetailPage() {
   const [prefix, number] = bibNumber(p.code);
   const guardian = guardianName ?? terms?.guardianName ?? '';
   const consentReady = !!terms && feeAgree && (!terms.requiresGuardian || guardian.trim().length >= 2);
+  const courseReady = !p?.courses.length || !!course;
 
   const apply = async () => {
     if (!terms) return;
@@ -172,7 +173,7 @@ export default function ProgramDetailPage() {
                     <Textarea value={statement} onChange={(e) => setStatement(e.target.value)} maxLength={4000} placeholder="Your achievements, goals, circumstances…" />
                   </Field>
                   {p.courses.length > 0 ? (
-                    <Field label="Preferred course">
+                    <Field label="Course" required>
                       <Select value={course} onChange={(e) => setCourse(e.target.value)}>
                         <option value="">Select</option>
                         {p.courses.map((c) => <option key={c}>{c}</option>)}
@@ -215,12 +216,12 @@ export default function ProgramDetailPage() {
                     </p>
                   )}
                   <div>
-                    <Button block size="lg" disabled={!agree || !consentReady} loading={busy} onClick={apply}>
+                    <Button block size="lg" disabled={!agree || !consentReady || !courseReady} loading={busy} onClick={apply}>
                       Submit application <span className="arrow">→</span>
                     </Button>
-                    {terms && !(agree && consentReady) && (
+                    {terms && !(agree && consentReady && courseReady) && (
                       <p className="mt-2 text-center text-xs text-slate-500">
-                        {terms.requiresGuardian && guardian.trim().length < 2 ? 'Enter the parent/guardian name and tick both declarations to submit.' : 'Tick both declarations to submit.'}
+                        {!courseReady ? 'Choose a course to submit.' : terms.requiresGuardian && guardian.trim().length < 2 ? 'Enter the parent/guardian name and tick both declarations to submit.' : 'Tick both declarations to submit.'}
                       </p>
                     )}
                   </div>

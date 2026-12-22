@@ -79,14 +79,19 @@ model Refund {
   amount           BigInt
   reason           String
   providerRefundId String?
-  /// PENDING | PROCESSED | FAILED
+  /// WAITING (for a second person) | REFUSED | PENDING | PROCESSED | FAILED
   status           String       @default("PENDING")
   requestedById    String?      @db.Uuid
+  /// Who approved or refused it, when it needed a second person
+  decidedById      String?      @db.Uuid
+  decidedAt        DateTime?
+  decisionNote     String?
   error            String?
   processedAt      DateTime?
   createdAt        DateTime     @default(now())
 
   @@index([orderId])
+  @@index([status])
   @@map("refunds")
 }
 

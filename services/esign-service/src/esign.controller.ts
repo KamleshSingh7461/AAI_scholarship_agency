@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, type RawBodyRequest } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, type RawBodyRequest } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Cron } from '@nestjs/schedule';
 import type { Request } from 'express';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 import { AgreementType, EnvelopeStatus, Role } from '@aci/contracts';
-import { API, AuditService, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, Can, ClientIp, CurrentUser, fetchUniversityScope, Internal, InternalHttpClient, isUniversityRep, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { EsignService, type CreateEnvelopeInput } from './esign.service';
 import { PrismaService } from './prisma.service';
 import type { Prisma } from './generated/prisma';
@@ -39,6 +39,19 @@ class TemplateDto {
   @IsOptional() @IsUUID() universityId?: string;
   @IsOptional() @IsBoolean() activate?: boolean;
 }
+
+/** Agreements a university may read. The others are between the athlete and us, and hold the athlete's admin fee: it sees whether they are signed. */
+const UNIVERSITY_AGREEMENTS = Object.values(AgreementType).filter((t) => !t.startsWith('AGENCY')) as string[];
+const statusOnly = (e: any) => ({
+  id: e.id, agreementType: e.agreementType, referenceType: e.referenceType, referenceId: e.referenceId, title: e.title, status: e.status, signerUserId: e.signerUserId,
+  signerName: e.signerName, sentAt: e.sentAt, viewedAt: e.viewedAt, signedAt: e.signedAt, expiresAt: e.expiresAt, createdAt: e.createdAt, updatedAt: e.updatedAt,
+});
+/** A university never gets the signer's email, phone or guardian contact from here: it reaches the athlete through us. */
+const noContacts = (e: any) => {
+  const { signerEmail, signerPhone, guardian, ...rest } = view(e);
+  return { ...rest, guardian: guardian && typeof guardian === 'object' ? { name: (guardian as any).name ?? null } : null };
+};
+const viewFor = (u: AuthUser, e: any) => (!isUniversityRep(u) ? view(e) : UNIVERSITY_AGREEMENTS.includes(e.agreementType) ? noContacts(e) : statusOnly(e));
 
 function view(e: any) {
   const { mergeFields, signatureAnchors, signOtpHash, signOtpExpiresAt, signOtpAttempts, ...rest } = e;
@@ -112,7 +125,7 @@ export class AthleteEnvelopeController {
 /** "Signed Paperwork" admin page. */
 @ApiTags('esign (staff)')
 @Controller(`${API}/esign`)
-@Roles(Role.ADMIN, Role.REVIEWER, Role.FINANCE, Role.UNIVERSITY_REP)
+@Can('agreements.read')
 export class StaffEnvelopeController {
   constructor(
     private readonly svc: EsignService,
@@ -149,24 +162,34 @@ export class StaffEnvelopeController {
       this.prisma.envelope.count({ where }),
       this.prisma.envelope.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
     ]);
-    return { ...toPage(items.map(view), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
+    return { ...toPage(items.map((e) => viewFor(u, e)), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
 
   @Get('envelopes/:id')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     const e = await this.prisma.envelope.findFirst({ where: { id, AND: [await this.scope(u)] }, include: { events: { orderBy: { createdAt: 'asc' } } } });
     if (!e) throw new NotFoundException({ message: 'Envelope not found', code: 'NOT_FOUND' });
+    if (isUniversityRep(u) && !UNIVERSITY_AGREEMENTS.includes(e.agreementType)) {
+      throw new ForbiddenException({ message: 'This agreement is between the athlete and Alumni Connect India', code: 'FORBIDDEN' });
+    }
+    if (isUniversityRep(u)) {
+      // The text names the athlete's address, phone and email: only once the scholarship is awarded.
+      const s = await fetchUniversityScope(this.http, u);
+      const open = !!e.signerUserId && (s.contactUserIds ?? []).includes(e.signerUserId);
+      const { events, ...rest } = e;
+      return { ...noContacts(rest), events: events.map((x: any) => ({ id: x.id, event: x.event, createdAt: x.createdAt })), content: open ? await this.svc.content(e) : null, contactsShared: open };
+    }
     return { ...view(e), content: await this.svc.content(e) };
   }
 
-  @Roles(Role.ADMIN, Role.REVIEWER)
+  @Can('agreements.remind')
   @Post('envelopes/:id/remind')
   @HttpCode(200)
   remind(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.svc.remind(id, u);
   }
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post('envelopes/:id/sync')
   @HttpCode(200)
   async sync(@Param('id', ParseUUIDPipe) id: string) {
@@ -175,14 +198,14 @@ export class StaffEnvelopeController {
 
   // ---------------- Templates (versioned legal text) ----------------
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Get('templates')
   templates() {
     return this.prisma.agreementTemplate.findMany({ orderBy: [{ type: 'asc' }, { version: 'desc' }], include: { _count: { select: { envelopes: true } } } });
   }
 
   /** Templates are immutable once used: editing always creates a new version. */
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post('templates')
   async createTemplate(@Body() dto: TemplateDto, @CurrentUser() u: AuthUser) {
     const latest = await this.prisma.agreementTemplate.findFirst({ where: { type: dto.type, universityId: dto.universityId ?? null }, orderBy: { version: 'desc' } });
@@ -196,7 +219,7 @@ export class StaffEnvelopeController {
     return t;
   }
 
-  @Roles(Role.ADMIN)
+  @Can('agreements.manage')
   @Post('templates/:id/activate')
   @HttpCode(200)
   async activate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
@@ -226,7 +249,22 @@ export class EsignWebhookController {
 @Controller('internal/envelopes')
 @Internal()
 export class InternalEnvelopeController {
-  constructor(private readonly svc: EsignService) {}
+  constructor(
+    private readonly svc: EsignService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** The signed scholarship agreements of these awards and award years (document-service: what a university may open) */
+  @Post('signed-documents')
+  @HttpCode(200)
+  async signedDocuments(@Body() body: { awardIds?: string[]; awardYearIds?: string[] }): Promise<string[]> {
+    const ids = (x?: string[]) => ({ in: (x ?? []).filter((id) => typeof id === 'string') });
+    const rows = await this.prisma.envelope.findMany({
+      where: { OR: [{ referenceType: 'AWARD', referenceId: ids(body?.awardIds) }, { referenceType: 'AWARD_YEAR', referenceId: ids(body?.awardYearIds) }], agreementType: { in: UNIVERSITY_AGREEMENTS }, signedDocumentId: { not: null } },
+      select: { signedDocumentId: true },
+    });
+    return rows.map((r) => r.signedDocumentId!);
+  }
 
   @Post()
   @HttpCode(200)

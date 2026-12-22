@@ -48,6 +48,7 @@ const REST = { email: 'test@example.com', nationality: 'Indian', primarySport: '
 const keys = (r) => r.completeness.progress.remaining.map((x) => x.key);
 const admin = new Session('admin');
 await admin.login(env.SEED_SUPER_ADMIN_PHONE, 'staff');
+const verifyProfile = async (id) => admin.post(`/api/v1/athletes/${id}/review`, { decision: 'VERIFIED', version: (await admin.get(`/api/v1/athletes/${id}`)).profile.updatedAt });
 const decide = (id, decision, remarks) => admin.post(`/api/v1/athletes/${id}/identity/decision`, { decision, remarks });
 
 await db.identityVerification.deleteMany({});
@@ -116,9 +117,11 @@ await refused('minor submits without the guardian number', 'PROFILE_INCOMPLETE',
 await m.put(`${ME}/quick`, { guardianPhone: '9812345671' });
 r = await m.post(`${ME}/submit`);
 check('submits with it', r.profile.status === 'SUBMITTED');
-await refused('staff verify the profile before checking the photo', 'DOCUMENTS_UNVERIFIED', () => admin.post(`/api/v1/athletes/${r.profile.id}/review`, { decision: 'VERIFIED' }));
-await admin.patch(`/api/v1/athletes/${r.profile.id}/documents/${r.profile.documents[0].id}`, { verificationStatus: 'VERIFIED' });
-await admin.post(`/api/v1/athletes/${r.profile.id}/review`, { decision: 'VERIFIED' });
+await refused('staff verify the profile before checking the photo', 'DOCUMENTS_UNVERIFIED', () => verifyProfile(r.profile.id));
+const [photoRow] = r.profile.documents;
+await admin.get(`/api/v1/documents/${photoRow.documentId}/url`);
+await admin.patch(`/api/v1/athletes/${r.profile.id}/documents/${photoRow.id}`, { verificationStatus: 'VERIFIED', documentId: photoRow.documentId });
+await verifyProfile(r.profile.id);
 check('staff verify the profile with the photo alone', (await m.get(ME)).profile.status === 'VERIFIED');
 
 console.log('\nWhat DigiLocker can answer');

@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { Events, ProfileStatus, type ProfileReviewedEvent } from '@aci/contracts';
 import { AuditService, OutboxService, RedisService, type AuthUser } from '@aci/nest-common';
 import { canSelfCorrect, compareWithProfile, sameName, splitName, type AadhaarAddress, type AadhaarIdentity } from './aadhaar';
-import { AthleteService, ageOn, EDITABLE, FULL, IdentityStatus, lockProfile, type FullProfile, type Tx } from './athlete.service';
+import { AthleteService, ageOn, EDITABLE, FULL, IdentityStatus, lockProfile, type FullProfile, type Tx, assertNotOwnProfile } from './athlete.service';
 import { DigiLockerClient } from './digilocker.client';
 import type { IdentityCompleteDto, IdentityDecisionDto, IdentityStartDto } from './dto';
 import { PrismaService } from './prisma.service';
@@ -197,6 +197,7 @@ export class IdentityService {
     if (dto.decision !== 'APPROVE' && !remarks) throw new BadRequestException({ message: 'Please write the reason', code: 'REMARKS_REQUIRED' });
     return this.prisma.$transaction(async (tx) => {
       const p = await lockProfile(tx, profileId);
+      assertNotOwnProfile(p, actor);
       const id = p.identity;
       if (!id) throw new NotFoundException({ message: 'This athlete has no Aadhaar check', code: 'NOT_FOUND' });
 

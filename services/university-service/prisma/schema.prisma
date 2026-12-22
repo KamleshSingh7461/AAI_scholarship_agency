@@ -41,8 +41,16 @@ model University {
   socialLinks     Json?
   /// Shown on the public homepage (admin-controlled)
   featured        Boolean                 @default(false)
-  /// ACTIVE | INACTIVE
-  status       String                  @default("ACTIVE")
+  /// DRAFT (never public yet) | ACTIVE (public) | INACTIVE (taken down)
+  status       String                  @default("DRAFT")
+  /// Edits to a public university, waiting for a second person: the fields that differ from the live page
+  pendingChanges Json?
+  /// Everyone who made or edited what is waiting; none of them may publish it
+  preparedByIds String[]               @default([]) @db.Uuid
+  submittedById String?                @db.Uuid
+  submittedAt  DateTime?
+  /// Why the last version was sent back
+  returnNote   String?
   createdAt    DateTime                @default(now())
   updatedAt    DateTime                @updatedAt
   agreements   PartnershipAgreement[]
@@ -184,6 +192,14 @@ model ScholarshipProgram {
 
   /// DRAFT | PUBLISHED | CLOSED | ARCHIVED
   status                       String                 @default("DRAFT")
+  /// Edits to a published scholarship, waiting for a second person: the fields that differ from the live ones
+  pendingChanges               Json?
+  /// Everyone who made or edited what is waiting; none of them may publish it
+  preparedByIds                String[]               @default([]) @db.Uuid
+  submittedById                String?                @db.Uuid
+  submittedAt                  DateTime?
+  /// Why the last version was sent back
+  returnNote                   String?
   publishedAt                  DateTime?
   createdById                  String?                @db.Uuid
   createdAt                    DateTime               @default(now())

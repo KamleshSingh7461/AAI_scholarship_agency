@@ -40,7 +40,7 @@ export default function ApplicationsPage() {
                   <span className="eyebrow block text-[0.6rem] text-slate-500">{a.durationYears}-year value</span>
                 </span>
                 <span className="justify-self-end md:justify-self-auto">
-                  <StatusBadge status={a.status} />
+                  {a.toConfirm ? <StatusBadge status="CHANGES_REQUESTED" label="Confirm now" /> : <StatusBadge status={a.status} />}
                 </span>
                 <span className="arrow hidden text-slate-400 group-hover:text-ink md:inline">→</span>
               </Link>

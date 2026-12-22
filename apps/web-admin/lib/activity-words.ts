@@ -1,0 +1,85 @@
+import { statusLabel } from '@aci/web-shared';
+
+/** Entries that need their own sentence; the others are made out of what was done and to what. */
+const SENTENCE: Record<string, string> = {
+  'application.approval_confirmed': 'confirmed the approval of an application',
+  'application.approval_recorded': 'recorded an approval for an application',
+  'application.approval_returned': 'sent an application approval back',
+  'application.staff_create': 'created an application for an athlete',
+  'award.agency_fee.record_offline': 'recorded an admin fee paid outside the website',
+  'award.agency_fee.waive': 'waived an admin fee',
+  'award.resend_agreements': 'sent the agreements of an award again',
+  'award.university_confirmation': "recorded a university's confirmation",
+  'document.verify': 'decided on a document',
+  'document.view': 'opened a document',
+  'envelope.remind': 'sent a reminder to sign',
+  'fx.set': 'set the exchange rate',
+  'identity.approved': 'approved an identity',
+  'identity.corrected_by_athlete': 'corrected their identity details',
+  'identity.duplicate_refused': 'was refused: identity already used',
+  'identity.rejected': 'rejected an identity',
+  'identity.reset': 'reset an identity check',
+  'identity.review': 'got an identity check to review',
+  'identity.verified': 'was verified with DigiLocker',
+  'notification.send': 'sent a message',
+  'payment.captured': 'paid',
+  'payment.duplicate': 'paid twice',
+  'payment.failed': 'had a failed payment',
+  'payment.refund': 'refunded a payment',
+  'payment.refund_approved': 'approved a refund',
+  'payment.refund_asked': 'asked for a refund',
+  'payment.refund_failed': 'had a failed refund',
+  'payment.refund_refused': 'refused a refund',
+  'phone.added': 'signed in to the staff app on a new phone',
+  'phone.id_checks_approved': 'approved a phone for ID checks',
+  'phone.id_checks_asked': 'asked for ID checks on a phone',
+  'phone.id_checks_removed': 'took ID checks away from a phone',
+  'phone.signed_out': 'signed a phone out',
+  'profile.changes_requested': 'sent a profile back for changes',
+  'profile.rejected': 'rejected a profile',
+  'profile.verified': 'verified a profile',
+  'profile.view': 'opened a profile',
+  'program.published': 'published a scholarship',
+  'program.update_waiting': 'changed a public scholarship (waits for approval)',
+  'rewards.coins.credit': 'added coins',
+  'rewards.coins.debit': 'took coins away',
+  'rewards.referral.review': 'reviewed a referral',
+  'university.profile.update': 'changed a university page',
+  'university_request.ask_documents': 'asked a university for documents',
+  'university_request.convert': 'made a university out of a request',
+  'user.deletion_requested': 'asked to delete their account',
+  'user.email_confirmed': 'confirmed their email address',
+  'user.sessions.revoke': 'signed a person out everywhere',
+  'user.update_self': 'changed their own details',
+  'whatsapp.contacts.import': 'imported WhatsApp contacts',
+  'whatsapp.inbox.assign': 'assigned a chat',
+  'whatsapp.inbox.attachment': 'opened a chat attachment',
+  'whatsapp.inbox.bot': 'switched the bot in a chat',
+  'whatsapp.inbox.reply': 'answered a chat',
+  'whatsapp.inbox.status': 'opened or closed a chat',
+  'whatsapp.inbox.template': 'sent a template in a chat',
+  'whatsapp.optout.add': 'stopped WhatsApp messages to a number',
+  'whatsapp.optout.remove': 'allowed WhatsApp messages to a number again',
+  'whatsapp.routing.availability': 'switched getting new chats on or off',
+  'whatsapp.test': 'sent a WhatsApp test message',
+};
+const DID: Record<string, string> = {
+  activate: 'switched on', cancel: 'cancelled', close: 'closed', create: 'created', delete: 'deleted', deliver: 'delivered', enable: 'switched on', export: 'exported',
+  pause: 'paused', publish: 'published', push: 'published', reinstate: 'gave back', remind: 'sent a reminder for', reopen: 'reopened', resume: 'resumed', return: 'sent back',
+  revoke: 'withdrew', run: 'ran', schedule: 'scheduled', send: 'sent', set: 'set', submit: 'asked for approval of', summary: 'wrote a summary for', suspend: 'suspended', tag: 'tagged',
+  tag_athletes: 'tagged', test: 'tested', update: 'changed',
+};
+const WHAT: Record<string, string> = {
+  agreement: 'an agreement', allocation: 'a seat allocation', award: 'an award', disbursement: 'a payout', document: 'a document', program: 'a scholarship', template: 'a template',
+  university: 'a university', university_request: 'a university request', user: 'an account', 'rewards.coupons': 'coupons', 'rewards.perk': 'a reward', 'rewards.settings': 'the reward settings',
+  'marketing.campaign_name': 'a campaign name', 'marketing.link': 'a campaign link', 'marketing.referral_code': 'a referral code', 'whatsapp.automation': 'an automatic WhatsApp message',
+  'whatsapp.bot': 'the WhatsApp bot', 'whatsapp.campaign': 'a WhatsApp campaign', 'whatsapp.contact': 'a WhatsApp contact', 'whatsapp.contacts': 'WhatsApp contacts',
+  'whatsapp.quick_reply': 'a quick reply', 'whatsapp.routing': 'who gets chats', 'whatsapp.templates': 'a WhatsApp template',
+};
+
+/** What somebody did, as it reads after their name. */
+export function activityWords(action: string): string {
+  const cut = action.lastIndexOf('.');
+  const [what, did] = [WHAT[action.slice(0, cut)], DID[action.slice(cut + 1)]];
+  return SENTENCE[action] ?? (what && did ? `${did} ${what}` : statusLabel(action.replace(/\./g, '_').toUpperCase()).toLowerCase());
+}

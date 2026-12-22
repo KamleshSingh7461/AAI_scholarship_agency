@@ -4,6 +4,8 @@ import { z } from 'zod';
 const cfg = loadConfig('payment', {
   PAYMENT_PROVIDER: z.enum(['mock', 'razorpay', 'cashfree', 'payu']).default('mock'),
   PAYMENT_ORDER_EXPIRY_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+  /** Refunds on one payment above this, all together, need a second person */
+  REFUND_APPROVAL_ABOVE_INR: z.coerce.number().int().min(0).default(5000),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),

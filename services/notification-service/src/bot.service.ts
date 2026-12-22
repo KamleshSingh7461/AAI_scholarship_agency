@@ -30,6 +30,7 @@ import {
   type OpenProgram,
 } from './bot-menu';
 import type { WaConversation } from './generated/prisma';
+import { RoutingService } from './routing.service';
 
 export interface BotSettings {
   enabled: boolean;
@@ -62,6 +63,7 @@ export class BotService {
     private readonly prisma: PrismaService,
     private readonly http: InternalHttpClient,
     private readonly audit: AuditService,
+    private readonly routing: RoutingService,
   ) {}
 
   // ------------------------------------------------------------------ settings
@@ -211,7 +213,7 @@ export class BotService {
 
   /** The bot answered the message, so it is not waiting for staff. */
   private async handled(conv: WaConversation) {
-    await this.prisma.waConversation.updateMany({ where: { id: conv.id, unreadCount: { gt: 0 } }, data: { unreadCount: { decrement: 1 } } });
+    await this.prisma.waConversation.updateMany({ where: { id: conv.id, unreadCount: { gt: 0 } }, data: { unreadCount: { decrement: 1 }, clearedAt: new Date() } });
   }
 
   /** Sends one auto-reply and keeps it in the inbox chat. */
@@ -243,7 +245,10 @@ export class BotService {
 
   /** The person asked for the team: the chat lands in the inbox as needing a reply and the bot stays quiet in it. */
   private async handover(conv: WaConversation, reason: string, now: Date) {
-    const fresh = await this.prisma.waConversation.findUniqueOrThrow({ where: { id: conv.id } });
+    const [fresh, last] = await Promise.all([
+      this.prisma.waConversation.findUniqueOrThrow({ where: { id: conv.id } }),
+      this.prisma.waMessage.findFirst({ where: { conversationId: conv.id, direction: 'IN' }, orderBy: { receivedAt: 'desc' }, select: { receivedAt: true } }),
+    ]);
     await this.prisma.waConversation.update({
       where: { id: conv.id },
       data: {
@@ -254,6 +259,8 @@ export class BotService {
         resolvedAt: null,
         tags: fresh.tags.includes(NEEDS_REPLY_TAG) ? fresh.tags : [...fresh.tags, NEEDS_REPLY_TAG],
         unreadCount: Math.max(fresh.unreadCount, 1),
+        // The auto-reply only said that the team will answer: their message is still open
+        ...(last && fresh.clearedAt && fresh.clearedAt >= last.receivedAt ? { clearedAt: new Date(last.receivedAt.getTime() - 1) } : {}),
       },
     });
     const outside = !supportOpen(now);
@@ -261,6 +268,8 @@ export class BotService {
       data: { conversationId: conv.id, kind: 'handover', body: `Needs a reply: ${reason}${outside ? ' (outside support hours)' : ''}`, data: { reason, outsideHours: outside }, actorName: BOT_NAME },
     });
     this.logger.log(`WhatsApp chat …${conv.phone.slice(-4)} handed to the team (${reason})`);
+    // Round robin to the next available person in the enquiry rotation, who gets an email (when routing is on)
+    await this.routing.onHandover(conv.id, reason, now);
   }
 
   // ------------------------------------------------------------------ admin

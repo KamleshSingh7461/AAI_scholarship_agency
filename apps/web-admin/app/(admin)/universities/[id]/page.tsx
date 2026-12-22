@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { apiPatch, apiPost, date, money, openDocument, pct, statusLabel } from '@aci/web-shared';
+import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, PageLoader, Select, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { FileButton } from '@/components/file-button';
+import { PublishPanel } from '@/components/second-person';
 import { UniversityLogins } from '@/components/university-logins';
 import { UniversityProfileEditor } from '@/components/university-profile-editor';
 import type { Program, University } from '@/lib/types';
@@ -60,7 +62,12 @@ export default function UniversityPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
   const { user } = useAuth();
-  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role ?? '');
+  const canEdit = can(user, 'catalogue.edit');
+  const canPublish = can(user, 'catalogue.publish');
+  const canManage = can(user, 'partnerships.manage');
+  const rep = user?.role === 'UNIVERSITY_REP';
+  const seesAgreements = can(user, 'partnerships.read');
+  const canAddLogins = can(user, 'staff.manage');
   const [tab, setTab] = useUrlState('tab', 'allocations', ['agreements', 'allocations', 'programs', 'details', 'profile', 'logins'] as const);
   const { data: u, mutate } = useApi<Detail>(`/universities/${id}`);
   const { data: allocations, mutate: reloadAlloc } = useApi<Allocation[]>(`/universities/${id}/allocations`);
@@ -68,6 +75,7 @@ export default function UniversityPage() {
   const [alloc, setAlloc] = useState<null | Record<string, any>>(null);
   const [closing, setClosing] = useState<Allocation | null>(null);
   const [edit, setEdit] = useState<Partial<University> | null>(null);
+  const [down, setDown] = useState(false);
 
   if (!u) return <PageLoader />;
 
@@ -132,8 +140,8 @@ export default function UniversityPage() {
 
   const saveDetails = async () => {
     try {
-      const { name, shortName, city, state, website, contactName, contactEmail, contactPhone, description, status } = edit as University;
-      await apiPatch(`/universities/${id}`, Object.fromEntries(Object.entries({ name, shortName, city, state, website, contactName, contactEmail, contactPhone, description, status }).filter(([, v]) => v !== null && v !== undefined && v !== '')));
+      const { name, shortName, city, state, website, contactName, contactEmail, contactPhone, description } = edit as University;
+      await apiPatch(`/universities/${id}`, Object.fromEntries(Object.entries({ name, shortName, city, state, website, contactName, contactEmail, contactPhone, description }).filter(([, v]) => v !== null && v !== undefined && v !== '')));
       toast.success('Saved');
       setEdit(null);
       void mutate();
@@ -142,18 +150,36 @@ export default function UniversityPage() {
     }
   };
 
+  const takeDown = async () => {
+    try {
+      await apiPatch(`/universities/${id}`, { status: 'INACTIVE' });
+      toast.success('Taken off the website. A second person has to publish it again.');
+      setDown(false);
+      void mutate();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <BackLink to="/universities">← Universities</BackLink>
-      <PageHeader title={u.name} subtitle={[u.city, u.state, u.website].filter(Boolean).join(' · ')} actions={<StatusBadge status={u.status} />} />
+      {!rep && <BackLink to="/universities">← Universities</BackLink>}
+      <PageHeader title={u.name} subtitle={[u.city, u.state, u.website].filter(Boolean).join(' · ')} actions={
+          <>
+            <StatusBadge status={u.status} label={u.status === 'ACTIVE' ? 'On the website' : undefined} />
+            {canPublish && u.status === 'ACTIVE' && <Button size="sm" variant="ghost" onClick={() => setDown(true)}>Take off the website</Button>}
+          </>
+        }
+      />
+      {!rep && <PublishPanel kind="universities" item={u} onDone={() => void mutate()} />}
       <Tabs
         tabs={[
-          { value: 'allocations' as const, label: 'Annual allocations', count: allocations?.length },
-          { value: 'agreements' as const, label: 'MoUs & letters', count: u.agreements.length },
-          { value: 'programs' as const, label: 'Programs', count: u.programs.length },
+          { value: 'allocations' as const, label: rep ? 'Seats per year' : 'Annual allocations', count: allocations?.length },
+          ...(seesAgreements ? [{ value: 'agreements' as const, label: 'MoUs & letters', count: u.agreements.length }] : []),
+          { value: 'programs' as const, label: rep ? 'Scholarships' : 'Programs', count: u.programs.length },
           { value: 'details' as const, label: 'Details' },
-          { value: 'profile' as const, label: 'Public profile' },
-          ...(isAdmin ? [{ value: 'logins' as const, label: 'Portal logins' }] : []),
+          ...(rep ? [] : [{ value: 'profile' as const, label: 'Public profile' }]),
+          ...(canAddLogins ? [{ value: 'logins' as const, label: 'Portal logins' }] : []),
         ]}
         value={tab}
         onChange={setTab}
@@ -161,9 +187,9 @@ export default function UniversityPage() {
 
       {tab === 'allocations' && (
         <Card
-          title="Scholarship rights transferred each academic year"
-          subtitle="From the Scholarship Transfer Letter: how many seats the university gives us each year, and what happens to unused seats."
-          actions={isAdmin && <Button size="sm" onClick={() => setAlloc({ academicYear: '', totalSeats: 50, rolloverPolicy: 'FORFEIT', valuationCurrency: 'INR' })}>Add year</Button>}
+          title={rep ? 'Seats you agreed for each academic year' : 'Scholarship rights transferred each academic year'}
+          subtitle={rep ? 'From your Scholarship Transfer Letter. Ask Alumni Connect India to add or change a year.' : 'From the Scholarship Transfer Letter: how many seats the university gives us each year, and what happens to unused seats.'}
+          actions={canManage && <Button size="sm" onClick={() => setAlloc({ academicYear: '', totalSeats: 50, rolloverPolicy: 'FORFEIT', valuationCurrency: 'INR' })}>Add year</Button>}
           padded={false}
         >
           <Table>
@@ -197,7 +223,7 @@ export default function UniversityPage() {
                     {a.valuationLetterDocumentId && <button className="text-xs font-semibold text-brand-700 underline" onClick={() => openDocument(a.valuationLetterDocumentId!)}>Valuation</button>}
                   </Td>
                   <Td><StatusBadge status={a.status} /></Td>
-                  <Td>{isAdmin && a.status === 'OPEN' && <Button size="sm" variant="ghost" onClick={() => setClosing(a)}>Close year</Button>}</Td>
+                  <Td>{canManage && a.status === 'OPEN' && <Button size="sm" variant="ghost" onClick={() => setClosing(a)}>Close year</Button>}</Td>
                 </tr>
               ))}
               {allocations?.length === 0 && <tr><Td colSpan={9} className="text-slate-500">No allocations recorded yet.</Td></tr>}
@@ -206,10 +232,10 @@ export default function UniversityPage() {
         </Card>
       )}
 
-      {tab === 'agreements' && (
+      {tab === 'agreements' && seesAgreements && (
         <Card
           title="Partnership agreements"
-          actions={isAdmin && <Button size="sm" onClick={() => setAgr({ type: 'ESTABLISHMENT', title: '', effectiveDate: '' })}>Add agreement</Button>}
+          actions={canManage && <Button size="sm" onClick={() => setAgr({ type: 'ESTABLISHMENT', title: '', effectiveDate: '' })}>Add agreement</Button>}
           padded={false}
         >
           <ul className="divide-y divide-slate-100">
@@ -239,7 +265,7 @@ export default function UniversityPage() {
       )}
 
       {tab === 'programs' && (
-        <Card title="Programs" actions={isAdmin && <Link href={`/programs/new?universityId=${id}`}><Button size="sm">New program</Button></Link>} padded={false}>
+        <Card title={rep ? 'Scholarships' : 'Programs'} actions={canEdit && <Link href={`/programs/new?universityId=${id}`}><Button size="sm">New program</Button></Link>} padded={false}>
           <Table>
             <thead>
               <tr>
@@ -265,11 +291,11 @@ export default function UniversityPage() {
         </Card>
       )}
 
-      {tab === 'profile' && <UniversityProfileEditor key={u.id} university={u} isAdmin={isAdmin} onSaved={() => void mutate()} />}
-      {tab === 'logins' && isAdmin && <UniversityLogins universityId={u.id} universityName={u.name} canManage={isAdmin} />}
+      {tab === 'profile' && !rep && <UniversityProfileEditor key={u.id} university={{ ...u, ...u.pendingChanges }} canEdit={canEdit} canFeature={canPublish} onSaved={() => void mutate()} />}
+      {tab === 'logins' && canAddLogins && <UniversityLogins universityId={u.id} universityName={u.name} canManage />}
 
       {tab === 'details' && (
-        <Card title="Details" actions={isAdmin && !edit && <Button size="sm" variant="secondary" onClick={() => setEdit(u)}>Edit</Button>}>
+        <Card title="Details" actions={canEdit && !edit && <Button size="sm" variant="secondary" onClick={() => setEdit({ ...u, ...u.pendingChanges })}>Edit</Button>}>
           {edit ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {(['name', 'shortName', 'city', 'state', 'website', 'contactName', 'contactEmail', 'contactPhone'] as const).map((k) => (
@@ -277,12 +303,6 @@ export default function UniversityPage() {
                   <Input value={(edit[k] as string) ?? ''} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} />
                 </Field>
               ))}
-              <Field label="Status">
-                <Select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>
-                  <option value="ACTIVE">Active</option>
-                  <option value="INACTIVE">Inactive (hidden from the public site)</option>
-                </Select>
-              </Field>
               <Field label="Description" className="sm:col-span-2"><Textarea value={edit.description ?? ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
               <div className="flex gap-2 sm:col-span-2">
                 <Button onClick={saveDetails}>Save</Button>
@@ -375,6 +395,20 @@ export default function UniversityPage() {
             <Field label="Notes" className="sm:col-span-2"><Textarea value={alloc.notes ?? ''} onChange={(e) => setAlloc({ ...alloc, notes: e.target.value })} /></Field>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={down}
+        onClose={() => setDown(false)}
+        title={`Take ${u.name} off the website`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDown(false)}>Cancel</Button>
+            <Button variant="danger" onClick={takeDown}>Take off the website</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-700">Its page and its scholarships disappear from the public website straight away. To bring it back, a second person has to publish it.</p>
       </Modal>
 
       <Modal

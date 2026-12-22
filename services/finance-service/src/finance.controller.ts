@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength, Min } from 'class-validator';
 import { Role, type Currency } from '@aci/contracts';
-import { API, AuditService, CurrentUser, InternalHttpClient, Internal, PageQuery, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
+import { API, AuditService, Can, CurrentUser, Internal, InternalHttpClient, PageQuery, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { AnalyticsService } from './analytics.service';
 import { Account, LedgerService } from './ledger.service';
@@ -50,7 +50,7 @@ class ReportDto {
 
 @ApiTags('finance')
 @Controller(`${API}/finance`)
-@Roles(Role.ADMIN, Role.FINANCE)
+@Can('finance.read')
 export class FinanceController {
   constructor(
     private readonly prisma: PrismaService,
@@ -159,7 +159,7 @@ export class FinanceController {
 
 @ApiTags('reports')
 @Controller(`${API}/reports`)
-@Roles(Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+@Can('reports.read')
 export class ReportsController {
   constructor(
     private readonly prisma: PrismaService,

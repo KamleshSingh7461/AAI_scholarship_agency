@@ -17,8 +17,12 @@ import { InboxController } from './inbox.controller';
 import { DeliveryGuardService } from './delivery-guard.service';
 import { InboxService } from './inbox.service';
 import { BotService } from './bot.service';
+import { StaffPushService } from './staff-push.service';
+import { RemindersController, RemindersService } from './reminders';
 import { WaLimitService } from './wa-limit.service';
 import { WhatsAppBotController } from './whatsapp-bot.controller';
+import { RoutingService } from './routing.service';
+import { WhatsAppAvailabilityController, WhatsAppRoutingController } from './routing.controller';
 import { EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER } from './providers/provider.types';
 import { CountrySmsRouter } from './providers/sms-router';
 import {
@@ -35,7 +39,7 @@ import { StplSms } from './providers/stpl';
 
 @Module({
   imports: [CoreModule.forRoot({ config, prisma: PrismaService })],
-  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController, WhatsAppAdminController, CampaignsController, OptOutsController, AutomationsController, ContactsController, InboxController, WhatsAppBotController],
+  controllers: [NotificationController, InternalNotificationController, WhatsAppWebhookController, WhatsAppAdminController, CampaignsController, OptOutsController, AutomationsController, ContactsController, InboxController, WhatsAppBotController, WhatsAppRoutingController, WhatsAppAvailabilityController, RemindersController],
   providers: [
     NotificationService,
     NotificationEvents,
@@ -45,8 +49,11 @@ import { StplSms } from './providers/stpl';
     ContactsService,
     InboxService,
     BotService,
+    RoutingService,
     DeliveryGuardService,
     WaLimitService,
+    StaffPushService,
+    RemindersService,
     {
       provide: SMS_PROVIDER,
       inject: [APP_CONFIG],

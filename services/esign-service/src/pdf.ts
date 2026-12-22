@@ -135,7 +135,7 @@ export async function renderAgreementPdf(
   // ---- Letterhead
   if (meta.logoPngBase64) {
     const logo = await doc.embedPng(Buffer.from(meta.logoPngBase64, 'base64'));
-    const lw = 210;
+    const lw = 280;
     const lh = (logo.height / logo.width) * lw;
     w.page.drawImage(logo, { x: (A4.w - lw) / 2, y: w.y - lh, width: lw, height: lh });
     w.y -= lh + 8;

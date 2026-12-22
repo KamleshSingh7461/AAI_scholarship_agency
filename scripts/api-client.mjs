@@ -79,6 +79,23 @@ export class Session {
   }
 }
 
+/**
+ * A signed-in staff member with exactly these roles, made by the super admin when missing. Awards and publishing need
+ * two people, so the scripts need more than the super admin. `n` picks the (fictional) number.
+ */
+export async function staff(superAdmin, n, roles, extra = {}) {
+  const phone = `+91999990${String(1000 + n)}`;
+  const found = (await superAdmin.get(`/api/v1/auth/users?q=${phone.slice(1)}`)).items[0];
+  if (!found) await superAdmin.post('/api/v1/auth/users', { phone, fullName: `Test ${roles.join(' + ')}`, roles, ...extra });
+  else {
+    await superAdmin.patch(`/api/v1/auth/users/${found.id}`, { roles, status: 'ACTIVE', ...extra });
+    await sleep(1100); // a changed role ends every token issued up to and including this second
+  }
+  const s = new Session(roles.join('+'));
+  await s.login(phone, 'staff');
+  return s;
+}
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function waitFor(label, fn, { timeoutMs = 30_000, intervalMs = 500 } = {}) {

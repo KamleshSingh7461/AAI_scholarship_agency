@@ -19,10 +19,10 @@ import {
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Cron } from '@nestjs/schedule';
 import type { Request, Response } from 'express';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { Role, STAFF_ROLES } from '@aci/contracts';
-import { API, APP_CONFIG, CurrentUser, Internal, InternalHttpClient, PageQuery, Public, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
+import { can, Role } from '@aci/contracts';
+import { API, APP_CONFIG, Can, CurrentUser, Internal, InternalHttpClient, PageQuery, Public, RedisService, toPage, type AuthUser } from '@aci/nest-common';
 import type { PaymentConfig } from './config';
 import { PaymentService, type CreateOrderInput } from './payment.service';
 import { PrismaService } from './prisma.service';
@@ -32,6 +32,16 @@ import type { Prisma } from './generated/prisma';
 class RefundDto {
   @IsString() @Length(3, 500) reason: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) amount?: number;
+  /** Super admin only: why no second person approves it */
+  @IsOptional() @IsString() @MaxLength(1000) soloReason?: string;
+}
+
+class ApproveRefundDto {
+  @IsOptional() @IsString() @MaxLength(1000) soloReason?: string;
+}
+
+class RefuseRefundDto {
+  @IsString() @Length(3, 500) note: string;
 }
 
 class PaymentQuery extends PageQuery {
@@ -64,13 +74,13 @@ export class PaymentController {
     return toPage(items.map((o) => this.svc.view(o)), total, q);
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE)
+  @Can('payments.read')
   @Get('summary')
   summary() {
     return this.svc.summary();
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+  @Can('payments.read')
   @Get()
   async list(@Query() q: PaymentQuery) {
     const where: Prisma.PaymentOrderWhereInput = {
@@ -90,7 +100,7 @@ export class PaymentController {
    * Everything staff need about one payment: payer, gateway ids, refunds (wherever they were made), the gateway's
    * events in order, and the athlete it belongs to.
    */
-  @Roles(Role.ADMIN, Role.FINANCE, Role.REVIEWER)
+  @Can('payments.read')
   @Get(':id/details')
   async details(@Param('id', ParseUUIDPipe) id: string) {
     const o = await this.prisma.paymentOrder.findUnique({ where: { id }, include: { refunds: { orderBy: { createdAt: 'asc' } } } });
@@ -122,6 +132,8 @@ export class PaymentController {
         // Refunds made from this portal carry the staff member; the others were made in the gateway's dashboard.
         source: r.requestedById ? 'PORTAL' : r.reason.startsWith('Refunded in the') ? 'GATEWAY' : 'SYSTEM',
         processedAt: r.processedAt,
+        requestedById: r.requestedById,
+        decisionNote: r.decisionNote,
         createdAt: r.createdAt,
       })),
       events: events.map((e) => {
@@ -147,13 +159,13 @@ export class PaymentController {
 
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.svc.view(await this.svc.getForUser(id, u, STAFF_ROLES.includes(u.role)));
+    return this.svc.view(await this.svc.getForUser(id, u, can(u, 'payments.read')));
   }
 
   /** GST-ready receipt data (the student portal renders it as a printable page). */
   @Get(':id/receipt')
   async receipt(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    const o = await this.svc.getForUser(id, u, STAFF_ROLES.includes(u.role));
+    const o = await this.svc.getForUser(id, u, can(u, 'payments.read'));
     if (!['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(o.status)) throw new NotFoundException({ message: 'No receipt for unpaid orders' });
     const e = this.config.env;
     return {
@@ -180,11 +192,52 @@ export class PaymentController {
     return this.svc.view(await this.svc.verifyReturn(o, body ?? {}));
   }
 
-  @Roles(Role.ADMIN, Role.FINANCE)
+  @Can('payments.refund')
   @Post(':id/refund')
   @HttpCode(200)
   async refund(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto, @CurrentUser() u: AuthUser) {
-    return this.svc.view(await this.svc.refund(id, dto.reason, u, dto.amount));
+    const { order, waiting } = await this.svc.refund(id, dto.reason, u, dto.amount, dto.soloReason);
+    return { ...this.svc.view(order), waiting };
+  }
+
+  /** Refunds that wait for a second person. */
+  @Can('payments.refund')
+  @Get('refunds/waiting')
+  async waitingRefunds() {
+    const rows = await this.svc.waitingRefunds();
+    const ids = [...new Set(rows.map((r) => r.requestedById).filter((x): x is string => !!x))];
+    const people = ids.length ? await this.http.post<{ id: string; fullName: string | null; phone: string }[]>('auth', '/internal/users/lookup', { ids }).catch(() => []) : [];
+    const names = new Map(people.map((p) => [p.id, p.fullName?.trim() || p.phone]));
+    return rows.map((r) => ({
+      id: r.id,
+      refundNo: r.refundNo,
+      amount: Number(r.amount),
+      reason: r.reason,
+      createdAt: r.createdAt,
+      requestedById: r.requestedById,
+      requestedBy: names.get(r.requestedById ?? '') ?? null,
+      orderId: r.orderId,
+      orderNo: r.order.orderNo,
+      currency: r.order.currency,
+      paid: Number(r.order.amount),
+      refunded: Number(r.order.refundedAmount),
+      description: r.order.description,
+      customer: (r.order.customer as { name?: string } | null)?.name ?? null,
+    }));
+  }
+
+  @Can('payments.refund')
+  @Post('refunds/:refundId/approve')
+  @HttpCode(200)
+  async approveRefund(@Param('refundId', ParseUUIDPipe) id: string, @Body() dto: ApproveRefundDto, @CurrentUser() u: AuthUser) {
+    return this.svc.view(await this.svc.approveRefund(id, u, dto.soloReason));
+  }
+
+  @Can('payments.refund')
+  @Post('refunds/:refundId/refuse')
+  @HttpCode(200)
+  async refuseRefund(@Param('refundId', ParseUUIDPipe) id: string, @Body() dto: RefuseRefundDto, @CurrentUser() u: AuthUser) {
+    return this.svc.view(await this.svc.refuseRefund(id, u, dto.note.trim()));
   }
 }
 
@@ -263,7 +316,7 @@ export class InternalPaymentController {
   @Post(':id/refund')
   @HttpCode(200)
   async refund(@Param('id', ParseUUIDPipe) id: string, @Body() body: { reason: string; amount?: number }) {
-    return this.svc.view(await this.svc.refund(id, body.reason ?? 'refund', null, body.amount));
+    return this.svc.view((await this.svc.refund(id, body.reason ?? 'refund', null, body.amount)).order);
   }
 
   @Post(':id/refund-due')

@@ -6,6 +6,7 @@ import { apiPost, dateTime, money, openDocument, statusLabel } from '@aci/web-sh
 import { useApi } from '@aci/web-shared/hooks';
 import { Alert, Button, Card, Modal, PageHeader, PageLoader, StatusBadge, Textarea, useToast } from '@aci/web-shared/ui';
 import { BackLink, Ledger } from '@/components/race';
+import { ConfirmApplication } from '@/components/confirm-application';
 import { startCheckout, type PaymentOrderResponse } from '@/lib/checkout';
 import type { Application } from '@/lib/types';
 
@@ -88,6 +89,7 @@ export default function ApplicationDetailPage() {
         }
       />
 
+      {a.toConfirm && <ConfirmApplication a={a} onDone={() => void mutate()} />}
       {a.status === 'PAYMENT_PENDING' && (
         <Alert tone="warning" className="mb-8" title="Pay the application fee to submit your application">
           <div className="mt-2 flex flex-wrap items-center gap-4">
@@ -190,6 +192,7 @@ export default function ApplicationDetailPage() {
               ['Duration', `${a.durationYears} years`],
               ['Value per year', money(a.annualValue, a.currency)],
               ['Total value', <span key="t" className="text-accent-700">{money(a.totalValue, a.currency)}</span>],
+              ...(a.preferredCourse ? ([['Course', a.preferredCourse]] as [string, string][]) : []),
               ['Fee', a.feeTotalInr ? `${money(a.feeTotalInr, 'INR')} · ${statusLabel(a.paymentStatus)}` : 'None'],
             ]}
           />

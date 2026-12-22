@@ -65,6 +65,17 @@ export function nextStep(me: MeResponse, apps: Application[], awards: Award[], e
   }
   if (p.status === 'CHANGES_REQUESTED')
     return { eyebrow: 'Our team replied', title: 'Update your profile', body: p.reviewRemarks ?? 'Please check your details and documents.', cta: 'Update profile', href: '/profile', icon: 'chatbox-ellipses-outline', tone: 'red' };
+  const toConfirm = apps.find((a) => a.toConfirm);
+  if (toConfirm)
+    return {
+      eyebrow: 'Action needed',
+      title: 'Confirm your application',
+      body: `${toConfirm.universityName}: choose your course and accept the fee terms.`,
+      cta: 'Confirm now',
+      href: { pathname: '/application/[id]', params: { id: toConfirm.id } },
+      icon: 'checkmark-done-outline',
+      tone: 'red',
+    };
   const live = apps.find((a) => LIVE.includes(a.status));
   if (live)
     return {

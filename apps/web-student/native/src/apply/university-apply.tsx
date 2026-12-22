@@ -2,8 +2,8 @@
 import { OPEN_REQUEST_STATUSES, UNIVERSITY_REQUEST_LABEL, type UniversityRequestStatus } from '@aci/contracts';
 import { Ionicons } from '@/native-web/icons';
 import { Image } from '@/native-web/image';
-import { useRouter } from '@/native-web/router';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from '@/native-web/router';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from '@/native-web/rn';
 import { useAuth } from '@/native-web/overrides/auth-context';
 import { api } from '@/native-web/overrides/api';
@@ -36,6 +36,12 @@ export function UniversityApplySection({ q = '', sport = '', only }: { q?: strin
   const authed = status === 'authenticated';
   const universities = useApi<CatalogUniversity[]>('/catalog/universities');
   const requests = useApi<{ items: UniversityRequest[] }>(authed ? '/applications/mine/university-requests' : null);
+  useFocusEffect(
+    useCallback(() => {
+      if (authed) void requests.refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [authed]),
+  );
 
   if (!universities.data || (authed && !requests.data)) return null;
   const term = q.trim().toLowerCase();

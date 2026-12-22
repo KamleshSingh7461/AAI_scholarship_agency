@@ -9,6 +9,13 @@ export interface SmsProvider {
   send(to: string, body: string, opts?: { dltTemplateId?: string; variables?: Record<string, string> }): Promise<SendResult>;
 }
 
+export interface OutgoingMedia {
+  kind: 'image' | 'document';
+  mediaId: string;
+  caption?: string;
+  fileName?: string;
+}
+
 export interface WhatsAppProvider {
   readonly name: string;
   sendOtp(to: string, code: string, ttlMinutes: number): Promise<SendResult>;
@@ -26,6 +33,8 @@ export interface WhatsAppProvider {
    * service window"); outside it a template must be used.
    */
   sendText?(to: string, body: string, opts?: { replyTo?: string }): Promise<SendResult>;
+  /** A photo or file uploaded with uploadMedia, only within the 24-hour window. */
+  sendMedia?(to: string, media: OutgoingMedia, opts?: { replyTo?: string }): Promise<SendResult>;
   /** An interactive message (list or reply buttons), only within the 24-hour window. Used by the auto-reply menu. */
   sendInteractive?(to: string, interactive: unknown): Promise<SendResult>;
   /** Shows the person's message as read (blue ticks) once staff open the chat. */
@@ -47,9 +56,19 @@ export interface EmailAttachment {
   cid?: string;
 }
 
+/** Threading and copies, for emails that belong to one conversation (e.g. a WhatsApp enquiry). */
+export interface EmailOptions {
+  /** Our own Message-ID, "<...@domain>" */
+  messageId?: string;
+  /** The Message-ID this email answers, and the thread's earlier ids: mail apps group the emails into one thread */
+  inReplyTo?: string;
+  references?: string[];
+  cc?: string[];
+}
+
 export interface EmailProvider {
   readonly name: string;
-  send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[]): Promise<SendResult>;
+  send(to: string, subject: string, text: string, html?: string, attachments?: EmailAttachment[], opts?: EmailOptions): Promise<SendResult>;
 }
 
 export const SMS_PROVIDER = Symbol('SMS_PROVIDER');

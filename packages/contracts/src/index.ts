@@ -1,4 +1,5 @@
 export * from './enums';
+export * from './permissions';
 export * from './events';
 export * from './money';
 export * from './fees';
