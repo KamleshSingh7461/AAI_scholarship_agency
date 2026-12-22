@@ -11,6 +11,13 @@ import { assertUniversityScope } from './university.controller';
 import { ownRemarks } from './second-person';
 import type { Prisma } from './generated/prisma';
 
+/** The admin fee is between us and the athlete: a university's login does not get it. */
+function seenBy<T extends { agencyFee: unknown }>(u: AuthUser, p: T): Omit<T, 'agencyFee'> {
+  if (u.role !== Role.UNIVERSITY_REP) return p;
+  const { agencyFee, ...rest } = p;
+  return rest;
+}
+
 @ApiTags('programs (staff)')
 @Controller(`${API}/programs`)
 @Can('catalogue.read')
@@ -42,7 +49,7 @@ export class ProgramController {
       this.prisma.scholarshipProgram.count({ where }),
       this.fx.usdInrRate4(),
     ]);
-    return toPage(await Promise.all(items.map((p) => this.programs.present(ownRemarks(p, u), rate))), total, q);
+    return toPage(await Promise.all(items.map(async (p) => seenBy(u, await this.programs.present(ownRemarks(p, u), rate)))), total, q);
   }
 
   @Get(':id')
@@ -50,22 +57,22 @@ export class ProgramController {
     const p = await this.prisma.scholarshipProgram.findUnique({ where: { id }, include: { university: true, allocation: true } });
     if (!p) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
     assertUniversityScope(u, p.universityId);
-    return this.programs.present(ownRemarks(p, u));
+    return seenBy(u, await this.programs.present(ownRemarks(p, u)));
   }
 
   /** Our team for any university; a university's own people propose for theirs. Either way a second person of ours publishes it. */
   @Can('catalogue.edit', 'catalogue.propose')
   @Post()
-  create(@Body() dto: CreateProgramDto, @CurrentUser() u: AuthUser) {
+  async create(@Body() dto: CreateProgramDto, @CurrentUser() u: AuthUser) {
     assertUniversityScope(u, dto.universityId);
-    return this.programs.create(dto, u);
+    return seenBy(u, await this.programs.create(dto, u));
   }
 
   @Can('catalogue.edit', 'catalogue.propose')
   @Patch(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProgramDto, @CurrentUser() u: AuthUser) {
     await this.assertOwn(id, u);
-    return this.programs.update(id, dto, u);
+    return seenBy(u, await this.programs.update(id, dto, u));
   }
 
   @Can('catalogue.publish')
@@ -81,7 +88,7 @@ export class ProgramController {
   @HttpCode(200)
   async submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     await this.assertOwn(id, u);
-    return this.programs.submit(id, u);
+    return seenBy(u, await this.programs.submit(id, u));
   }
 
   /** Second person: sends a draft or a waiting edit back with what has to change. */

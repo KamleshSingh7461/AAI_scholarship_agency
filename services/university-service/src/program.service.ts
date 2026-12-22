@@ -160,6 +160,9 @@ export class ProgramService {
     if (!before) throw new NotFoundException({ message: 'Program not found', code: 'NOT_FOUND' });
     if (before.status === 'ARCHIVED') throw new ConflictException({ message: 'This scholarship is archived', code: 'ARCHIVED' });
     if (dto.eligibleSports) dto.eligibleSports = [...new Set(dto.eligibleSports.map(canonicalSport).filter((s): s is string => !!s))];
+    // The order of the sports means nothing: the same sports in another order are not an edit somebody has to approve.
+    const sports = new Set(dto.eligibleSports);
+    if (dto.eligibleSports && sports.size === before.eligibleSports.length && before.eligibleSports.every((x) => sports.has(x))) dto.eligibleSports = before.eligibleSports;
     // Fields of the application fee, which no longer exists: older clients still send them.
     const asked = Object.fromEntries(Object.entries(dto).filter(([k]) => !k.startsWith('fee') && k !== 'taxBps')) as UpdateProgramDto;
     this.assertMayPromise(actor, before, asked);

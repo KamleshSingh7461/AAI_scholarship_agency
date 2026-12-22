@@ -32,7 +32,7 @@ const REVIEW_FILTERS = ['', 'NOT_CHECKED', 'IN_PROGRESS', 'SEND_BACK', 'READY'] 
 
 export default function AthletesPage() {
   const { user } = useAuth();
-  const [status, setStatus] = useUrlState('status', 'SUBMITTED');
+  const [status, setStatus] = useUrlState('status', user?.role === 'UNIVERSITY_REP' ? 'VERIFIED' : 'SUBMITTED');
   const [q, setQ] = useUrlState('q', '');
   const [page, setPage] = useUrlState('page', 1);
   const [review, setReview] = useUrlState<string>('review', '', REVIEW_FILTERS);

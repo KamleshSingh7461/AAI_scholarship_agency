@@ -9,7 +9,7 @@ import { useAuth, type SessionUser } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
 import { Avatar, PortalFooter } from '@aci/web-shared/ui';
 import { statusLabel } from '@aci/web-shared';
-import { useRequestCounts } from '@/lib/new-requests';
+import { useRequestCounts, useUniversityCounts } from '@/lib/new-requests';
 import { ConfirmEmail } from './confirm-email';
 import { dutiesText } from './duties';
 import { CurrencyToggle } from './money';
@@ -42,8 +42,21 @@ export const NAV: { section: string; href: string; label: string; needs: Permiss
   { section: 'Setup', href: '/whatsapp', label: 'WhatsApp & messages', needs: ['SUPER_ADMIN'] },
 ];
 
-/** Pages both sides have, in the words of a university. */
-const UNIVERSITY_LABEL: Record<string, string> = { '/university-profile': 'Public page', '/paperwork': 'Signed papers', '/renewals': 'Yearly renewals' };
+/**
+ * The menu of a university, in the order of its work: who wants to join, who has a scholarship, what it offers. Each
+ * entry says what it is for. "Athlete profiles" is left out: a profile opens inside the application.
+ */
+const UNIVERSITY_NAV: { section: string; href: string; label: string; hint: string }[] = [
+  { section: '', href: '/', label: 'Dashboard', hint: 'What needs you today' },
+  { section: 'New athletes', href: '/applications', label: 'Applications', hint: 'Applied for your scholarships' },
+  { section: 'New athletes', href: '/athlete-requests', label: 'Athlete requests', hint: 'Want to join, no scholarship yet' },
+  { section: 'Your students', href: '/students', label: 'Students', hint: 'Have a scholarship from you' },
+  { section: 'Your students', href: '/paperwork', label: 'Signed papers', hint: 'Agreements your students signed' },
+  { section: 'Your students', href: '/renewals', label: 'Yearly renewals', hint: 'Who has to register again' },
+  { section: 'Your university', href: '/programs', label: 'Scholarships', hint: 'What you offer: value, courses, seats' },
+  { section: 'Your university', href: '/university-profile', label: 'Public page', hint: 'What athletes and parents see' },
+  { section: 'Your university', href: '/team', label: 'Team', hint: 'Who signs in, and what they may do' },
+];
 
 const allowed = (user: SessionUser | null, { needs, ours }: (typeof NAV)[number]) => !(ours && hasRole(user, 'UNIVERSITY_REP')) && (Array.isArray(needs) ? hasRole(user, ...needs) : can(user, needs));
 const isOn = (href: string, pathname: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
@@ -56,10 +69,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // Staff of any role can also be an employee who owns a referral code.
   const { data: refs } = useApi<{ has: boolean }>(user && !hasRole(user, 'EMPLOYEE', 'UNIVERSITY_REP') ? '/marketing/my-referrals/has' : null);
   const rep = hasRole(user, 'UNIVERSITY_REP');
-  const items = NAV.filter((n) => allowed(user, n) || (n.href === '/my-referrals' && refs?.has)).map((n) =>
-    rep ? { ...n, label: UNIVERSITY_LABEL[n.href] ?? n.label } : n,
-  );
+  const visible = NAV.filter((n) => allowed(user, n) || (n.href === '/my-referrals' && refs?.has));
+  const items: { section: string; href: string; label: string; hint?: string }[] = rep ? UNIVERSITY_NAV.filter((n) => visible.some((o) => o.href === n.href)) : visible;
   const { fresh } = useRequestCounts();
+  const waiting = useUniversityCounts();
+  const badge: Record<string, number> = { '/university-requests': fresh, '/applications': waiting.applications, '/athlete-requests': waiting.requests };
   const portal = rep ? 'University portal' : 'Staff portal';
 
   // A page outside the person's roles (often the dashboard, right after signing in) opens their first page instead.
@@ -84,27 +98,35 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }, [open]);
 
   const nav = (
-    <nav aria-label="Admin">
+    <nav aria-label="Main menu">
       {items.map((n, i) => {
         const active = isOn(n.href, pathname);
         const newSection = i === 0 || items[i - 1].section !== n.section;
         return (
           <div key={n.href}>
-            {newSection && <p className={clsx('eyebrow mb-1 px-3 text-[0.6rem] text-paper/35', i > 0 && 'mt-6')}>{n.section}</p>}
+            {newSection && n.section && <p className={clsx('eyebrow mb-1 px-3 text-[0.6rem]', n.hint ? 'text-paper/60' : 'text-paper/35', i > 0 && (n.hint ? 'mt-4' : 'mt-6'))}>{n.section}</p>}
             <Link
               href={n.href}
               onClick={() => setOpen(false)}
               aria-current={active ? 'page' : undefined}
               className={clsx(
-                'group relative flex items-center py-2 pl-3 pr-2 text-[14.5px] font-semibold transition-colors',
+                'group relative flex items-center gap-2 pl-3 pr-2 text-[14.5px] font-semibold transition-colors',
+                n.hint ? 'py-1.5' : 'py-2',
                 active ? 'text-paper' : 'text-paper/60 hover:text-paper',
               )}
             >
               <span className={clsx('absolute inset-y-1.5 left-0 w-[3px] transition-colors', active ? 'bg-brand-500' : 'bg-transparent group-hover:bg-paper/25')} />
-              {n.label}
-              {n.href === '/university-requests' && fresh > 0 && (
+              {n.hint ? (
+                <span className="min-w-0">
+                  <span className="block text-paper">{n.label}</span>
+                  <span className="block text-xs font-normal leading-snug text-paper/65">{n.hint}</span>
+                </span>
+              ) : (
+                n.label
+              )}
+              {badge[n.href] > 0 && (
                 <span className="ml-auto rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">
-                  {fresh}<span className="sr-only"> new</span>
+                  {badge[n.href]}<span className="sr-only"> {rep ? 'waiting for you' : 'new'}</span>
                 </span>
               )}
             </Link>

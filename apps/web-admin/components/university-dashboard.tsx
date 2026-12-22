@@ -39,7 +39,7 @@ export function UniversityDashboard() {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Your scholarships"
+        title="What needs you today"
         breadcrumb={<span className="eyebrow">{firstName ? `Good to see you, ${firstName}` : 'Dashboard'}</span>}
         actions={create}
       />

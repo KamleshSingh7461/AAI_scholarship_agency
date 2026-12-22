@@ -362,7 +362,8 @@ export function ProgramForm({ program, copyOf, universityId, onSubmit, frozen }:
             <div className="border-t border-slate-100 pt-3"><Line label={`Total for ${years}`} strong>{money(worth.total, worth.cur)}</Line></div>
             <div className="space-y-3 border-t border-slate-100 pt-3">
               <Line label="Athlete pays to apply">Nothing</Line>
-              <Line label={`Admin fee if awarded (${agencyPct}%)`}>{money(Math.round((worth.total * agencyPct) / 100), worth.cur)}</Line>
+              {/* Between us and the athlete: not for a university. */}
+              {!rep && <Line label={`Admin fee if awarded (${agencyPct}%)`}>{money(Math.round((worth.total * agencyPct) / 100), worth.cur)}</Line>}
             </div>
           </dl>
         </Card>

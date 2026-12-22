@@ -11,6 +11,7 @@ import { AthleteDossier } from '@/components/athlete-dossier';
 import { FileButton } from '@/components/file-button';
 import { reasonOk, SoloReason, useSecondPerson } from '@/components/second-person';
 import { Money } from '@/components/money';
+import { refreshUniversityCounts } from '@/lib/new-requests';
 import type { Application } from '@/lib/types';
 import { BackLink } from '@/components/back-link';
 
@@ -82,6 +83,7 @@ export default function ApplicationReviewPage() {
       toast.success(dialog.kind === 'approve' ? (rep ? 'Approved. Alumni Connect India now confirms it.' : 'Approval recorded. A second person now confirms it.') : 'Application updated');
       setDialog(null);
       void mutate();
+      if (rep) void refreshUniversityCounts();
     } catch (e) {
       toast.error((e as Error).message);
     } finally {

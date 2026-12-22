@@ -27,6 +27,7 @@ interface Envelope {
 export default function PaperworkPage() {
   const toast = useToast();
   const { user } = useAuth();
+  const rep = user?.role === 'UNIVERSITY_REP';
   const [status, setStatus] = useUrlState('status', '');
   const [type, setType] = useUrlState('type', '');
   const [q, setQ] = useUrlState('q', '');
@@ -50,9 +51,9 @@ export default function PaperworkPage() {
   return (
     <div>
       <PageHeader
-        title="Signed Paperwork Tracking"
-        breadcrumb="Home / Signed Paperwork"
-        subtitle="Every student must sign two forms online — the Scholarship Award Agreement and the Representation Agreement — before their award is active, and again every year to renew."
+        title={rep ? 'Signed papers' : 'Signed Paperwork Tracking'}
+        breadcrumb={rep ? 'Home / Signed papers' : 'Home / Signed Paperwork'}
+        subtitle={rep ? 'Each student signs two agreements, and again every year: the scholarship agreement, which you can open here, and the representation agreement with Alumni Connect India, of which you see the status.' : 'Every student must sign two forms online — the Scholarship Award Agreement and the Representation Agreement — before their award is active, and again every year to renew.'}
       />
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Stat label="Pending" value={(c.SENT ?? 0) + (c.CREATED ?? 0)} tone="amber" />
@@ -70,9 +71,9 @@ export default function PaperworkPage() {
               tabs={[
                 { value: '', label: 'All documents' },
                 { value: 'SCHOLARSHIP_AWARD', label: 'Scholarship' },
-                { value: 'AGENCY', label: 'Representation' },
+                { value: 'AGENCY', label: rep ? 'With Alumni Connect India' : 'Representation' },
                 { value: 'SCHOLARSHIP_RENEWAL', label: 'Scholarship renewal' },
-                { value: 'AGENCY_RENEWAL', label: 'Representation renewal' },
+                { value: 'AGENCY_RENEWAL', label: rep ? 'With Alumni Connect India, renewal' : 'Representation renewal' },
               ]}
               value={type}
               onChange={(v) => (setType(v), setPage(1))}
@@ -87,7 +88,7 @@ export default function PaperworkPage() {
         {!data ? (
           <PageLoader />
         ) : data.items.length === 0 ? (
-          <div className="p-6"><EmptyState title="No envelopes" /></div>
+          <div className="p-6"><EmptyState title={rep ? 'Nothing to sign yet' : 'No envelopes'} /></div>
         ) : (
           <>
             <Table>

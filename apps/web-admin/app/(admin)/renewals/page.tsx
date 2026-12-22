@@ -16,6 +16,7 @@ interface RenewalsResponse extends Paged<AwardYear> {
 export default function RenewalsPage() {
   const toast = useToast();
   const { user } = useAuth();
+  const rep = user?.role === 'UNIVERSITY_REP';
   const [status, setStatus] = useUrlState('status', 'DUE');
   const [page, setPage] = useUrlState('page', 1);
   const { data, mutate } = useApi<RenewalsResponse>('/renewals', { status, page, pageSize: 25 });
@@ -35,9 +36,9 @@ export default function RenewalsPage() {
   return (
     <div>
       <PageHeader
-        title="Yearly Renewals"
+        title={rep ? 'Yearly renewals' : 'Yearly Renewals'}
         breadcrumb="Home / Yearly Renewals"
-        subtitle="A scholarship does not renew itself. Every single year, the student must register and sign again online to keep receiving it — no signature, no scholarship that year."
+        subtitle={rep ? 'Every year a student registers and signs again to keep the scholarship. We remind them; here you see who has done it and who is late.' : 'A scholarship does not renew itself. Every single year, the student must register and sign again online to keep receiving it — no signature, no scholarship that year.'}
       />
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Stat label="Renewed this year" value={s.RENEWED_THIS_YEAR ?? 0} tone="green" />
@@ -75,7 +76,7 @@ export default function RenewalsPage() {
               <thead>
                 <tr>
                   <Th>Student</Th>
-                  <Th>School</Th>
+                  {!rep && <Th>School</Th>}
                   <Th>Year</Th>
                   <Th>Anniversary date</Th>
                   <Th>Days until / overdue</Th>
@@ -96,7 +97,7 @@ export default function RenewalsPage() {
                         </span>
                       </Link>
                     </Td>
-                    <Td>{y.award?.universityName}</Td>
+                    {!rep && <Td>{y.award?.universityName}</Td>}
                     <Td>Year {y.yearNumber}</Td>
                     <Td>{date(y.dueDate)}</Td>
                     <Td className={(y.daysUntilDue ?? 0) < 0 ? 'font-semibold text-red-600' : ''}>

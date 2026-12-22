@@ -56,7 +56,7 @@ function ApplicationsInner() {
       <PageHeader
         title="Applications"
         breadcrumb="Home / Applications"
-        subtitle={rep ? 'Athletes our team has checked and sent to you. Open one to see the details and decide.' : 'Review athletes, forward to the university and record its decision.'}
+        subtitle={rep ? 'Athletes who applied for one of your scholarships. Our team has checked them. Open one to see the profile and decide.' : 'Review athletes, forward to the university and record its decision.'}
         actions={
           rep && (
             <DownloadList<Application>

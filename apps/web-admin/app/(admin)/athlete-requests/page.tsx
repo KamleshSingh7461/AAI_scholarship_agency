@@ -6,6 +6,7 @@ import { useApi } from '@aci/web-shared/hooks';
 import { Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoader, Pagination, StatusBadge, Table, Tabs, Td, Textarea, Th, useToast } from '@aci/web-shared/ui';
 import { downloadFile } from '@/lib/download';
 import type { Paged } from '@/lib/types';
+import { refreshUniversityCounts } from '@/lib/new-requests';
 import { useUrlState } from '@/lib/url-state';
 
 interface Received {
@@ -52,6 +53,7 @@ export default function AthleteRequestsPage() {
     } finally {
       setBusy(false);
       void mutate();
+      void refreshUniversityCounts();
     }
   };
   const ask = (r: Received, interested: boolean) => {
@@ -61,7 +63,7 @@ export default function AthleteRequestsPage() {
 
   return (
     <div>
-      <PageHeader title="Athlete requests" breadcrumb="Home / Athlete requests" subtitle="Athletes who would like to join your university without a listed scholarship. Our team has checked each of them." />
+      <PageHeader title="Athlete requests" breadcrumb="Home / Athlete requests" subtitle="Athletes who want to join your university but did not choose a scholarship. Tell us if you are interested; we then set up the scholarship with you." />
       <Card padded={false}>
         <div className="space-y-3 border-b border-slate-100 p-4">
           <label className="relative block max-w-md">

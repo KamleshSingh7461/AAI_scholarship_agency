@@ -33,7 +33,7 @@ export default function StudentsPage() {
       <PageHeader
         title="Students"
         breadcrumb="Home / Students"
-        subtitle={rep ? 'Athletes with a scholarship at your university: value, signatures and yearly renewals.' : 'Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed representation agreement.'}
+        subtitle={rep ? 'Everybody with a scholarship from you: what it is worth, and whether it is signed.' : 'Every scholarship passed out: who it went to, WhatsApp #, student ID, date passed out, sport, school, length, quantified value and signed representation agreement.'}
         actions={
           rep ? (
             <DownloadList<Award>
