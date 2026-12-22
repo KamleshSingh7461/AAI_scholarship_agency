@@ -17,7 +17,7 @@ import { CurrencyToggle } from './money';
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
 
 /** Shown to people with the permission, or with one of the roles for pages that go with the role itself. */
-export const NAV: { section: string; href: string; label: string; needs: Permission | Role[] }[] = [
+export const NAV: { section: string; href: string; label: string; needs: Permission | Role[]; /** Not for a university's own login */ ours?: true }[] = [
   { section: 'Work', href: '/', label: 'Dashboard', needs: 'awards.read' },
   { section: 'Work', href: '/students', label: 'Students', needs: 'awards.read' },
   { section: 'Work', href: '/applications', label: 'Applications', needs: 'applications.read' },
@@ -34,8 +34,8 @@ export const NAV: { section: string; href: string; label: string; needs: Permiss
   { section: 'Growth', href: '/rewards', label: 'Membership & rewards', needs: ['SUPER_ADMIN'] },
   { section: 'Growth', href: '/my-referrals', label: 'My referrals', needs: ['EMPLOYEE'] },
   { section: 'Setup', href: '/university-profile', label: 'University profile', needs: ['UNIVERSITY_REP'] },
-  { section: 'Setup', href: '/universities', label: 'Universities', needs: 'catalogue.read' },
-  { section: 'Setup', href: '/programs', label: 'Programs', needs: 'catalogue.read' },
+  { section: 'Setup', href: '/universities', label: 'Universities', needs: 'catalogue.read', ours: true },
+  { section: 'Setup', href: '/programs', label: 'Scholarships', needs: 'catalogue.read' },
   { section: 'Setup', href: '/team', label: 'Team', needs: 'team.manage' },
   { section: 'Setup', href: '/settings', label: 'Settings', needs: 'staff.manage' },
   { section: 'Setup', href: '/activity', label: 'Activity log', needs: 'audit.read' },
@@ -43,9 +43,9 @@ export const NAV: { section: string; href: string; label: string; needs: Permiss
 ];
 
 /** Pages both sides have, in the words of a university. */
-const UNIVERSITY_LABEL: Record<string, string> = { '/universities': 'Seats & agreements', '/programs': 'Scholarships', '/university-profile': 'Public page', '/paperwork': 'Signed papers', '/renewals': 'Yearly renewals' };
+const UNIVERSITY_LABEL: Record<string, string> = { '/university-profile': 'Public page', '/paperwork': 'Signed papers', '/renewals': 'Yearly renewals' };
 
-const allowed = (user: SessionUser | null, needs: Permission | Role[]) => (Array.isArray(needs) ? hasRole(user, ...needs) : can(user, needs));
+const allowed = (user: SessionUser | null, { needs, ours }: (typeof NAV)[number]) => !(ours && hasRole(user, 'UNIVERSITY_REP')) && (Array.isArray(needs) ? hasRole(user, ...needs) : can(user, needs));
 const isOn = (href: string, pathname: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -56,9 +56,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // Staff of any role can also be an employee who owns a referral code.
   const { data: refs } = useApi<{ has: boolean }>(user && !hasRole(user, 'EMPLOYEE', 'UNIVERSITY_REP') ? '/marketing/my-referrals/has' : null);
   const rep = hasRole(user, 'UNIVERSITY_REP');
-  const items = NAV.filter((n) => allowed(user, n.needs) || (n.href === '/my-referrals' && refs?.has)).map((n) =>
-    // A university has one record: straight to it, not to a list of one.
-    rep ? { ...n, to: n.href === '/universities' ? `/universities/${user?.universityId}` : n.href, label: UNIVERSITY_LABEL[n.href] ?? n.label } : { ...n, to: n.href },
+  const items = NAV.filter((n) => allowed(user, n) || (n.href === '/my-referrals' && refs?.has)).map((n) =>
+    rep ? { ...n, label: UNIVERSITY_LABEL[n.href] ?? n.label } : n,
   );
   const { fresh } = useRequestCounts();
   const portal = rep ? 'University portal' : 'Staff portal';
@@ -66,7 +65,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // A page outside the person's roles (often the dashboard, right after signing in) opens their first page instead.
   // My referrals is left alone: whether staff have a code is only known after a moment.
   const page = NAV.find((n) => isOn(n.href, pathname));
-  const refused = !!user && !!page && page.href !== '/my-referrals' && !allowed(user, page.needs);
+  const refused = !!user && !!page && page.href !== '/my-referrals' && !allowed(user, page);
   const home = items[0]?.href;
   useEffect(() => {
     if (refused && home) router.replace(home);
@@ -93,7 +92,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div key={n.href}>
             {newSection && <p className={clsx('eyebrow mb-1 px-3 text-[0.6rem] text-paper/35', i > 0 && 'mt-6')}>{n.section}</p>}
             <Link
-              href={n.to}
+              href={n.href}
               onClick={() => setOpen(false)}
               aria-current={active ? 'page' : undefined}
               className={clsx(

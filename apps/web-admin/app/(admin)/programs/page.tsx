@@ -1,6 +1,5 @@
 'use client';
 import Link from 'next/link';
-import { money } from '@aci/web-shared';
 import { can } from '@aci/contracts';
 import { useAuth } from '@aci/web-shared/auth';
 import { useApi } from '@aci/web-shared/hooks';
@@ -19,10 +18,10 @@ export default function ProgramsPage() {
   return (
     <div>
       <PageHeader
-        title={rep ? 'Scholarships' : 'Scholarship programs'}
-        breadcrumb={rep ? 'Home / Scholarships' : 'Home / Programs'}
-        subtitle={rep ? 'What you offer athletes: value, courses and seats. Alumni Connect India checks each one before it is published.' : 'What each scholarship is worth, who funds each part, how many seats, and the application fee.'}
-        actions={can(user, 'catalogue.edit', 'catalogue.propose') && <Link href="/programs/new"><Button>{rep ? 'New scholarship' : 'New program'}</Button></Link>}
+        title="Scholarships"
+        breadcrumb="Home / Scholarships"
+        subtitle={rep ? 'What you offer athletes: value, courses and seats. Alumni Connect India checks each one before it is published.' : 'What each university offers athletes: value, courses and seats.'}
+        actions={can(user, 'catalogue.edit', 'catalogue.propose') && <Link href="/programs/new"><Button>New scholarship</Button></Link>}
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
@@ -34,17 +33,16 @@ export default function ProgramsPage() {
         {!data ? (
           <PageLoader />
         ) : data.items.length === 0 ? (
-          <div className="p-6"><EmptyState title={rep ? 'No scholarships' : 'No programs'} /></div>
+          <div className="p-6"><EmptyState title="No scholarships" /></div>
         ) : (
           <>
             <Table>
               <thead>
                 <tr>
-                  <Th>{rep ? 'Scholarship' : 'Program'}</Th>
+                  <Th>Scholarship</Th>
                   {rep ? <Th>Courses</Th> : <Th>University</Th>}
                   <Th>Year</Th>
                   <Th className="text-right">Value (total)</Th>
-                  {!rep && <Th className="text-right">Fee</Th>}
                   <Th className="text-right">Seats left</Th>
                   <Th>Status</Th>
                 </tr>
@@ -59,7 +57,6 @@ export default function ProgramsPage() {
                     <Td>{rep ? p.courses.join(', ') || 'All' : p.university?.name}</Td>
                     <Td>{p.academicYear}</Td>
                     <Td className="text-right"><Money minor={p.value.totalValue} currency={p.value.currency} rate4={p.value.usdInrRate4} /></Td>
-                    {!rep && <Td className="text-right">{p.fee.totalInr ? money(p.fee.totalInr, 'INR') : 'Free'}<span className="block text-xs text-slate-400">{p.feeType.toLowerCase()}</span></Td>}
                     <Td className="text-right">{p.seatsLeft} / {p.seatsTotal}</Td>
                     <Td><StatusBadge status={p.status} />{p.submittedAt && <span className="mt-1 block text-xs font-semibold text-amber-700">{rep ? 'Being checked' : 'To approve'}</span>}</Td>
                   </tr>

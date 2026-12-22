@@ -31,8 +31,6 @@ interface Publishable {
   id: string;
   status: string;
   updatedAt: string;
-  publishedAt?: string | null;
-  allocationId?: string | null;
   currency?: string;
   pendingChanges?: Record<string, unknown> | null;
   preparedByIds?: string[];
@@ -89,7 +87,6 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
   const toast = useToast();
   const [dialog, setDialog] = useState<'publish' | 'return' | null>(null);
   const [solo, setSolo] = useState('');
-  const [noAllocation, setNoAllocation] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const { blocked, needsReason } = useSecondPerson(item.preparedByIds ?? []);
@@ -101,8 +98,6 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
   const rep = hasRole(user, 'UNIVERSITY_REP');
   const thing = kind === 'universities' ? 'university' : 'scholarship';
   const mayPublish = can(user, 'catalogue.publish');
-  const allocation = 'allocationId' in (item.pendingChanges ?? {}) ? item.pendingChanges!.allocationId : item.allocationId;
-  const askAllocation = kind === 'programs' && !item.publishedAt && !allocation;
 
   const post = async (action: 'submit' | 'publish' | 'return', body: object, done: string) => {
     setBusy(true);
@@ -111,7 +106,6 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
       toast.success(done);
       setDialog(null);
       setSolo('');
-      setNoAllocation('');
       setNote('');
     } catch (e) {
       toast.error((e as Error).message);
@@ -172,11 +166,11 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
             <Button
               variant="success"
               loading={busy}
-              disabled={!reasonOk(needsReason, solo) || !reasonOk(askAllocation, noAllocation)}
+              disabled={!reasonOk(needsReason, solo)}
               onClick={() =>
                 post(
                   'publish',
-                  { version: item.updatedAt, ...(needsReason ? { soloReason: solo.trim() } : {}), ...(askAllocation ? { noAllocationReason: noAllocation.trim() } : {}) },
+                  { version: item.updatedAt, ...(needsReason ? { soloReason: solo.trim() } : {}) },
                   live ? 'The changes are on the website' : 'Published',
                 )
               }
@@ -188,11 +182,6 @@ export function PublishPanel({ kind, item, onDone }: { kind: 'universities' | 'p
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-700">Athletes and parents see it on the public website straight away.</p>
-          {askAllocation && (
-            <Field label="No seat allocation is chosen. Why?" hint={`At least ${REASON_MIN} characters. Better: choose the allocation in the form, so the seats stay within what the university gave.`} required>
-              <Textarea aria-label="Reason for no allocation" value={noAllocation} onChange={(e) => setNoAllocation(e.target.value)} maxLength={1000} />
-            </Field>
-          )}
           {needsReason && <SoloReason value={solo} onChange={setSolo} />}
         </div>
       </Modal>

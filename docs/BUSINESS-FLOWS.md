@@ -2,15 +2,14 @@
 
 ## 1. Setting up a university (admin)
 
-1. **Universities → Add university** (e.g. IES University, Bhopal).
-2. **MoUs & letters**: record the *Agreement for the Establishment of Alumni Association* (5-year term, auto-renew,
-   80/20 donation split), the *Scholarship Transfer Letter* and the *Valuation Letter*, and upload
-   the signed PDFs.
-3. **Annual allocations**: one row per academic year with the seats transferred (IES: 50), the fair value per seat
-   (₹37,500/yr), and the unused-seat policy (forfeit or roll over). *Close year* applies the policy.
-4. **Programs**: carve the allocation into programs (e.g. 30 × 4-year, 20 × 3-year). For each: tuition and the share
-   covered, room/food/other and **who funds each** (university in kind, company cash, or student), seats, eligibility,
-   dates and the **application fee** (none / flat / % of annual or total value, min/max, GST, refundable?). Publish.
+1. **Universities → Add university**: the name is enough. Optionally the person who signs in for the university.
+2. **Public page**: logo, description, city. Send for approval; a second person publishes it.
+3. **New scholarship**: intake, length and seats; half, full or another share of the tuition fee; who can apply.
+   *Create and send for approval*; a second person publishes it.
+
+MoUs, transfer letters and valuation letters are managed outside this portal (since 2026-12-22). They are not needed to
+create or publish a scholarship, and seats are set on the scholarship itself. Older agreement and allocation records stay
+in the database, and their API endpoints still work, but no web screen shows them.
 
 ## 2. Athlete journey
 

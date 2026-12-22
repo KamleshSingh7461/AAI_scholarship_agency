@@ -2,6 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { apiPatch, uploadFile } from '@aci/web-shared';
 import { Button, Card, Checkbox, Field, Input, Textarea, useToast } from '@aci/web-shared/ui';
+import { MoreOptions } from '@/components/more-options';
 import type { University } from '@/lib/types';
 
 const PUBLIC_SITE = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ?? '';
@@ -59,11 +60,13 @@ function ImagePicker({ label, hint, value, onChange, aspect }: { label: string; 
   );
 }
 
-function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+/** One part of the closed section */
+function Part({ title, children, plain }: { title: string; children: ReactNode; plain?: boolean }) {
   return (
-    <Card title={title} subtitle={subtitle}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
-    </Card>
+    <section>
+      <h4 className="mb-3 text-sm font-semibold text-slate-900">{title}</h4>
+      {plain ? children : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>}
+    </section>
   );
 }
 
@@ -140,7 +143,7 @@ export function UniversityProfileEditor({ university, canEdit, canFeature, onSav
         socialLinks: social,
       });
       if (canFeature && f.featured !== (university.featured ?? false)) await apiPatch(`/universities/${university.id}`, { featured: f.featured });
-      toast.success(saved.pendingChanges ? 'Saved. The public page changes once a second person approves it.' : 'Profile saved.');
+      toast.success(saved.pendingChanges ? 'Saved. The public page changes once a second person approves it.' : 'Saved');
       onSaved();
     } catch (e) {
       toast.error((e as Error).message);
@@ -149,11 +152,13 @@ export function UniversityProfileEditor({ university, canEdit, canFeature, onSav
     }
   };
 
+  const extra = [f.establishedYear, f.accreditations, f.highlights, f.facilities, f.galleryUrls.length, f.publicEmail, f.publicPhone, f.address, ...SOCIAL.map((k) => f.socialLinks[k])].filter(Boolean).length;
+
   return (
     <div className="space-y-6">
       <Card
-        title="Branding"
-        subtitle="Shown on the public university page and in the university directory."
+        title="Logo and cover"
+        subtitle="The first thing athletes see in the list of universities."
         actions={
           PUBLIC_SITE && university.slug ? (
             <a className="text-sm font-semibold text-brand-700 hover:underline" href={`${PUBLIC_SITE}/universities/${university.slug}`} target="_blank" rel="noreferrer">
@@ -171,28 +176,27 @@ export function UniversityProfileEditor({ university, canEdit, canFeature, onSav
         </Field>
       </Card>
 
-      <Section title="About" subtitle="What athletes and parents see first.">
-        <Field label="Description" className="sm:col-span-2">
-          <Textarea rows={6} value={f.description} onChange={set('description')} maxLength={4000} />
-        </Field>
-        <Field label="Established (year)">
-          <Input type="number" min={1800} max={2100} value={f.establishedYear} onChange={set('establishedYear')} />
-        </Field>
-        <Field label="Accreditations / approvals" hint="e.g. UGC, NAAC A+, AICTE">
-          <Input value={f.accreditations} onChange={set('accreditations')} maxLength={300} />
-        </Field>
-        <Field label="Key highlights" hint="One per line (up to 10)" className="sm:col-span-2">
-          <Textarea rows={4} value={f.highlights} onChange={set('highlights')} />
-        </Field>
-        <Field label="Sports offered" hint="One per line">
-          <Textarea rows={5} value={f.sportsOffered} onChange={set('sportsOffered')} />
-        </Field>
-        <Field label="Sports facilities" hint="One per line, e.g. 400 m synthetic track">
-          <Textarea rows={5} value={f.facilities} onChange={set('facilities')} />
-        </Field>
-      </Section>
+      <Card title="About the university" subtitle="Athletes and parents read this before they apply.">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Description" hint="Three or four sentences: what you teach, your sports, life on campus." className="sm:col-span-2">
+            <Textarea aria-label="Description" rows={5} value={f.description} onChange={set('description')} maxLength={4000} />
+          </Field>
+          <Field label="City"><Input aria-label="City" value={f.city} onChange={set('city')} maxLength={80} /></Field>
+          <Field label="State"><Input aria-label="State" value={f.state} onChange={set('state')} maxLength={80} /></Field>
+          <Field label="Sports offered" hint="One per line"><Textarea aria-label="Sports offered" rows={4} value={f.sportsOffered} onChange={set('sportsOffered')} /></Field>
+          <Field label="Website"><Input aria-label="Website" value={f.website} onChange={set('website')} placeholder="https://" /></Field>
+        </div>
+      </Card>
 
-      <Card title="Gallery" subtitle="Up to 12 campus and sports photos.">
+      <MoreOptions title="More details" hint="Photos, facilities, admissions contact and social links. A fuller page helps athletes choose you." filled={extra}>
+        <div className="space-y-8">
+          <Part title="Facts">
+            <Field label="Established (year)"><Input aria-label="Established (year)" type="number" min={1800} max={2100} value={f.establishedYear} onChange={set('establishedYear')} /></Field>
+            <Field label="Accreditations" hint="e.g. UGC, NAAC A+, AICTE"><Input aria-label="Accreditations" value={f.accreditations} onChange={set('accreditations')} maxLength={300} /></Field>
+            <Field label="Highlights" hint="One per line, up to 10"><Textarea aria-label="Highlights" rows={4} value={f.highlights} onChange={set('highlights')} /></Field>
+            <Field label="Sports facilities" hint="One per line, e.g. 400 m synthetic track"><Textarea aria-label="Sports facilities" rows={4} value={f.facilities} onChange={set('facilities')} /></Field>
+          </Part>
+          <Part title="Photos (up to 12)" plain>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {f.galleryUrls.map((url, i) => (
             <div key={url} className="group relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
@@ -212,24 +216,22 @@ export function UniversityProfileEditor({ university, canEdit, canFeature, onSav
         <Button className="mt-4" size="sm" variant="secondary" loading={uploadingGallery} disabled={f.galleryUrls.length >= 12} onClick={() => galleryInput.current?.click()}>
           Add photos
         </Button>
-      </Card>
+          </Part>
 
-      <Section title="Location & contact" subtitle="Public contact details (not your internal contact person).">
-        <Field label="City"><Input value={f.city} onChange={set('city')} /></Field>
-        <Field label="State"><Input value={f.state} onChange={set('state')} /></Field>
-        <Field label="Campus address" className="sm:col-span-2"><Input value={f.address} onChange={set('address')} maxLength={300} /></Field>
-        <Field label="Website"><Input value={f.website} onChange={set('website')} placeholder="https://" /></Field>
-        <Field label="Admissions email"><Input type="email" value={f.publicEmail} onChange={set('publicEmail')} /></Field>
-        <Field label="Admissions phone"><Input value={f.publicPhone} onChange={set('publicPhone')} maxLength={20} /></Field>
-      </Section>
-
-      <Section title="Social links">
-        {SOCIAL.map((k) => (
-          <Field key={k} label={k === 'x' ? 'X (Twitter)' : k[0].toUpperCase() + k.slice(1)}>
-            <Input value={f.socialLinks[k] ?? ''} onChange={(e) => setF({ ...f, socialLinks: { ...f.socialLinks, [k]: e.target.value } })} placeholder="https://" />
-          </Field>
-        ))}
-      </Section>
+          <Part title="Admissions contact (public)">
+            <Field label="Email"><Input aria-label="Admissions email" type="email" value={f.publicEmail} onChange={set('publicEmail')} /></Field>
+            <Field label="Phone"><Input aria-label="Admissions phone" value={f.publicPhone} onChange={set('publicPhone')} maxLength={20} /></Field>
+            <Field label="Campus address" className="sm:col-span-2"><Input aria-label="Campus address" value={f.address} onChange={set('address')} maxLength={300} /></Field>
+          </Part>
+          <Part title="Social links">
+            {SOCIAL.map((k) => (
+              <Field key={k} label={k === 'x' ? 'X (Twitter)' : k[0].toUpperCase() + k.slice(1)}>
+                <Input aria-label={k} value={f.socialLinks[k] ?? ''} onChange={(e) => setF({ ...f, socialLinks: { ...f.socialLinks, [k]: e.target.value } })} placeholder="https://" />
+              </Field>
+            ))}
+          </Part>
+        </div>
+      </MoreOptions>
 
       {canFeature && (
         <Card title="Homepage">
@@ -238,9 +240,9 @@ export function UniversityProfileEditor({ university, canEdit, canFeature, onSav
       )}
 
       {canEdit && (
-        <div className="sticky bottom-4 flex justify-end">
+        <div className="sticky bottom-0 z-10 flex justify-end border-t border-ink/15 bg-paper py-3">
           <Button size="lg" loading={busy} onClick={save}>
-            Save profile
+            Save
           </Button>
         </div>
       )}

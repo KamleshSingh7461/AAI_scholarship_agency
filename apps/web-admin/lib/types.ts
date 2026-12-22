@@ -190,7 +190,7 @@ export interface University extends Prepared {
   socialLinks?: Record<string, string> | null;
   featured?: boolean;
   status: string;
-  _count?: { programs: number; agreements: number };
+  _count?: { programs: number };
 }
 
 export interface Program extends Prepared {

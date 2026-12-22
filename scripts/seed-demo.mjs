@@ -12,7 +12,7 @@ console.log(`✔ logged in as super admin ${env.SEED_SUPER_ADMIN_PHONE}`);
 const second = await staff(admin, 1, ['ADMIN']);
 const publish = async (kind, id) => {
   const { updatedAt } = await second.get(`/api/v1/${kind}/${id}`);
-  return second.post(`/api/v1/${kind}/${id}/publish`, { version: updatedAt, ...(kind === 'programs' ? { noAllocationReason: 'Demo data without an agreement' } : {}) });
+  return second.post(`/api/v1/${kind}/${id}/publish`, { version: updatedAt });
 };
 
 const unis = await admin.get('/api/v1/universities?q=IES');

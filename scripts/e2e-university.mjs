@@ -95,7 +95,7 @@ await onPhone(hPhone, 'Sent back to you', 'push about the returned scholarship')
 await head.patch(`${P}/programs/${prog.id}`, { description: 'Hostel closes at 10 pm.' });
 await head.post(`${P}/programs/${prog.id}/submit`);
 const now = () => admin.get(`${P}/programs/${prog.id}`);
-await admin.post(`${P}/programs/${prog.id}/publish`, { version: (await now()).updatedAt, noAllocationReason: 'Made by the university test' });
+await admin.post(`${P}/programs/${prog.id}/publish`, { version: (await now()).updatedAt });
 await head.patch(`${P}/programs/${prog.id}`, { seatsTotal: 3 });
 check((await uma.get(`${P}/catalog/programs/${prog.slug}`)).seatsTotal === 2, 'more seats wait for our approval');
 await admin.post(`${P}/programs/${prog.id}/publish`, { version: (await now()).updatedAt });

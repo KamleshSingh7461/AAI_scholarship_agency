@@ -59,7 +59,7 @@ function FullProfile() {
           <thead>
             <tr>
               <Th>Application</Th>
-              <Th>Program</Th>
+              <Th>Scholarship</Th>
               <Th>Created</Th>
               <Th>Status</Th>
             </tr>

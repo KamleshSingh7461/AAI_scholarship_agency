@@ -115,19 +115,14 @@ export class ProgramService {
     return BigInt(Math.round((full * bps) / 10000));
   }
 
-  private async assertAllocationCapacity(allocationId: string, seatsDelta: number, excludeProgramId?: string) {
-    const alloc = await this.prisma.scholarshipAllocation.findUnique({ where: { id: allocationId }, include: { programs: true } });
+  /**
+   * Seats are set on the scholarship itself. The yearly allocations of the transfer letters are kept as a record only:
+   * they neither limit nor hold up a scholarship. Older apps may still link one, which then has to be the university's own.
+   */
+  private async assertOwnAllocation(allocationId: string, universityId: string) {
+    const alloc = await this.prisma.scholarshipAllocation.findUnique({ where: { id: allocationId }, select: { universityId: true } });
     if (!alloc) throw new BadRequestException({ message: 'Allocation not found', code: 'ALLOCATION_NOT_FOUND' });
-    if (alloc.status !== 'OPEN') throw new ConflictException({ message: 'This allocation is closed', code: 'ALLOCATION_CLOSED' });
-    const used = alloc.programs.filter((p) => p.id !== excludeProgramId && p.status !== 'ARCHIVED').reduce((s, p) => s + p.seatsTotal, 0);
-    const capacity = alloc.totalSeats + alloc.rolledOverSeats;
-    if (used + seatsDelta > capacity) {
-      throw new ConflictException({
-        message: `The ${alloc.academicYear} allocation has ${capacity - used} seats left to assign to programs`,
-        code: 'ALLOCATION_EXCEEDED',
-      });
-    }
-    return alloc;
+    if (alloc.universityId !== universityId) throw new BadRequestException({ message: 'Allocation belongs to another university', code: 'WRONG_UNIVERSITY' });
   }
 
   async create(dto: CreateProgramDto, actor: AuthUser) {
@@ -136,10 +131,7 @@ export class ProgramService {
     if (actor.role === Role.UNIVERSITY_REP) for (const k of Object.keys(dto)) if (k.startsWith('fee') || k === 'taxBps') delete (dto as unknown as Record<string, unknown>)[k];
     const uni = await this.prisma.university.findUnique({ where: { id: dto.universityId } });
     if (!uni) throw new BadRequestException({ message: 'University not found', code: 'UNIVERSITY_NOT_FOUND' });
-    if (dto.allocationId) {
-      const alloc = await this.assertAllocationCapacity(dto.allocationId, dto.seatsTotal);
-      if (alloc.universityId !== dto.universityId) throw new BadRequestException({ message: 'Allocation belongs to another university' });
-    }
+    if (dto.allocationId) await this.assertOwnAllocation(dto.allocationId, dto.universityId);
     const code = `${(uni.shortName ?? uni.name).replace(/[^A-Za-z]/g, '').slice(0, 5).toUpperCase()}-${dto.durationYears}Y-${dto.academicYear.slice(2, 4)}${dto.academicYear.slice(5, 7)}-${randomInt(100, 999)}`;
     const slug = `${slugify(uni.shortName ?? uni.name)}-${slugify(dto.name)}-${code.slice(-3)}`;
     const p = await this.prisma.scholarshipProgram.create({
@@ -212,7 +204,6 @@ export class ProgramService {
 
   /** `dto` holds only what differs from the live scholarship. Checked when saved and again when published. */
   private async assertUpdate(before: ScholarshipProgram, dto: UpdateProgramDto) {
-    const id = before.id;
     const committed = before.seatsReserved + before.seatsAwarded;
     if (dto.seatsTotal !== undefined && dto.seatsTotal < committed) {
       throw new ConflictException({ message: `Cannot reduce seats below ${committed} already reserved/awarded`, code: 'SEATS_IN_USE' });
@@ -222,11 +213,7 @@ export class ProgramService {
     if (committed > 0 && valuationKeys.some((k) => (dto as any)[k] !== undefined)) {
       throw new ConflictException({ message: 'Scholarship value and duration cannot change after seats are reserved or awarded. Create a new program instead.', code: 'VALUATION_FROZEN' });
     }
-    const allocationId = dto.allocationId ?? before.allocationId;
-    if (allocationId && (dto.seatsTotal !== undefined || dto.allocationId)) {
-      const alloc = await this.assertAllocationCapacity(allocationId, dto.seatsTotal ?? before.seatsTotal, id);
-      if (alloc.universityId !== before.universityId) throw new BadRequestException({ message: 'Allocation belongs to another university', code: 'WRONG_UNIVERSITY' });
-    }
+    if (dto.allocationId) await this.assertOwnAllocation(dto.allocationId, before.universityId);
   }
 
   /** Tells the people who publish that a draft is ready. */
@@ -268,10 +255,6 @@ export class ProgramService {
     const next = { ...p, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) } as ScholarshipProgram;
     if (programValue(next).annualValue <= 0) throw new BadRequestException({ message: 'Set the scholarship value before publishing', code: 'VALUE_REQUIRED' });
     if (p.university.status !== 'ACTIVE') throw new ConflictException({ message: 'Publish the university first', code: 'UNIVERSITY_INACTIVE' });
-    const noAllocation = dto.noAllocationReason?.trim() ?? '';
-    if (!p.publishedAt && !next.allocationId && noAllocation.length < 10) {
-      throw new BadRequestException({ message: 'Choose the seat allocation this comes from, or write why there is none', code: 'ALLOCATION_REQUIRED' });
-    }
     const alone = assertSecondPerson(actor, p.preparedByIds, dto.soloReason);
     const updated = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.scholarshipProgram.updateMany({
@@ -288,7 +271,7 @@ export class ProgramService {
           entityType: 'ScholarshipProgram',
           entityId: id,
           before: { status: p.status, preparedByIds: p.preparedByIds },
-          after: { status: 'PUBLISHED', changes, ...(noAllocation && !next.allocationId ? { noAllocationReason: noAllocation } : {}), ...(alone ? { approvedAlone: alone } : {}) },
+          after: { status: 'PUBLISHED', changes, ...(alone ? { approvedAlone: alone } : {}) },
         },
         tx,
       );

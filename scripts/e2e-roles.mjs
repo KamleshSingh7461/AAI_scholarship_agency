@@ -293,8 +293,8 @@ const terms = { name: `Role test ${run}`, scholarshipType: 'ATHLETIC', coverageT
 const prog = await catalogue.post('/api/v1/programs', { ...terms, universityId: uni.id });
 const progNow = () => admin.get(`/api/v1/programs/${prog.id}`);
 const publishProg = async (who, extra = {}) => who.post(`/api/v1/programs/${prog.id}/publish`, { version: (await progNow()).updatedAt, ...extra });
-await refused('a scholarship without an allocation or reason', 'ALLOCATION_REQUIRED', () => publishProg(admin));
-await publishProg(admin, { noAllocationReason: 'Agreement is being signed this week' });
+await publishProg(admin);
+check((await progNow()).status === 'PUBLISHED', 'a scholarship is published without an agreement or seat allocation');
 const live = async () => (await athlete.get(`/api/v1/catalog/programs/${prog.slug}`)).seatsTotal;
 await admin.patch(`/api/v1/programs/${prog.id}`, { seatsTotal: 50 });
 check((await live()) === 5, 'an edit to a published scholarship waits');

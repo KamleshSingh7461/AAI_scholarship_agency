@@ -27,7 +27,7 @@ export default function ProgramPage() {
   const setStatus = async (action: 'close' | 'archive') => {
     try {
       await apiPost(`/programs/${id}/${action}`);
-      toast.success(`Program ${action}d`);
+      toast.success(action === 'close' ? 'Applications are closed' : 'Scholarship archived');
       void mutate();
     } catch (e) {
       toast.error((e as Error).message);
@@ -36,7 +36,7 @@ export default function ProgramPage() {
 
   return (
     <div className="space-y-6">
-      <BackLink to="/programs">{rep ? '← Scholarships' : '← Programs'}</BackLink>
+      <BackLink to="/programs">← Scholarships</BackLink>
       <PageHeader
         title={p.name}
         subtitle={rep ? p.code : `${p.code} · ${p.university?.name}`}
@@ -65,7 +65,6 @@ export default function ProgramPage() {
         <ProgramForm
           program={{ ...p, ...p.pendingChanges }}
           frozen={frozen}
-          usdInrRate4={p.value.usdInrRate4}
           onSubmit={async (payload) => {
             try {
               const { universityId: _u, ...rest } = payload;

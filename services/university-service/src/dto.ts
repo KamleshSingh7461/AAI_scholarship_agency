@@ -70,7 +70,7 @@ export class CreateUniversityDto extends UniversityProfileDto {
 export class PublishDto {
   @ApiProperty({ description: 'updatedAt of what was looked at; refused if it changed since' }) @IsDateString() version: string;
   @ApiPropertyOptional({ description: 'Super admin only, when publishing something they prepared themselves' }) @IsOptional() @IsString() @MaxLength(1000) soloReason?: string;
-  @ApiPropertyOptional({ description: 'Scholarships only: why it is published without a seat allocation from the university' }) @IsOptional() @IsString() @MaxLength(1000) noAllocationReason?: string;
+  @ApiPropertyOptional({ deprecated: true, description: 'No longer needed and ignored. Older staff apps still send it.' }) @IsOptional() @IsString() @MaxLength(1000) noAllocationReason?: string;
 }
 
 export class ReturnDto {
