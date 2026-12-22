@@ -118,6 +118,13 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
         <div className="max-w-xl">
           <h2 className="display text-[clamp(1.9rem,4vw,3rem)] leading-[0.95]">Not sure which one fits?</h2>
           <p className="mt-2 text-chalk/85">Answer four questions and see which universities take your sport, level and age.</p>
+          <p className="mt-2 text-sm text-chalk/85">
+            Comparing government schemes too? Read{' '}
+            <Link href="/guides/sports-scholarships-in-india" className="font-bold underline underline-offset-2">
+              sports scholarships in India: the main schemes compared
+            </Link>
+            .
+          </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Link href={START_URL} className="inline-flex h-12 items-center justify-center rounded-xl bg-chalk px-6 font-bold text-brand-700 hover:bg-white">

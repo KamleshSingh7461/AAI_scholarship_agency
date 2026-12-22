@@ -274,8 +274,13 @@ export const SCHEME_GUIDES: Guide[] = [
               university reduces your tuition fee, and sometimes hostel or food costs, while you study and play for it.
             </p>
             <p>
-              This is the part Alumni Connect India works on. You make one profile, and our partner universities decide whom to select. Check{' '}
+              This is the part Alumni Connect India works on. You make one profile, and our partner universities decide whom to select. Browse the{' '}
+              <A href="/universities">universities that offer sports scholarships</A> and apply free to the ones you like, check{' '}
               <A href="/scholarships">which scholarships are open</A>, or read <A href="/guides/how-to-get-a-sports-scholarship-in-india">how to apply step by step</A>.
+            </p>
+            <p>
+              Unlike the national schemes, there is no single national cut-off: each university sets its own sports, levels and age range, and looks at your
+              whole record.
             </p>
           </>
         ),
