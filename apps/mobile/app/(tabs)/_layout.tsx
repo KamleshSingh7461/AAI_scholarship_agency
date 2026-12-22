@@ -26,12 +26,13 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false }} />
-      <Tabs.Screen name="scholarships" options={{ title: 'Scholarships', header: () => <TabHeader eyebrow="Open now" title="Scholarships" search={false} /> }} />
+      <Tabs.Screen name="scholarships" options={{ title: 'Scholarships', header: () => <TabHeader eyebrow="Scholarships and universities" title="Scholarships" search={false} /> }} />
       <Tabs.Screen name="member" options={{ title: 'Member', header: () => <TabHeader eyebrow="Membership · rewards · coupons" title="Member" search={false} /> }} />
       <Tabs.Screen
         name="universities"
         options={{
           title: 'Universities',
+          href: null,
           header: () => <TabHeader eyebrow="Partners" title="Universities" lead="Partner universities offering sports scholarships through Alumni Connect India." />,
         }}
       />

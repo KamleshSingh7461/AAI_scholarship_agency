@@ -66,7 +66,17 @@ export function SgfiBand({ style }: { style?: object }) {
  * headline, a premium athlete pass that fills in as the visitor answers, and one question at a time below it (sport,
  * level, age, mobile number). Each answer pops onto the card; the level lands as a stamp.
  */
-export function AthleteCardHero({ authed, onExplore, heading = true, flat = false }: { authed: boolean; onExplore?: () => void; heading?: boolean; flat?: boolean }) {
+export function AthleteCardHero({
+  authed,
+  onExplore,
+  heading = true,
+  flat = false,
+}: {
+  authed: boolean;
+  onExplore?: () => void;
+  heading?: boolean;
+  flat?: boolean;
+}) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [sport, setSport] = useState('');
@@ -75,9 +85,12 @@ export function AthleteCardHero({ authed, onExplore, heading = true, flat = fals
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
   const done = [sport, level, age, digits.length === 10 ? 'x' : ''].filter(Boolean).length;
 
@@ -311,9 +324,17 @@ function PassCard({ sport, level, age, done }: { sport: string; level: string; a
               <View key={k} style={[dc.stripe, { left: k * 24 - 80 }]} />
             ))}
             {[0, 1, 2, 3, 4].map((k) => (
-              <View key={`l${k}`} style={[dc.lane, { right: -150 + k * 14, top: -50 + k * 14, width: 300 - k * 28, height: 240 - k * 28, borderRadius: 120 - k * 14 }]} />
+              <View
+                key={`l${k}`}
+                style={[dc.lane, { right: -150 + k * 14, top: -50 + k * 14, width: 300 - k * 28, height: 240 - k * 28, borderRadius: 120 - k * 14 }]}
+              />
             ))}
-            <LinearGradient colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.55, y: 0.55 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.55, y: 0.55 }}
+              style={StyleSheet.absoluteFill}
+            />
           </View>
 
           <View style={dc.cardHead}>
@@ -410,7 +431,13 @@ function Medal() {
   );
 }
 
-export function WhoIsBehind() {
+/** Director photos, the same files the website uses (apps/web-public/public/team). */
+const DIRECTOR_PHOTOS: Record<string, number> = {
+  'Sunny Virendra Bhandarkar': require('../../assets/team/sunny-bhandarkar.jpg'),
+  'Pranav Prakash Prabhu': require('../../assets/team/pranav-prabhu.jpg'),
+};
+
+export function WhoIsBehind({ universities }: { universities?: number }) {
   return (
     <View style={{ gap: space.md }}>
       <View>
@@ -425,6 +452,15 @@ export function WhoIsBehind() {
           <Image source={SGFI_LOGO} style={st.fedLogo} contentFit="cover" accessibilityIgnoresInvertColors />
           <Text style={st.fedName}>School Games Federation of India</Text>
         </View>
+        <Text style={st.fedText}>The national body that runs school sport competitions across India.</Text>
+        {universities ? (
+          <View style={st.fedUnis}>
+            <Display size={30} color={colors.gold}>
+              {String(universities)}
+            </Display>
+            <Text style={st.fedUnisText}>partner universities take athletes through us</Text>
+          </View>
+        ) : null}
       </View>
       <View>
         <Eyebrow color={colors.brand600}>Faces, not a form</Eyebrow>
@@ -435,9 +471,19 @@ export function WhoIsBehind() {
       </View>
       {COMPANY.directors.map((d) => (
         <View key={d} style={st.person}>
-          <View style={st.initials}>
-            <Text style={st.initialsText}>{d.split(' ').filter(Boolean).map((w, i, a) => (i === 0 || i === a.length - 1 ? w[0] : '')).join('')}</Text>
-          </View>
+          {DIRECTOR_PHOTOS[d] ? (
+            <Image source={DIRECTOR_PHOTOS[d]} style={st.photo} contentFit="cover" accessibilityLabel={d} />
+          ) : (
+            <View style={st.initials}>
+              <Text style={st.initialsText}>
+                {d
+                  .split(' ')
+                  .filter(Boolean)
+                  .map((w, i, a) => (i === 0 || i === a.length - 1 ? w[0] : ''))
+                  .join('')}
+              </Text>
+            </View>
+          )}
           <View>
             <Text style={st.personName}>{d}</Text>
             <Text style={st.personRole}>Director</Text>
@@ -470,7 +516,17 @@ export function FinalCall({ authed }: { authed: boolean }) {
 
 const GOLD = colors.gold;
 const st = StyleSheet.create({
-  band: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.chalk, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.line },
+  band: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.chalk,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
   bandLogo: { width: 26, height: 26, borderRadius: 13 },
   bandText: { flex: 1, fontSize: 13, fontFamily: fonts.bold, color: colors.ink },
   heroWrap: { backgroundColor: colors.brand700, borderRadius: 24, padding: space.lg },
@@ -479,18 +535,59 @@ const st = StyleSheet.create({
   phoneRow: { marginTop: 8, flexDirection: 'row', gap: 8 },
   cc: { borderRadius: 10, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: colors.paper, paddingHorizontal: 10, justifyContent: 'center' },
   ccText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.ink },
-  phoneInput: { flex: 1, height: 46, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(18,17,16,0.18)', backgroundColor: '#ffffff', paddingHorizontal: 12, fontSize: 16, fontFamily: fonts.medium, color: colors.ink },
+  phoneInput: {
+    flex: 1,
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(18,17,16,0.18)',
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 12,
+    fontSize: 16,
+    fontFamily: fonts.medium,
+    color: colors.ink,
+  },
   error: { marginTop: 6, fontSize: 12, fontFamily: fonts.semibold, color: colors.brand700 },
-  send: { marginTop: 10, minHeight: 48, borderRadius: 12, backgroundColor: colors.brand600, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  send: {
+    marginTop: 10,
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: colors.brand600,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   sendText: { fontSize: 15.5, fontFamily: fonts.bold, color: '#ffffff' },
   small: { marginTop: 6, fontSize: 11.5, lineHeight: 16, color: colors.slate500 },
   explore: { fontSize: 14.5, fontFamily: fonts.bold, color: 'rgba(255,253,248,0.85)' },
   fedCard: { backgroundColor: colors.ink, borderRadius: 20, padding: space.lg, gap: space.sm },
   fedRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.chalk, borderRadius: 16, padding: space.md },
   fedLogo: { width: 64, height: 64, borderRadius: 32 },
+  fedText: { fontSize: 13.5, color: 'rgba(243,239,230,0.75)', lineHeight: 19, marginTop: 2 },
+  fedUnis: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(243,239,230,0.2)',
+    paddingTop: space.md,
+    marginTop: space.xs,
+  },
+  fedUnisText: { flex: 1, fontSize: 14, fontFamily: fonts.bold, color: colors.chalk, lineHeight: 19 },
   fedName: { flex: 1, fontSize: 18, fontFamily: fonts.extrabold, color: colors.ink, lineHeight: 22 },
   facts: { marginTop: space.sm, fontSize: 14.5, lineHeight: 21, color: colors.slate600 },
-  person: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.chalk, borderRadius: 18, padding: space.md, borderWidth: 1, borderColor: colors.line },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    backgroundColor: colors.chalk,
+    borderRadius: 18,
+    padding: space.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: colors.paper2 },
   initials: { width: 64, height: 64, borderRadius: 16, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   initialsText: { fontSize: 22, fontFamily: fonts.black, color: GOLD },
   personName: { fontSize: 17, fontFamily: fonts.extrabold, color: colors.ink },
@@ -498,7 +595,16 @@ const st = StyleSheet.create({
   final: { backgroundColor: GOLD, borderRadius: 24, padding: space.lg, gap: space.md },
   finalBtn: { minHeight: 54, borderRadius: 16, backgroundColor: colors.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   finalBtnText: { fontSize: 16.5, fontFamily: fonts.extrabold, color: colors.chalk },
-  callBtn: { minHeight: 48, borderRadius: 16, borderWidth: 1.5, borderColor: colors.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  callBtn: {
+    minHeight: 48,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   callText: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink },
 });
 
@@ -511,7 +617,17 @@ const dc = StyleSheet.create({
   strapDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#ffffff' },
   strapText: { fontFamily: fonts.monoBold, fontSize: 10.5, letterSpacing: 1.4, textTransform: 'uppercase' },
   strapGold: { width: 6, marginLeft: 4, backgroundColor: colors.gold, transform: [{ skewX: '-12deg' }] },
-  cardWrap: { marginTop: 18, marginHorizontal: 4, transform: [{ rotate: '-2deg' }], shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 24, shadowOffset: { width: 0, height: 18 }, elevation: 14, borderRadius: 22 },
+  cardWrap: {
+    marginTop: 18,
+    marginHorizontal: 4,
+    transform: [{ rotate: '-2deg' }],
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 18 },
+    elevation: 14,
+    borderRadius: 22,
+  },
   foil: { borderRadius: 22, padding: 3 },
   card: { borderRadius: 19, overflow: 'hidden', paddingBottom: 12 },
   stripe: { position: 'absolute', top: -120, width: 2, height: 520, backgroundColor: 'rgba(255,255,255,0.06)', transform: [{ rotate: '25deg' }] },
@@ -522,7 +638,16 @@ const dc = StyleSheet.create({
   cardLabel: { fontFamily: fonts.mono, fontSize: 9.5, letterSpacing: 2.2, textTransform: 'uppercase', color: 'rgba(255,253,248,0.9)' },
   seal: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(244,198,90,0.85)' },
   body: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 },
-  portrait: { width: 84, height: 84, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  portrait: {
+    width: 84,
+    height: 84,
+    borderRadius: 16,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
   portraitShadow: { position: 'absolute', bottom: 9, left: 16, right: 16, height: 6, borderRadius: 3, backgroundColor: 'rgba(0,0,0,0.25)' },
   small: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 1.6, textTransform: 'uppercase', color: 'rgba(255,253,248,0.65)' },
   medalText: { flex: 1, fontSize: 11, lineHeight: 14, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.85)' },
@@ -531,7 +656,15 @@ const dc = StyleSheet.create({
   medalFace: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,241,196,0.7)' },
   medalInner: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(168,116,26,0.5)', alignItems: 'center', justifyContent: 'center' },
   medalNum: { fontFamily: fonts.monoBold, fontSize: 8.5, color: '#5c3a06' },
-  stats: { flexDirection: 'row', marginHorizontal: 10, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.3)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingVertical: 8 },
+  stats: {
+    flexDirection: 'row',
+    marginHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    paddingVertical: 8,
+  },
   stat: { flex: 1, alignItems: 'center' },
   statLine: { borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.1)' },
   statKey: { fontFamily: fonts.mono, fontSize: 8.5, letterSpacing: 1.4, textTransform: 'uppercase', color: 'rgba(255,253,248,0.55)' },
@@ -545,7 +678,17 @@ const dc = StyleSheet.create({
   filled: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 1, textTransform: 'uppercase', color: 'rgba(255,253,248,0.7)' },
   light: { width: 20, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)' },
   lightOn: { backgroundColor: colors.gold, shadowColor: colors.gold, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
-  panel: { marginTop: 10, borderRadius: 24, backgroundColor: colors.chalk, padding: 16, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+  panel: {
+    marginTop: 10,
+    borderRadius: 24,
+    backgroundColor: colors.chalk,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 8,
+  },
   panelTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 18, height: 5, borderRadius: 3, backgroundColor: 'rgba(18,17,16,0.12)' },

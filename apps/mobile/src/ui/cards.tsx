@@ -6,6 +6,7 @@ import { absoluteApiUrl } from '@/lib/config';
 import { date, money, daysUntil } from '@/lib/format';
 import type { CatalogProgram, CatalogUniversity } from '@/lib/types';
 import { EligibilityTag, HeartButton } from './shortlist-ui';
+import { Crest } from './crest';
 import { Display, Eyebrow, Text } from './text';
 import { colors, radius, shadow, space, fonts } from './theme';
 
@@ -144,10 +145,10 @@ export function UniversityCard({ u, fill }: { u: CatalogUniversity; fill?: boole
       accessibilityLabel={`${u.name}, ${u.openPrograms} open programmes`}
       onPress={() => router.push({ pathname: '/university/[slug]', params: { slug: u.slug } })}
     >
-      {cover ? <Image source={cover} style={st.cover} contentFit="cover" transition={250} /> : <View style={[st.cover, { backgroundColor: colors.ink }]} />}
+      {cover ? <Image source={cover} style={st.cover} contentFit="cover" transition={250} /> : null}
       <View style={st.uniBody}>
         <View style={st.head}>
-          {logo ? <Image source={logo} style={st.logoLg} contentFit="contain" transition={200} /> : null}
+          {logo ? <Image source={logo} style={st.logoLg} contentFit="contain" transition={200} /> : <Crest name={u.name} shortName={u.shortName} size={44} />}
           <View style={{ flex: 1 }}>
             <Text style={st.uniName}>{u.name}</Text>
             <Text style={st.place}>{[u.city, u.state].filter(Boolean).join(', ')}</Text>

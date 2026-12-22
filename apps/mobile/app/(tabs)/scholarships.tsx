@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Eyebrow, Text, TextInput } from '@/ui/text';
 import { haptic } from '@/ui/toast';
@@ -12,11 +12,52 @@ import { eligibilityFor } from '@/lib/eligibility';
 import { useShortlist } from '@/lib/shortlist';
 import { shortSport, sportIcon } from '@/home/sports';
 import { ProgrammeCard } from '@/ui/cards';
+import { UniversityDirectory } from './universities';
 import { EmptyState, ErrorState, Loader } from '@/ui/components';
 import { colors, radius, space } from '@/ui/theme';
 
 /** Public catalogue with search and a sport filter (same query options as the website). */
 export default function ScholarshipsScreen() {
+  const params = useLocalSearchParams<{ view?: string; sport?: string; focus?: string; filter?: string }>();
+  const stats = useApi<CatalogStats>('/catalog/stats');
+  const [picked, setPicked] = useState<'scholarships' | 'universities' | null>(null);
+  useEffect(() => {
+    if (params.view === 'universities' || params.view === 'scholarships') setPicked(params.view);
+    else if (params.sport !== undefined || params.focus || params.filter) setPicked('scholarships');
+  }, [params.view, params.sport, params.focus, params.filter]);
+  // Nothing listed yet: open on the universities, where "Apply here" works.
+  const view = picked ?? (stats.data && !stats.data.openPrograms ? 'universities' : 'scholarships');
+  const top = <Switcher view={view} open={stats.data?.openPrograms} onChange={(v) => (haptic('select'), setPicked(v))} />;
+  return view === 'universities' ? <UniversityDirectory top={top} /> : <ProgrammeList top={top} />;
+}
+
+/** Scholarships | Universities: one tab for both, since a university without a listed scholarship can still be applied to. */
+function Switcher({ view, open, onChange }: { view: 'scholarships' | 'universities'; open?: number; onChange: (v: 'scholarships' | 'universities') => void }) {
+  return (
+    <View style={st.switch} accessibilityRole="tablist">
+      {(
+        [
+          ['scholarships', `Scholarships${open !== undefined ? ` · ${open}` : ''}`],
+          ['universities', 'Universities'],
+        ] as const
+      ).map(([k, label]) => (
+        <Pressable
+          key={k}
+          onPress={() => onChange(k)}
+          style={[st.switchItem, view === k && st.switchOn]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: view === k }}
+        >
+          <Text style={[st.switchText, view === k && { color: colors.chalk }]} numberOfLines={1}>
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function ProgrammeList({ top }: { top: ReactElement }) {
   const params = useLocalSearchParams<{ sport?: string; focus?: string; filter?: string }>();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -70,6 +111,7 @@ export default function ScholarshipsScreen() {
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => (list.refresh(), stats.refresh())} tintColor={colors.brand600} />}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
+          {top}
           <LimitPitch />
           <View style={st.searchBox}>
             <Ionicons name="search" size={20} color={colors.slate500} />
@@ -90,14 +132,29 @@ export default function ScholarshipsScreen() {
             ) : null}
           </View>
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Toggle icon={onlySaved ? 'heart' : 'heart-outline'} label={`Saved${saved.length ? ` · ${saved.length}` : ''}`} on={onlySaved} onPress={() => setOnlySaved((v) => !v)} />
+            <Toggle
+              icon={onlySaved ? 'heart' : 'heart-outline'}
+              label={`Saved${saved.length ? ` · ${saved.length}` : ''}`}
+              on={onlySaved}
+              onPress={() => setOnlySaved((v) => !v)}
+            />
             {me ? <Toggle icon="checkmark-circle-outline" label="Eligible for me" on={onlyEligible} onPress={() => setOnlyEligible((v) => !v)} /> : null}
           </View>
           {sports.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
               {['', ...(sport ? [sport] : []), ...sports.filter((x) => x !== sport)].map((s) => (
-                <Pressable key={s || 'all'} onPress={() => (haptic('select'), setSport(s))} style={[st.chip, sport === s && st.chipOn]} accessibilityRole="button" accessibilityState={{ selected: sport === s }}>
-                  {s ? <MaterialCommunityIcons name={sportIcon(s)} size={15} color={sport === s ? colors.chalk : colors.ink} /> : <Ionicons name="apps" size={14} color={sport === s ? colors.chalk : colors.ink} />}
+                <Pressable
+                  key={s || 'all'}
+                  onPress={() => (haptic('select'), setSport(s))}
+                  style={[st.chip, sport === s && st.chipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: sport === s }}
+                >
+                  {s ? (
+                    <MaterialCommunityIcons name={sportIcon(s)} size={15} color={sport === s ? colors.chalk : colors.ink} />
+                  ) : (
+                    <Ionicons name="apps" size={14} color={sport === s ? colors.chalk : colors.ink} />
+                  )}
                   <Text style={[st.chipText, sport === s && st.chipTextOn]}>{s ? shortSport(s) : 'All sports'}</Text>
                 </Pressable>
               ))}
@@ -139,9 +196,24 @@ export default function ScholarshipsScreen() {
   );
 }
 
-function Toggle({ icon, label, on, onPress }: { icon: 'heart' | 'heart-outline' | 'checkmark-circle-outline'; label: string; on: boolean; onPress: () => void }) {
+function Toggle({
+  icon,
+  label,
+  on,
+  onPress,
+}: {
+  icon: 'heart' | 'heart-outline' | 'checkmark-circle-outline';
+  label: string;
+  on: boolean;
+  onPress: () => void;
+}) {
   return (
-    <Pressable onPress={() => (haptic('select'), onPress())} style={[st.toggle, on && st.toggleOn]} accessibilityRole="switch" accessibilityState={{ checked: on }}>
+    <Pressable
+      onPress={() => (haptic('select'), onPress())}
+      style={[st.toggle, on && st.toggleOn]}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+    >
       <Ionicons name={icon} size={16} color={on ? colors.chalk : colors.brand600} />
       <Text style={[st.toggleText, on && { color: colors.chalk }]}>{label}</Text>
     </Pressable>
@@ -149,13 +221,47 @@ function Toggle({ icon, label, on, onPress }: { icon: 'heart' | 'heart-outline' 
 }
 
 const st = StyleSheet.create({
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.lineStrong },
+  switch: { flexDirection: 'row', backgroundColor: colors.paper2, borderRadius: 999, padding: 4, gap: 4 },
+  switchItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: 999, paddingHorizontal: 8 },
+  switchOn: { backgroundColor: colors.ink },
+  switchText: { fontSize: 13.5, fontWeight: '800', color: colors.ink },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    borderRadius: 999,
+    backgroundColor: colors.chalk,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+  },
   toggleOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   toggleText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   list: { padding: space.lg, paddingTop: space.sm, gap: space.md, flexGrow: 1 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 50, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.chalk, paddingHorizontal: space.md },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    height: 50,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    backgroundColor: colors.chalk,
+    paddingHorizontal: space.md,
+  },
   search: { flex: 1, fontSize: 16, color: colors.ink, height: '100%' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, minHeight: 38, borderRadius: 999, backgroundColor: colors.chalk, borderWidth: 1, borderColor: colors.line },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    minHeight: 38,
+    borderRadius: 999,
+    backgroundColor: colors.chalk,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
   chipOn: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   chipText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   chipTextOn: { color: colors.chalk },

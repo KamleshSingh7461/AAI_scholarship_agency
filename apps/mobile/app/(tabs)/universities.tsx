@@ -2,45 +2,94 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { useMemo, useState, type ReactElement } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { sportIcon, shortSport } from '@/home/sports';
 import { absoluteApiUrl } from '@/lib/config';
 import { useApi } from '@/lib/use-api';
 import type { CatalogUniversity } from '@/lib/types';
 import { ErrorState, Loader } from '@/ui/components';
+import { UniversityMark } from '@/ui/crest';
 import { PressableScale, Reveal } from '@/ui/motion';
-import { Display, Eyebrow, Text } from '@/ui/text';
+import { Display, Eyebrow, Text, TextInput } from '@/ui/text';
 import { colors, fonts, shadow, space } from '@/ui/theme';
 
-/** Partner universities: a summary strip, then one large photo card per university, then a "more joining" note. */
+const letterOf = (name: string) => (/^[a-z]/i.test(name) ? name[0].toUpperCase() : '#');
+
+/**
+ * Partner universities: a summary, a search box, then compact cards in A–Z order (featured first). Built to look complete
+ * with only a name; a photo, place, sports and open scholarships show as soon as a university has them.
+ */
 export default function UniversitiesScreen() {
+  return <UniversityDirectory />;
+}
+
+/** The partner list, also shown inside the Scholarships tab (its "Universities" side). */
+export function UniversityDirectory({ top }: { top?: ReactElement }) {
   const q = useApi<CatalogUniversity[]>('/catalog/universities');
+  const [search, setSearch] = useState('');
+  const all = useMemo(() => [...(q.data ?? [])].sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name)), [q.data]);
   if (q.loading && !q.data) return <Loader label="Loading universities…" />;
   if (q.error && !q.data) return <ErrorState message={q.error.message} onRetry={q.reload} />;
-  const list = q.data ?? [];
-  const programmes = list.reduce((n, u) => n + u.openPrograms, 0);
-  const sports = new Set(list.flatMap((u) => u.sportsOffered)).size;
+  const needle = search.trim().toLowerCase();
+  const list = needle ? all.filter((u) => [u.name, u.shortName, u.city, u.state].some((v) => v?.toLowerCase().includes(needle))) : all;
+  const open = all.reduce((n, u) => n + u.openPrograms, 0);
+
   return (
     <FlatList
       data={list}
       keyExtractor={(u) => u.id}
       contentContainerStyle={st.list}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.brand600} />}
       ListHeaderComponent={
-        list.length ? (
-          <View style={st.summary}>
-            <Stat value={list.length} label={list.length === 1 ? 'Partner' : 'Partners'} />
-            <View style={st.summaryRule} />
-            <Stat value={programmes} label="Open scholarships" color={colors.accent300} />
-            <View style={st.summaryRule} />
-            <Stat value={sports} label="Sports" color={colors.gold} />
+        all.length ? (
+          <View style={{ gap: space.md }}>
+            {top}
+            <View style={st.summary}>
+              <Eyebrow color={colors.onInkMuted}>Partner universities</Eyebrow>
+              <Display size={34} color={colors.chalk} style={{ marginTop: 6 }}>
+                {all.length} universities.
+              </Display>
+              <Display size={34} color={colors.brand400}>
+                One free application.
+              </Display>
+              <View style={st.stats}>
+                <Stat value={String(all.length)} label="Partners" />
+                <View style={st.rule} />
+                <Stat value={open ? String(open) : '₹0'} label={open ? 'Open scholarships' : 'To apply'} color={colors.accent300} />
+                <View style={st.rule} />
+                <Stat value="100%" label="Fees, at most" color={colors.gold} />
+              </View>
+            </View>
+            <View style={st.search}>
+              <Ionicons name="search" size={18} color={colors.slate500} />
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder={`Search ${all.length} universities`}
+                placeholderTextColor={colors.slate400}
+                style={st.searchInput}
+                returnKeyType="search"
+                autoCorrect={false}
+                accessibilityLabel="Search universities"
+              />
+              {search ? (
+                <Pressable onPress={() => setSearch('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
+                  <Ionicons name="close-circle" size={18} color={colors.slate400} />
+                </Pressable>
+              ) : null}
+            </View>
+            {needle ? <Text style={st.count}>{`${list.length} of ${all.length}`}</Text> : null}
           </View>
         ) : undefined
       }
-      ListEmptyComponent={<Text style={st.empty}>No partner universities are listed right now.</Text>}
+      ListEmptyComponent={
+        <Text style={st.empty}>{needle ? `No university matches “${search.trim()}”.` : 'No partner universities are listed right now.'}</Text>
+      }
       ListFooterComponent={
-        list.length ? (
+        all.length ? (
           <View style={st.soon}>
             <View style={st.soonIcon}>
               <Ionicons name="school-outline" size={20} color={colors.brand600} />
@@ -52,19 +101,43 @@ export default function UniversitiesScreen() {
           </View>
         ) : undefined
       }
-      renderItem={({ item, index }) => (
-        <Reveal index={index}>
-          <UniversityShowcase u={item} />
-        </Reveal>
-      )}
+      renderItem={({ item, index }) => {
+        const prev = list[index - 1];
+        // A letter heading where the first letter changes; the featured ones at the top get one heading of their own.
+        const heading =
+          item.featured && !needle
+            ? index === 0
+              ? 'Featured'
+              : null
+            : !prev || prev.featured || letterOf(prev.name) !== letterOf(item.name)
+              ? needle
+                ? null
+                : letterOf(item.name)
+              : null;
+        return (
+          <View>
+            {heading ? (
+              <View style={st.letterRow}>
+                <Display size={heading.length > 1 ? 18 : 26} color={colors.brand600}>
+                  {heading}
+                </Display>
+                <View style={st.letterLine} />
+              </View>
+            ) : null}
+            <Reveal index={Math.min(index, 6)}>
+              <UniversityItem u={item} />
+            </Reveal>
+          </View>
+        );
+      }}
     />
   );
 }
 
-function Stat({ value, label, color = colors.chalk }: { value: number; label: string; color?: string }) {
+function Stat({ value, label, color = colors.chalk }: { value: string; label: string; color?: string }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Display size={30} color={color}>
+      <Display size={26} color={color}>
         {value}
       </Display>
       <Eyebrow color={colors.onInkMuted} style={{ fontSize: 9.5, marginTop: 4, textAlign: 'center' }}>
@@ -74,144 +147,266 @@ function Stat({ value, label, color = colors.chalk }: { value: number; label: st
   );
 }
 
-function UniversityShowcase({ u }: { u: CatalogUniversity }) {
+function UniversityItem({ u }: { u: CatalogUniversity }) {
   const router = useRouter();
   const cover = absoluteApiUrl(u.coverImageUrl);
-  const logo = absoluteApiUrl(u.logoUrl);
   const place = [u.city, u.state].filter(Boolean).join(', ');
-  const shownSports = u.sportsOffered.slice(0, 6);
-  const moreSports = u.sportsOffered.length - shownSports.length;
-  const open = () => router.push({ pathname: '/university/[slug]', params: { slug: u.slug } });
+  const sports = u.sportsOffered.slice(0, 4);
+  const go = () => router.push({ pathname: '/university/[slug]', params: { slug: u.slug } });
   return (
-    <PressableScale onPress={open} scaleTo={0.98} style={st.card} accessibilityRole="link" accessibilityLabel={`${u.name}, ${place}, ${u.openPrograms} open scholarships`}>
-      <View style={st.hero}>
-        {cover ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.ink }]} />}
-        <LinearGradient colors={['rgba(18,17,16,0.05)', 'rgba(18,17,16,0.35)', 'rgba(18,17,16,0.9)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
-        <View style={st.heroTop}>
-          {u.featured ? (
-            <View style={st.badge}>
-              <Ionicons name="star" size={10} color={colors.ink} />
-              <Text style={st.badgeText}>FEATURED PARTNER</Text>
-            </View>
-          ) : (
-            <View />
-          )}
-          {u.openPrograms ? (
-            <View style={st.openBadge}>
-              <View style={st.dot} />
-              <Text style={st.openText}>{u.openPrograms} open</Text>
-            </View>
-          ) : null}
+    <PressableScale
+      onPress={go}
+      scaleTo={0.98}
+      style={st.card}
+      accessibilityRole="link"
+      accessibilityLabel={`${u.name}${place ? `, ${place}` : ''}. Open university`}
+    >
+      {cover ? (
+        <View style={st.photo}>
+          <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+          <LinearGradient colors={['rgba(18,17,16,0)', 'rgba(18,17,16,0.35)']} style={StyleSheet.absoluteFill} />
         </View>
-        <View style={st.heroBottom}>
-          <View style={st.logoBox}>{logo ? <Image source={logo} style={st.logo} contentFit="contain" /> : <Ionicons name="school" size={26} color={colors.brand600} />}</View>
-          <View style={{ flex: 1 }}>
-            <Display size={24} color={colors.chalk} numberOfLines={2}>
-              {u.name}
-            </Display>
-            {place ? (
-              <View style={st.placeRow}>
-                <Ionicons name="location" size={13} color={colors.gold} />
-                <Text style={st.placeText}>{place}</Text>
+      ) : null}
+      <View style={st.row}>
+        <UniversityMark u={u} size={52} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={st.tags}>
+            {u.featured ? (
+              <View style={[st.tag, { backgroundColor: colors.brand600 }]}>
+                <Ionicons name="star" size={9} color={colors.chalk} />
+                <Text style={[st.tagText, { color: colors.chalk }]}>FEATURED</Text>
+              </View>
+            ) : null}
+            {u.openPrograms ? (
+              <View style={[st.tag, { backgroundColor: '#e3f4e8' }]}>
+                <View style={st.dot} />
+                <Text style={[st.tagText, { color: colors.accent700 }]}>{u.openPrograms} OPEN</Text>
               </View>
             ) : null}
           </View>
+          <Text style={st.name} numberOfLines={2}>
+            {u.name}
+          </Text>
+          {place || u.establishedYear ? (
+            <Text style={st.place} numberOfLines={1}>
+              {[place, u.establishedYear ? `Est. ${u.establishedYear}` : null].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+        <View style={st.arrow}>
+          <Ionicons name="chevron-forward" size={18} color={colors.ink} />
         </View>
       </View>
-
-      <View style={st.body}>
-        {u.tagline ? (
-          <View style={st.quote}>
-            <View style={st.quoteBar} />
-            <Text style={st.quoteText}>{u.tagline}</Text>
-          </View>
-        ) : null}
-
-        <View style={st.facts}>
-          <Fact icon="trophy-outline" value={String(u.openPrograms)} label={u.openPrograms === 1 ? 'Scholarship' : 'Scholarships'} tint={['#fde3e4', colors.brand700]} />
-          <Fact icon="basketball-outline" value={String(u.sportsOffered.length)} label="Sports" tint={['#e3f4e8', colors.accent700]} />
-          {u.establishedYear ? <Fact icon="calendar-outline" value={String(u.establishedYear)} label="Founded" tint={['#fdf0cf', '#8a5a00']} /> : null}
-        </View>
-
-        {shownSports.length ? (
-          <View>
-            <Eyebrow style={{ marginBottom: space.sm }}>Sports with scholarships</Eyebrow>
-            <View style={st.sports}>
-              {shownSports.map((s) => (
-                <View key={s} style={st.sport}>
-                  <MaterialCommunityIcons name={sportIcon(s)} size={14} color={colors.ink} />
-                  <Text style={st.sportText}>{shortSport(s)}</Text>
-                </View>
-              ))}
-              {moreSports > 0 ? (
-                <View style={[st.sport, { backgroundColor: colors.ink, borderColor: colors.ink }]}>
-                  <Text style={[st.sportText, { color: colors.chalk }]}>+{moreSports} more</Text>
-                </View>
-              ) : null}
+      <View style={st.foot}>
+        {u.openPrograms ? (
+          <Pressable onPress={go} style={st.footBtn} accessibilityRole="button">
+            <Text style={st.footBtnText}>{`See ${u.openPrograms} scholarship${u.openPrograms === 1 ? '' : 's'}`}</Text>
+            <Ionicons name="arrow-forward" size={15} color={colors.chalk} />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => router.push({ pathname: '/apply-university/[slug]', params: { slug: u.slug } })}
+            style={st.footBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Apply here to ${u.name}`}
+          >
+            <Text style={st.footBtnText}>Apply here</Text>
+            <Ionicons name="arrow-forward" size={15} color={colors.chalk} />
+          </Pressable>
+        )}
+        <Text style={st.footNote}>{u.openPrograms ? 'Free to apply' : 'Free · no documents now'}</Text>
+      </View>
+      {sports.length ? (
+        <View style={st.sports}>
+          {sports.map((s) => (
+            <View key={s} style={st.sport}>
+              <MaterialCommunityIcons name={sportIcon(s)} size={13} color={colors.ink} />
+              <Text style={st.sportText}>{shortSport(s)}</Text>
             </View>
-          </View>
-        ) : null}
-
-        <View style={st.cta}>
-          <Text style={st.ctaText}>{u.openPrograms ? `See ${u.openPrograms} scholarship${u.openPrograms === 1 ? '' : 's'}` : 'View university'}</Text>
-          <View style={st.ctaArrow}>
-            <Ionicons name="arrow-forward" size={16} color={colors.brand600} />
-          </View>
+          ))}
+          {u.sportsOffered.length > sports.length ? <Text style={st.more}>+{u.sportsOffered.length - sports.length}</Text> : null}
         </View>
-      </View>
+      ) : null}
     </PressableScale>
   );
 }
 
-function Fact({ icon, value, label, tint }: { icon: ComponentProps<typeof Ionicons>['name']; value: string; label: string; tint: [string, string] }) {
-  return (
-    <View style={[st.fact, { backgroundColor: tint[0] }]}>
-      <Ionicons name={icon} size={16} color={tint[1]} />
-      <Display size={24} color={colors.ink} style={{ marginTop: 6 }}>
-        {value}
-      </Display>
-      <Text style={[st.factLabel, { color: tint[1] }]}>{label}</Text>
-    </View>
-  );
-}
-
 const st = StyleSheet.create({
-  list: { padding: space.lg, paddingTop: space.sm, gap: space.lg, paddingBottom: space.xxl },
-  empty: { textAlign: 'center', color: colors.slate500, marginTop: space.xxl },
+  list: {
+    padding: space.lg,
+    paddingTop: space.sm,
+    gap: space.md,
+    paddingBottom: space.xxl,
+  },
+  empty: { textAlign: 'center', color: colors.slate500, marginTop: space.xl },
+  count: {
+    fontSize: 12,
+    fontFamily: fonts.bold,
+    color: colors.slate500,
+    letterSpacing: 0.6,
+  },
 
-  summary: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.ink, borderRadius: 18, paddingVertical: space.lg, paddingHorizontal: space.sm },
-  summaryRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(243,239,230,0.2)' },
+  summary: { backgroundColor: colors.ink, borderRadius: 20, padding: space.lg },
+  stats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: space.lg,
+    paddingTop: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(243,239,230,0.2)',
+  },
+  rule: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(243,239,230,0.2)',
+  },
 
-  card: { backgroundColor: colors.chalk, borderRadius: 22, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow },
-  hero: { height: 250, justifyContent: 'space-between', backgroundColor: colors.ink },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space.md },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.gold, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  badgeText: { fontSize: 10, fontFamily: fonts.extrabold, color: colors.ink, letterSpacing: 0.8 },
-  openBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(18,17,16,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent300 },
-  openText: { fontSize: 11.5, fontFamily: fonts.bold, color: colors.chalk },
-  heroBottom: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, padding: space.lg },
-  logoBox: { width: 58, height: 58, borderRadius: 16, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center', ...shadow },
-  logo: { width: 44, height: 44 },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  placeText: { fontSize: 13, fontFamily: fonts.semibold, color: 'rgba(255,253,248,0.9)' },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: colors.chalk,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: space.md,
+    minHeight: 48,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: colors.ink,
+    paddingVertical: 10,
+  },
 
-  body: { padding: space.lg, gap: space.lg },
-  quote: { flexDirection: 'row', gap: space.md },
-  quoteBar: { width: 3, borderRadius: 2, backgroundColor: colors.brand600 },
-  quoteText: { flex: 1, fontSize: 15, fontFamily: fonts.semibold, fontStyle: 'italic', color: colors.slate700, lineHeight: 21 },
-  facts: { flexDirection: 'row', gap: space.sm },
-  fact: { flex: 1, borderRadius: 14, padding: space.md },
-  factLabel: { fontSize: 11.5, fontFamily: fonts.bold, marginTop: 2 },
-  sports: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  sport: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  sportText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.ink },
-  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.brand600, borderRadius: 14, paddingVertical: 14, paddingLeft: space.lg, paddingRight: 8 },
-  ctaText: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.chalk },
-  ctaArrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.chalk, alignItems: 'center', justifyContent: 'center' },
+  letterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    marginTop: space.sm,
+    marginBottom: space.sm,
+  },
+  letterLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.lineStrong,
+  },
 
-  soon: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.lineStrong, borderRadius: 18, padding: space.lg },
-  soonIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
+  card: {
+    backgroundColor: colors.chalk,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    ...shadow,
+  },
+  photo: { height: 120, backgroundColor: colors.paper2 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+  },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginBottom: 5 },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.paper,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  tagText: {
+    fontSize: 9.5,
+    fontFamily: fonts.extrabold,
+    letterSpacing: 0.7,
+    color: colors.slate600,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accent700,
+  },
+  name: {
+    fontSize: 16,
+    fontFamily: fonts.extrabold,
+    color: colors.ink,
+    lineHeight: 21,
+  },
+  place: {
+    fontSize: 12.5,
+    fontFamily: fonts.semibold,
+    color: colors.slate500,
+    marginTop: 2,
+  },
+  arrow: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.paper,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sports: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingBottom: space.md,
+  },
+  sport: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  sportText: { fontSize: 11.5, fontFamily: fonts.semibold, color: colors.ink },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingBottom: space.md },
+  footBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.brand600,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  footBtnText: { fontSize: 13.5, fontFamily: fonts.extrabold, color: colors.chalk },
+  footNote: { flex: 1, fontSize: 12, fontFamily: fonts.semibold, color: colors.slate500 },
+  more: { fontSize: 12, fontFamily: fonts.bold, color: colors.slate500 },
+
+  soon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.lineStrong,
+    borderRadius: 18,
+    padding: space.lg,
+    marginTop: space.sm,
+  },
+  soonIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.brand50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   soonTitle: { fontSize: 15, fontFamily: fonts.extrabold, color: colors.ink },
-  soonText: { fontSize: 13, color: colors.slate600, marginTop: 2, lineHeight: 18 },
+  soonText: {
+    fontSize: 13,
+    color: colors.slate600,
+    marginTop: 2,
+    lineHeight: 18,
+  },
 });

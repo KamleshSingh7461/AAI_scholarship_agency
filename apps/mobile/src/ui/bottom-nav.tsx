@@ -7,12 +7,14 @@ const HIDDEN = new Set(['login', 'apply', 'payment', 'agreements', 'welcome', 's
 /** Which dock section a pushed screen belongs to, so the dock shows where you are. The profile has no section: it is the avatar. */
 const OWNER: Record<string, string> = {
   programme: 'scholarships',
-  university: 'universities',
+  university: 'scholarships',
+  'apply-university': 'scholarships',
   application: 'me',
   payments: 'me',
   receipt: 'me',
   renewals: 'me',
   membership: 'member',
+  profile: 'profile',
   rewards: 'member',
 };
 

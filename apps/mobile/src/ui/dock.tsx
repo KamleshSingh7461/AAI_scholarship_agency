@@ -16,12 +16,12 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
  * The five main sections. "Member" (membership, rewards & coupons) sits in the middle as a raised ACI Coin;
  * "My scholarship" is the athlete's applications and awards; the profile lives behind the avatar.
  */
-export const DOCK_ITEMS: { key: 'index' | 'scholarships' | 'member' | 'universities' | 'me'; label: string; on: IconName; off: IconName }[] = [
+export const DOCK_ITEMS: { key: 'index' | 'scholarships' | 'member' | 'me' | 'profile'; label: string; on: IconName; off: IconName }[] = [
   { key: 'index', label: 'Home', on: 'home', off: 'home-outline' },
   { key: 'scholarships', label: 'Scholarships', on: 'trophy', off: 'trophy-outline' },
   { key: 'member', label: 'Member', on: 'star', off: 'star' },
-  { key: 'universities', label: 'Universities', on: 'school', off: 'school-outline' },
   { key: 'me', label: 'My scholarship', on: 'ribbon', off: 'ribbon-outline' },
+  { key: 'profile', label: 'Profile', on: 'person', off: 'person-outline' },
 ];
 
 /** Where each dock section lives. */
@@ -29,8 +29,8 @@ export const DOCK_HREF: Record<(typeof DOCK_ITEMS)[number]['key'], Href> = {
   index: '/',
   scholarships: '/scholarships',
   member: '/member',
-  universities: '/universities',
   me: '/me',
+  profile: '/profile',
 };
 
 /**
