@@ -5,6 +5,7 @@ import { COMPANY } from '@aci/web-shared';
 import { DraftCard } from '@/components/home/draft-card';
 import { HOME_CONTENT as C } from '@/components/home/content';
 import { Icon } from '@/components/icons';
+import { UniversityCrest } from '@/components/university-card';
 import { JsonLd } from '@/components/json-ld';
 import { DASHBOARD_URL, SIGNUP_URL, START_URL } from '@/components/site';
 import { guideBySlug, type Guide } from '@/lib/guides';
@@ -76,6 +77,8 @@ export default async function HomePage() {
   const [universities, signedIn] = await Promise.all([publicApi<CatalogUniversity[]>('/catalog/universities'), athleteSignedIn()]);
   // Only universities the team has marked featured and given a logo; the row stays hidden until there are some.
   const partners = (universities ?? []).filter((u) => u.featured && u.logoUrl).slice(0, 6);
+  // Every listed university, featured first: shown as name badges while logos are not shown.
+  const allUnis = [...(universities ?? [])].sort((a, b) => Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
   // A featured university's cover photo when one has it, else the site's own campus photo (public/hero-campus.jpg).
   const heroPhoto = universities?.find((u) => u.featured && u.coverImageUrl)?.coverImageUrl ?? '/hero-campus.jpg';
   // The office number takes calls only (its WhatsApp belongs to another company), so the button dials it.
@@ -106,6 +109,41 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* ------------------------------------------------------------------ Partner names, moving */}
+      {allUnis.length > 0 && (
+        <section aria-label="Partner universities" className="overflow-hidden border-b border-ink/10 bg-chalk py-4">
+          <div className="marquee flex w-max gap-3">
+            {[0, 1].map((copy) => (
+              <ul key={copy} className="flex gap-3" aria-hidden={copy === 1}>
+                {allUnis.map((u) => (
+                  <li key={u.id} className="flex items-center gap-2.5 whitespace-nowrap rounded-full bg-paper py-1.5 pl-1.5 pr-4 text-sm font-bold">
+                    <UniversityCrest u={u} className="size-8 text-[0.8rem]" />
+                    {u.name}
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ------------------------------------------------------------------ Numbers */}
+      <section aria-label="In numbers" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl bg-ink/10 lg:grid-cols-4">
+          {[
+            [allUnis.length ? String(allUnis.length) : '—', 'Partner universities', '/universities'],
+            ['₹0', 'To build your card and apply', null],
+            ['100%', 'Of fees covered, at the most', '/scholarships'],
+            ['1', 'Federation behind us: SGFI', '#trust'],
+          ].map(([v, l, href]) => (
+            <div key={l} className="flex flex-col-reverse bg-chalk p-5 sm:p-7">
+              <dt className="mt-1 text-sm font-semibold text-ink/60">{href ? <Link href={href} className="hover:text-brand-700">{l} →</Link> : l}</dt>
+              <dd className="text-5xl font-black text-brand-700 [font-stretch:68%] sm:text-7xl">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       {/* ------------------------------------------------------------------ Proof strip (each item only when real) */}
       {(C.google || C.press.length > 0) && (
         <section aria-label="Proof" className="border-b border-ink/10">
@@ -132,7 +170,7 @@ export default async function HomePage() {
       <section id="trust" className="bg-paper text-ink">
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
           <Kicker>Who is behind the cards</Kicker>
-          <Title>{partners.length ? 'Real universities. A real federation. Named.' : 'A real federation. Named.'}</Title>
+          <Title>{allUnis.length ? 'Real universities. A real federation. Named.' : 'A real federation. Named.'}</Title>
           <div className="mt-8 flex flex-wrap gap-4">
             <div className={`flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] bg-brand-700 p-5 text-chalk sm:p-7 ${partners.length ? '' : 'max-w-xl'}`}>
               <span className="eyebrow text-[0.65rem] text-chalk/85">Supported by</span>
@@ -141,6 +179,24 @@ export default async function HomePage() {
                 <img src={C.sgfi.logo} alt="School Games Federation of India logo" width={88} height={88} className="size-16 shrink-0 rounded-full sm:size-[88px]" />
                 <span className="text-lg font-extrabold leading-tight text-ink sm:text-xl">School Games Federation of India</span>
               </div>
+              <p className="mt-2 leading-relaxed text-chalk/85">
+                The national body that runs school sport competitions across India. It supports Alumni Connect India in bringing school athletes to universities.
+              </p>
+              <ul className="mt-2 space-y-2.5">
+                {[
+                  ['shield-check', 'Profiles checked by our team before any university sees them'],
+                  ['check-decagram', `${COMPANY.legalName}, a registered company`],
+                  ['currency-inr', 'A GST invoice for every payment'],
+                ].map(([icon, text]) => (
+                  <li key={text} className="flex items-start gap-3 rounded-xl bg-black/15 px-3.5 py-3 text-[0.95rem] font-semibold">
+                    <Icon name={icon as 'shield-check'} className="mt-0.5 size-5 shrink-0" />
+                    {text}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/about" className="mt-auto inline-flex items-center gap-2 self-start pt-3 font-bold text-chalk hover:text-white">
+                About us <Icon name="arrow-right" className="size-4" />
+              </Link>
               {C.sgfi.quote && (
                 <blockquote className="text-[0.95rem] leading-relaxed text-chalk/80">
                   “{C.sgfi.quote}”
@@ -148,6 +204,27 @@ export default async function HomePage() {
                 </blockquote>
               )}
             </div>
+            {partners.length === 0 && allUnis.length > 0 && (
+              <div className="flex flex-[2_1_560px] flex-col rounded-[20px] bg-chalk p-5 ring-1 ring-ink/5 sm:p-7">
+                <span className="eyebrow text-[0.65rem] text-brand-700">Supported by</span>
+                <p className="mt-1 text-2xl font-black uppercase leading-none [font-stretch:68%] sm:text-4xl">
+                  <span className="text-brand-600">{allUnis.length}</span> partner universities
+                </p>
+                <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {allUnis.slice(0, 10).map((u) => (
+                    <li key={u.id}>
+                      <Link href={`/universities/${u.slug}`} className="flex items-center gap-3 rounded-xl bg-paper px-3 py-2.5 transition-colors hover:bg-paper-2">
+                        <UniversityCrest u={u} className="size-10 text-[0.95rem]" />
+                        <span className="line-clamp-2 min-w-0 text-sm font-bold leading-snug">{u.name}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/universities" className="mt-4 inline-flex items-center gap-2 self-start font-bold text-brand-700 hover:text-brand-600">
+                  See all {allUnis.length} universities <Icon name="arrow-right" className="size-4" />
+                </Link>
+              </div>
+            )}
             {partners.length > 0 && (
               <ul className="grid flex-[2_1_560px] grid-cols-2 gap-3 sm:grid-cols-3">
                 {partners.map((u) => (
@@ -316,6 +393,53 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+
+      {/* ------------------------------------------------------------------ What a scholarship covers */}
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+        <Kicker>What you get</Kicker>
+        <Title>What a sports scholarship can cover.</Title>
+        <p className="mt-4 max-w-2xl leading-relaxed text-ink/70 sm:text-lg">Each university sets its own scholarship. Its page shows exactly what is covered and who pays it.</p>
+        <ul className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['Tuition', 'Up to 100% of the course fees, for every year of the course.', 'school'],
+            ['Hostel', 'A room on campus, in many scholarships.', 'shield-check'],
+            ['Food', 'Mess or meals, in many scholarships.', 'check-decagram'],
+            ['Your sport', 'Ground, coach and university teams to play for.', 'trophy-outline'],
+          ].map(([t, d, icon]) => (
+            <li key={t} className="rounded-[18px] bg-chalk p-5 ring-1 ring-ink/5">
+              <span className="grid size-10 place-items-center rounded-xl bg-brand-600 text-white">
+                <Icon name={icon as 'school'} className="size-5" />
+              </span>
+              <p className="mt-4 text-xl font-extrabold">{t}</p>
+              <p className="mt-1 leading-relaxed text-ink/65">{d}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* ------------------------------------------------------------------ For parents */}
+      <section className="bg-ink text-paper">
+        <div className="mx-auto flex max-w-7xl flex-wrap gap-10 px-4 py-14 sm:px-6 lg:py-20">
+          <div className="flex-[1_1_360px]">
+            <Kicker light>For parents</Kicker>
+            <Title>What a parent should know.</Title>
+            <p className="mt-4 leading-relaxed text-paper/70 sm:text-lg">Under 18? A parent or guardian agrees to every step, and signs with the athlete.</p>
+          </div>
+          <ul className="grid flex-[2_1_560px] grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {[
+              ['Free to apply', 'No fee to register, build the card or apply. You pay only if a university selects your child.'],
+              ['The university decides', 'We check the profile and recommend it. Nobody can promise a seat, and we never do.'],
+              ['Everything in writing', 'The offer and both agreements are signed online, with a copy for you.'],
+              ['A registered company', `${COMPANY.legalName}, Mumbai. Every payment gets a GST invoice.`],
+            ].map(([t, d]) => (
+              <li key={t} className="rounded-[18px] bg-paper/[0.06] p-5 ring-1 ring-paper/10">
+                <p className="text-lg font-extrabold">{t}</p>
+                <p className="mt-1 leading-relaxed text-paper/70">{d}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       {/* ------------------------------------------------------------------ FAQ */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">

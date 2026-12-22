@@ -26,6 +26,9 @@ interface Props {
  *  - Dark glass over a page's dark photo hero (an element with data-dark-hero), light glass once the page scrolls.
  *  - The menu is a full-screen red panel with the links sliding in one after another.
  */
+/** "Scholarships" also covers the universities list, which is its other half. */
+const isActive = (pathname: string, href: string) => pathname.startsWith(href) || (href === '/scholarships' && pathname.startsWith('/universities'));
+
 export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, phone }: Props) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -68,14 +71,14 @@ export function SiteHeader({ nav, messages, loginUrl, signupUrl, dashboardUrl, p
           {/* Phones: the mark. Desktop: the wordmark. */}
           <Link href="/" aria-label="Alumni Connect India home" className="shrink-0">
             <Image src="/icon.png" alt="" width={40} height={40} className="size-10 rounded-[12px] lg:hidden" priority />
-            <Image src="/wordmark.png" alt="Alumni Connect India" width={983} height={285} className={`hidden h-9 w-auto lg:block ${dark ? 'invert' : ''}`} priority />
+            <Image src={dark ? '/wordmark-white.png' : '/wordmark.png'} alt="Alumni Connect India" width={1200} height={271} className="hidden h-9 w-auto lg:block" priority />
           </Link>
 
           <Scoreboard messages={messages} dark={dark} className="min-w-0 flex-1 lg:hidden" />
 
           <nav className="eyebrow hidden items-center gap-7 text-[0.72rem] lg:flex" aria-label="Main">
             {nav.map((n) => (
-              <Link key={n.href} href={n.href} className={`link-grow ${pathname.startsWith(n.href) ? '' : 'opacity-75 hover:opacity-100'}`}>
+              <Link key={n.href} href={n.href} className={`link-grow ${isActive(pathname, n.href) ? '' : 'opacity-75 hover:opacity-100'}`}>
                 {n.label}
               </Link>
             ))}
@@ -197,7 +200,7 @@ function Menu({
               className="menu-item flex items-baseline justify-between border-b border-white/15 py-3"
               style={{ animationDelay: `${60 + i * 45}ms` }}
             >
-              <span className={`text-[2.6rem] font-black uppercase leading-none [font-stretch:68%] ${pathname.startsWith(n.href) ? 'text-gold' : ''}`}>{n.label}</span>
+              <span className={`text-[2.6rem] font-black uppercase leading-none [font-stretch:68%] ${isActive(pathname, n.href) ? 'text-gold' : ''}`}>{n.label}</span>
               <span className="font-mono text-xs text-white/50">0{i + 1}</span>
             </Link>
           ))}

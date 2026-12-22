@@ -7,7 +7,6 @@ import { SiteHeader, type ScoreMessage } from './site-header';
 
 export const NAV = [
   { href: '/scholarships', label: 'Scholarships' },
-  { href: '/universities', label: 'Universities' },
   { href: '/guides', label: 'Guides' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/about', label: 'About' },
@@ -35,11 +34,11 @@ export function Logo({ light = false, className = 'h-10' }: { light?: boolean; c
   return (
     <Link href="/" className="inline-flex shrink-0" aria-label="Alumni Connect India home">
       <Image
-        src="/wordmark.png"
-        alt="Alumni Connect India Private Limited"
-        width={983}
-        height={285}
-        className={`${className} w-auto ${light ? 'invert' : ''}`}
+        src={light ? '/wordmark-white.png' : '/wordmark.png'}
+        alt="Alumni Connect India"
+        width={1200}
+        height={271}
+        className={`${className} w-auto`}
         priority
       />
     </Link>

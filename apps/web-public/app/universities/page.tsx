@@ -4,8 +4,9 @@ import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { SignupButton } from '@/components/signup-sheet';
 import { INTAKE, SIGNUP_URL, START_URL } from '@/components/site';
-import { UniversityCard } from '@/components/university-card';
-import { publicApi, type CatalogUniversity } from '@/lib/api';
+import { UniversityDirectory } from '@/components/university-directory';
+import { publicApi, type CatalogStats, type CatalogUniversity } from '@/lib/api';
+import { CatalogSwitch } from '@/components/catalog-switch';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Universities with Sports Scholarships in India',
@@ -15,19 +16,10 @@ export const metadata: Metadata = pageMetadata({
 // Rendered per request: a page pre-built during the image build (API unreachable) would show empty data after each deploy.
 export const dynamic = 'force-dynamic';
 
-const field = 'h-12 w-full rounded-[4px] border border-ink/25 bg-chalk px-4 text-[15px] outline-none transition-colors focus:border-ink';
-
 export default async function UniversitiesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const all = (await publicApi<CatalogUniversity[]>('/catalog/universities')) ?? [];
-  const q = (sp.q ?? '').trim().toLowerCase();
-  const sport = sp.sport ?? '';
-  const list = all.filter(
-    (u) =>
-      (!q || [u.name, u.shortName, u.city, u.state].some((v) => v?.toLowerCase().includes(q))) &&
-      (!sport || u.sportsOffered.some((s) => s.toLowerCase() === sport.toLowerCase())),
-  );
-  const sports = [...new Set(all.flatMap((u) => u.sportsOffered))].sort();
+  const [unis, stats] = await Promise.all([publicApi<CatalogUniversity[]>('/catalog/universities'), publicApi<CatalogStats>('/catalog/stats')]);
+  const all = unis ?? [];
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-28 sm:pt-12">
@@ -49,35 +41,33 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
             : []),
         ]}
       />
-      <div className="grid grid-cols-1 gap-3 border-b-2 border-ink pb-6 sm:gap-6 sm:pb-10 lg:grid-cols-12 lg:items-end">
-        <div className="lg:col-span-8">
-          <p className="eyebrow text-brand-600">Partners</p>
-          <h1 className="display mt-3 text-[clamp(2.6rem,9vw,7.5rem)]">Universities</h1>
+      {/* ---------------------------------------------------------------- Header */}
+      <CatalogSwitch active="universities" open={stats?.openPrograms} universities={all.length} />
+      <div className="grid grid-cols-1 gap-8 border-b-2 border-ink pb-8 sm:pb-12 lg:grid-cols-12 lg:items-end">
+        <div className="lg:col-span-7">
+          <p className="eyebrow text-brand-600">Partner universities · {INTAKE} intake</p>
+          <h1 className="display mt-3 text-[clamp(2.8rem,8vw,6.5rem)] leading-[0.9]">
+            {all.length ? `${all.length} universities.` : 'Universities.'}
+            <span className="block text-brand-600">One free application.</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-lg text-ink/70">
+            Universities across India that offer athletic scholarships through Alumni Connect India. Pick one, apply free, and our team puts your profile in front of
+            them.
+          </p>
         </div>
-        <p className="text-ink/70 lg:col-span-4">
-          Universities that offer athletic scholarships through Alumni Connect India. Open a university to see its campus, sports facilities and the scholarships
-          it offers.
-        </p>
+        <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl bg-ink/10 lg:col-span-5">
+          {[
+            [all.length ? String(all.length) : '—', 'Partner universities'],
+            ['₹0', 'To apply'],
+            ['100%', 'Fees, at the most'],
+          ].map(([v, l]) => (
+            <div key={l} className="flex flex-col-reverse bg-chalk p-4 sm:p-5">
+              <dt className="mt-1 text-xs font-semibold text-ink/60 sm:text-sm">{l}</dt>
+              <dd className="display text-3xl sm:text-5xl">{v}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-
-      {all.length > 0 && (
-      <form className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 sm:mt-8 sm:gap-3 md:grid-cols-[minmax(0,1fr)_14rem_auto]" action="/universities" role="search">
-        <label className="col-span-2 md:col-span-1">
-          <span className="sr-only">Search by name or city</span>
-          <input name="q" defaultValue={sp.q} placeholder="Search by name or city" className={field} />
-        </label>
-        <label>
-          <span className="sr-only">Sport</span>
-          <select name="sport" defaultValue={sport} className={field}>
-            <option value="">All sports</option>
-            {sports.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <button className="btn btn-ink h-12">Search</button>
-      </form>
-      )}
 
       {all.length === 0 ? (
         // Nothing listed yet: say so plainly and give the visitor something to do, instead of "No universities found".
@@ -97,29 +87,47 @@ export default async function UniversitiesPage({ searchParams }: { searchParams:
             </Link>
           </div>
         </div>
-      ) : list.length === 0 ? (
-        <div className="mt-16 text-center">
-          <p className="display text-4xl">No universities found</p>
-          {(q || sport) && (
-            <Link href="/universities" className="link-underline mt-4 inline-block font-semibold">
-              Show all universities
-            </Link>
-          )}
-        </div>
       ) : (
-        <>
-          <p className="eyebrow mt-10 text-ink/55">
-            {list.length} {list.length === 1 ? 'university' : 'universities'}
-          </p>
-          <ul className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {list.map((u) => (
-              <li key={u.id} className="flex">
-                <UniversityCard u={u} />
-              </li>
-            ))}
-          </ul>
-        </>
+        <div className="mt-2">
+          <UniversityDirectory all={all} q={sp.q ?? ''} sport={sp.sport ?? ''} />
+        </div>
       )}
+
+      {/* ---------------------------------------------------------------- How applying works */}
+      <section aria-labelledby="how" className="mt-16 rounded-3xl bg-ink p-6 text-paper sm:mt-24 sm:p-10">
+        <p className="eyebrow text-[0.7rem] text-brand-400">How it works</p>
+        <h2 id="how" className="display mt-2 text-[clamp(2rem,5vw,3.75rem)] leading-[0.95]">From your profile to their campus</h2>
+        <ol className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['Apply here', 'Choose a university and send one short form. Free.'],
+            ['We check you', 'Our team verifies your ID and sports record.'],
+            ['They decide', 'We send your profile. The university picks.'],
+            ['Sign and start', 'Accept the offer and sign online.'],
+          ].map(([t, d], i) => (
+            <li key={t} className="border-t-2 border-paper/25 pt-4">
+              <p className="display text-4xl text-paper/50">0{i + 1}</p>
+              <p className="mt-1 text-lg font-extrabold">{t}</p>
+              <p className="mt-1 text-paper/70">{d}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* ---------------------------------------------------------------- Closing */}
+      <section className="mt-6 flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-brand-600 p-6 text-chalk sm:p-10">
+        <div className="max-w-xl">
+          <h2 className="display text-[clamp(1.9rem,4vw,3rem)] leading-[0.95]">Not sure which one fits?</h2>
+          <p className="mt-2 text-chalk/85">Answer four questions and see which universities take your sport, level and age.</p>
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Link href={START_URL} className="inline-flex h-12 items-center justify-center rounded-xl bg-chalk px-6 font-bold text-brand-700 hover:bg-white">
+            Find my match
+          </Link>
+          <SignupButton href={SIGNUP_URL} track="universities: closing" className="inline-flex h-12 items-center justify-center rounded-xl border border-chalk/50 px-6 font-bold text-chalk hover:border-chalk">
+            Register free
+          </SignupButton>
+        </div>
+      </section>
     </div>
   );
 }

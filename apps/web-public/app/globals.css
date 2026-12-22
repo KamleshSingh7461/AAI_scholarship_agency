@@ -1004,3 +1004,9 @@ body {
     animation: foil-turn 6s linear infinite;
   }
 }
+
+/* Partner names moving across the home page. Two copies of the list, so it loops without a jump. */
+@keyframes marquee { to { transform: translateX(-50%); } }
+.marquee { animation: marquee 90s linear infinite; }
+.marquee:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .marquee { animation: none; } }

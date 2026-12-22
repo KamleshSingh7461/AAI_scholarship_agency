@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { CatalogSwitch } from '@/components/catalog-switch';
 import { JsonLd } from '@/components/json-ld';
 import { GuideLinks } from '@/components/guide-links';
 import { abs, breadcrumbLd, pageMetadata } from '@/lib/seo';
@@ -63,6 +64,7 @@ export default async function ScholarshipsPage({ searchParams }: { searchParams:
             : []),
         ]}
       />
+      <CatalogSwitch active="scholarships" open={stats?.openPrograms} universities={universities?.length} />
       <div className="grid grid-cols-1 gap-3 border-b-2 border-ink pb-6 sm:gap-6 sm:pb-10 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-8">
           <p className="eyebrow text-brand-600">Catalogue</p>
