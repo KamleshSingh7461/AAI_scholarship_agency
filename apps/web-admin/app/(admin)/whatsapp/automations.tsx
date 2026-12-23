@@ -21,6 +21,8 @@ import {
   type Audience,
   type CTemplate,
   type MessageRow,
+  type RetryInfo,
+  retryLeftOut,
   type Options,
   type Params,
   type Stats,
@@ -63,6 +65,7 @@ interface AutomationRow extends Timing {
 interface AutomationFull extends AutomationRow {
   template: CTemplate;
   errors: { reason: string; count: number }[];
+  retry: RetryInfo;
   results: { people: number; movedOn: number | null; movedOnLabel: string | null; byStage: { stage: string; count: number }[] };
   utmCampaign: string;
 }
@@ -487,7 +490,29 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
         </Card>
 
         {a.errors.length > 0 && (
-          <Card title="Why messages failed">
+          <Card
+            title="Why messages failed"
+            actions={
+              a.retry.now > 0 ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={busy === 'retry'}
+                  onClick={() => {
+                    if (window.confirm(`Try failed messages again (${num(a.retry.now)})? Those who still match get the message at the next hourly check${a.enabled ? '' : ', once the automation is on'}.`))
+                      void act('retry', () => apiPost<{ released: number }>(`/notifications/whatsapp/automations/${id}/retry`), (r) => `${num(r.released)} will be tried again at the next check${a.enabled ? '' : ' once it is on'}.`);
+                  }}
+                >
+                  Retry failed ({num(a.retry.now)})
+                </Button>
+              ) : undefined
+            }
+          >
+            <p className="mb-3 text-sm text-slate-600">
+              {a.retry.later ? `Held back by Meta in the last 24 hours: ${num(a.retry.later)}, which can be retried from ${dateTime(a.retry.laterFrom!)}. ` : ''}
+              {retryLeftOut(a.retry)}
+            </p>
+            <p className="mb-3 text-xs text-slate-500">Messages Meta held back (131049) are tried again by themselves, at 10:00 and 16:00, once 24 hours have passed: up to 5 times each.</p>
             <ul className="space-y-1 text-sm">
               {a.errors.map((e) => (
                 <li key={e.reason} className="flex justify-between gap-4">

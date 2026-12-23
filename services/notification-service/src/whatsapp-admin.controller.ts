@@ -71,11 +71,14 @@ export class WhatsAppAdminController {
   async overview() {
     const e = this.config.env;
     const since = new Date(Date.now() - 24 * 3600_000);
-    const last24h = await this.prisma.notificationLog.groupBy({
-      by: ['status'],
-      where: { channel: 'WHATSAPP', createdAt: { gte: since } },
-      _count: { _all: true },
-    });
+    const [rows, notDelivered] = await Promise.all([
+      this.prisma.notificationLog.groupBy({ by: ['status'], where: { channel: 'WHATSAPP', createdAt: { gte: since } }, _count: { _all: true } }),
+      this.prisma.notificationLog.count({ where: { channel: 'WHATSAPP', status: 'SENT', deliveryStatus: 'failed', createdAt: { gte: since } } }),
+    ]);
+    // Messages Meta accepted but then did not deliver are failures, not sent messages
+    const last24h: Record<string, number> = Object.fromEntries(rows.map((r) => [r.status, r._count._all]));
+    last24h.SENT = (last24h.SENT ?? 0) - notDelivered;
+    last24h.FAILED = (last24h.FAILED ?? 0) + notDelivered;
     const isMeta = e.WHATSAPP_PROVIDER === 'meta' && this.meta.configured;
     return {
       providers: { whatsapp: e.WHATSAPP_PROVIDER, sms: e.SMS_PROVIDER, email: e.EMAIL_PROVIDER },
@@ -91,7 +94,7 @@ export class WhatsAppAdminController {
         webhookVerifyTokenSet: !!e.META_WA_WEBHOOK_VERIFY_TOKEN,
         appSecretSet: !!e.META_APP_SECRET,
       },
-      last24h: Object.fromEntries(last24h.map((r) => [r.status, r._count._all])),
+      last24h,
       meta: isMeta ? await this.meta.connection() : null,
     };
   }

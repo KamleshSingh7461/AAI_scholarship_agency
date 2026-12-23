@@ -7,7 +7,7 @@ import { MetaGraph } from './meta-graph';
 import { NotificationService } from './notification.service';
 import { PrismaService } from './prisma.service';
 import { WA_FOOTER, WA_MARKETING_TEMPLATES, WA_TEMPLATES } from './wa-templates';
-import { daysNeeded, parseDailyLimit, pauseReason, spread, tally } from './delivery-guard';
+import { daysNeeded, type FailedMessage, parseDailyLimit, pauseReason, planRetry, type RetryPlan, retryTimes, spread, tally } from './delivery-guard';
 import type { ResultRow } from './delivery-guard';
 import { AudienceService, hasAudience, type CampaignAudience } from './audience.service';
 import {
@@ -144,11 +144,12 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   async get(id: string) {
     const c = await this.prisma.waCampaign.findUnique({ where: { id } });
     if (!c) throw new NotFoundException('Campaign not found');
-    const [stats, errors, next, retries] = await Promise.all([
+    const [stats, errors, next, retries, retry] = await Promise.all([
       this.statsFor(id),
       this.topErrors(id),
       this.prisma.notificationLog.aggregate({ where: { campaignId: id, status: 'QUEUED', nextAttemptAt: { gt: new Date() } }, _min: { nextAttemptAt: true }, _count: { _all: true } }),
       this.prisma.notificationLog.count({ where: { campaignId: id, retryCount: { gt: 0 } } }),
+      failedPlan(this.prisma, 'campaignId', id),
     ]);
     const t = c.template as unknown as CampaignTemplate;
     const sample = renderText(t, c.params as unknown as CampaignParams, SAMPLE_RECIPIENT, c.slug);
@@ -161,8 +162,10 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
       /** Messages waiting for a later day (daily limit) or for a retry, and when the next of them goes out */
       waiting: next._count._all,
       nextBatchAt: next._min.nextAttemptAt,
-      /** Messages sent again because Meta held the first try back (131049) */
+      /** Messages sent again after the first try failed */
       retries,
+      /** What "Retry failed" would do now */
+      retry: retrySummary(retry),
     };
   }
 
@@ -344,8 +347,46 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
   }
 
   /**
+   * Sends failed messages again: all that can work (see planRetry), or one chosen message. Each is queued as a new try
+   * and the failed one is marked as retried, so results count the newer try. Ones Meta held back wait until 24 hours
+   * after they failed; the daily limit, sending hours and Meta's own limit apply as for any broadcast.
+   */
+  async retryFailed(id: string, u: AuthUser, messageId?: string) {
+    const c = await this.prisma.waCampaign.findUnique({ where: { id } });
+    if (!c) throw new NotFoundException('Campaign not found');
+    if (c.status === 'PAUSED') throw new BadRequestException('Resume the campaign first, then retry the failed messages');
+    if (c.status !== 'SENDING' && c.status !== 'SENT') throw new BadRequestException('Only a campaign that was sent can be retried');
+    const now = new Date();
+    const plan = await failedPlan(this.prisma, 'campaignId', id, messageId, now);
+    if (!plan.retry.length)
+      throw new BadRequestException(plan.optedOut && messageId ? 'This person opted out of broadcasts' : messageId ? 'This message has already been retried' : 'No failed messages to retry');
+    const times = retryTimes(plan, c.dailyLimit, now);
+    let queued = 0;
+    for (let i = 0; i < plan.retry.length; i += CHUNK) {
+      // One statement: a message the hourly retry claimed in the meantime is not sent twice.
+      queued += await this.prisma.$executeRawUnsafe(
+        `WITH claimed AS (
+           UPDATE notification_logs l SET "retriedAt" = now() FROM unnest($1::uuid[], $2::timestamptz[]) AS t(id, at)
+           WHERE l.id = t.id AND l."retriedAt" IS NULL
+           RETURNING l.id, l."userId", l."campaignId", l."templateKey", l.channel, l.recipient, l.subject, l.body, l.meta, l."retryOfId", l."retryCount", t.at
+         )
+         INSERT INTO notification_logs (id, "userId", "campaignId", "templateKey", channel, recipient, subject, body, meta, "nextAttemptAt", "retryOfId", "retryCount")
+         SELECT gen_random_uuid(), "userId", "campaignId", "templateKey", channel, recipient, subject, body, meta, at, coalesce("retryOfId", id), "retryCount" + 1 FROM claimed`,
+        plan.retry.slice(i, i + CHUNK).map((r) => r.id),
+        times.slice(i, i + CHUNK).map((t) => t.toISOString()),
+      );
+    }
+    // Back to "sending" so it can be paused and is watched for refusals, counting only results from now on.
+    if (queued) await this.prisma.waCampaign.updateMany({ where: { id, status: 'SENT' }, data: { status: 'SENDING', finishedAt: null, resumedAt: now } });
+    await this.audit.log(u, { action: 'whatsapp.campaign.retry', entityType: 'WaCampaign', entityId: id, after: { queued, ...(messageId ? { messageId } : {}) } });
+    setTimeout(() => void this.notify.dispatch(), 50);
+    return { queued, firstAt: times[0], lastAt: times[times.length - 1] };
+  }
+
+  /**
    * Pauses a sending campaign if Meta refuses too many of its messages (see delivery-guard.ts).
    * After a resume only messages sent since then count; otherwise the old refusals would pause it again at once.
+   * A retry held back again (131049) does not count: it goes to people already at their limit, so most are.
    */
   private async guard(id: string) {
     const rows: ResultRow[] = await this.prisma.$queryRawUnsafe(
@@ -353,6 +394,7 @@ export class CampaignsService implements OnApplicationBootstrap, OnApplicationSh
        FROM notification_logs l JOIN wa_campaigns c ON c.id = l."campaignId"
        WHERE l."campaignId" = $1::uuid AND l."retriedAt" IS NULL
          AND (l.status = 'FAILED' OR l."deliveryStatus" IN ('delivered', 'read', 'failed'))
+         AND NOT (l."retryCount" > 0 AND coalesce(l."deliveryError", l.error, '') ~ '(^|"code":\\s*)131049')
          AND (c."resumedAt" IS NULL OR coalesce(l."sentAt", l."nextAttemptAt") >= c."resumedAt")
        GROUP BY 1, 2, 3`,
       id,
@@ -507,6 +549,27 @@ export async function logStats(prisma: PrismaService, column: 'campaignId' | 'au
     map.set(r.key, s);
   }
   return map;
+}
+
+/** Failed messages (each person's latest one, not retried yet) and which of them a retry would send again. */
+export async function failedPlan(prisma: PrismaService, column: 'campaignId' | 'automationId', id: string, messageId?: string, now = new Date()): Promise<RetryPlan> {
+  const rows: (FailedMessage & { failed: boolean })[] = await prisma.$queryRawUnsafe(
+    `SELECT * FROM (
+       SELECT DISTINCT ON (recipient) id, recipient, coalesce("deliveryError", error) AS error, coalesce("sentAt", "nextAttemptAt") AS "failedAt",
+              (status = 'FAILED' OR "deliveryStatus" = 'failed') AS failed
+       FROM notification_logs WHERE "${column}" = $1::uuid AND "retriedAt" IS NULL ORDER BY recipient, "createdAt" DESC
+     ) l WHERE failed AND ($2::uuid IS NULL OR id = $2::uuid)`,
+    id,
+    messageId ?? null,
+  );
+  const out = rows.length ? await prisma.waOptOut.findMany({ where: { phone: { in: rows.map((r) => r.recipient) } }, select: { phone: true } }) : [];
+  return planRetry(rows, new Set(out.map((o) => o.phone)), now, !!messageId);
+}
+
+/** Counts for the admin panel: how many can go now, how many must wait and from when, how many are left out. */
+export function retrySummary(p: RetryPlan, now = new Date()) {
+  const later = p.retry.filter((r) => r.at.getTime() > now.getTime());
+  return { now: p.retry.length - later.length, later: later.length, laterFrom: later[0]?.at ?? null, optedOut: p.optedOut, unreachable: p.unreachable };
 }
 
 /** The most common reasons messages failed. */

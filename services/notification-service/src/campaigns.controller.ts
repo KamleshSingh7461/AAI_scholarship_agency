@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Role } from '@aci/contracts';
 import { API, CurrentUser, PageQuery, Roles, toPage, type AuthUser } from '@aci/nest-common';
@@ -67,6 +67,12 @@ class RecipientQuery extends PageQuery {
 }
 
 /** WhatsApp broadcast campaigns (super admin): approved template + audience, send now or schedule, and results. */
+class RetryDto {
+  @IsOptional()
+  @IsUUID()
+  messageId?: string;
+}
+
 @ApiTags('notifications')
 @Roles(Role.SUPER_ADMIN)
 @Controller(`${API}/notifications/whatsapp/campaigns`)
@@ -152,6 +158,13 @@ export class CampaignsController {
   @HttpCode(200)
   resume(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ResumeDto, @CurrentUser() u: AuthUser) {
     return this.campaigns.resume(id, u, dto?.dailyLimit);
+  }
+
+  /** Sends the failed messages again, or only the one given. */
+  @Post(':id/retry')
+  @HttpCode(200)
+  retry(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RetryDto, @CurrentUser() u: AuthUser) {
+    return this.campaigns.retryFailed(id, u, dto?.messageId);
   }
 
   @Post(':id/reopen')

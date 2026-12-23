@@ -5,23 +5,22 @@ import { type MetaGraph, metaGraphFromEnv } from './meta-graph';
 import { PrismaService } from './prisma.service';
 import { broadcastRoom, parseTier, reserveFor } from './wa-limit';
 
-/** Meta raises or lowers the limit by itself, so it is read again this often (sooner after a failed read). */
-const LIMIT_EVERY_MS = 10 * 60_000;
-const LIMIT_RETRY_MS = 60_000;
+/** Meta raises or lowers the limit by itself, so it is read again this often. */
+const LIMIT_EVERY_MS = 60_000;
 /** The count is read from the database at most this often while broadcasts are going out. */
 const USED_EVERY_MS = 10_000;
 
 /**
  * Every message that starts a conversation, one row each: notifications, login codes, broadcasts, automations and
  * templates staff send from the inbox. Left out: messages to someone who wrote to us in the 24 hours before (Meta's
- * customer service window). Counted when sent, including ones Meta did not deliver, so this can be a little above
- * Meta's own number, never below it for what this platform sends.
+ * customer service window) and messages Meta did not deliver, because its limit is on people a message is delivered
+ * to. A message counts from the moment it is sent and stops counting if Meta reports it failed.
  */
 const STARTED_SQL = `(
   SELECT l.recipient AS phone, l."sentAt" AS at,
          CASE WHEN l."campaignId" IS NOT NULL THEN 'broadcast' WHEN l."automationId" IS NOT NULL THEN 'automation' ELSE 'other' END AS kind
     FROM notification_logs l
-   WHERE l.channel = 'WHATSAPP' AND l.status = 'SENT' AND l."sentAt" >= $1::timestamptz
+   WHERE l.channel = 'WHATSAPP' AND l.status = 'SENT' AND coalesce(l."deliveryStatus", '') <> 'failed' AND l."sentAt" >= $1::timestamptz
      AND NOT EXISTS (SELECT 1 FROM wa_conversations c JOIN wa_messages i ON i."conversationId" = c.id
                       WHERE c.phone = l.recipient AND i.direction = 'IN' AND i."createdAt" <= l."sentAt" AND i."createdAt" > l."sentAt" - interval '24 hours')
   UNION ALL
@@ -79,7 +78,7 @@ export class WaLimitService implements OnApplicationBootstrap, OnApplicationShut
       this.logger.warn(`Could not read the WhatsApp messaging limit: ${this.error}`);
     } finally {
       this.ready = true;
-      this.timer = setTimeout(() => void this.refresh(), this.error ? LIMIT_RETRY_MS : LIMIT_EVERY_MS);
+      this.timer = setTimeout(() => void this.refresh(), LIMIT_EVERY_MS);
     }
   }
 
@@ -107,7 +106,7 @@ export class WaLimitService implements OnApplicationBootstrap, OnApplicationShut
   async usage() {
     const since = new Date(Date.now() - 86_400_000);
     const weekStart = new Date(Date.now() - 7 * 86_400_000);
-    const [[now], days] = await Promise.all([
+    const [[now], days, [week], notDelivered] = await Promise.all([
       this.prisma.$queryRawUnsafe<{ used: bigint; broadcast: bigint; automation: bigint; first: Date | null }[]>(
         `SELECT count(*) AS used, count(*) FILTER (WHERE p.broadcast) AS broadcast, count(*) FILTER (WHERE p.automation AND NOT p.broadcast) AS automation, min(p.last) AS first
            FROM (SELECT s.phone, max(s.at) AS last, bool_or(s.kind = 'broadcast') AS broadcast, bool_or(s.kind = 'automation') AS automation FROM ${STARTED_SQL} GROUP BY s.phone) p`,
@@ -117,6 +116,8 @@ export class WaLimitService implements OnApplicationBootstrap, OnApplicationShut
         `SELECT to_char(s.at + interval '330 minutes', 'YYYY-MM-DD') AS day, count(DISTINCT s.phone) AS n FROM ${STARTED_SQL} GROUP BY 1`,
         weekStart,
       ),
+      this.prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(DISTINCT s.phone) AS n FROM ${STARTED_SQL}`, weekStart),
+      this.prisma.notificationLog.count({ where: { channel: 'WHATSAPP', status: 'SENT', deliveryStatus: 'failed', sentAt: { gte: since } } }),
     ]);
     const used = Number(now?.used ?? 0);
     const broadcast = Number(now?.broadcast ?? 0);
@@ -141,6 +142,10 @@ export class WaLimitService implements OnApplicationBootstrap, OnApplicationShut
       room: Number.isFinite(room) ? room : null,
       /** When the first of the people counted now drops out of the 24 hours */
       nextFreeAt: now?.first ? new Date(new Date(now.first).getTime() + 86_400_000) : null,
+      /** Different people in the last 7 days, the number WhatsApp Manager shows under Messaging limits */
+      week: Number(week?.n ?? 0),
+      /** Messages of the last 24 hours that Meta did not deliver; they do not use up the limit */
+      notDelivered,
       /** Different people per calendar day, India time, oldest first */
       days: Array.from({ length: 7 }, (_, i) => {
         const day = new Date(Date.now() + 330 * 60_000 - (6 - i) * 86_400_000).toISOString().slice(0, 10);

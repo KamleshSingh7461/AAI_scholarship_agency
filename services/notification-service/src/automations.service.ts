@@ -8,7 +8,7 @@ import { PrismaService } from './prisma.service';
 import { pauseReason, tally } from './delivery-guard';
 import type { ResultRow } from './delivery-guard';
 import { AudienceService, hasAudience, type CampaignAudience } from './audience.service';
-import { CampaignsService, emptyStats, logStats, SAMPLE_RECIPIENT, topErrors } from './campaigns.service';
+import { CampaignsService, emptyStats, failedPlan, logStats, retrySummary, SAMPLE_RECIPIENT, topErrors } from './campaigns.service';
 import { buildComponents, checkParams, renderText, slugify, usesMatchFields, type CampaignParams, type CampaignTemplate, type Recipient } from './campaign-templates';
 
 export interface AutomationInput {
@@ -205,11 +205,12 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
   async get(id: string) {
     const a = await this.prisma.waAutomation.findUnique({ where: { id } });
     if (!a) throw new NotFoundException('Automation not found');
-    const [stats, week, errors, results] = await Promise.all([
+    const [stats, week, errors, results, retry] = await Promise.all([
       logStats(this.prisma, 'automationId', id),
       logStats(this.prisma, 'automationId', id, new Date(Date.now() - 7 * 86_400_000)),
       topErrors(this.prisma, 'automationId', id),
       this.results(a.id, a.audience as unknown as CampaignAudience),
+      failedPlan(this.prisma, 'automationId', id),
     ]);
     const t = a.template as unknown as CampaignTemplate;
     return {
@@ -218,6 +219,8 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
       last7Days: week.get(id) ?? emptyStats(),
       errors,
       results,
+      /** What "Retry failed" would do now */
+      retry: retrySummary(retry),
       preview: renderText(t, a.params as unknown as CampaignParams, SAMPLE_RECIPIENT, a.slug),
       utmCampaign: `wa-${a.slug}`,
     };
@@ -432,6 +435,30 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
     return { matched, noMatch, alreadySent, recent, overLimit, send: people.slice(0, room) };
   }
 
+  /**
+   * Lets the automation message people again whose message failed: they count as not messaged yet, so its next hourly
+   * check sends to those who still match. Ones Meta held back in the last 24 hours are left for later.
+   */
+  async retryFailed(id: string, u: AuthUser) {
+    const a = await this.prisma.waAutomation.findUnique({ where: { id }, select: { id: true, enabled: true } });
+    if (!a) throw new NotFoundException('Automation not found');
+    const now = new Date();
+    const plan = await failedPlan(this.prisma, 'automationId', id, undefined, now);
+    const ids = plan.retry.filter((r) => r.at.getTime() <= now.getTime()).map((r) => r.id);
+    if (!ids.length) throw new BadRequestException(plan.retry.length ? 'Meta held these back less than 24 hours ago. Try again later' : 'No failed messages to retry');
+    const released = await this.prisma.$executeRawUnsafe(
+      `WITH claimed AS (
+         UPDATE notification_logs SET "retriedAt" = now() WHERE id = ANY($2::uuid[]) AND "retriedAt" IS NULL RETURNING recipient
+       )
+       UPDATE wa_automation_sends SET count = greatest(count - 1, 0), "heldCount" = "heldCount" + 1
+       WHERE "automationId" = $1::uuid AND phone IN (SELECT recipient FROM claimed)`,
+      id,
+      ids,
+    );
+    await this.audit.log(u, { action: 'whatsapp.automation.retry', entityType: 'WaAutomation', entityId: id, after: { released } });
+    return { released, enabled: a.enabled };
+  }
+
   /** Runs one automation now. `manual` skips the hourly spacing and the daytime window (an admin pressed "Run now"). */
   async run(id: string, manual = false, u?: AuthUser) {
     const cutoff = new Date(Date.now() - RUN_EVERY_MS + 5 * 60_000);
@@ -501,11 +528,13 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
     return { sent, note };
   }
 
-  /** Why the automation should stop, judged on its messages of the last 3 days (same rule as broadcasts), or null. */
+  /** Why the automation should stop, judged on its messages of the last 3 days (same rule as broadcasts; a retry held back again does not count), or null. */
   private async refusals(id: string): Promise<string | null> {
     const rows: ResultRow[] = await this.prisma.$queryRawUnsafe(
       `SELECT status, "deliveryStatus" AS delivery, CASE WHEN status = 'FAILED' THEN error ELSE "deliveryError" END AS reason, count(*) AS n
-       FROM notification_logs WHERE "automationId" = $1::uuid AND "retriedAt" IS NULL AND "createdAt" >= now() - interval '3 days'
+       FROM notification_logs l WHERE "automationId" = $1::uuid AND "retriedAt" IS NULL AND "createdAt" >= now() - interval '3 days'
+         AND NOT (coalesce("deliveryError", error, '') ~ '(^|"code":\\s*)131049' AND EXISTS (SELECT 1 FROM notification_logs p
+                    WHERE p."automationId" = l."automationId" AND p.recipient = l.recipient AND p."retriedAt" IS NOT NULL AND p."createdAt" < l."createdAt"))
          AND (status = 'FAILED' OR "deliveryStatus" IN ('delivered', 'read', 'failed'))
        GROUP BY 1, 2, 3`,
       id,

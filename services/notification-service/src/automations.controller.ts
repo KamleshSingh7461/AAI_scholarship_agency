@@ -124,6 +124,13 @@ export class AutomationsController {
     return this.automations.run(id, true, u);
   }
 
+  /** People whose message failed may get it again at the next check, if they still match. */
+  @Post(':id/retry')
+  @HttpCode(200)
+  retry(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.automations.retryFailed(id, u);
+  }
+
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.automations.remove(id, u);

@@ -196,7 +196,7 @@ function PartCard<T>({ title, part, children }: { title: string; part: Part<T> |
 }
 
 function Connection() {
-  const { data, error, mutate, isValidating } = useApi<Overview>('/notifications/whatsapp/overview');
+  const { data, error, mutate, isValidating } = useApi<Overview>('/notifications/whatsapp/overview', undefined, { refreshInterval: 60_000, revalidateOnFocus: true });
   if (error) return <Alert tone="error" title="Could not load the connection">{(error as Error).message}</Alert>;
   if (!data) return <PageLoader label="Asking Meta…" />;
   const s = data.settings;
@@ -225,7 +225,7 @@ function Connection() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="WhatsApp sent (24 h)" value={num(sent)} tone={sent ? 'green' : 'default'} />
-        <Stat label="Failed (24 h)" value={num(failed)} tone={failed ? 'red' : 'default'} />
+        <Stat label="Not delivered (24 h)" value={num(failed)} tone={failed ? 'red' : 'default'} />
         <Stat label="Waiting to send" value={num(queued)} tone={queued > 20 ? 'amber' : 'default'} />
         <Stat label="Channels" value={<span className="text-base">WhatsApp: {data.providers.whatsapp}</span>} sub={`SMS: ${data.providers.sms} · Email: ${data.providers.email}`} />
       </div>

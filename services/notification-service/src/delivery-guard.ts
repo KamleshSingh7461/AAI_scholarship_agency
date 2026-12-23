@@ -2,10 +2,17 @@
 // spreading a large broadcast over several days, and stopping a broadcast when Meta starts refusing it.
 // Pure functions only, so they can be unit tested without a database.
 
-/** People Meta held back with 131049 get the message again after this wait ... */
-export const RETRY_AFTER_DAYS = 3;
-/** ... at most this many times. */
-export const MAX_RETRIES = 2;
+/**
+ * People Meta held back with 131049 get the message again after this wait. Meta asks for at least 24 hours, and blocks
+ * further tries to a person for up to a day after several within 24 hours; so far 24 hours works as well as 3 days.
+ */
+export const RETRY_AFTER_HOURS = 24;
+/** By itself at most this many times. */
+export const MAX_RETRIES = 5;
+/** Two rounds of automatic retries a day, from these hours India time ... */
+export const RETRY_ROUNDS_IST = [10, 16];
+/** ... each open this long, so a restart or a message a few minutes short of its wait does not miss the round. */
+const RETRY_ROUND_HOURS = 2;
 
 /** Broadcasts and retries go out between 10:00 and 20:00 India time. */
 export const SEND_FROM_HOUR_IST = 10;
@@ -93,6 +100,12 @@ const istDayStart = (d: Date) => {
   return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - IST_MS);
 };
 
+/** Whether a round of automatic retries is open now. */
+export function inRetryRound(d: Date): boolean {
+  const h = istHour(d);
+  return RETRY_ROUNDS_IST.some((from) => h >= from && h < from + RETRY_ROUND_HOURS);
+}
+
 /** The time itself if it is within sending hours, else the next 10:00 India time. */
 export function inSendingHours(d: Date): Date {
   const h = istHour(d);
@@ -133,5 +146,46 @@ export function daysNeeded(count: number, dailyLimit: number | null | undefined)
 /** Whether a message held back by Meta should be sent again now. */
 export function retryDue(o: { error: string | null | undefined; retryCount: number; failedAt: Date; now?: Date }): boolean {
   const now = o.now ?? new Date();
-  return isEcosystemHold(o.error) && o.retryCount < MAX_RETRIES && now.getTime() - o.failedAt.getTime() >= RETRY_AFTER_DAYS * DAY_MS;
+  return isEcosystemHold(o.error) && o.retryCount < MAX_RETRIES && now.getTime() - o.failedAt.getTime() >= RETRY_AFTER_HOURS * 3_600_000;
+}
+
+export interface FailedMessage {
+  id: string;
+  recipient: string;
+  error: string | null;
+  failedAt: Date;
+}
+
+export interface RetryPlan {
+  /** Messages to send again and the earliest time for each, soonest first */
+  retry: { id: string; at: Date }[];
+  /** Left out: opted out, or an error that sending again does not fix */
+  optedOut: number;
+  unreachable: number;
+}
+
+/**
+ * Which failed messages an admin's "Retry failed" sends again, and when. Left out: people who opted out, numbers that
+ * cannot get the message (131026) and people Meta keeps out of marketing messages for a test (130472). `single` is a
+ * retry of one chosen message: then only the opt-out counts.
+ */
+export function planRetry(rows: FailedMessage[], optedOut: ReadonlySet<string>, now: Date, single = false): RetryPlan {
+  const out: RetryPlan = { retry: [], optedOut: 0, unreachable: 0 };
+  for (const r of rows) {
+    if (optedOut.has(r.recipient) || isOptOutError(r.error)) out.optedOut++;
+    else if (!single && hasMetaCode(r.error, '131026|130472')) out.unreachable++;
+    else {
+      const wait = isEcosystemHold(r.error) || isHardStop(r.error);
+      const from = wait ? r.failedAt.getTime() + RETRY_AFTER_HOURS * 3_600_000 : 0;
+      out.retry.push({ id: r.id, at: new Date(Math.max(now.getTime(), from)) });
+    }
+  }
+  out.retry.sort((a, b) => a.at.getTime() - b.at.getTime());
+  return out;
+}
+
+/** Send times for a retry: not before each message's own time, within the daily limit and in sending hours. */
+export function retryTimes(plan: RetryPlan, dailyLimit: number | null | undefined, now: Date): Date[] {
+  const slots = spread(plan.retry.length, dailyLimit, now);
+  return plan.retry.map((r, i) => inSendingHours(new Date(Math.max(r.at.getTime(), slots[i].getTime()))));
 }

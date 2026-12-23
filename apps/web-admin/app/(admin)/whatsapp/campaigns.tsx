@@ -22,6 +22,8 @@ import {
   type AudiencePreview,
   type CTemplate,
   type MessageRow,
+  type RetryInfo,
+  retryLeftOut,
   type Options,
   type Params,
   type Stats,
@@ -59,8 +61,9 @@ interface CampaignFull extends CampaignRow {
   /** Messages waiting for a later day or a retry, and when the next goes out */
   waiting: number;
   nextBatchAt: string | null;
-  /** Sent again because Meta held the first try back (131049) */
+  /** Sent again after the first try failed */
   retries: number;
+  retry: RetryInfo;
 }
 interface MarketingRow {
   campaign: string;
@@ -191,9 +194,11 @@ interface Usage {
   reserve: number;
   room: number | null;
   nextFreeAt: string | null;
+  week: number;
+  notDelivered: number;
   days: { day: string; people: number }[];
 }
-const useUsage = () => useApi<Usage>('/notifications/whatsapp/campaigns/usage', undefined, { refreshInterval: 15_000 });
+const useUsage = () => useApi<Usage>('/notifications/whatsapp/campaigns/usage', undefined, { refreshInterval: 15_000, revalidateOnFocus: true });
 
 /** People messaged in the last 24 hours against the limit Meta gives our number, and the last 7 days. */
 function UsageCard() {
@@ -204,7 +209,7 @@ function UsageCard() {
   const full = u.room === 0;
   const bar = full ? 'bg-red-600' : share >= 75 ? 'bg-amber-500' : 'bg-emerald-600';
   return (
-    <Card title="People messaged in the last 24 hours" subtitle="Everyone this platform messaged first on WhatsApp: broadcasts, automations, login codes and updates. Each person counts once.">
+    <Card title="People messaged in the last 24 hours" subtitle="Counted the way Meta does: each person once, over the last 24 hours to this minute, only if the message was not refused and they had not written to us in the 24 hours before.">
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <p className="text-3xl font-bold tabular-nums text-slate-900">
@@ -235,6 +240,7 @@ function UsageCard() {
         <p className="text-xs text-slate-500">
           Broadcasts {num(u.byKind.broadcast)} · automations {num(u.byKind.automation)} · login codes and updates {num(u.byKind.other)}.
           {u.limit ? ` ${num(u.reserve)} places are kept free for login codes and updates; broadcasts over the limit wait and go out when there is room.` : ''}
+          {u.notDelivered ? ` ${num(u.notDelivered)} message${u.notDelivered === 1 ? '' : 's'} Meta did not deliver ${u.notDelivered === 1 ? 'is' : 'are'} not counted.` : ''}
         </p>
         <div className="grid grid-cols-4 gap-x-3 gap-y-2 border-t border-slate-100 pt-3 sm:grid-cols-7">
           {u.days.map((d, i) => (
@@ -245,11 +251,14 @@ function UsageCard() {
           ))}
         </div>
         <p className="text-xs text-slate-500">
+          Last 7 days: <strong className="tabular-nums text-slate-700">{num(u.week)}</strong> different people. Compare this with WhatsApp Manager → Messaging limits; Meta may be a few people apart. Days above are calendar days, India time.
+        </p>
+        <p className="text-xs text-slate-500">
           {!u.connected
             ? 'This server is not connected to Meta, so there is no limit to show.'
             : u.limitError
               ? `Meta's limit could not be read just now${u.limitCheckedAt ? `; showing the one from ${dateTime(u.limitCheckedAt)}` : ', so broadcasts are not held back'}. Trying again every minute.`
-              : `Limit read from Meta ${u.limitCheckedAt ? relative(u.limitCheckedAt) : ''}. It updates here by itself when Meta changes it.`}
+              : `Limit read from Meta ${u.limitCheckedAt ? relative(u.limitCheckedAt) : ''}. Checked every minute.`}
         </p>
       </div>
     </Card>
@@ -381,7 +390,7 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
   const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
-  const { data: rec } = useApi<Paged<MessageRow>>(c && c.status !== 'DRAFT' && c.status !== 'SCHEDULED' ? `/notifications/whatsapp/campaigns/${id}/recipients` : null, { page, pageSize: 20, ...(filter ? { filter } : {}) }, { refreshInterval: c?.status === 'SENDING' ? 5000 : 0 });
+  const { data: rec, mutate: mutateRec } = useApi<Paged<MessageRow>>(c && c.status !== 'DRAFT' && c.status !== 'SCHEDULED' ? `/notifications/whatsapp/campaigns/${id}/recipients` : null, { page, pageSize: 20, ...(filter ? { filter } : {}) }, { refreshInterval: c?.status === 'SENDING' ? 5000 : 0 });
   const from = c?.startedAt ? new Date(new Date(c.startedAt).getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) : null;
   const { data: mk } = useApi<{ rows: MarketingRow[] }>(from ? '/marketing/reports/campaigns' : null, from ? { from, groupBy: 'campaign', model: 'last' } : undefined);
   const site = mk?.rows.find((r) => r.campaign === c?.utmCampaign);
@@ -392,8 +401,8 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(key);
     try {
-      await fn();
-      toast.success(ok);
+      const said = await fn();
+      toast.success(typeof said === 'string' ? said : ok);
       await mutate();
       onChanged();
     } catch (err) {
@@ -414,6 +423,27 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
   };
   const s = c.stats;
   const n = c.recipientCount;
+  const canRetry = c.status === 'SENDING' || c.status === 'SENT';
+  const retryAll = () => {
+    const { now, later, laterFrom } = c.retry;
+    const lines = [
+      now ? `Now (between 10:00 and 20:00): ${num(now)}.` : '',
+      later ? `From ${dateTime(laterFrom!)}: ${num(later)}, held back by Meta less than 24 hours ago.` : '',
+      retryLeftOut(c.retry),
+      'Each message Meta delivers is charged as usual.',
+    ].filter(Boolean);
+    if (window.confirm(`Send the failed messages again?\n\n${lines.join('\n')}`)) void retry('retry', {});
+  };
+  const retry = (key: string, body: { messageId?: string }) =>
+    act(
+      key,
+      async () => {
+        const r = await apiPost<{ queued: number; firstAt: string }>(`/notifications/whatsapp/campaigns/${id}/retry`, body);
+        await mutateRec();
+        return `${num(r.queued)} message${r.queued === 1 ? '' : 's'} queued${new Date(r.firstAt).getTime() > Date.now() + 60_000 ? `, from ${dateTime(r.firstAt)}` : ''}.`;
+      },
+      'Queued.',
+    );
 
   return (
     <Modal open onClose={onClose} title={c.name} size="xl">
@@ -449,7 +479,7 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
           <p className="text-sm text-slate-600">
             {c.dailyLimit ? `${num(c.dailyLimit)} people a day. ` : ''}
             {c.waiting > 0 && c.nextBatchAt ? `${num(c.waiting)} waiting; next batch ${dateTime(c.nextBatchAt)}. ` : ''}
-            {c.retries > 0 ? `${num(c.retries)} sent again after Meta held them back (131049).` : ''}
+            {c.retries > 0 ? `${num(c.retries)} sent again after the first try failed.` : ''}
           </p>
         )}
 
@@ -481,7 +511,23 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
               )}
             </Card>
             {c.errors.length > 0 && (
-              <Card title="Why messages failed">
+              <Card
+                title="Why messages failed"
+                actions={
+                  canRetry && c.retry.now + c.retry.later > 0 ? (
+                    <Button size="sm" variant="secondary" loading={busy === 'retry'} onClick={retryAll}>
+                      Retry failed ({num(c.retry.now + c.retry.later)})
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <p className="mb-3 text-sm text-slate-600">
+                  {c.status === 'PAUSED' ? 'Resume the campaign to retry these. ' : ''}
+                  {canRetry && c.retry.now ? `${num(c.retry.now)} can be sent again now. ` : ''}
+                  {canRetry && c.retry.later ? `Held back by Meta in the last 24 hours: ${num(c.retry.later)}, which a retry sends from ${dateTime(c.retry.laterFrom!)}. ` : ''}
+                  {retryLeftOut(c.retry)}
+                </p>
+                <p className="mb-3 text-xs text-slate-500">Messages Meta held back (131049) are tried again by themselves, at 10:00 and 16:00, once 24 hours have passed: up to 5 times each.</p>
                 <ul className="space-y-1 text-sm">
                   {c.errors.map((e) => (
                     <li key={e.reason} className="flex justify-between gap-4">
@@ -596,6 +642,11 @@ function Detail({ id, onClose, onEdit, onChanged }: { id: string; onClose: () =>
                           <Td className="font-mono text-xs">{r.recipient}</Td>
                           <Td>
                             <MessageState r={r} />
+                            {canRetry && (r.status === 'FAILED' || r.deliveryStatus === 'failed') && !/\b131050\b/.test(r.deliveryError ?? r.error ?? '') && (
+                              <button type="button" disabled={busy !== null} onClick={() => void retry(r.id, { messageId: r.id })} className="mt-1 text-xs font-medium text-slate-700 underline hover:text-slate-900 disabled:opacity-50">
+                                {busy === r.id ? 'Retrying…' : 'Retry'}
+                              </button>
+                            )}
                           </Td>
                           <Td className="text-xs text-slate-500">{dateTime(r.readAt ?? r.deliveredAt ?? r.sentAt ?? r.createdAt)}</Td>
                         </tr>

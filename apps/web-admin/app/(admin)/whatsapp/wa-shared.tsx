@@ -63,6 +63,15 @@ export interface AudiencePreview {
   excluded?: number;
   sample: { name: string | null; phone: string; sport: string | null; city: string | null }[];
 }
+/** What "Retry failed" would do now */
+export interface RetryInfo {
+  now: number;
+  later: number;
+  laterFrom: string | null;
+  optedOut: number;
+  unreachable: number;
+}
+
 export interface MessageRow {
   id: string;
   recipient: string;
@@ -543,6 +552,12 @@ export function Metric({ label, value }: { label: string; value: number }) {
       <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{num(value)}</p>
     </div>
   );
+}
+
+/** Who a retry leaves out, in words; empty when nobody. */
+export function retryLeftOut(r: RetryInfo) {
+  const parts = [r.unreachable ? `${num(r.unreachable)} whose number cannot get it` : '', r.optedOut ? `${num(r.optedOut)} who opted out` : ''].filter(Boolean);
+  return parts.length ? `Left out: ${parts.join(', ')}.` : '';
 }
 
 export function MessageState({ r }: { r: MessageRow }) {
