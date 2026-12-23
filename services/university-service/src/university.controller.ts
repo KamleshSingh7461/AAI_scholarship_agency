@@ -14,7 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { can, Role, STAFF_ROLES } from '@aci/contracts';
+import { SAMPLE_UNIVERSITY_ID, can, Role, STAFF_ROLES } from '@aci/contracts';
 import { API, assertSecondPerson, AuditService, Can, CurrentUser, OutboxService, toPage, type AuthUser } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { slugify } from './program.service';
@@ -199,6 +199,7 @@ export class UniversityController {
   @Post(':id/publish')
   @HttpCode(200)
   async publish(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PublishDto, @CurrentUser() u: AuthUser) {
+    if (id === SAMPLE_UNIVERSITY_ID) throw new ConflictException({ message: 'This is sample data for the app stores. It is never published.', code: 'SAMPLE' });
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.university.findUniqueOrThrow({ where: { id } });
       assertVersion(before, dto.version);

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { convert, Role, type Currency } from '@aci/contracts';
+import { ofUniversity, convert, Role, type Currency } from '@aci/contracts';
 import { API, APP_CONFIG, Can, CurrentUser, Internal, Roles, startOfUtcDay, toPage, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
@@ -83,7 +83,7 @@ export class RenewalsController {
   @Can('awards.read')
   @Get()
   async list(@Query() q: RenewalQuery, @CurrentUser() u: AuthUser) {
-    const scope: Prisma.AwardYearWhereInput = u.role === Role.UNIVERSITY_REP ? { award: { universityId: u.universityId } } : q.universityId ? { award: { universityId: q.universityId } } : {};
+    const scope: Prisma.AwardYearWhereInput = u.role === Role.UNIVERSITY_REP ? { award: { universityId: u.universityId } } : { award: ofUniversity(q.universityId) };
     const yearStart = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1));
     const where: Prisma.AwardYearWhereInput = {
       ...scope,
@@ -135,7 +135,7 @@ export class StaffAwardsController {
   @Get()
   async list(@Query() q: AwardQuery, @CurrentUser() u: AuthUser) {
     const where: Prisma.AwardWhereInput = {
-      ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : q.universityId ? { universityId: q.universityId } : {}),
+      ...(u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : ofUniversity(q.universityId)),
       ...(q.status ? { status: q.status } : {}),
       ...(q.sport ? { sport: { equals: q.sport, mode: 'insensitive' } } : {}),
       ...(q.durationYears ? { durationYears: q.durationYears } : {}),
@@ -155,7 +155,7 @@ export class StaffAwardsController {
     const [items, total, counts] = await Promise.all([
       this.prisma.award.findMany({ where, orderBy: { offeredAt: 'desc' }, skip: q.skip, take: q.pageSize }),
       this.prisma.award.count({ where }),
-      this.prisma.award.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : q.universityId ? { universityId: q.universityId } : {}, _count: { _all: true } }),
+      this.prisma.award.groupBy({ by: ['status'], where: u.role === Role.UNIVERSITY_REP ? { universityId: u.universityId } : ofUniversity(q.universityId), _count: { _all: true } }),
     ]);
     return { ...toPage(items.map((a) => awardFor(u, a)), total, q), statusCounts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) };
   }
@@ -164,7 +164,7 @@ export class StaffAwardsController {
   @Get('dashboard')
   async dashboard(@Query() q: DashboardQuery, @CurrentUser() u: AuthUser) {
     const rep = u.role === Role.UNIVERSITY_REP;
-    const picked = q.universityId ? { universityId: q.universityId } : {};
+    const picked = ofUniversity(q.universityId);
     const scope: Prisma.AwardWhereInput = rep ? { universityId: u.universityId } : picked;
     const since = periodStart(q.period);
     const all = await this.prisma.award.findMany({

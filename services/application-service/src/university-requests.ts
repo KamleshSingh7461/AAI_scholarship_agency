@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { Equals, IsArray, IsBoolean, IsDefined, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
-import { Events, Role, SHARE_CONSENT_VERSION, UNIVERSITY_REQUEST_STATUSES, type StaffPushRequestedEvent, type UniversityAlertEvent, type UniversityRequestChangedEvent } from '@aci/contracts';
+import { ofUniversity, Events, Role, SHARE_CONSENT_VERSION, UNIVERSITY_REQUEST_STATUSES, type StaffPushRequestedEvent, type UniversityAlertEvent, type UniversityRequestChangedEvent } from '@aci/contracts';
 import { API, APP_CONFIG, AuditService, Can, CurrentUser, Internal, OutboxService, PageQuery, RedisService, Roles, toPage, type AuthUser } from '@aci/nest-common';
 import { ApplicationService } from './application.service';
 import { renderAthleteSummary } from './athlete-summary-pdf';
@@ -303,7 +303,7 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
   }
 
   async list(q: RequestQuery) {
-    const picked = q.universityId ? { universityId: q.universityId } : {};
+    const picked = ofUniversity(q.universityId);
     const where: Prisma.UniversityRequestWhereInput = {
       ...picked,
       ...(q.status ? { status: q.status } : {}),
@@ -378,12 +378,12 @@ export class UniversityRequestService implements OnApplicationBootstrap, OnAppli
   async kpis(u: AuthUser, now = Date.now()) {
     const ago = (days: number) => new Date(now - days * 86_400_000);
     const [counts, oldest, late, noAnswer, sent, sentMine] = await Promise.all([
-      this.prisma.universityRequest.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.universityRequest.findFirst({ where: { status: 'NEW' }, orderBy: { requestedAt: 'asc' }, select: { requestedAt: true } }),
-      this.prisma.universityRequest.count({ where: { status: 'NEW', requestedAt: { lt: ago(LATE_NEW_DAYS) } } }),
-      this.prisma.universityRequest.count({ where: { status: 'SENT', sentAt: { lt: ago(LATE_ANSWER_DAYS) } } }),
-      this.prisma.universityRequest.count({ where: { sentAt: { gte: ago(7) } } }),
-      this.prisma.universityRequest.count({ where: { sentAt: { gte: ago(7) }, sentById: u.id } }),
+      this.prisma.universityRequest.groupBy({ by: ['status'], where: ofUniversity(), _count: { _all: true } }),
+      this.prisma.universityRequest.findFirst({ where: { ...ofUniversity(), status: 'NEW' }, orderBy: { requestedAt: 'asc' }, select: { requestedAt: true } }),
+      this.prisma.universityRequest.count({ where: { ...ofUniversity(), status: 'NEW', requestedAt: { lt: ago(LATE_NEW_DAYS) } } }),
+      this.prisma.universityRequest.count({ where: { ...ofUniversity(), status: 'SENT', sentAt: { lt: ago(LATE_ANSWER_DAYS) } } }),
+      this.prisma.universityRequest.count({ where: { ...ofUniversity(), sentAt: { gte: ago(7) } } }),
+      this.prisma.universityRequest.count({ where: { ...ofUniversity(), sentAt: { gte: ago(7) }, sentById: u.id } }),
     ]);
     return {
       status: Object.fromEntries(STATUSES.map((s) => [s, counts.find((c) => c.status === s)?._count._all ?? 0])),

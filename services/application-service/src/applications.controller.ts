@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { can, Role } from '@aci/contracts';
+import { ofUniversity, can, Role } from '@aci/contracts';
 import { API, AWARDED_STATUSES, Can, ClientIp, CurrentUser, Internal, PageQuery, Roles, toPage, type AuthUser, type UniversityLinks, type UniversityScope } from '@aci/nest-common';
 import { PrismaService } from './prisma.service';
 import { ApplicationService } from './application.service';
@@ -110,7 +110,6 @@ export class MyApplicationsController {
 const forViewer = <T extends { guardian: unknown }>(a: T, u: AuthUser): T => (can(u, 'athletes.profile') ? a : { ...a, guardian: null });
 
 /** Our staff looking at one university only */
-const ofUniversity = (universityId?: string) => (universityId ? { universityId } : {});
 
 @ApiTags('applications (staff)')
 @Controller(`${API}/applications`)
@@ -168,16 +167,16 @@ export class StaffApplicationsController {
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
     const NEW_DAYS = 2;
     const ANSWER_DAYS = 7;
-    const decided = { createdAt: { gte: ago(7) }, toStatus: { in: ['FORWARDED_TO_UNIVERSITY', 'REJECTED'] } };
+    const decided = { application: ofUniversity(), createdAt: { gte: ago(7) }, toStatus: { in: ['FORWARDED_TO_UNIVERSITY', 'REJECTED'] } };
     const [counts, oldest, late, noAnswer, team, mine, renewals] = await Promise.all([
-      this.prisma.application.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.application.findFirst({ where: { status: 'SUBMITTED', submittedAt: { not: null } }, orderBy: { submittedAt: 'asc' }, select: { submittedAt: true } }),
-      this.prisma.application.count({ where: { status: 'SUBMITTED', submittedAt: { lt: ago(NEW_DAYS) } } }),
+      this.prisma.application.groupBy({ by: ['status'], where: ofUniversity(), _count: { _all: true } }),
+      this.prisma.application.findFirst({ where: { ...ofUniversity(), status: 'SUBMITTED', submittedAt: { not: null } }, orderBy: { submittedAt: 'asc' }, select: { submittedAt: true } }),
+      this.prisma.application.count({ where: { ...ofUniversity(), status: 'SUBMITTED', submittedAt: { lt: ago(NEW_DAYS) } } }),
       // With the university, and nothing has happened since it was sent
-      this.prisma.application.count({ where: { status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: null, history: { none: { createdAt: { gte: ago(ANSWER_DAYS) } } } } }),
+      this.prisma.application.count({ where: { ...ofUniversity(), status: 'FORWARDED_TO_UNIVERSITY', approvalRecordedAt: null, history: { none: { createdAt: { gte: ago(ANSWER_DAYS) } } } } }),
       this.prisma.applicationStatusHistory.count({ where: { ...decided, actorId: { not: null } } }),
       this.prisma.applicationStatusHistory.count({ where: { ...decided, actorId: u.id } }),
-      this.prisma.awardYear.groupBy({ by: ['status'], where: { yearNumber: { gt: 1 }, status: { in: ['DUE', 'OVERDUE'] } }, _count: { _all: true } }),
+      this.prisma.awardYear.groupBy({ by: ['status'], where: { award: ofUniversity(), yearNumber: { gt: 1 }, status: { in: ['DUE', 'OVERDUE'] } }, _count: { _all: true } }),
     ]);
     const by = (s: string) => counts.find((c) => c.status === s)?._count._all ?? 0;
     const years = (s: string) => renewals.find((r) => r.status === s)?._count._all ?? 0;

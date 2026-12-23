@@ -7,3 +7,4 @@ export * from './countries';
 export * from './phone';
 export * from './sports';
 export * from './apply';
+export * from './sample';

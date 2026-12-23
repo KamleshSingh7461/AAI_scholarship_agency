@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { courseOffered, Events, hasRole, Role, sportEligible, type StaffPushRequestedEvent, type UniversityAlertEvent } from '@aci/contracts';
+import { SAMPLE_UNIVERSITY_ID, courseOffered, Events, hasRole, Role, sportEligible, type StaffPushRequestedEvent, type UniversityAlertEvent } from '@aci/contracts';
 import { APP_CONFIG, assertSecondPerson, AuditService, OutboxService, RedisService, refNo, type AuthUser } from '@aci/nest-common';
 import type { ApplicationConfig } from './config';
 import { PrismaService } from './prisma.service';
@@ -462,6 +462,7 @@ export class ApplicationService {
   async confirmApproval(id: string, dto: ConfirmApprovalDto, actor: AuthUser) {
     const app = await this.get(id);
     if (!app.approvalRecordedAt) throw this.nothingWaiting();
+    if (app.universityId === SAMPLE_UNIVERSITY_ID) throw new ConflictException({ message: 'This is sample data for the app stores. It is never awarded.', code: 'SAMPLE' });
     if (app.approvalRecordedAt.getTime() !== new Date(dto.recordedAt).getTime()) {
       throw new ConflictException({ message: 'Another approval was recorded after you opened this. Reload the page and check it again.', code: 'STALE' });
     }

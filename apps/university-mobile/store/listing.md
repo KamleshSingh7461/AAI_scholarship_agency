@@ -81,7 +81,7 @@ This app is for staff of universities that have a partnership with Alumni Connec
 
 Sign in: keep "WhatsApp" selected, type +447700900456 with the plus sign, tap Send code, then type the code given above. No message is sent to this number; the code is fixed for review.
 
-The account belongs to a sample university. All athletes in it are invented.
+The account belongs to a sample university. All athletes in it are invented, and it has no students yet. You can approve or reject the waiting applications.
 
 There are no payments in the app. To close an account: Account > Help, or close my account.
 ```
@@ -118,8 +118,8 @@ Linked to the person, not used for tracking, purpose *App Functionality*: name, 
 
 ## Before submitting
 
-1. Put the new server code live (auth service) and set `AUTH_REVIEW_UNIVERSITY_PHONE` and `AUTH_REVIEW_UNIVERSITY_CODE`.
-2. Make the sample university on the live site with invented athletes. Give its login the duties Applications, Students, Scholarships and Public page, **not Head**, so that a reviewer cannot create more logins. It must not stay visible to athletes on the website. `seed-store-sample.mjs` works on a local server only.
+1. Reviewer code: `/root/set-university-review-code.sh` on the server asks for it (hidden).
+2. Put the sample university live: deploy `SAMPLE_UNIVERSITY_ID` support (application and university services), then load `scripts/store-sample.sql`. It adds one hidden university, two scholarships, three applications and one athlete request, all invented. Load it again before every review to reset it; `-v remove=1` takes it out. `scripts/e2e-store-sample.mjs` tests it on a local server.
 3. Build version 1.0.0 again: the builds already in the stores still have the old seat and agreement screens.
 4. Try that build on a real Android phone and a real iPhone against the live server.
 5. Fill in the forms, then submit.
