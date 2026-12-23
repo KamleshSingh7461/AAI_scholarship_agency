@@ -119,6 +119,10 @@ describe('retrying failed messages by hand', () => {
     assert.equal(p.retry[2].at.getTime(), noonIst.getTime() + 22 * h);
     assert.deepEqual([p.optedOut, p.unreachable], [2, 2]);
   });
+  it('waits 24 hours after a hold on any campaign, not only this one', () => {
+    const r = { ...row('other', H131049, 60), heldAt: new Date(noonIst.getTime() - 3 * h) };
+    assert.equal(planRetry([r], new Set(), noonIst).retry[0].at.getTime(), noonIst.getTime() + 21 * h);
+  });
   it('one chosen message goes even to an undeliverable number, never to an opt-out', () => {
     assert.equal(planRetry([rows[3]], new Set(), noonIst, true).retry.length, 1);
     assert.equal(planRetry([rows[3]], new Set(['+91bad']), noonIst, true).retry.length, 0);

@@ -554,7 +554,9 @@ export async function logStats(prisma: PrismaService, column: 'campaignId' | 'au
 /** Failed messages (each person's latest one, not retried yet) and which of them a retry would send again. */
 export async function failedPlan(prisma: PrismaService, column: 'campaignId' | 'automationId', id: string, messageId?: string, now = new Date()): Promise<RetryPlan> {
   const rows: (FailedMessage & { failed: boolean })[] = await prisma.$queryRawUnsafe(
-    `SELECT * FROM (
+    `SELECT l.*, (SELECT max(h."sentAt") FROM notification_logs h WHERE h.recipient = l.recipient AND h."deliveryError" LIKE '131049%'
+                    AND (h."campaignId" IS NOT NULL OR h."automationId" IS NOT NULL)) AS "heldAt"
+     FROM (
        SELECT DISTINCT ON (recipient) id, recipient, coalesce("deliveryError", error) AS error, coalesce("sentAt", "nextAttemptAt") AS "failedAt",
               (status = 'FAILED' OR "deliveryStatus" = 'failed') AS failed
        FROM notification_logs WHERE "${column}" = $1::uuid AND "retriedAt" IS NULL ORDER BY recipient, "createdAt" DESC

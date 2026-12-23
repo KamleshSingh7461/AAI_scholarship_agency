@@ -64,6 +64,8 @@ export class DeliveryGuardService implements OnApplicationBootstrap, OnApplicati
       AND l."createdAt" >= $1::timestamptz - interval '${LOOK_BACK_DAYS} days'
       AND NOT EXISTS (SELECT 1 FROM wa_opt_outs o WHERE o.phone = l.recipient)
       AND NOT EXISTS (SELECT 1 FROM wa_conversations c WHERE c.phone = l.recipient AND c."lastInboundAt" > l."createdAt")
+      AND NOT EXISTS (SELECT 1 FROM notification_logs h WHERE h.recipient = l.recipient AND h.id <> l.id AND h."deliveryError" LIKE '131049%'
+        AND (h."campaignId" IS NOT NULL OR h."automationId" IS NOT NULL) AND h."sentAt" > $1::timestamptz - interval '${RETRY_AFTER_HOURS} hours')
       AND NOT EXISTS (SELECT 1 FROM notification_logs r WHERE r.recipient = l.recipient AND r.id <> l.id AND r."retriedAt" IS NULL
         AND (r."campaignId" IS NOT NULL OR r."automationId" IS NOT NULL) AND r."createdAt" >= $1::timestamptz - interval '${QUIET_HOURS} hours')`;
   }

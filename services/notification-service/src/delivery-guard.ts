@@ -154,6 +154,8 @@ export interface FailedMessage {
   recipient: string;
   error: string | null;
   failedAt: Date;
+  /** When Meta last held back any broadcast or automation to this person: its 24 hours are per person, not per campaign */
+  heldAt?: Date | null;
 }
 
 export interface RetryPlan {
@@ -175,8 +177,8 @@ export function planRetry(rows: FailedMessage[], optedOut: ReadonlySet<string>, 
     if (optedOut.has(r.recipient) || isOptOutError(r.error)) out.optedOut++;
     else if (!single && hasMetaCode(r.error, '131026|130472')) out.unreachable++;
     else {
-      const wait = isEcosystemHold(r.error) || isHardStop(r.error);
-      const from = wait ? r.failedAt.getTime() + RETRY_AFTER_HOURS * 3_600_000 : 0;
+      const own = isEcosystemHold(r.error) || isHardStop(r.error) ? r.failedAt.getTime() : 0;
+      const from = Math.max(own, r.heldAt?.getTime() ?? 0) + RETRY_AFTER_HOURS * 3_600_000;
       out.retry.push({ id: r.id, at: new Date(Math.max(now.getTime(), from)) });
     }
   }
