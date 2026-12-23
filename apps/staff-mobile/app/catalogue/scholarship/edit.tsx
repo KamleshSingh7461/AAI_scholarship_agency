@@ -23,15 +23,15 @@ const PAYERS = [
 /** A university promises what it gives itself. A cost we already agreed to pay stays as it is. */
 const payersFor = (rep: boolean, current: string) => PAYERS.filter((p) => !rep || p.value !== 'COMPANY' || current === 'COMPANY');
 type Form = ReturnType<typeof start>;
+/** Half, full or another share of the tuition: the same choice as on the web. */
+const coverOf = (b: number) => (b === 5000 ? 'HALF' : b === 10000 ? 'FULL' : 'OTHER');
 
 function start(p: Scholarship | undefined, copy: boolean, rep: boolean) {
   const payer = rep ? 'UNIVERSITY' : 'COMPANY';
   return {
-    allocationId: (!copy && p?.allocationId) || null,
     name: p ? (copy ? `${p.name} (copy)` : p.name) : '',
     description: p?.description ?? '',
     scholarshipType: p?.scholarshipType ?? 'ATHLETIC',
-    coverageType: p?.coverageType ?? 'PARTIAL',
     years: String(p?.durationYears ?? 4),
     academicYear: p?.academicYear ?? '',
     seats: p ? String(p.seatsTotal) : '',
@@ -40,6 +40,7 @@ function start(p: Scholarship | undefined, copy: boolean, rep: boolean) {
     closes: toDmy(p?.applicationClosesAt),
     currency: p?.currency ?? 'INR',
     tuition: p ? typed(p.tuitionFullPerYear) : '',
+    cover: coverOf(p?.tuitionCoverageBps ?? 5000),
     covered: p ? String(p.tuitionCoverageBps / 100) : '50',
     room: p ? typed(p.roomPerYear) : '',
     food: p ? typed(p.foodPerYear) : '',
@@ -77,11 +78,9 @@ function problem(f: Form): string | null {
 
 /** What the server gets. Only called when `problem` found nothing. */
 const body = (f: Form, locked: boolean) => ({
-  allocationId: f.allocationId,
   name: f.name.trim(),
   description: f.description.trim() || null,
   scholarshipType: f.scholarshipType,
-  coverageType: f.coverageType,
   academicYear: f.academicYear.trim(),
   seatsTotal: whole(f.seats)!,
   intakeDate: f.intake.trim() ? fromDmy(f.intake) : null,
@@ -101,6 +100,7 @@ const body = (f: Form, locked: boolean) => ({
         currency: f.currency,
         tuitionFullPerYear: toMinorTyped(f.tuition)!,
         tuitionCoverageBps: bps(f.covered)!,
+        coverageType: bps(f.covered) === 10000 ? 'FULL' : 'PARTIAL',
         roomPerYear: toMinorTyped(f.room)!,
         foodPerYear: toMinorTyped(f.food)!,
         otherPerYear: toMinorTyped(f.other)!,
@@ -156,7 +156,6 @@ function ScholarshipForm({ scholarship: p, copyOf, universityId }: { scholarship
   const [first] = useState(() => start(p ?? copyOf, !p && !!copyOf, rep));
   const [f, setF] = useState(first);
   const [busy, setBusy] = useState(false);
-  const allocations = useApi<{ id: string; academicYear: string; capacity: number; assignedToPrograms: number; status: string }[]>(`/universities/${universityId}/allocations`);
   const text = (k: keyof Form) => ({ value: f[k] as string, onChangeText: (v: string) => setF((x) => ({ ...x, [k]: v })) });
   const pick = (k: keyof Form) => ({ value: f[k] as string, onChange: (v: string) => setF((x) => ({ ...x, [k]: v })) });
   // Seats held or awarded: the value is in signed agreements
@@ -164,7 +163,6 @@ function ScholarshipForm({ scholarship: p, copyOf, universityId }: { scholarship
   const wrong = problem(f);
   const counted = (amount: string, by: string) => (by === 'STUDENT' ? 0 : (toMinorTyped(amount) ?? 0));
   const perYear = annualValue({ tuitionPerYear: applyBps(counted(f.tuition, f.tuitionBy), bps(f.covered) ?? 0), roomPerYear: counted(f.room, f.roomBy), foodPerYear: counted(f.food, f.foodBy), otherPerYear: counted(f.other, f.otherBy), durationYears: 1 });
-  const open = allocations.data?.filter((a) => a.status === 'OPEN') ?? [];
 
   const save = async () => {
     setBusy(true);
@@ -205,18 +203,9 @@ function ScholarshipForm({ scholarship: p, copyOf, universityId }: { scholarship
           <Field label="Name" placeholder="Half-Fee Athletic Scholarship" maxLength={200} {...text('name')} />
           <Field label="Description" multiline maxLength={8000} {...text('description')} />
           <Choice label="Kind" options={['ATHLETIC', 'ACADEMIC', 'MERIT', 'NEED_BASED'].map((v) => ({ value: v, label: { ATHLETIC: 'Athletic', ACADEMIC: 'Academic', MERIT: 'Merit', NEED_BASED: 'Need based' }[v]! }))} {...pick('scholarshipType')} />
-          <Choice label="Covers" options={[{ value: 'PARTIAL', label: 'Part of the costs' }, { value: 'FULL', label: 'All costs' }]} {...pick('coverageType')} />
           {locked ? null : <Choice label="Length in years" options={['1', '2', '3', '4', '5', '6'].map((v) => ({ value: v, label: v }))} {...pick('years')} />}
           <Field label="Academic year" placeholder="2027-28" maxLength={7} keyboardType="numbers-and-punctuation" {...text('academicYear')} />
           <Field label="Seats" keyboardType="number-pad" maxLength={6} {...text('seats')} />
-          {open.length ? (
-            <Choice
-              label="Seats come from"
-              options={[{ value: '', label: 'Not chosen' }, ...open.map((a) => ({ value: a.id, label: `${a.academicYear} (${a.capacity - a.assignedToPrograms} free)` }))]}
-              value={f.allocationId ?? ''}
-              onChange={(v) => setF((x) => ({ ...x, allocationId: v || null }))}
-            />
-          ) : null}
           <Field label="First day to apply" placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" maxLength={10} {...text('opens')} />
           <Field label="Last day to apply" placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" maxLength={10} {...text('closes')} />
           <Field label="Course starts on" placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" maxLength={10} {...text('intake')} />
@@ -229,7 +218,13 @@ function ScholarshipForm({ scholarship: p, copyOf, universityId }: { scholarship
           <View style={{ gap: space.lg }}>
             <Choice label="Currency" options={[{ value: 'INR', label: 'Rupees ₹' }, { value: 'USD', label: 'US dollars $' }]} {...pick('currency')} />
             <Field label="Full tuition per year" keyboardType="decimal-pad" {...text('tuition')} />
-            <Field label="Part of the tuition covered, in percent" keyboardType="decimal-pad" maxLength={6} {...text('covered')} />
+            <Choice
+              label="How much of the tuition is covered"
+              options={[{ value: 'HALF', label: 'Half' }, { value: 'FULL', label: 'Full' }, { value: 'OTHER', label: 'Another share' }]}
+              value={f.cover}
+              onChange={(cover) => setF((x) => ({ ...x, cover, covered: cover === 'HALF' ? '50' : cover === 'FULL' ? '100' : x.covered }))}
+            />
+            {f.cover === 'OTHER' ? <Field label="Share of the tuition, in percent" keyboardType="decimal-pad" maxLength={6} {...text('covered')} /> : null}
             <Choice label="Tuition paid by" options={payersFor(rep, f.tuitionBy)} {...pick('tuitionBy')} />
             {cost('Hostel', 'room', 'roomBy')}
             {cost('Food', 'food', 'foodBy')}

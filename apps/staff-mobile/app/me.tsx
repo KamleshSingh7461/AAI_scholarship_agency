@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api';
 import { APP, roleText } from '@/lib/app-info';
@@ -10,7 +10,7 @@ import { pushState, type PushState } from '@/lib/push';
 import type { Phone } from '@/lib/types';
 import { useApi } from '@/lib/use-api';
 import { Wordmark } from '@/ui/brand';
-import { Badge, Button, Card, ErrorState, Loader, Row } from '@/ui/components';
+import { Badge, Button, Card, ErrorState, Loader, NavRow, Row } from '@/ui/components';
 import { Screen } from '@/ui/screen';
 import { Eyebrow, Text } from '@/ui/text';
 import { colors, space } from '@/ui/theme';
@@ -69,6 +69,10 @@ export default function Me() {
         ))}
       </Card>
 
+      <Card style={{ padding: 0 }}>
+        <NavRow first title="Privacy policy" icon="open-outline" onPress={() => void Linking.openURL('https://interested.alumniindia.com/privacy')} />
+        <NavRow title="Help, or close my account" icon="open-outline" onPress={() => void Linking.openURL('https://interested.alumniindia.com/contact')} />
+      </Card>
       <Button title="Sign out of this phone" variant="secondary" onPress={() => void signOut()} />
       <View style={{ alignItems: 'center', gap: space.sm, marginTop: space.lg }}>
         <Wordmark height={34} />

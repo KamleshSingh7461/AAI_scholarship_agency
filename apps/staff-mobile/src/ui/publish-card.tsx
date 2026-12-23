@@ -42,7 +42,6 @@ export function PublishCard({ kind, item, onDone }: { kind: 'universities' | 'pr
   const toast = useToast();
   const [step, setStep] = useState<'publish' | 'return' | null>(null);
   const [solo, setSolo] = useState('');
-  const [noAllocation, setNoAllocation] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const { blocked, needsReason } = useSecondPerson(item.preparedByIds);
@@ -51,8 +50,6 @@ export function PublishCard({ kind, item, onDone }: { kind: 'universities' | 'pr
   const changes = Object.entries(item.pendingChanges ?? {});
   if (item.status === 'ARCHIVED' || (live && !changes.length)) return null;
   const mayPublish = can(user, 'catalogue.publish');
-  const allocation = item.pendingChanges && 'allocationId' in item.pendingChanges ? item.pendingChanges.allocationId : item.allocationId;
-  const askAllocation = kind === 'programs' && !item.publishedAt && !allocation;
 
   const post = async (action: 'submit' | 'publish' | 'return', body: object, done: string) => {
     setBusy(true);
@@ -71,7 +68,7 @@ export function PublishCard({ kind, item, onDone }: { kind: 'universities' | 'pr
   };
   // The version is the one on this screen: nobody publishes an edit they have not seen
   const publish = () =>
-    post('publish', { version: item.updatedAt, ...(needsReason ? { soloReason: solo.trim() } : {}), ...(askAllocation ? { noAllocationReason: noAllocation.trim() } : {}) }, live ? 'The changes are on the website' : 'Published');
+    post('publish', { version: item.updatedAt, ...(needsReason ? { soloReason: solo.trim() } : {}) }, live ? 'The changes are on the website' : 'Published');
 
   return (
     <Card title={changes.length ? 'Changes waiting for approval' : item.submittedAt ? 'Waiting for approval' : 'Not public yet'}>
@@ -98,10 +95,9 @@ export function PublishCard({ kind, item, onDone }: { kind: 'universities' | 'pr
 
         {step === 'publish' ? (
           <>
-            {askAllocation ? <Field label="No seat allocation is chosen. Why?" hint={`At least ${REASON_MIN} characters. Better: choose it with Edit.`} multiline maxLength={1000} value={noAllocation} onChangeText={setNoAllocation} /> : null}
             {needsReason ? <Field label="You prepared this yourself. Why is nobody else checking it?" hint={`At least ${REASON_MIN} characters. It is kept in the activity log.`} multiline maxLength={1000} value={solo} onChangeText={setSolo} /> : null}
             <Text style={{ fontSize: 14.5, lineHeight: 21 }}>Athletes and parents see it on the public website straight away.</Text>
-            <Button title={live ? 'Approve the changes' : 'Publish now'} loading={busy} disabled={(needsReason && solo.trim().length < REASON_MIN) || (askAllocation && noAllocation.trim().length < REASON_MIN)} onPress={() => void publish()} />
+            <Button title={live ? 'Approve the changes' : 'Publish now'} loading={busy} disabled={needsReason && solo.trim().length < REASON_MIN} onPress={() => void publish()} />
             <Button title="Cancel" variant="ghost" onPress={() => setStep(null)} />
           </>
         ) : step === 'return' ? (

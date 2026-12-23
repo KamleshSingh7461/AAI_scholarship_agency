@@ -84,7 +84,15 @@
       ]
     ],
     "extra": {
-      "apiUrl": "https://api.interested.alumniindia.com"
+      "apiUrl": "https://api.interested.alumniindia.com",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "d1a2f484-d6bd-4963-ae38-2f973fb2f8ae"
+      }
     }
   }
 }

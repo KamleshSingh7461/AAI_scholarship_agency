@@ -8,7 +8,6 @@ export interface Publishable {
   status: string;
   updatedAt: string;
   publishedAt?: string | null;
-  allocationId?: string | null;
   currency?: string;
   pendingChanges: Record<string, unknown> | null;
   preparedByIds: string[];
@@ -40,22 +39,7 @@ export interface University extends Publishable {
   contactName?: string | null;
   contactEmail?: string | null;
   contactPhone?: string | null;
-  /** Empty for those who may not see partnerships */
-  agreements?: { id: string; title: string; referenceNo: string | null; effectiveDate: string; expiresAt: string | null; status: string; documentId: string | null }[];
 }
-export interface Allocation {
-  id: string;
-  capacity: number;
-  assignedToPrograms: number;
-  awarded: number;
-  transferLetterDocumentId: string | null;
-  valuationLetterDocumentId: string | null;
-  academicYear: string;
-  totalSeats: number;
-  rolledOverSeats: number;
-  status: string;
-}
-
 export interface Scholarship extends Publishable {
   universityId: string;
   university?: { id: string; name: string; status: string } | null;

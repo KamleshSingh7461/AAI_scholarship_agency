@@ -32,14 +32,24 @@ const cfg = loadConfig('auth', {
   AUTH_SUPPORT_EMAIL: z.string().email().default('support@alumniindia.com'),
   AUTH_REVIEW_PHONE: z.string().optional(),
   AUTH_REVIEW_CODE: z.string().regex(/^\d{6}$/, 'must be 6 digits').optional(),
+  /**
+   * The same for the university app: one university login, which must belong to a sample university without real
+   * athletes. It works only while that account is a university login, so it can never open a staff account.
+   */
+  AUTH_REVIEW_UNIVERSITY_PHONE: z.string().optional(),
+  AUTH_REVIEW_UNIVERSITY_CODE: z.string().regex(/^\d{6}$/, 'must be 6 digits').optional(),
 });
 
 const privateKey = readPem(cfg.env.AUTH_JWT_PRIVATE_KEY, cfg.env.AUTH_JWT_PRIVATE_KEY_FILE);
 if (!privateKey) throw new Error('[auth] AUTH_JWT_PRIVATE_KEY or AUTH_JWT_PRIVATE_KEY_FILE is required');
 if (cfg.isProd && cfg.env.AUTH_DEV_ECHO_OTP) throw new Error('[auth] AUTH_DEV_ECHO_OTP must be false in production');
 if (!!cfg.env.AUTH_REVIEW_PHONE !== !!cfg.env.AUTH_REVIEW_CODE) throw new Error('[auth] set both AUTH_REVIEW_PHONE and AUTH_REVIEW_CODE, or neither');
+if (!!cfg.env.AUTH_REVIEW_UNIVERSITY_PHONE !== !!cfg.env.AUTH_REVIEW_UNIVERSITY_CODE) throw new Error('[auth] set both AUTH_REVIEW_UNIVERSITY_PHONE and AUTH_REVIEW_UNIVERSITY_CODE, or neither');
 const reviewPhone = cfg.env.AUTH_REVIEW_PHONE ? normalizePhone(cfg.env.AUTH_REVIEW_PHONE) : null;
 if (cfg.env.AUTH_REVIEW_PHONE && !reviewPhone) throw new Error('[auth] AUTH_REVIEW_PHONE is not a valid mobile number');
 
-export const config = { ...cfg, jwtPrivateKey: privateKey, reviewPhone };
+const reviewUniversityPhone = cfg.env.AUTH_REVIEW_UNIVERSITY_PHONE ? normalizePhone(cfg.env.AUTH_REVIEW_UNIVERSITY_PHONE) : null;
+if (cfg.env.AUTH_REVIEW_UNIVERSITY_PHONE && !reviewUniversityPhone) throw new Error('[auth] AUTH_REVIEW_UNIVERSITY_PHONE is not a valid mobile number');
+
+export const config = { ...cfg, jwtPrivateKey: privateKey, reviewPhone, reviewUniversityPhone };
 export type AuthConfig = typeof config;

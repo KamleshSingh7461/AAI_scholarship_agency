@@ -66,6 +66,15 @@ export class Session {
     return r;
   }
 
+  /** Login with a fixed store-review code (AUTH_REVIEW_*), not the one the API echoes. */
+  async loginWithCode(phone, code, audience) {
+    const ch = await this.req('POST', '/api/v1/auth/otp/request', { phone, channel: 'WHATSAPP', audience });
+    const r = await this.req('POST', '/api/v1/auth/otp/verify', { challengeId: ch.challengeId, code });
+    this.token = r.accessToken;
+    this.user = r.user;
+    return r;
+  }
+
   /** Uploads a file through the presigned POST flow and returns the document id. */
   async upload({ fileName, mimeType, bytes, category = 'ATHLETE_DOCUMENT', subType }) {
     const r = await this.post('/api/v1/documents/uploads', { fileName, mimeType, sizeBytes: bytes.length, category, subType });

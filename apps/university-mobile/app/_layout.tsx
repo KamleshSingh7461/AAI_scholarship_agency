@@ -16,7 +16,6 @@ export default function RootLayout() {
       <Stack.Screen name="catalogue/scholarship/edit" options={{ title: 'Scholarship' }} />
       <Stack.Screen name="catalogue/university/edit" options={{ title: 'Edit your page' }} />
       <Stack.Screen name="page" options={{ title: 'Public page' }} />
-      <Stack.Screen name="seats" options={{ title: 'Seats and agreements' }} />
       <Stack.Screen name="team/index" options={{ title: 'Team' }} />
       <Stack.Screen name="team/edit" options={{ title: 'Colleague' }} />
     </AppRoot>

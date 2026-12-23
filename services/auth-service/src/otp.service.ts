@@ -11,6 +11,7 @@ import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import { Events, isIndianPhone, maskPhone, normalizePhone, Role, STAFF_ROLES, type UserRegisteredEvent } from '@aci/contracts';
 import { APP_CONFIG, InternalHttpClient, OutboxService, RedisService } from '@aci/nest-common';
 import type { AuthConfig } from './config';
+import { reviewCodeFor } from './review-login';
 import { PrismaService } from './prisma.service';
 import type { Audience, LoginChannel } from './dto';
 import type { OtpChallenge, User } from './generated/prisma';
@@ -103,8 +104,9 @@ export class OtpService {
     }
 
     // Store-review number: fixed code from the server's settings, nothing sent (see AUTH_REVIEW_* in config.ts).
-    const review = input.audience === 'student' && !!this.config.reviewPhone && phone === this.config.reviewPhone;
-    const code = review ? this.config.env.AUTH_REVIEW_CODE! : String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const reviewCode = reviewCodeFor(this.config, input.audience, phone, user);
+    const review = reviewCode !== null;
+    const code = reviewCode ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
     const challenge = await this.prisma.otpChallenge.create({
       data: {
         phone,

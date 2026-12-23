@@ -5,5 +5,5 @@
     "preview": { "extends": "base", "distribution": "internal", "android": { "buildType": "apk" } },
     "production": { "extends": "base", "autoIncrement": true, "android": { "buildType": "app-bundle" } }
   },
-  "submit": { "production": { "android": { "track": "internal", "releaseStatus": "draft" } } }
+  "submit": { "production": { "android": { "track": "internal", "releaseStatus": "draft" }, "ios": { "ascAppId": "6850426386" } } }
 }
